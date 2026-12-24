@@ -1,0 +1,286 @@
+/**
+ * 실제 브라우저에서 키보드/터치로 게임을 조작해 보는 검증 스크립트.
+ * 사용법: npm run build && npm run test:e2e           전체를 동시에 실행
+ *         node tests/e2e/smoke.mjs hunt               한 묶음만 실행
+ * playwright와 Chromium이 필요하다. 스크린샷은 test-output/에 저장된다.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createServer, preview } from 'vite';
+
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile'];
+const part = process.argv[2];
+
+if (!part) {
+  // 묶음끼리 서로 의존하지 않으므로 각자 별도 프로세스와 포트에서 동시에 돌린다.
+  const codes = await Promise.all(
+    PARTS.map((name) => new Promise((resolve) => {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: 'inherit' });
+      child.on('close', resolve);
+    })),
+  );
+  const bad = PARTS.filter((_, i) => codes[i] !== 0);
+  console.log(bad.length ? `실패한 묶음: ${bad.join(', ')}` : '모두 통과');
+  process.exit(bad.length ? 1 : 0);
+}
+if (!PARTS.includes(part)) throw new Error(`알 수 없는 묶음: ${part}`);
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const OUT = 'test-output';
+mkdirSync(OUT, { recursive: true });
+
+let failed = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  [${part}] ${name}${detail ? `  (${detail})` : ''}`);
+};
+
+const port = 4180 + PARTS.indexOf(part);
+let server;
+if (part === 'screens') {
+  // preview()가 NODE_ENV를 production으로 바꾸므로 개발 서버를 먼저 띄운다.
+  server = await createServer({ server: { port: 4190, host: '127.0.0.1', strictPort: true } });
+  await server.listen();
+}
+const prod = await preview({ preview: { port, host: '127.0.0.1', strictPort: true } });
+const PROD_URL = `http://127.0.0.1:${port}/?debug`;
+const browser = await chromium.launch();
+
+const errors = [];
+async function open(url, options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(url);
+  await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  return page;
+}
+const state = (page) =>
+  page.evaluate(() => {
+    const { world } = window.__game.scene.getScene('Game');
+    const p = world.player;
+    return {
+      pos: { ...p.pos }, sx: (p.pos.x - p.pos.y) * 48, sy: (p.pos.x + p.pos.y) * 24, facing: { ...p.facing },
+      hp: p.hp, mp: p.mp, level: p.level, exp: p.exp, gold: p.gold, auto: p.autoAttack, alive: p.alive,
+      serial: p.animSerial, skillCooldown: p.skillCooldown, monsters: world.monsters.length,
+    };
+  });
+/** 전투 간섭 없이 조작만 확인하기 위해 주인공을 시작 지점에 두고 몬스터를 치운다. */
+const calm = (page) =>
+  page.evaluate(() => {
+    const { world } = window.__game.scene.getScene('Game');
+    world.monsters = [];
+    world.player.autoAttack = false;
+    world.player.pos = { ...world.map.playerStart };
+  });
+
+try {
+  if (part === 'controls') {
+    // --- 2. 빌드 결과물, PC ---
+    const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    await pc.screenshot({ path: `${OUT}/01-pc-start.png` });
+    await calm(pc);
+    const dirs = {
+      동: ['d'], 남동: ['d', 's'], 남: ['s'], 남서: ['a', 's'], 서: ['a'], 북서: ['a', 'w'], 북: ['w'], 북동: ['d', 'w'],
+    };
+    const sprites = new Set();
+    for (const [name, keys] of Object.entries(dirs)) {
+      await calm(pc);
+      const a = await state(pc);
+      for (const k of keys) await pc.keyboard.down(k);
+      await pc.waitForTimeout(350);
+      sprites.add(
+        await pc.evaluate(() => window.__game.scene.getScene('Game').playerView.sprite.anims.currentAnim.key),
+      );
+      for (const k of keys) await pc.keyboard.up(k);
+      const b = await state(pc);
+      const ex = Number(keys.includes('d')) - Number(keys.includes('a'));
+      const ey = Number(keys.includes('s')) - Number(keys.includes('w'));
+      const sign = (v) => (Math.abs(v) < 1 ? 0 : Math.sign(v));
+      check(`키보드 이동: ${name}`, sign(b.sx - a.sx) === ex && sign(b.sy - a.sy) === ey);
+    }
+    check('방향마다 다른 걷기 애니메이션을 쓴다', sprites.size === 8 && [...sprites].every((s) => s.includes('walk')));
+
+    await calm(pc);
+    await pc.keyboard.down('a');
+    await pc.waitForTimeout(9000);
+    await pc.keyboard.up('a');
+    const cam = await pc.evaluate(() => {
+      const g = window.__game.scene.getScene('Game');
+      const v = g.cameras.main.worldView;
+      const s = g.playerView.sprite;
+      const { map, player } = g.world;
+      return {
+        dx: Math.abs(s.x - v.centerX), dy: Math.abs(s.y - v.centerY),
+        blocked: map.collision.pointBlocked(player.pos, 'walk'), pos: player.pos,
+      };
+    });
+    check('카메라가 주인공을 따라간다', cam.dx < 60 && cam.dy < 90, `중심과의 차이 ${cam.dx | 0}, ${cam.dy | 0}px`);
+    check('계속 걸어도 장애물과 맵 밖으로 들어가지 않는다', !cam.blocked && cam.pos.x > 1.9 && cam.pos.y < 42.1);
+
+    await calm(pc);
+    let s0 = await state(pc);
+    await pc.keyboard.press('Space', { delay: 100 });
+    let s1 = await state(pc);
+    check('Space로 수동 공격한다', s1.serial > s0.serial);
+    await pc.waitForTimeout(500);
+    s0 = await state(pc);
+    await pc.keyboard.press('k', { delay: 50 });
+    await pc.waitForTimeout(80);
+    s1 = await state(pc);
+    check('K로 스킬을 쓰면 MP가 줄고 쿨타임이 돈다', s1.mp < s0.mp - 8 && s1.skillCooldown > 3);
+    await pc.keyboard.press('q');
+    await pc.waitForTimeout(80);
+    check('Q로 자동 공격을 켠다', (await state(pc)).auto === true);
+  }
+  if (part === 'hunt') {
+    // --- 3. 실제 사냥: 상태는 읽기만 하고, 조작은 키보드로만 한다 ---
+    const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    let shot = false;
+    const held = new Set();
+    const until = Date.now() + 55000;
+    let s = await state(pc);
+    while (Date.now() < until && s.level < 3 && s.alive) {
+      const plan = await pc.evaluate(() => {
+        const { world } = window.__game.scene.getScene('Game');
+        const p = world.player.pos;
+        const near = world.monsters.filter((m) => m.alive)
+          .map((m) => ({ m, d: Math.hypot(m.pos.x - p.x, m.pos.y - p.y) })).sort((a, b) => a.d - b.d)[0];
+        if (!near) return { x: 0, y: 0, d: 99 };
+        const clear = world.map.collision.lineClear(p, near.m.pos, 'shot');
+        // 목표까지의 거리장으로 길을 찾고, 너무 가까우면 물러난다.
+        let goal = near.m.pos;
+        let away = near.d < 2.2 ? -1 : 1;
+        if (clear && near.d < 6.2 && near.d >= 2.2) return { x: 0, y: 0, d: near.d };
+        if (away > 0) {
+          const f = new world.flow.constructor(world.map.collision);
+          f.update(near.m.pos);
+          goal = f.next(p) ?? goal;
+        }
+        const gx = (goal.x - p.x) * away;
+        const gy = (goal.y - p.y) * away;
+        return { x: gx - gy, y: gx + gy, d: near.d };
+      });
+      const want = new Set();
+      const len = Math.hypot(plan.x, plan.y);
+      if (len > 0.01) {
+        if (plan.x / len > 0.38) want.add('d');
+        if (plan.x / len < -0.38) want.add('a');
+        if (plan.y / len > 0.38) want.add('s');
+        if (plan.y / len < -0.38) want.add('w');
+      }
+      for (const k of held) if (!want.has(k)) { await pc.keyboard.up(k); held.delete(k); }
+      for (const k of want) if (!held.has(k)) { await pc.keyboard.down(k); held.add(k); }
+      if (plan.d < 5 && s.mp > 20 && s.skillCooldown === 0) await pc.keyboard.press('k');
+      if (!shot && plan.d < 4) {
+        await pc.screenshot({ path: `${OUT}/02-pc-combat.png` });
+        shot = true;
+      }
+      await pc.waitForTimeout(60);
+      s = await state(pc);
+    }
+    for (const k of held) await pc.keyboard.up(k);
+    await pc.screenshot({ path: `${OUT}/03-pc-after-hunt.png` });
+    check('사냥으로 레벨 3까지 성장한다', s.level >= 3, `Lv ${s.level}, 골드 ${s.gold}, HP ${s.hp | 0}, 생존 ${s.alive}`);
+    check('골드를 얻는다', s.gold > 0);
+  }
+  if (part === 'death') {
+    // --- 4. 사망과 부활: 도깨비 옆에 세워 두고 실제로 맞아 죽게 한다 ---
+    const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    await pc.evaluate(() => {
+      const { world } = window.__game.scene.getScene('Game');
+      const m = world.monsters.find((v) => v.type === 'dokkaebi' && v.alive);
+      world.player.autoAttack = false;
+      world.player.pos = { x: m.pos.x + 0.9, y: m.pos.y };
+    });
+    await pc.waitForFunction(() => !window.__game.scene.getScene('Game').world.player.alive, null, { timeout: 45000 });
+    await pc.waitForTimeout(1300);
+    await pc.screenshot({ path: `${OUT}/04-pc-death.png` });
+    const gold = (await state(pc)).gold;
+    await pc.mouse.click(640, 412);
+    await pc.waitForTimeout(300);
+    const s = await state(pc);
+    check('사망 후 부활 버튼으로 되살아난다', s.alive && s.hp >= 100 && s.gold === gold);
+  }
+  if (part === 'mobile') {
+    let s0;
+    let s1;
+    // --- 5. 모바일 가로 화면, 멀티터치 ---
+    const mobile = await open(PROD_URL, {
+      viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true,
+    });
+    await mobile.screenshot({ path: `${OUT}/05-mobile-start.png` });
+    const fit = await mobile.evaluate(() => {
+      const r = document.querySelector('canvas').getBoundingClientRect();
+      const sc = window.__game.scale;
+      return { w: r.width, h: r.height, k: r.width / sc.width, gw: sc.width, gh: sc.height };
+    });
+    check('모바일 화면을 여백 없이 채운다', Math.abs(fit.w - 844) < 2 && Math.abs(fit.h - 390) < 2, `게임 해상도 ${fit.gw | 0}x${fit.gh | 0}`);
+    await calm(mobile);
+    const cdp = await mobile.context().newCDPSession(mobile);
+    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: points.map(([id, x, y]) => ({ id, x: x * fit.k, y: y * fit.k })),
+    });
+    const attack = [2, fit.gw - 118, fit.gh - 128];
+    const skill = [3, fit.gw - 252, fit.gh - 98];
+    s0 = await state(mobile);
+    await touch('touchStart', [[1, 200, 500]]);
+    await touch('touchMove', [[1, 290, 500]]);
+    await mobile.waitForTimeout(300);
+    await touch('touchStart', [[1, 290, 500], attack]);
+    // 기기 속도와 무관하게, 누르고 있는 동안 연속으로 두 발 이상 나가는지 본다.
+    await mobile
+      .waitForFunction((n) => window.__game.scene.getScene('Game').world.player.animSerial >= n, s0.serial + 2, { timeout: 4000 })
+      .catch(() => {});
+    await mobile.screenshot({ path: `${OUT}/06-mobile-multitouch.png` });
+    s1 = await state(mobile);
+    check('조이스틱 이동과 공격 버튼을 동시에 누를 수 있다', s1.sx > s0.sx + 60 && s1.serial >= s0.serial + 2,
+      `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회`);
+    // CDP에서는 남은 손가락만 담은 touchMove가 나머지 손가락을 뗀 것으로 처리된다.
+    await touch('touchMove', [[1, 290, 500]]);
+    await mobile.waitForTimeout(400);
+    s0 = await state(mobile);
+    await mobile.waitForTimeout(700);
+    s1 = await state(mobile);
+    check('공격 버튼만 떼면 공격은 멈추고 이동은 이어진다', s1.serial === s0.serial && s1.sx > s0.sx + 20);
+    await touch('touchStart', [[1, 290, 500], skill]);
+    await mobile.waitForTimeout(120);
+    s1 = await state(mobile);
+    check('이동 중 스킬 버튼이 동작한다', s1.skillCooldown > 3);
+    await touch('touchEnd', []);
+    await mobile.waitForTimeout(100);
+    s0 = await state(mobile);
+    await mobile.waitForTimeout(300);
+    s1 = await state(mobile);
+    check('손을 모두 떼면 멈춘다', s0.sx === s1.sx && s0.sy === s1.sy);
+    await mobile.touchscreen.tap((fit.gw - 72) * fit.k, (fit.gh - 262) * fit.k);
+    await mobile.waitForTimeout(100);
+    check('자동 버튼으로 자동 공격을 켠다', (await state(mobile)).auto === true);
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    check('세로 화면에서는 회전 안내를 보여 준다', await mobile.locator('#rotate').isVisible());
+    await mobile.context().close();
+  }
+  if (part === 'screens') {
+    // --- 1. 개발 서버 ---
+    const devPage = await open('http://127.0.0.1:4190/', { viewport: { width: 1280, height: 720 } });
+    check('개발 서버에서 게임이 실행된다', (await state(devPage)).monsters === 23);
+    await devPage.context().close();
+
+    // --- 6. 4:3 태블릿 비율 ---
+    const tablet = await open(PROD_URL, { viewport: { width: 1024, height: 768 } });
+    await tablet.screenshot({ path: `${OUT}/07-tablet.png` });
+    await tablet.context().close();
+  }
+
+  check('브라우저 오류가 없다', errors.length === 0, errors.slice(0, 3).join(' | '));
+} finally {
+  await browser.close();
+  await server?.close();
+  prod.httpServer.closeAllConnections?.();
+  await prod.close();
+}
+process.exit(failed ? 1 : 0);

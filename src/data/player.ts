@@ -1,0 +1,35 @@
+/** 주인공(궁수) 밸런스 수치. 거리는 타일, 시간은 초 단위. */
+export const PLAYER = {
+  radius: 0.3,
+  speed: 4.2,
+  /** 활을 쏘는 동안의 이동 속도 배율 */
+  shootingSpeedRate: 0.55,
+  attackRange: 6.5,
+  attackCooldown: 0.55,
+  attackAnimTime: 0.3,
+  arrowSpeed: 15,
+  arrowRadius: 0.12,
+  invulnerableTime: 0.35,
+  /** 이 시간 동안 피격이 없으면 빠르게 회복한다 */
+  outOfCombatDelay: 5,
+  hpRegenRate: 0.004,
+  hpRegenRateOutOfCombat: 0.05,
+  mpRegenPerSec: 2.2,
+};
+
+export interface Stats {
+  maxHp: number;
+  maxMp: number;
+  attack: number;
+  defense: number;
+}
+
+export function statsForLevel(level: number): Stats {
+  const n = level - 1;
+  return { maxHp: 100 + 18 * n, maxMp: 40 + 5 * n, attack: 14 + 3 * n, defense: 2 + n };
+}
+
+/** 현재 레벨에서 다음 레벨까지 필요한 경험치 */
+export function expToNext(level: number): number {
+  return Math.round(40 * Math.pow(1.35, level - 1));
+}
