@@ -13,11 +13,11 @@ import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/Wor
 
 const IDLE: PlayerIntent = { move: { x: 0, y: 0 }, attack: false, skill: false };
 
-function arena(spawns: { type: MonsterType; pos: Vec2 }[], start: Vec2 = { x: 15.5, y: 15.5 }): World {
+function arena(spawns: { type: MonsterType; pos: Vec2 }[], start: Vec2 = { x: 15.5, y: 15.5 }, rand = () => 0.5): World {
   const map: GameMap = {
-    size: 30, ground: [], props: [], spawns, playerStart: start, collision: new CollisionMap(30, 30),
+    size: 30, ground: [], props: [], decor: [], spawns, playerStart: start, collision: new CollisionMap(30, 30),
   };
-  return new World(map, () => 0.5);
+  return new World(map, rand);
 }
 
 function run(world: World, seconds: number, intent: PlayerIntent = IDLE): WorldEvent[] {
@@ -122,6 +122,29 @@ describe('공격', () => {
     world.player.mp = 3;
     world.update(1 / 60, { ...IDLE, skill: true });
     expect(world.drainEvents()).toContainEqual({ type: 'skillFailed', reason: 'mp' });
+  });
+});
+
+describe('치명타와 스킬 동작', () => {
+  it('치명타는 더 큰 피해를 주고 사건에 표시된다', () => {
+    const first = (roll: number) => {
+      const world = arena([{ type: 'dokkaebi', pos: { x: 19, y: 15.5 } }], undefined, () => roll);
+      return run(world, 0.6).find((e) => e.type === 'damage' && e.target === 'monster');
+    };
+    const normal = first(0.5);
+    const crit = first(0.1);
+    if (normal?.type !== 'damage' || crit?.type !== 'damage') throw new Error('피해가 발생하지 않았다');
+    expect(normal.crit).toBe(false);
+    expect(crit.crit).toBe(true);
+    expect(crit.amount).toBeGreaterThan(normal.amount);
+  });
+
+  it('스킬과 기본 공격은 서로 다른 동작을 쓴다', () => {
+    const world = arena([]);
+    world.update(1 / 60, { ...IDLE, attack: true });
+    expect(world.player.anim).toBe('shoot');
+    world.update(1 / 60, { ...IDLE, skill: true });
+    expect(world.player.anim).toBe('skill');
   });
 });
 

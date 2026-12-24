@@ -1,35 +1,47 @@
 import Phaser from 'phaser';
+import { addImage } from '../assets/textures';
 import { expToNext } from '../data/player';
 import { PIERCING_SHOT } from '../data/skills';
 import type { Controls } from '../systems/Controls';
+import { RENDER_SCALE, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton } from '../ui/ActionButton';
+import { CharacterPanel } from '../ui/CharacterPanel';
 import { DeathOverlay } from '../ui/DeathOverlay';
+import { MiniMap } from '../ui/MiniMap';
+import { SettingsPanel } from '../ui/SettingsPanel';
 import { StatBar } from '../ui/StatBar';
 import { COLORS, FONT } from '../ui/theme';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
+import type { GameScene } from './GameScene';
 
 export interface UISceneData {
   world: World;
   controls: Controls;
 }
 
-/** 게임 화면 위에 겹쳐지는 HUD와 터치 조작 */
+/** 게임 화면 위에 겹쳐지는 HUD와 터치 조작. 좌표는 모두 기준 단위(높이 720)로 잡는다. */
 export class UIScene extends Phaser.Scene {
   private world!: World;
   private controls!: Controls;
+  private vignette!: Phaser.GameObjects.Image;
   private hp!: StatBar;
   private mp!: StatBar;
   private exp!: StatBar;
   private level!: Phaser.GameObjects.Text;
-  private badge!: Phaser.GameObjects.Arc;
-  private gold!: Phaser.GameObjects.Text;
+  private bar!: Phaser.GameObjects.Image;
   private coin!: Phaser.GameObjects.Image;
+  private gold!: Phaser.GameObjects.Text;
+  private status!: Phaser.GameObjects.Text;
   private message!: Phaser.GameObjects.Text;
+  private miniMap!: MiniMap;
   private joystick!: VirtualJoystick;
   private attackButton!: ActionButton;
   private skillButton!: ActionButton;
   private autoButton!: ActionButton;
+  private menuButtons!: ActionButton[];
+  private character!: CharacterPanel;
+  private settings!: SettingsPanel;
   private death!: DeathOverlay;
 
   constructor() {
@@ -42,29 +54,49 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.cameras.main.setOrigin(0).setZoom(RENDER_SCALE);
     const touch = this.sys.game.device.input.touch;
-    const bold = { fontFamily: FONT, fontStyle: 'bold' };
+    const { player } = this.world;
 
-    this.hp = new StatBar(this, COLORS.hp, 26, 'HP');
-    this.mp = new StatBar(this, COLORS.mp, 20, 'MP');
-    this.exp = new StatBar(this, COLORS.exp, 16, 'EXP');
-    this.badge = this.add.circle(0, 0, 36, COLORS.ink, 0.85).setStrokeStyle(4, COLORS.frame);
-    this.level = this.add.text(0, 0, '', { ...bold, fontSize: 22, color: '#ffe3a1', align: 'center' }).setOrigin(0.5);
-    this.coin = this.add.image(0, 0, 'coin').setScale(1.2);
-    this.gold = this.add
-      .text(0, 0, '', { ...bold, fontSize: 25, color: '#ffe08a' })
-      .setStroke('#17130f', 5)
-      .setOrigin(1, 0.5);
-    this.message = this.add.text(0, 0, '', { ...bold, fontSize: 32 }).setStroke('#17130f', 6).setOrigin(0.5).setAlpha(0);
+    this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0);
+    addImage(this, 'uiStatus', 214, 70);
+    addImage(this, 'uiPortrait', 68, 68);
+    this.hp = new StatBar(this, 130, 24, 268, 24, COLORS.hp, 'HP');
+    this.mp = new StatBar(this, 130, 57, 268, 19, COLORS.mp, 'MP');
+    this.exp = new StatBar(this, 130, 86, 268, 14, COLORS.exp, 'EXP');
+    this.level = this.label(68, 114, 19, '#ffe6a6').setOrigin(0.5);
+    this.miniMap = new MiniMap(this, this.world);
+
+    this.bar = addImage(this, 'uiBar');
+    this.coin = addImage(this, 'coin').setScale(1);
+    this.gold = this.label(0, 0, 22, '#ffe08a').setOrigin(0, 0.5);
+    this.status = this.label(0, 0, 17, '#dfe5ee').setOrigin(0, 0.5);
+    this.message = this.label(0, 0, 32, '#ffffff').setOrigin(0.5).setAlpha(0);
 
     this.joystick = new VirtualJoystick(this, this.controls.touch.stick);
-    this.attackButton = new ActionButton(this, 72, COLORS.attack, '공격', touch ? '' : 'Space');
-    this.skillButton = new ActionButton(this, 50, COLORS.skill, PIERCING_SHOT.name, `MP ${PIERCING_SHOT.mpCost}`, () =>
-      this.controls.pressSkill(),
-    );
-    this.autoButton = new ActionButton(this, 42, COLORS.auto, '자동', '', () => {
-      this.world.player.autoAttack = !this.world.player.autoAttack;
+    this.attackButton = new ActionButton(this, 'uiAttack', touch ? '' : 'Space');
+    this.skillButton = new ActionButton(this, 'uiSkill', `${PIERCING_SHOT.name} MP${PIERCING_SHOT.mpCost}`, () => this.controls.pressSkill());
+    this.autoButton = new ActionButton(this, 'uiAutoOn', '자동 ON', () => {
+      player.autoAttack = !player.autoAttack;
     });
+
+    this.character = new CharacterPanel(this, player);
+    this.settings = new SettingsPanel(this, (open) => {
+      this.releaseAll();
+      (this.scene.get('Game') as GameScene).paused = open;
+    });
+    this.menuButtons = [
+      new ActionButton(this, 'uiMenuCharacter', '캐릭터', () => this.character.open()),
+      new ActionButton(this, 'uiMenuSettings', '설정', () => this.settings.open()),
+    ];
+    if (this.scale.fullscreen.available) {
+      this.menuButtons.push(new ActionButton(this, 'uiMenuFullscreen', '전체화면'));
+      // 브라우저는 손을 떼는 순간에만 전체화면 전환을 허용한다.
+      this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+        if ((over[0] as Phaser.GameObjects.Image | undefined)?.texture?.key === 'uiMenuFullscreen') this.scale.toggleFullscreen();
+      });
+      this.scale.on(Phaser.Scale.Events.FULLSCREEN_FAILED, () => this.toast('이 화면에서는 전체화면을 쓸 수 없습니다', '#c9d6e8'), this);
+    }
     this.death = new DeathOverlay(this, () => {
       this.world.revivePlayer();
       this.death.hide();
@@ -79,23 +111,31 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
+  /** 고해상도에서도 선명하도록 두 배로 그려 절반으로 줄인 글자 */
+  private label(x: number, y: number, size: number, color: string): Phaser.GameObjects.Text {
+    return this.add
+      .text(x, y, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: size * 2, color })
+      .setStroke('#120d0c', 8)
+      .setScale(0.5);
+  }
+
   update(): void {
     const { player } = this.world;
-    this.hp.update(102, 22, 270, player.hp, player.maxHp);
-    this.mp.update(102, 56, 220, player.mp, player.stats.maxMp);
-    this.exp.update(4, this.scale.height - 20, this.scale.width - 8, player.exp, expToNext(player.level));
-    this.level.setText(`Lv\n${player.level}`);
-    this.gold.setText(`${player.gold}냥`);
+    this.hp.update(player.hp, player.maxHp);
+    this.mp.update(player.mp, player.stats.maxMp);
+    this.exp.update(player.exp, expToNext(player.level));
+    setText(this.level, `Lv.${player.level}`);
+    setText(this.gold, `${player.gold.toLocaleString()} 냥`);
+    setText(this.status, `공격 ${player.stats.attack}   방어 ${player.stats.defense}`);
+    this.miniMap.update();
+    this.character.update();
 
     this.joystick.update();
-    this.controls.touch.attack = this.attackButton.held;
-    void this.skillButton.held;
-    void this.autoButton.held;
+    this.controls.touch.attack = this.attackButton.update();
+    for (const b of [this.skillButton, this.autoButton, ...this.menuButtons]) b.update();
     this.skillButton.setCooldown(player.skillCooldown, PIERCING_SHOT.cooldown);
-    this.skillButton.setStyle(COLORS.skill, player.mp >= PIERCING_SHOT.mpCost ? 0.85 : 0.3);
-    this.autoButton.setStyle(
-      player.autoAttack ? COLORS.auto : COLORS.ink, player.autoAttack ? 0.9 : 0.6, player.autoAttack ? 'ON' : 'OFF',
-    );
+    this.skillButton.setDimmed(player.mp < PIERCING_SHOT.mpCost);
+    this.autoButton.setImage(player.autoAttack ? 'uiAutoOn' : 'uiAutoOff', player.autoAttack ? '자동 ON' : '자동 OFF');
   }
 
   toast(message: string, color: string): void {
@@ -106,6 +146,7 @@ export class UIScene extends Phaser.Scene {
 
   showDeath(): void {
     this.releaseAll();
+    this.character.close();
     this.death.show();
   }
 
@@ -115,16 +156,25 @@ export class UIScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    const { width, height } = this.scale;
-    this.badge.setPosition(52, 50);
-    this.level.setPosition(52, 50);
-    this.coin.setPosition(width - 34, 40);
-    this.gold.setPosition(width - 56, 40);
-    this.message.setPosition(width / 2, height * 0.24);
+    const { width, height } = viewSize(this);
+    const cx = width / 2;
+    const barY = height - 44;
+    this.vignette.setDisplaySize(width, height);
+    this.miniMap.setPosition(width - 116, 72);
+    this.bar.setPosition(cx, barY);
+    this.coin.setPosition(cx - 244, barY);
+    this.gold.setPosition(cx - 224, barY);
+    this.status.setPosition(cx - 108, barY);
+    this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
+    this.message.setPosition(cx, height * 0.24);
     this.joystick.layout(height);
     this.attackButton.setPosition(width - 118, height - 128);
     this.skillButton.setPosition(width - 252, height - 98);
     this.autoButton.setPosition(width - 72, height - 262);
-    this.death.layout(width, height);
+    for (const p of [this.character, this.settings, this.death]) p.layout(width, height);
   }
+}
+
+function setText(target: Phaser.GameObjects.Text, value: string): void {
+  if (target.text !== value) target.setText(value);
 }

@@ -9,6 +9,8 @@ export const PLAYER = {
   attackAnimTime: 0.3,
   arrowSpeed: 15,
   arrowRadius: 0.12,
+  critChance: 0.15,
+  critRate: 1.6,
   invulnerableTime: 0.35,
   /** 이 시간 동안 피격이 없으면 빠르게 회복한다 */
   outOfCombatDelay: 5,

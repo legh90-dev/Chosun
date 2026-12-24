@@ -1,6 +1,6 @@
 /**
  * 실제 브라우저에서 키보드/터치로 게임을 조작해 보는 검증 스크립트.
- * 사용법: npm run build && npm run test:e2e           전체를 동시에 실행
+ * 사용법: npm run build && npm run test:e2e           전체 실행
  *         node tests/e2e/smoke.mjs hunt               한 묶음만 실행
  * playwright와 Chromium이 필요하다. 스크린샷은 test-output/에 저장된다.
  */
@@ -10,18 +10,23 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art'];
 const part = process.argv[2];
 
 if (!part) {
-  // 묶음끼리 서로 의존하지 않으므로 각자 별도 프로세스와 포트에서 동시에 돌린다.
-  const codes = await Promise.all(
-    PARTS.map((name) => new Promise((resolve) => {
-      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: 'inherit' });
-      child.on('close', resolve);
-    })),
-  );
-  const bad = PARTS.filter((_, i) => codes[i] !== 0);
+  // 묶음끼리 서로 의존하지 않으므로 별도 프로세스와 포트에서 돌린다.
+  // GPU 없이 그리는 환경에서는 화면마다 CPU를 많이 쓰므로 세 개까지만 동시에 실행한다.
+  const queue = [...PARTS];
+  const codes = {};
+  const worker = async () => {
+    for (let name = queue.shift(); name; name = queue.shift()) {
+      codes[name] = await new Promise((resolve) => {
+        spawn(process.execPath, [fileURLToPath(import.meta.url), name], { stdio: 'inherit' }).on('close', resolve);
+      });
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const bad = PARTS.filter((name) => codes[name] !== 0);
   console.log(bad.length ? `실패한 묶음: ${bad.join(', ')}` : '모두 통과');
   process.exit(bad.length ? 1 : 0);
 }
@@ -49,9 +54,10 @@ const PROD_URL = `http://127.0.0.1:${port}/?debug`;
 const browser = await chromium.launch();
 
 const errors = [];
-async function open(url, options) {
+async function open(url, options, prepare) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
+  await prepare?.(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url);
@@ -69,6 +75,7 @@ const state = (page) =>
       serial: p.animSerial, skillCooldown: p.skillCooldown, monsters: world.monsters.length,
     };
   });
+const fps = (page) => page.evaluate(() => Math.round(window.__game.loop.actualFps));
 /** 전투 간섭 없이 조작만 확인하기 위해 주인공을 시작 지점에 두고 몬스터를 치운다. */
 const calm = (page) =>
   page.evaluate(() => {
@@ -217,7 +224,10 @@ try {
     const fit = await mobile.evaluate(() => {
       const r = document.querySelector('canvas').getBoundingClientRect();
       const sc = window.__game.scale;
-      return { w: r.width, h: r.height, k: r.width / sc.width, gw: sc.width, gh: sc.height };
+      // 고해상도 화면에서는 캔버스가 기준 크기(높이 720)보다 크게 그려진다
+      const rs = window.__game.scene.getScene('UI').cameras.main.zoom;
+      const [gw, gh] = [sc.width / rs, sc.height / rs];
+      return { w: r.width, h: r.height, k: r.width / gw, gw, gh, rs };
     });
     check('모바일 화면을 여백 없이 채운다', Math.abs(fit.w - 844) < 2 && Math.abs(fit.h - 390) < 2, `게임 해상도 ${fit.gw | 0}x${fit.gh | 0}`);
     await calm(mobile);
@@ -234,17 +244,17 @@ try {
     await touch('touchStart', [[1, 290, 500], attack]);
     // 기기 속도와 무관하게, 누르고 있는 동안 연속으로 두 발 이상 나가는지 본다.
     await mobile
-      .waitForFunction((n) => window.__game.scene.getScene('Game').world.player.animSerial >= n, s0.serial + 2, { timeout: 4000 })
+      .waitForFunction((n) => window.__game.scene.getScene('Game').world.player.animSerial >= n, s0.serial + 2, { timeout: 8000 })
       .catch(() => {});
     await mobile.screenshot({ path: `${OUT}/06-mobile-multitouch.png` });
     s1 = await state(mobile);
     check('조이스틱 이동과 공격 버튼을 동시에 누를 수 있다', s1.sx > s0.sx + 60 && s1.serial >= s0.serial + 2,
-      `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회`);
+      `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회, ${await fps(mobile)}fps`);
     // CDP에서는 남은 손가락만 담은 touchMove가 나머지 손가락을 뗀 것으로 처리된다.
     await touch('touchMove', [[1, 290, 500]]);
     await mobile.waitForTimeout(400);
     s0 = await state(mobile);
-    await mobile.waitForTimeout(700);
+    await mobile.waitForTimeout(1000);
     s1 = await state(mobile);
     check('공격 버튼만 떼면 공격은 멈추고 이동은 이어진다', s1.serial === s0.serial && s1.sx > s0.sx + 20);
     await touch('touchStart', [[1, 290, 500], skill]);
@@ -274,6 +284,68 @@ try {
     const tablet = await open(PROD_URL, { viewport: { width: 1024, height: 768 } });
     await tablet.screenshot({ path: `${OUT}/07-tablet.png` });
     await tablet.context().close();
+  }
+  if (part === 'art') {
+    const size = { viewport: { width: 1280, height: 720 } };
+    const inspect = (page) => page.evaluate(() => {
+      const { textures, scene } = window.__game;
+      const game = scene.getScene('Game');
+      const drawn = Object.keys(textures.list).filter((k) => textures.get(k).getSourceImage().tagName === 'CANVAS');
+      return {
+        drawn, gear: game.playerView.gear.length,
+        shown: game.forest.scenery.filter((s) => s.image.visible).length, total: game.forest.scenery.length,
+        frames: ['archer', 'hornBow', 'dhole', 'wraith', 'dokkaebi'].map((k) => textures.get(k).frameTotal - 1),
+      };
+    });
+    const requests = [];
+    const page = await open(PROD_URL, size, (p) => p.on('request', (r) => r.url().includes('/assets/') && requests.push(r.url())));
+    await page.waitForTimeout(1500);
+    const art = await inspect(page);
+    // 지면 타일, 글꼴, 이름표, 미니맵은 원래 실행 중에 그린다
+    const generated = /^(grass\d|path|water|bridge|num-.*|name-.*|minimap|__.*|[0-9a-f-]{36})$/;
+    const missing = art.drawn.filter((k) => !generated.test(k));
+    check('모든 그래픽이 이미지 파일로 적용된다', missing.length === 0, missing.join(', ') || `이미지 요청 ${requests.length}건`);
+    check('같은 이미지를 두 번 불러오지 않는다', new Set(requests).size === requests.length);
+    check('캐릭터 시트가 8방향 x 32칸 규격이다', art.frames.every((n) => n === 256));
+    check('화면 밖 배경은 그리지 않는다', art.shown < art.total * 0.4, `${art.shown} / ${art.total}개 표시`);
+
+    // 메뉴: 캐릭터 창은 게임이 계속되고, 설정 창은 멈춘다
+    await page.mouse.click(712, 674);
+    await page.waitForTimeout(250);
+    const isOpen = (name) => page.evaluate((n) => window.__game.scene.getScene('UI')[n].isOpen, name);
+    check('캐릭터 창이 열린다', await isOpen('character'));
+    await page.screenshot({ path: `${OUT}/08-character-panel.png` });
+    await page.mouse.click(20, 360);
+    await page.waitForTimeout(150);
+    check('바깥을 누르면 창이 닫힌다', !(await isOpen('character')));
+    await page.mouse.click(792, 674);
+    await page.waitForTimeout(250);
+    const mp = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.mp);
+    await page.evaluate(() => (window.__game.scene.getScene('Game').world.player.mp = 5));
+    await page.waitForTimeout(600);
+    check('설정 창이 열리면 게임이 멈춘다', (await isOpen('settings')) && (await mp()) === 5);
+    await page.screenshot({ path: `${OUT}/09-settings-panel.png` });
+    await page.mouse.click(640, 498);
+    await page.waitForTimeout(600);
+    check('계속하기를 누르면 다시 진행된다', !(await isOpen('settings')) && (await mp()) > 5);
+    await page.context().close();
+
+    // 이미지가 하나도 없어도 임시 그래픽으로 실행된다
+    const normalErrors = errors.splice(0);
+    const bare = await open(PROD_URL, size, (p) => p.route(/\.webp/, (r) => r.fulfill({ status: 404, body: '' })));
+    const none = await inspect(bare);
+    check('이미지가 모두 없어도 게임이 실행된다', none.drawn.includes('archer') && none.drawn.includes('pine0') && none.gear === 0);
+    const b0 = await state(bare);
+    await bare.keyboard.down('d');
+    const moved = await bare
+      .waitForFunction((x) => { const { pos } = window.__game.scene.getScene('Game').world.player; return (pos.x - pos.y) * 48 > x + 10; }, b0.sx, { timeout: 5000 })
+      .then(() => true, () => false);
+    await bare.keyboard.up('d');
+    check('임시 그래픽 상태에서도 조작된다', moved);
+    await bare.screenshot({ path: `${OUT}/10-fallback.png` });
+    check('임시 그래픽 실행 중 스크립트 오류가 없다', errors.every((e) => /404|Failed to (load|process)/i.test(e)), errors.find((e) => !/404|Failed to/i.test(e)) ?? '');
+    errors.splice(0, errors.length, ...normalErrors);
+    await bare.context().close();
   }
 
   check('브라우저 오류가 없다', errors.length === 0, errors.slice(0, 3).join(' | '));

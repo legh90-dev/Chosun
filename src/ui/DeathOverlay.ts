@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { COLORS, FONT } from './theme';
+import { addImage } from '../assets/textures';
+import { FONT } from './theme';
 
 export class DeathOverlay {
   private readonly root: Phaser.GameObjects.Container;
@@ -16,9 +17,7 @@ export class DeathOverlay {
     const note = scene.add
       .text(0, -30, '경험치와 골드는 그대로 유지됩니다', { ...style, fontSize: 21, color: '#c9b894' })
       .setOrigin(0.5);
-    const button = scene.add
-      .rectangle(0, 52, 260, 76, COLORS.attack)
-      .setStrokeStyle(3, COLORS.frame)
+    const button = addImage(scene, 'uiButton', 0, 52)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => {
         // 화면이 나타나는 도중의 연타로 바로 부활하지 않게 한다.

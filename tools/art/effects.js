@@ -1,0 +1,34 @@
+import { EFFECTS } from '/src/assets/manifest/effects.ts';
+import { grad, render } from './kit.js';
+import { capsule, ellipse, glow, lerp, poly, rng, smooth, stroke, vol, sin, cos, PI, abs } from './paint.js';
+
+const shaft = (g, x0, x1, w) => { stroke(g, poly([[x0, 0], [x1, 0]], false), '#2a160c', w + 1.4); stroke(g, poly([[x0, -0.3], [x1, -0.3]], false), '#e8cf9a', w); g.fillStyle = '#eef4fa'; g.fill(poly([[x1 + 9, 0], [x1 - 1, -3.4], [x1 + 1.5, 0], [x1 - 1, 3.4]])); for (const s of [-1, 1]) { g.fillStyle = s < 0 ? '#e4525a' : '#b52f3a'; g.fill(poly([[x0 - 3, s * 4], [x0 + 9, s * 3.4], [x0 + 13, 0], [x0, 0]])); } };
+const star = (g, n, r0, r1, w, color, seed) => { const r = rng(seed); g.fillStyle = color; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + (r() - 0.5) * 0.4, l = r1 * (0.55 + r() * 0.45), p = w * (0.6 + r() * 0.7); g.fill(poly([[cos(a) * l, sin(a) * l], [cos(a + 1.57) * p, sin(a + 1.57) * p], [cos(a + 3.14) * r0, sin(a + 3.14) * r0], [cos(a - 1.57) * p, sin(a - 1.57) * p]])); } };
+const ringBand = (g, rx, ry, color, w, blur) => { g.shadowColor = color; g.shadowBlur = blur * 3; stroke(g, ellipse(0, 0, rx, ry), color, w); stroke(g, ellipse(0, 0, rx, ry), color, w * 0.6); g.shadowBlur = 0; };
+
+const DRAW = {
+  arrow(g) { g.fillStyle = grad(g, [[0, 'rgba(190,225,255,0)'], [1, 'rgba(215,238,255,.75)']], -48, 0, 22, 0); g.fill(poly([[-48, 0], [22, -3.2], [22, 3.2]])); shaft(g, 2, 36, 1.8); },
+  piercingArrow(g) {
+    g.fillStyle = grad(g, [[0, 'rgba(255,120,30,0)'], [0.6, 'rgba(255,150,40,.55)'], [1, 'rgba(255,214,110,.95)']], -95, 0, 74, 0);
+    for (const s of [-1, 1]) g.fill(smooth([[-95, s * 3], [-30, s * 21], [40, s * 19], [88, 0], [30, s * 5], [-30, s * 5]]));
+    g.fillStyle = grad(g, [[0, 'rgba(255,240,200,0)'], [1, 'rgba(255,252,232,1)']], -90, 0, 70, 0); g.fill(poly([[-90, 0], [70, -4.5], [92, 0], [70, 4.5]]));
+    glow(g, 66, 0, 27, 'rgba(255,220,130,.85)'); shaft(g, 20, 76, 2.6);
+  },
+  ghostFire(g) { glow(g, 0, 0, 30, 'rgba(60,130,255,.7)'); for (const [r, c] of [[15, 'rgba(70,160,255,.8)'], [10, 'rgba(140,220,255,.95)'], [5.5, '#f2feff']]) { g.fillStyle = c; g.fill(smooth([[0, -r * 1.65], [r * 0.7, -r * 0.3], [r * 0.85, r * 0.5], [0, r], [-r * 0.85, r * 0.5], [-r * 0.45, -r * 0.4]])); } g.fillStyle = '#1b2f6b'; for (const s of [-1, 1]) g.fill(ellipse(s * 4, 1, 1.7, 2.4)); },
+  coin(g) { vol(g, ellipse(0, 0, 10, 10), '#e0a83a', 4, { shade: 'rgba(90,40,0,.7)', light: 'rgba(255,250,200,.9)' }); stroke(g, ellipse(0, 0, 7.6, 7.6), '#8a5a14', 0.9); g.fillStyle = '#5a3a10'; g.fillRect(-2.8, -2.8, 5.6, 5.6); for (const [x, y] of [[0, -5.3], [0, 5.3], [-5.3, 0], [5.3, 0]]) { g.fillStyle = '#8a5a14'; g.fill(ellipse(x, y, 1.1, 1.1)); } },
+  expOrb(g) { glow(g, 0, 0, 15, 'rgba(90,230,140,.75)'); glow(g, 0, 0, 8, 'rgba(200,255,190,1)'); star(g, 4, 0, 12, 1.3, 'rgba(255,255,255,.95)', 2); g.fillStyle = '#fff'; g.fill(ellipse(0, 0, 3, 3)); },
+  actorShadow(g) { g.scale(1, 0.5); g.fillStyle = grad(g, [[0, 'rgba(4,8,12,.62)'], [0.5, 'rgba(4,8,12,.4)'], [1, 'rgba(4,8,12,0)']], 0, 0, 0, 0, 32); g.fillRect(-32, -32, 64, 64); },
+  playerRing(g) { ringBand(g, 35, 17, 'rgba(255,214,120,.65)', 1.5, 4); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; g.fillStyle = 'rgba(255,232,170,.95)'; g.fill(ellipse(cos(a) * 35, sin(a) * 17, 2.6, 1.7)); } },
+  glow(g) { glow(g, 0, 0, 32, 'rgba(255,255,255,.55)'); glow(g, 0, 0, 16, 'rgba(255,255,255,.9)'); },
+  spark(g) { g.fillStyle = grad(g, [[0, 'rgba(255,255,255,0)'], [0.75, '#ffffff'], [1, 'rgba(255,255,255,0)']], -20, 0, 20, 0); g.fill(poly([[-20, 0], [10, -2.6], [20, 0], [10, 2.6]])); },
+  hitBurst(g) { glow(g, 0, 0, 40, 'rgba(255,200,110,.6)'); star(g, 11, 5, 45, 3.2, 'rgba(255,206,110,.95)', 4); star(g, 7, 4, 32, 3.2, '#fffbe6', 9); glow(g, 0, 0, 15, 'rgba(255,255,255,1)'); },
+  critBurst(g) { glow(g, 0, 0, 74, 'rgba(255,90,40,.6)'); star(g, 17, 8, 73, 5, 'rgba(255,92,40,.95)', 14); star(g, 12, 7, 58, 5, 'rgba(255,196,70,1)', 19); star(g, 7, 6, 42, 5, '#fffdf0', 24); ringBand(g, 46, 46, 'rgba(255,190,90,.7)', 2, 5); glow(g, 0, 0, 24, 'rgba(255,255,255,1)'); },
+  smoke(g) { const r = rng(6); for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 17, s = 8 + r() * 9; glow(g, cos(a) * d, sin(a) * d, s, `rgba(${220 + r() * 35 | 0},${225 + r() * 30 | 0},255,.32)`); } },
+  shockRing(g) { ringBand(g, 78, 37, 'rgba(255,206,110,.9)', 5, 9); ringBand(g, 70, 32, 'rgba(255,250,225,.9)', 1.6, 4); },
+  pillar(g) { g.fillStyle = grad(g, [[0, 'rgba(255,226,140,0)'], [0.75, 'rgba(255,214,110,.55)'], [1, 'rgba(255,240,190,.9)']], 0, -130, 0, 118); g.fill(poly([[-22, -130], [22, -130], [42, 112], [0, 124], [-42, 112]])); g.globalCompositeOperation = 'destination-in'; g.fillStyle = grad(g, [[0, 'rgba(0,0,0,0)'], [0.3, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']], -46, 0, 46, 0); g.fillRect(-60, -130, 120, 260); g.globalCompositeOperation = 'source-over'; const r = rng(3); for (let i = 0; i < 26; i++) glow(g, (r() - 0.5) * 70, (r() - 0.5) * 230, 2 + r() * 5, 'rgba(255,250,215,.95)'); },
+  crack(g) { const r = rng(8); g.scale(1, 0.5); glow(g, 0, 0, 74, 'rgba(20,12,10,.6)'); for (let i = 0; i < 10; i++) { let a = i * 0.628 + r() * 0.3, x = 0, y = 0; const p = [[0, 0]]; for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 0.8; x += cos(a) * 14; y += sin(a) * 14; p.push([x, y]); } stroke(g, poly(p, false), 'rgba(12,8,8,.85)', 5); stroke(g, poly(p, false), 'rgba(255,150,60,.75)', 1.6); } },
+  leaf(g) { vol(g, smooth([[-7, 0], [0, -4], [7, 0], [0, 4]]), '#c8642c', 2); stroke(g, poly([[-7, 0], [6, 0]], false), 'rgba(90,30,10,.7)', 0.6); },
+  glint(g) { g.fillStyle = grad(g, [[0, 'rgba(220,250,255,0)'], [0.5, 'rgba(235,252,255,.95)'], [1, 'rgba(220,250,255,0)']], -24, 0, 24, 0); g.fill(ellipse(0, 0, 24, 1.8)); g.fill(ellipse(0, 0, 3, 5)); },
+  vignette(g, w, h) { g.scale(w / 2, h / 2); g.fillStyle = grad(g, [[0, 'rgba(6,10,20,0)'], [0.62, 'rgba(6,10,20,0)'], [1, 'rgba(6,10,20,.62)']], 0, 0, 0, 0, 1.42); g.fillRect(-1, -1, 2, 2); },
+};
+export const build = async () => render(EFFECTS, DRAW);

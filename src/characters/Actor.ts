@@ -1,6 +1,6 @@
 import type { Vec2 } from '../systems/math';
 
-export type ActorAnim = 'idle' | 'walk' | 'windup' | 'strike' | 'shoot' | 'hit' | 'death';
+export type ActorAnim = 'idle' | 'walk' | 'windup' | 'strike' | 'shoot' | 'skill' | 'hit' | 'death';
 
 /** 주인공과 몬스터가 화면에 그려지기 위해 공통으로 제공하는 상태 */
 export interface Actor {

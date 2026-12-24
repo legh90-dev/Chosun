@@ -2,6 +2,7 @@ import { Player } from '../characters/Player';
 import { rollDamage } from '../combat/damage';
 import { tryBasicAttack, trySkill } from '../combat/PlayerCombat';
 import type { Projectile } from '../combat/Projectile';
+import { PLAYER } from '../data/player';
 import type { GameMap } from '../data/forestMap';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
@@ -18,7 +19,7 @@ export interface PlayerIntent {
 
 /** 화면 연출(숫자, 흔들림, 알림)을 위해 Scene에 전달하는 사건 */
 export type WorldEvent =
-  | { type: 'damage'; target: 'monster' | 'player'; pos: Vec2; amount: number }
+  | { type: 'damage'; target: 'monster' | 'player'; pos: Vec2; amount: number; crit: boolean; dir: Vec2 }
   | { type: 'monsterDeath'; monster: Monster }
   | { type: 'pickup'; kind: DropKind; amount: number }
   | { type: 'levelUp'; level: number }
@@ -124,9 +125,10 @@ export class World {
   }
 
   private damageMonster(m: Monster, shot: Projectile): void {
-    const amount = rollDamage(shot.attack, m.def.defense, this.rand);
+    const crit = this.rand() < PLAYER.critChance;
+    const amount = rollDamage(shot.attack * (crit ? PLAYER.critRate : 1), m.def.defense, this.rand);
     const died = m.takeDamage(amount, shot.dir, this.map.collision);
-    this.events.push({ type: 'damage', target: 'monster', pos: { ...m.pos }, amount });
+    this.events.push({ type: 'damage', target: 'monster', pos: { ...m.pos }, amount, crit, dir: shot.dir });
     if (!died) return;
     this.events.push({ type: 'monsterDeath', monster: m });
     const [min, max] = m.def.gold;
@@ -143,7 +145,7 @@ export class World {
     const { player } = this;
     const amount = rollDamage(attack, player.stats.defense, this.rand);
     if (!player.takeDamage(amount)) return;
-    this.events.push({ type: 'damage', target: 'player', pos: { ...player.pos }, amount });
+    this.events.push({ type: 'damage', target: 'player', pos: { ...player.pos }, amount, crit: false, dir: { x: 0, y: 0 } });
     if (!player.alive) this.events.push({ type: 'playerDeath' });
   }
 

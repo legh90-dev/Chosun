@@ -22,6 +22,7 @@ export class Player implements Actor {
   hitSerial = 0;
   private moving = false;
   private shootTimer = 0;
+  private usingSkill = false;
   private hitTimer = 0;
   private invulnerable = 0;
   private sinceHit = Infinity;
@@ -40,7 +41,7 @@ export class Player implements Actor {
 
   get anim(): ActorAnim {
     if (!this.alive) return 'death';
-    if (this.shootTimer > 0) return 'shoot';
+    if (this.shootTimer > 0) return this.usingSkill ? 'skill' : 'shoot';
     if (this.hitTimer > 0) return 'hit';
     return this.moving ? 'walk' : 'idle';
   }
@@ -73,7 +74,8 @@ export class Player implements Actor {
     this.mp = Math.min(this.stats.maxMp, this.mp + PLAYER.mpRegenPerSec * dt);
   }
 
-  beginShoot(aim: Vec2): void {
+  beginShoot(aim: Vec2, skill = false): void {
+    this.usingSkill = skill;
     this.facing = { ...aim };
     this.shootTimer = PLAYER.attackAnimTime;
     this.animSerial++;

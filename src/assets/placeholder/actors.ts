@@ -1,4 +1,4 @@
-import { COLUMNS, COLUMN_COUNT, DIRS, FOOT_X, FOOT_Y, FRAME } from './sheetLayout';
+import { DIRS, FOOT_X, FOOT_Y, FRAME, SHEET_COLUMNS, SLOTS, SLOTS_PER_DIR } from '../sheetLayout';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -21,43 +21,48 @@ interface Pose {
 
 type DrawPose = (c: Ctx, p: Pose) => void;
 
-function poseFor(dir: number, col: number): Pose {
+/** 임시 그래픽은 96px 기준으로 그려졌으므로 새 프레임에 맞춰 키운다 */
+const SCALE = 1.45;
+
+function poseFor(dir: number, slot: number): Pose {
   const angle = dir * (Math.PI / 4);
   const pose: Pose = {
     fx: Math.cos(angle), fy: Math.sin(angle) * 0.5, front: Math.sin(angle) > -0.1,
     stride: 0, bob: 0, attack: -1, hit: false, fall: 0,
   };
-  if (col >= COLUMNS.death) pose.fall = (col - COLUMNS.death + 1) / 4;
-  else if (col === COLUMNS.hit) pose.hit = true;
-  else if (col >= COLUMNS.attack) pose.attack = col - COLUMNS.attack;
-  else if (col >= COLUMNS.walk) {
-    pose.stride = [1, 0, -1, 0][col - COLUMNS.walk];
-    pose.bob = pose.stride === 0 ? -2 : 0;
-  } else pose.bob = col === 1 ? -1.5 : 0;
+  if (slot >= SLOTS.death.from) pose.fall = (slot - SLOTS.death.from + 1) / SLOTS.death.count;
+  else if (slot >= SLOTS.hit.from) pose.hit = true;
+  else if (slot >= SLOTS.skill.from) pose.attack = Math.floor((slot - SLOTS.skill.from) / 2);
+  else if (slot >= SLOTS.attack.from) pose.attack = [0, 0, 0, 1, 2, 2][slot - SLOTS.attack.from];
+  else if (slot >= SLOTS.walk.from) {
+    pose.stride = Math.cos(((slot - SLOTS.walk.from) / SLOTS.walk.count) * Math.PI * 2);
+    pose.bob = -2 * (1 - Math.abs(pose.stride));
+  } else pose.bob = slot === 1 || slot === 2 ? -1.5 : 0;
   return pose;
 }
 
 function drawSheet(c: Ctx, draw: DrawPose): void {
-  for (let dir = 0; dir < DIRS; dir++) {
-    for (let col = 0; col < COLUMN_COUNT; col++) {
-      const pose = poseFor(dir, col);
-      c.save();
-      c.beginPath();
-      c.rect(col * FRAME, dir * FRAME, FRAME, FRAME);
-      c.clip();
-      c.translate(col * FRAME + FOOT_X, dir * FRAME + FOOT_Y);
-      if (pose.hit) c.translate(-pose.fx * 4, -pose.fy * 4);
-      if (pose.fall > 0) {
-        // 바라보던 반대쪽으로 넘어진다. 눕힌 몸이 칸 밖으로 잘리지 않게 가운데로 옮긴다.
-        c.translate((pose.fx >= 0 ? 1 : -1) * pose.fall * 32, 0);
-        c.rotate((pose.fx >= 0 ? -1 : 1) * pose.fall * 1.35);
-        c.scale(1, 1 - pose.fall * 0.2);
-      }
-      c.lineJoin = 'round';
-      c.lineCap = 'round';
-      draw(c, pose);
-      c.restore();
+  for (let i = 0; i < DIRS * SLOTS_PER_DIR; i++) {
+    const pose = poseFor(Math.floor(i / SLOTS_PER_DIR), i % SLOTS_PER_DIR);
+    const x = (i % SHEET_COLUMNS) * FRAME;
+    const y = Math.floor(i / SHEET_COLUMNS) * FRAME;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, FRAME, FRAME);
+    c.clip();
+    c.translate(x + FOOT_X, y + FOOT_Y);
+    c.scale(SCALE, SCALE);
+    if (pose.hit) c.translate(-pose.fx * 4, -pose.fy * 4);
+    if (pose.fall > 0) {
+      // 바라보던 반대쪽으로 넘어진다. 눕힌 몸이 칸 밖으로 잘리지 않게 가운데로 옮긴다.
+      c.translate((pose.fx >= 0 ? 1 : -1) * pose.fall * 32, 0);
+      c.rotate((pose.fx >= 0 ? -1 : 1) * pose.fall * 1.35);
+      c.scale(1, 1 - pose.fall * 0.2);
     }
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    draw(c, pose);
+    c.restore();
   }
 }
 

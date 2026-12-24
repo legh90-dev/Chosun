@@ -1,5 +1,5 @@
-import { TILE_H, TILE_W } from '../systems/iso';
-import { seededRandom } from '../systems/math';
+import { TILE_H, TILE_W } from '../../systems/iso';
+import { seededRandom } from '../../systems/math';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -209,7 +209,103 @@ const expOrb = (c: Ctx) => {
 
 const actorShadow = (c: Ctx) => blob(c, 28, 13, 26, 11, 'rgba(8,16,8,.36)');
 
+const tuft = (w: number, h: number, color: string) => (c: Ctx) => {
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  for (let i = -3; i <= 3; i++) {
+    c.beginPath();
+    c.moveTo(w / 2 + i * 2, h - 6);
+    c.lineTo(w / 2 + (i * w) / 8, h * (0.2 + Math.abs(i) * 0.1));
+    c.stroke();
+  }
+};
+
+/** 3x3 타일 크기의 건물 자리 */
+const building = (w: number, h: number, foot: number) => (c: Ctx) => {
+  const face = (pts: number[], fill: string) => {
+    c.beginPath();
+    for (let i = 0; i < pts.length; i += 2) c.lineTo(w / 2 + pts[i], foot + pts[i + 1]);
+    c.fillStyle = fill;
+    c.fill();
+  };
+  void h;
+  face([-144, 0, 0, 72, 0, -40, -144, -110], '#8a7355');
+  face([144, 0, 0, 72, 0, -40, 144, -110], '#6b5842');
+  face([-170, -100, 0, -15, 170, -100, 0, -190], '#474b52');
+};
+
+const radial = (c: Ctx, r: number, squash: number, stops: [number, string][]) => {
+  c.save();
+  c.scale(1, squash);
+  const g = c.createRadialGradient(r, r, 0, r, r, r);
+  for (const [at, color] of stops) g.addColorStop(at, color);
+  c.fillStyle = g;
+  c.fillRect(0, 0, r * 2, r * 2);
+  c.restore();
+};
+const softGlow = (c: Ctx) => radial(c, 32, 1, [[0, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
+const spark = (c: Ctx) => {
+  c.fillStyle = '#ffffff';
+  c.fillRect(2, 4, 36, 2);
+};
+const ring = (c: Ctx) => {
+  const { width: w, height: h } = c.canvas;
+  c.strokeStyle = '#ffe2a0';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.ellipse(w / 2, h / 2, w / 2 - 4, h / 2 - 3, 0, 0, 7);
+  c.stroke();
+};
+const burst = (c: Ctx) => {
+  const r = c.canvas.width / 2;
+  c.strokeStyle = '#fff2c8';
+  c.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    c.beginPath();
+    c.moveTo(r + Math.cos(a) * r * 0.2, r + Math.sin(a) * r * 0.2);
+    c.lineTo(r + Math.cos(a) * r * 0.85, r + Math.sin(a) * r * 0.85);
+    c.stroke();
+  }
+};
+const pillar = (c: Ctx) => {
+  const { width: w, height: h } = c.canvas;
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(255,230,160,0)');
+  g.addColorStop(1, 'rgba(255,230,160,.6)');
+  c.fillStyle = g;
+  c.fillRect(w * 0.25, 0, w * 0.5, h);
+};
+const leaf = (c: Ctx) => blob(c, 8, 6, 6, 3, '#c0632e');
+const panel = (w: number, h: number) => (c: Ctx) => {
+  c.fillStyle = 'rgba(20,17,16,.8)';
+  c.fillRect(2, 2, w - 4, h - 4);
+  c.strokeStyle = '#b08d4f';
+  c.lineWidth = 2;
+  c.strokeRect(2, 2, w - 4, h - 4);
+};
+const disc = (size: number, color: string) => (c: Ctx) => {
+  blob(c, size / 2, size / 2, size / 2 - 3, size / 2 - 3, color);
+  c.strokeStyle = '#b08d4f';
+  c.lineWidth = 4;
+  c.stroke();
+};
+
+const rail = (c: Ctx) => {
+  c.strokeStyle = '#6e4a2c';
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(56, 14);
+  c.lineTo(8, 38);
+  c.moveTo(56, 14);
+  c.lineTo(56, 38);
+  c.moveTo(8, 38);
+  c.lineTo(8, 62);
+  c.stroke();
+};
+
 export const draw = {
+  tuft, building, rail, softGlow, spark, ring, burst, pillar, leaf, panel, disc,
   grass0: grass(1, '#5f8140', false),
   grass1: grass(2, '#5b7c3e', false),
   grass2: grass(3, '#628442', true),

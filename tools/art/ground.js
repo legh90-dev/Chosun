@@ -1,0 +1,89 @@
+/** 맵 데이터에서 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
+import { GROUND_CHUNK as K, groundChunkKey } from '/src/assets/manifest/environment.ts';
+import { createForestMap } from '/src/data/forestMap.ts';
+import { ellipse, lerp, mix3, poly, rng, smooth, stroke, vol, sin, cos, PI, abs, max, min } from './paint.js';
+
+const W = K.width * K.columns, H = K.height * K.rows;
+const N = 256, lattice = (() => { const r = rng(99); return Float32Array.from({ length: N * N }, r); })();
+const sstep = (a, b, v) => { const t = max(0, min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = (yi & 255) * N, b = ((yi + 1) & 255) * N, c = xi & 255, d = (xi + 1) & 255;
+  return lerp(lerp(lattice[a + c], lattice[a + d], fx), lerp(lattice[b + c], lattice[b + d], fx), fy);
+}
+const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1 + 5) * 0.3 + noise(x * 4.3 + 3, y * 4.3 + 17) * 0.15;
+
+export async function build() {
+  const map = createForestMap(), S = map.size;
+  const mask = (types) => { const m = Float32Array.from(map.ground, (t) => (types.includes(t) ? 1 : 0)); return (x, y) => { // 타일 중심 사이를 보간해 매끈한 경계를 만든다
+    x = max(0, min(S - 1.001, x - 0.5)); y = max(0, min(S - 1.001, y - 0.5)); const i = x | 0, j = y | 0, fx = x - i, fy = y - j;
+    return lerp(lerp(m[j * S + i], m[j * S + i + 1], fx), lerp(m[(j + 1) * S + i], m[(j + 1) * S + i + 1], fx), fy); }; };
+  // 물은 다리 아래로도 흐르고, 길은 다리에서 끊기지 않는다
+  const water = mask(['water', 'bridge']), path = mask(['path', 'bridge']);
+  const big = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = big.getContext('2d');
+  const img = g.createImageData(W, H), px = img.data;
+  const build3 = map.props.filter((p) => p.type === 'pavilion' || p.type === 'ruin');
+  let o = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++, o += 4) {
+    const wx = i + K.x, wy = j + K.y, gx = (wx / 48 + wy / 24) / 2, gy = (wy / 24 - wx / 48) / 2;
+    const out = max(-gx, -gy, gx - S, gy - S);
+    px[o + 3] = 255;
+    if (out > 3.5) { px[o] = 9; px[o + 1] = 15; px[o + 2] = 13; continue; }
+    const n1 = fbm(gx * 0.32, gy * 0.32), n2 = fbm(gx * 1.4 + 40, gy * 1.4), fine = noise(i * 0.42, j * 0.8), wob = (n2 - 0.5) * 0.75;
+    let c = mix3([52, 72, 34], [98, 112, 46], sstep(0.3, 0.7, n1)); c = mix3(c, [128, 116, 60], sstep(0.56, 0.78, n2) * 0.5); c = mix3(c, [32, 50, 30], sstep(0.5, 0.25, fbm(gx * 0.7 + 90, gy * 0.7)) * 0.65);
+    let shade = 0.84 + fine * 0.32;
+    const w = water(gx + wob, gy + wob * 0.6), p = path(gx + wob * 0.9, gy - wob * 0.7);
+    for (const b of build3) { const d = max(abs(gx - b.tx - 0.5), abs(gy - b.ty - 0.5)); c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
+    if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3([98, 76, 48], [158, 128, 84], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); c = mix3(c, [66, 56, 34], sstep(0.16, 0.36, p) * (1 - e) * 0.6); if (p > 0.6) shade *= 1 - 0.1 * abs(sin(gx * 9 + n1 * 14)); }
+    if (w > 0.1) {
+      c = mix3(c, [70, 58, 40], sstep(0.14, 0.42, w));
+      if (w > 0.46) {
+        const d = sstep(0.46, 0.98, w), rip = noise(i * 0.045 + n2 * 3, j * 0.17 + n1 * 5);
+        c = mix3([74, 96, 78], [22, 58, 70], d); c = mix3(c, [134, 186, 186], sstep(0.68, 0.84, rip) * 0.42); c = mix3(c, [210, 226, 212], sstep(0.535, 0.47, w) * sstep(0.35, 0.65, noise(i * 0.12, j * 0.2)) * 0.75);
+        shade = 0.92 + fine * 0.14;
+      }
+    }
+    const f = sstep(3.3, -0.6, out) * shade * (0.86 + n1 * 0.3);
+    px[o] = c[0] * f + 9 * (1 - f); px[o + 1] = c[1] * f + 15 * (1 - f); px[o + 2] = c[2] * f + 13 * (1 - f);
+  }
+  g.putImageData(img, 0, 0);
+  g.translate(-K.x, -K.y);
+  const I = (x, y) => [(x - y) * 48, (x + y) * 24], r = rng(5);
+  const dab = (x, y) => { const [sx, sy] = I(x, y); return px[(((sy - K.y) | 0) * W + ((sx - K.x) | 0)) * 4 + 1]; };
+
+  // 물체 아래 깔리는 부드러운 그늘
+  for (const p of map.props) {
+    if (p.type === 'rail') continue;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220 }[p.type] ?? 36;
+    g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
+  }
+  // 풀잎
+  for (let i = 0; i < 90000; i++) {
+    const x = r() * S, y = r() * S; if (water(x, y) > 0.2 || path(x, y) > 0.34) continue;
+    const [sx, sy] = I(x, y), base = dab(x, y), k = base / 100, t = r(), c = mix3([44, 62, 26], [150, 160, 74], t * t).map((v) => v * (0.45 + k * 0.6));
+    const l = 3 + r() * 6; g.strokeStyle = `rgba(${c.map((v) => v | 0)},.75)`; g.lineWidth = 0.8 + r() * 0.7; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(sx + 1, sy - l * 0.6, sx + (r() - 0.3) * 4, sy - l); g.stroke();
+  }
+  // 낙엽
+  for (const p of map.props) if (p.type === 'maple') for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 2, x = p.tx + 0.5 + cos(a) * d, y = p.ty + 0.5 + sin(a) * d; if (water(x, y) > 0.4) continue; const [sx, sy] = I(x, y); g.fillStyle = ['#b9552a', '#d98a3c', '#8c3320'][(r() * 3) | 0]; g.fill(ellipse(sx, sy, 2.4, 1.2, r() * 3)); }
+  // 길의 자갈과 물가의 돌
+  const pebble = (x, y, s) => { const [sx, sy] = I(x, y); g.fillStyle = 'rgba(20,16,12,.45)'; g.fill(ellipse(sx + s * 0.2, sy + s * 0.3, s, s * 0.55)); const v = 96 + r() * 66; vol(g, ellipse(sx, sy, s, s * 0.62, r() - 0.5), `rgb(${v | 0},${(v * 0.95) | 0},${(v * 0.84) | 0})`, s * 0.6, { line: 'rgba(16,12,12,.45)' }); };
+  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, w = water(x, y), p = path(x, y); if (w > 0.26 && w < 0.56 && p < 0.3) pebble(x, y, 2 + r() * r() * 8); else if (p > 0.3 && w < 0.1 && r() < 0.42) pebble(x, y, 1 + r() * r() * 3.4); }
+  // 징검다리
+  for (let y = 0; y < S; y++) for (const x of [9, 10]) if (map.ground[y * S + x] === 'bridge') for (const [dx, dy, s] of [[0.32, 0.3, 19], [0.72, 0.72, 17]]) { const [sx, sy] = I(x + dx, y + dy); g.fillStyle = 'rgba(8,24,30,.6)'; g.fill(ellipse(sx + 2, sy + 5, s * 1.1, s * 0.6)); vol(g, smooth(Array.from({ length: 9 }, (_, i) => { const a = i * 0.698, k = s * (0.85 + r() * 0.25); return [sx + cos(a) * k, sy + sin(a) * k * 0.55]; })), '#8c8a7e', 7, { shade: 'rgba(16,24,34,.7)' }); }
+  // 나무다리 상판
+  const cells = []; for (let i = 0; i < map.ground.length; i++) if (map.ground[i] === 'bridge' && i % S > 12) cells.push([i % S, (i / S) | 0]);
+  const x0 = min(...cells.map((c) => c[0])) - 0.02, x1 = max(...cells.map((c) => c[0])) + 1.02, y0 = min(...cells.map((c) => c[1])) - 0.5, y1 = max(...cells.map((c) => c[1])) + 1.5;
+  g.fillStyle = 'rgba(4,12,16,.55)'; g.fill(poly([I(x0 + 0.25, y0 + 0.25), I(x1 + 0.35, y0 + 0.35), I(x1 + 0.35, y1 + 0.2), I(x0 + 0.25, y1 + 0.2)]));
+  for (const x of [x0 + 0.05, x1 - 0.05]) { const a = I(x, y0), b = I(x, y1); stroke(g, poly([[a[0], a[1] + 8], [b[0], b[1] + 8]], false), '#2e1c12', 12, 'butt'); }
+  const n = Math.round((y1 - y0) * 5.2);
+  for (let i = 0; i < n; i++) {
+    const a = lerp(y0, y1, i / n), b = lerp(y0, y1, (i + 0.93) / n), e = (r() - 0.5) * 0.12, q = [I(x0 + e, a), I(x1 + e, a), I(x1 + e, b), I(x0 + e, b)], v = 0.78 + r() * 0.35;
+    vol(g, poly(q), `rgb(${(152 * v) | 0},${(108 * v) | 0},${(68 * v) | 0})`, 3, { line: 'rgba(24,12,8,.8)', detail: (c) => { for (let k = 0; k < 5; k++) { const t = r(), u = r() * 0.5; stroke(c, poly([mix3(mix3(q[0], q[1], u), mix3(q[3], q[2], u), t), mix3(mix3(q[0], q[1], u + 0.4), mix3(q[3], q[2], u + 0.4), t)], false), 'rgba(40,20,10,.35)', 0.8); } for (const u of [0.04, 0.96]) { const m = mix3(mix3(q[0], q[1], u), mix3(q[3], q[2], u), 0.5); c.fillStyle = '#241812'; c.fill(ellipse(m[0], m[1], 1.4, 1.1)); } } });
+  }
+  const out = {};
+  for (let row = 0; row < K.rows; row++) for (let col = 0; col < K.columns; col++) {
+    const c = Object.assign(document.createElement('canvas'), { width: K.width, height: K.height, quality: 0.86 }); c.getContext('2d').drawImage(big, -col * K.width, -row * K.height); out[groundChunkKey(col, row)] = c;
+  }
+  const sm = Object.assign(document.createElement('canvas'), { width: W / 3, height: H / 3 }); sm.getContext('2d').drawImage(big, 0, 0, W / 3, H / 3); window.groundPreview = sm;
+  return out;
+}

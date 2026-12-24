@@ -48,7 +48,7 @@ export function trySkill(player: Player, monsters: readonly Monster[], map: Coll
   player.mp -= skill.mpCost;
   player.skillCooldown = skill.cooldown;
   player.attackCooldown = Math.max(player.attackCooldown, PLAYER.attackAnimTime);
-  player.beginShoot(dir);
+  player.beginShoot(dir, true);
   return {
     ok: true,
     arrow: new Projectile({

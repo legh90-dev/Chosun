@@ -1,15 +1,15 @@
 import Phaser from 'phaser';
+import { addImage } from '../assets/textures';
 import type { Vec2 } from '../systems/math';
-import { COLORS } from './theme';
+import { RENDER_SCALE, viewSize } from '../systems/viewport';
 
-const BASE_R = 82;
-const KNOB_R = 36;
+const RANGE = 74;
 const DEAD_ZONE = 14;
 
 /** 화면 왼쪽 아무 곳이나 누르면 그 자리에 나타나는 가상 조이스틱 */
 export class VirtualJoystick {
-  private readonly base: Phaser.GameObjects.Arc;
-  private readonly knob: Phaser.GameObjects.Arc;
+  private readonly base: Phaser.GameObjects.Image;
+  private readonly knob: Phaser.GameObjects.Image;
   private pointer: Phaser.Input.Pointer | null = null;
   private home: Vec2 = { x: 0, y: 0 };
 
@@ -17,17 +17,18 @@ export class VirtualJoystick {
     scene: Phaser.Scene,
     private readonly output: Vec2,
   ) {
-    this.base = scene.add.circle(0, 0, BASE_R, COLORS.ink, 0.35).setStrokeStyle(3, COLORS.frame, 0.7);
-    this.knob = scene.add.circle(0, 0, KNOB_R, COLORS.frame, 0.75).setStrokeStyle(2, 0xf0e2c0, 0.8);
+    this.base = addImage(scene, 'uiStick').setAlpha(0.65);
+    this.knob = addImage(scene, 'uiKnob').setAlpha(0.85);
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
-      if (this.pointer || over.length > 0 || p.x > scene.scale.width * 0.5) return;
+      const x = p.x / RENDER_SCALE;
+      if (this.pointer || over.length > 0 || x > viewSize(scene).width * 0.5) return;
       this.pointer = p;
-      this.base.setPosition(p.x, p.y);
+      this.base.setPosition(x, p.y / RENDER_SCALE).setAlpha(1);
     });
   }
 
   layout(height: number): void {
-    this.home = { x: 150, y: height - 160 };
+    this.home = { x: 138, y: height - 148 };
     if (!this.pointer) this.moveHome();
   }
 
@@ -39,10 +40,10 @@ export class VirtualJoystick {
       this.release();
       return;
     }
-    const dx = p.x - this.base.x;
-    const dy = p.y - this.base.y;
+    const dx = p.x / RENDER_SCALE - this.base.x;
+    const dy = p.y / RENDER_SCALE - this.base.y;
     const len = Math.hypot(dx, dy);
-    const k = len > BASE_R ? BASE_R / len : 1;
+    const k = len > RANGE ? RANGE / len : 1;
     this.knob.setPosition(this.base.x + dx * k, this.base.y + dy * k);
     const active = len > DEAD_ZONE;
     this.output.x = active ? dx / len : 0;
@@ -57,7 +58,7 @@ export class VirtualJoystick {
   }
 
   private moveHome(): void {
-    this.base.setPosition(this.home.x, this.home.y);
+    this.base.setPosition(this.home.x, this.home.y).setAlpha(0.65);
     this.knob.setPosition(this.home.x, this.home.y);
   }
 }

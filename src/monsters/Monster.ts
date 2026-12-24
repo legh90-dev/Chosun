@@ -50,6 +50,9 @@ export class Monster implements Actor {
     this.hp = this.def.maxHp;
     this.home = { ...home };
     this.pos = { ...home };
+    // 처음에 모두 같은 쪽을 보지 않게 위치에 따라 방향을 달리한다.
+    const angle = home.x * 7 + home.y * 3;
+    this.facing = { x: Math.cos(angle), y: Math.sin(angle) };
   }
 
   get maxHp(): number {
