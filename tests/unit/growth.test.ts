@@ -542,7 +542,7 @@ describe('상점', () => {
     expect(w.player.inventory.countOf('hpPotion')).toBe(5);
   });
 
-  it('골드, 가방, 레벨이 모자라거나 이미 익힌 비법서면 아무것도 바뀌지 않는다', () => {
+  it('골드나 가방이 모자라거나 이미 익힌 비법서면 아무것도 바뀌지 않는다', () => {
     const w = make();
     const { player, shop } = w;
     player.gold = 69;
@@ -551,7 +551,6 @@ describe('상점', () => {
     expect(shop.buy(offer(w, 'goods', 'hpPotion'), -1)).toBe('invalid');
     expect(shop.buy(offer(w, 'goods', 'hpPotion'), 0.5)).toBe('invalid');
     player.gold = 1000;
-    expect(shop.buy(offer(w, 'book', 'book_calmMind'))).toBe('level');
     player.skills.learn('heavyShot');
     expect(shop.buy(offer(w, 'book', 'book_heavyShot'))).toBe('learned');
     player.inventory.add('bow1', BAG_SIZE);

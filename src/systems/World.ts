@@ -13,11 +13,14 @@ import { AWAKE_DISTANCE, type MonsterType, type Poison } from '../data/monsters'
 import { ZONES, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
+import { AdminTools } from './AdminTools';
+import { GUEST, type Authority } from './authority';
 import { BossDirector, newProgress, type ZoneProgress } from './BossDirector';
 import { Drop, type DropKind } from './Drop';
 import { Shop } from './Shop';
 import { FlowField } from './FlowField';
 import { dist, type Vec2 } from './math';
+import type { SaveStorage } from './save';
 
 /** 한 스텝 동안의 조작. move는 지면 기준 방향. */
 export interface PlayerIntent {
@@ -64,6 +67,7 @@ export class World {
   readonly autoHunt: AutoHunt;
   readonly skills: SkillSystem;
   readonly shop: Shop;
+  readonly admin: AdminTools;
   map: GameMap;
   /** 지금 사냥터의 준보스를 맡는다. 사냥터 정보가 없는 맵에는 없다 */
   bosses: BossDirector | null = null;
@@ -87,12 +91,14 @@ export class World {
     map: GameMap,
     private readonly rand: () => number = Math.random,
     now: () => number = Date.now,
+    { authority = GUEST, storage = null }: { authority?: Authority; storage?: SaveStorage | null } = {},
   ) {
     this.map = map;
     this.player = new Player(map.playerStart);
     this.monsters = this.setField(map);
     this.autoHunt = new AutoHunt(map.collision, this.flow, rand);
     this.shop = new Shop(this.player, rand, now);
+    this.admin = new AdminTools(authority, storage);
     const emit = (e: WorldEvent) => this.events.push(e);
     this.skills = new SkillSystem({
       player: this.player,
@@ -402,12 +408,14 @@ export class World {
 
   private collect(drop: Drop): void {
     const { player } = this;
-    this.events.push({ type: 'pickup', kind: drop.kind, amount: drop.amount, itemId: drop.itemId, from: drop.source });
+    // 모든 전투 경험치는 여기로 들어오므로 배율도 여기서 한 번만 곱한다.
+    const amount = drop.kind === 'exp' ? drop.amount * this.admin.expRate : drop.amount;
+    this.events.push({ type: 'pickup', kind: drop.kind, amount, itemId: drop.itemId, from: drop.source });
     if (drop.kind === 'item') {
       player.inventory.add(drop.itemId, drop.amount);
       this.bagWarned = false;
     } else if (drop.kind === 'gold') player.gold += drop.amount;
-    else if (player.gainExp(drop.amount) > 0) this.events.push({ type: 'levelUp', level: player.level });
+    else if (player.gainExp(amount) > 0) this.events.push({ type: 'levelUp', level: player.level });
   }
 
   /** 몬스터끼리 한 점에 겹치지 않도록 서로 밀어낸다. */

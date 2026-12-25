@@ -1,5 +1,5 @@
 import type { Player } from '../characters/Player';
-import { itemDef, sellPrice } from '../data/items';
+import { bulkSellKind, itemDef, sellPrice } from '../data/items';
 import { FIXED_GOODS, RANDOM_GOODS, type ShopTab } from '../data/shop';
 
 export interface RandomOffer {
@@ -15,7 +15,7 @@ export interface Offer {
   index: number | null;
   sold: boolean;
 }
-export type BuyResult = 'ok' | 'gold' | 'full' | 'level' | 'learned' | 'sold' | 'invalid';
+export type BuyResult = 'ok' | 'gold' | 'full' | 'learned' | 'sold' | 'invalid';
 
 /** 상점. 가격과 진열 규칙은 data/shop.ts에 있다. */
 export class Shop {
@@ -60,7 +60,7 @@ export class Shop {
     };
   }
 
-  /** 지금 살 수 있는지. 화면의 단추 상태와 실제 구매가 같은 규칙을 쓴다. */
+  /** 지금 살 수 있는지. 화면의 단추 상태와 실제 구매가 같은 규칙을 쓴다. 레벨이 모자라도 미리 사 둘 수 있다. */
   check(offer: Offer, count = 1): BuyResult {
     const { player } = this;
     if (!Number.isInteger(count) || count < 1) return 'invalid';
@@ -74,7 +74,6 @@ export class Shop {
     }
     const def = itemDef(offer.itemId);
     const price = offer.index === null ? def.price : offer.price;
-    if (player.level < def.level) return 'level';
     if (def.type === 'book' && player.skills.states[def.skill].isLearned) return 'learned';
     if (player.gold < price * count) return 'gold';
     return player.inventory.canAdd(offer.itemId, count) ? 'ok' : 'full';
@@ -90,13 +89,34 @@ export class Shop {
     return 'ok';
   }
 
-  /** 가방의 아이템을 판다. 장착 중인 장비는 가방에 없으므로 팔 수 없다. 받은 골드를 돌려준다. */
+  /** 가방의 아이템을 판다. 장착 중인 장비는 가방에 없고, 주요 재료는 팔 수 없다. 받은 골드를 돌려준다. */
   sell(uid: number, count = 1): number {
     const stack = this.player.inventory.find(uid);
-    if (!stack) return 0;
+    if (!stack || itemDef(stack.itemId).keep) return 0;
     const earned = sellPrice(itemDef(stack.itemId)) * count;
     if (!this.player.inventory.remove(uid, count)) return 0;
     this.player.gold += earned;
     return earned;
+  }
+
+  /**
+   * 고른 것을 한꺼번에 판다. 하나라도 팔 수 없는 것이 섞여 있으면 아무것도 팔지 않고 null을 돌려준다.
+   * 희귀 이상과 비법서는 allowPrecious가 참일 때만 판다.
+   */
+  sellMany(picks: readonly { uid: number; count: number }[], allowPrecious = false): { gold: number; count: number } | null {
+    const { inventory } = this.player;
+    if (picks.length === 0 || new Set(picks.map((p) => p.uid)).size !== picks.length) return null;
+    for (const { uid, count } of picks) {
+      const stack = inventory.find(uid);
+      if (!stack || !Number.isInteger(count) || count < 1 || count > stack.count) return null;
+      const kind = bulkSellKind(itemDef(stack.itemId));
+      if (kind === 'never' || (kind === 'precious' && !allowPrecious)) return null;
+    }
+    let [gold, total] = [0, 0];
+    for (const { uid, count } of picks) {
+      gold += this.sell(uid, count);
+      total += count;
+    }
+    return { gold, count: total };
   }
 }

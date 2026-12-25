@@ -3,6 +3,7 @@ import { loadEssentials } from '../assets/textures';
 import { loadZone } from '../assets/zoneAssets';
 import { createZoneMap } from '../data/gameMap';
 import { ZONES } from '../data/zones';
+import { Account, LocalAccounts } from '../systems/authority';
 import { loadTimes } from '../systems/perf';
 import { SaveGame, browserStorage } from '../systems/save';
 import { World } from '../systems/World';
@@ -38,8 +39,12 @@ export class BootScene extends Phaser.Scene {
   private async loadAll(show: (ratio: number) => void): Promise<void> {
     const start = performance.now();
     // 어느 사냥터의 그림이 필요한지 알아야 하므로 저장 기록부터 읽는다.
-    const world = new World(createZoneMap(ZONES[0].id));
-    const saveGame = new SaveGame(world, browserStorage());
+    const storage = browserStorage();
+    // 서버가 생기면 LocalAccounts 대신 서버에 확인하는 AccountProvider를 넣는다.
+    const account = new Account(new LocalAccounts(), storage);
+    await account.restore();
+    const world = new World(createZoneMap(ZONES[0].id), Math.random, Date.now, { authority: account, storage });
+    const saveGame = new SaveGame(world, storage);
     const loaded = saveGame.load();
     const done = { images: 0, zone: 0 };
     const update = () => show(done.images * 0.4 + done.zone * 0.6);
@@ -54,7 +59,7 @@ export class BootScene extends Phaser.Scene {
       }),
     ]);
     loadTimes.assets = performance.now() - start;
-    const data: GameSceneData = { world, saveGame, loaded };
+    const data: GameSceneData = { world, account, saveGame, loaded };
     this.scene.start('Game', data);
   }
 }

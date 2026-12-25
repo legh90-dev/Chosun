@@ -10,6 +10,7 @@ import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import { zoneDef, type ZoneId } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
+import type { Account } from '../systems/authority';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
@@ -46,6 +47,7 @@ const SKILL_FAIL = {
 
 export interface GameSceneData {
   world: World;
+  account: Account;
   saveGame: SaveGame;
   loaded: 'loaded' | 'new' | 'broken';
 }
@@ -53,6 +55,7 @@ export interface GameSceneData {
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
 export class GameScene extends Phaser.Scene {
   world!: World;
+  private account!: Account;
   controls!: Controls;
   private saveGame!: SaveGame;
   private loaded!: GameSceneData['loaded'];
@@ -110,7 +113,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
     this.showZone();
 
-    const data: UISceneData = { world: this.world, controls: this.controls };
+    const data: UISceneData = { world: this.world, account: this.account, controls: this.controls };
     this.scene.launch('UI', data);
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
       if (this.loaded === 'broken') this.ui.toast('저장 기록을 읽지 못해 새로 시작합니다', '#ffb4a0');

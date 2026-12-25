@@ -5,12 +5,13 @@
  * playwright와 Chromium이 필요하다. 스크린샷은 test-output/에 저장된다.
  */
 import { spawn } from 'node:child_process';
+import { pbkdf2Sync } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin'];
 const part = process.argv[2];
 
 if (!part) {
@@ -65,6 +66,18 @@ async function open(url, options, prepare) {
   await page.waitForTimeout(500);
   return page;
 }
+/** 실제 인증 코드는 저장소에 없으므로, 게임에 든 해시를 시험용 코드의 해시로 바꿔 끼운 채 연다. */
+const CODES = { admin: 'E2EAD-MINCO-DE222-22222', developer: 'E2EDE-VCODE-22222-22222' };
+const testAccounts = async (page) => {
+  const swaps = [...readFileSync('src/data/accounts.ts', 'utf8').matchAll(/role: '(\w+)', salt: '(\w+)', iterations: (\d+), hash: '(\w+)'/g)]
+    .map(([, role, salt, n, hash]) => [hash, pbkdf2Sync(CODES[role].replaceAll('-', ''), salt, Number(n), 32, 'sha256').toString('hex')]);
+  await page.route('**/assets/*.js', async (route) => {
+    const response = await route.fetch();
+    let body = await response.text();
+    for (const [from, to] of swaps) body = body.replaceAll(from, to);
+    await route.fulfill({ response, body });
+  });
+};
 const state = (page) =>
   page.evaluate(() => {
     const { world } = window.__game.scene.getScene('Game');
@@ -381,6 +394,176 @@ try {
       shop: shop.random, nextRefresh: shop.nextRefresh, attack: player.stats.attack,
     };
   });
+  if (part === 'admin') {
+    // --- 관리자 설정: 일반 계정에는 없고, 코드로 확인한 관리자에게만 있다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, testAccounts);
+    await calm(page);
+    const rates = () => page.evaluate(() => window.__game.scene.getScene('UI').settings.accountPage.list.filter((o) => o.name?.startsWith('expRate')).length);
+    const openAccount = async () => {
+      await page.mouse.click(792, 674);
+      await page.waitForTimeout(200);
+      await page.mouse.click(640 + 2.5 * 69, 252);
+      await page.waitForTimeout(150);
+    };
+    const enter = async (code) => {
+      await page.mouse.click(800, 366);
+      await page.locator('#code-dialog input').fill('');
+      await page.locator('#code-dialog input').pressSequentially(code);
+      await page.locator('#code-dialog button[type="submit"]').click();
+    };
+    const tools = () => page.evaluate(() => { const { admin } = window.__game.scene.getScene('Game').world; return { rate: admin.expRate, available: admin.available, set: admin.setExpRate(100) }; });
+    const guest = await tools();
+    await openAccount();
+    await page.screenshot({ path: `${OUT}/64-account-guest.png` });
+    check('일반 계정에는 관리자 설정이 없고 배율을 바꿀 수도 없다', (await rates()) === 0 && !guest.available && !guest.set && guest.rate === 1);
+    await enter('WRONG-CODE2-22222-22222');
+    await page.waitForFunction(() => document.querySelector('#code-dialog .warn')?.textContent.includes('맞지 않는'), null, { timeout: 5000 });
+    check('틀린 코드로는 권한을 얻지 못한다', (await rates()) === 0);
+    await page.locator('#code-dialog button[type="button"]').click();
+    await enter(CODES.admin);
+    await page.waitForFunction(() => !document.getElementById('code-dialog'), null, { timeout: 5000 });
+    check('관리자 코드를 넣으면 관리자 설정이 나타난다', (await rates()) === 4);
+    check('코드를 치는 동안 단축키가 눌리지 않는다', !(await page.locator('#menu').isVisible()) && !(await state(page)).auto);
+    await page.mouse.click(690, 442);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${OUT}/65-account-admin.png` });
+    check('10배를 고르면 바로 바뀐다', (await page.evaluate(() => window.__game.scene.getScene('Game').world.admin.expRate)) === 10);
+    await page.mouse.click(640, 502);
+    const gain = () => page.evaluate(async () => {
+      const { world } = window.__game.scene.getScene('Game');
+      const { player } = world;
+      const m = world.spawner.initial()[0];
+      player.level = 60;
+      player.exp = 0;
+      m.pos = { x: player.pos.x + 1, y: player.pos.y };
+      world.monsters = [m];
+      world.drops = [];
+      m.takeDamage(1e9, { x: 0, y: 0 }, world.map.collision);
+      world.onMonsterDeath(m);
+      const base = world.drops.find((d) => d.kind === 'exp').amount;
+      for (let i = 0; i < 100 && player.exp === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      world.monsters = [];
+      return { base, got: player.exp };
+    });
+    const g = await gain();
+    check('그 뒤로 얻는 경험치가 10배가 된다', g.base > 0 && g.got === g.base * 10, `${g.base} -> ${g.got}`);
+    check('화면에 지금 배율이 보인다', await page.evaluate(() => window.__game.scene.getScene('UI').buffs.text.includes('경험치 10배')));
+    await page.screenshot({ path: `${OUT}/66-exp-rate.png` });
+    await page.reload();
+    await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+    check('새로고침해도 관리자와 배율이 유지된다', (await page.evaluate(() => window.__game.scene.getScene('Game').world.admin.expRate)) === 10);
+
+    // 저장소를 직접 고친 일반 계정
+    const forged = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, (p) => p.addInitScript(() => {
+      localStorage.setItem('chosun-rpg-admin', '{"expRate":100}');
+      localStorage.setItem('chosun-rpg-account', '{"codes":["admin","ADMINADMIN"],"roles":["admin","developer"]}');
+    }));
+    check('저장소에 권한을 적어 넣어도 일반 계정이다', await forged.evaluate(() => { const g = window.__game.scene.getScene('Game'); return g.world.admin.expRate === 1 && !g.world.admin.available && window.__game.scene.getScene('UI').account.roles.length === 0; }));
+  }
+  if (part === 'sell') {
+    // --- 여러 개 팔기: 손가락으로 길게 누르기, 고르기, 확인, 판매 ---
+    const page = await open(PROD_URL, { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`);
+    const bag = () => page.evaluate(() => {
+      const { player } = window.__game.scene.getScene('Game').world;
+      return { gold: player.gold, items: player.inventory.items.map((i) => `${i.itemId}x${i.count}`).join(), worn: player.inventory.equipped.weapon?.itemId ?? null };
+    });
+    await calm(page);
+    await page.evaluate(() => {
+      const g = window.__game.scene.getScene('Game');
+      const { player } = g.world;
+      player.inventory.items = [];
+      for (const [id, n] of [['bow1', 1], ['quiver1', 1], ['helmet1', 1], ['shoes2', 1], ['bow4', 1], ['armor1', 1]]) player.inventory.add(id, n);
+      player.inventory.equip(player.inventory.items.find((i) => i.itemId === 'armor1').uid);
+      window.__game.scene.getScene('UI').menu.open('bag');
+    });
+    await page.waitForTimeout(300);
+    const cdp = await page.context().newCDPSession(page);
+    const press = async (name, ms, move = 0) => {
+      const b = await id(name).first().boundingBox();
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      if (move) for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - (move * i) / 4 }] });
+      await page.waitForTimeout(ms);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(150);
+    };
+    await press('item-quiver1', 60);
+    check('짧게 누르면 선택 모드가 되지 않고 설명이 보인다', (await id('pick-count').count()) === 0 && (await id('use').isVisible()));
+    await press('item-quiver1', 750, 60);
+    check('누른 채 밀면 선택 모드가 되지 않는다', (await id('pick-count').count()) === 0);
+    await page.evaluate(() => (document.querySelector('#menu .list').scrollTop = 0));
+    await press('item-bow1', 750);
+    check('0.5초 넘게 누르면 선택 모드가 되고 그 칸이 골라진다', (await id('pick-count').textContent()) === '1칸, 1개' && (await page.locator('#menu .cell.picked').count()) === 1);
+    await press('item-quiver1', 60);
+    await press('item-bow4', 60);
+    await page.screenshot({ path: `${OUT}/60-pick-phone.png` });
+    check('고르는 동안에는 짧게 눌러 더하고, 희귀 이상은 잠겨 있다', (await id('pick-count').textContent()) === '2칸, 2개');
+    await press('item-quiver1', 60);
+    check('다시 누르면 빠진다', (await id('pick-count').textContent()) === '1칸, 1개');
+    await id('pick-all').tap();
+    check('전체 선택은 일반과 고급만 고른다', (await id('pick-count').textContent()) === '4칸, 4개');
+    await id('pick-none').tap();
+    check('선택 해제로 모두 빠진다', (await id('pick-count').textContent()) === '0칸, 0개' && (await id('pick-sell').isDisabled()));
+    await id('pick-all').tap();
+    const before = await bag();
+    const want = Number((await id('pick-gold').textContent()).replace(/\D/g, ''));
+    await id('pick-sell').tap();
+    await id('ok').tap();
+    await page.waitForTimeout(150);
+    const after = await bag();
+    check('선택 아이템을 팔면 골드와 가방이 바로 바뀐다', after.gold === before.gold + want && after.items === 'bow4x1' && (await id('gold').textContent()) === `${after.gold.toLocaleString()}냥`, `${before.items} -> ${after.items}, +${want}냥`);
+    check('장착 중인 장비는 그대로다', await page.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.equipped.armor?.itemId === 'armor1'));
+    await id('pick-precious').tap();
+    await press('item-bow4', 60);
+    await id('pick-sell').tap();
+    check('희귀 이상은 한 번 더 확인한다', (await id('ok').textContent()) === '다음');
+    await id('ok').tap();
+    await page.screenshot({ path: `${OUT}/61-pick-warning.png` });
+    await id('cancel').tap();
+    check('두 번째 확인에서 취소하면 팔리지 않는다', (await bag()).items === 'bow4x1');
+    const kept = await bag();
+    await page.evaluate(() => window.__game.scene.getScene('Game').persist());
+    await page.reload();
+    await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+    check('고르는 중에 새로고침해도 아이템과 골드가 그대로다', JSON.stringify(await bag()) === JSON.stringify(kept));
+
+    // PC의 Ctrl, Shift 클릭
+    const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    await calm(pc);
+    await pc.evaluate(() => {
+      const { player } = window.__game.scene.getScene('Game').world;
+      player.inventory.items = [];
+      for (const id of ['bow1', 'quiver1', 'helmet1', 'gloves1']) player.inventory.add(id, 1);
+      window.__game.scene.getScene('UI').menu.open('bag');
+    });
+    await pc.waitForTimeout(300);
+    const cell = (name) => pc.locator(`#menu [data-id="item-${name}"]`);
+    await cell('bow1').click({ modifiers: ['Control'] });
+    await cell('helmet1').click({ modifiers: ['Control'] });
+    check('Ctrl 클릭으로 하나씩 고른다', (await pc.locator('#menu .cell.picked').count()) === 2);
+    await cell('gloves1').click({ modifiers: ['Shift'] });
+    await cell('quiver1').click({ modifiers: ['Shift'] });
+    check('Shift 클릭으로 이어서 고른다', (await pc.locator('#menu .cell.picked').count()) === 4);
+    await pc.screenshot({ path: `${OUT}/62-pick-pc.png` });
+
+    // 레벨보다 높은 장비를 미리 사 두기
+    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 11; player.gold = 1e6; player.refreshStats(); });
+    await pc.locator('#menu [data-id="tab-shop"]').click();
+    const offer = pc.locator('#menu [data-id="offer-f:t3_weapon_common"]');
+    await offer.click();
+    await pc.screenshot({ path: `${OUT}/63-shop-level.png` });
+    check('구매 전에 착용 가능 레벨과 모자란 레벨을 보여 준다', (await pc.locator('#menu [data-id="need-level"]').textContent()).includes('22') && (await pc.locator('#menu [data-id="level-note"]').textContent()).includes('11레벨'));
+    await pc.locator('#menu [data-id="buy"]').click();
+    await pc.locator('#menu [data-id="ok"]').click();
+    await pc.locator('#menu [data-id="tab-bag"]').click();
+    await cell('t3_weapon_common').click();
+    check('사 둔 장비는 가방에 있지만 장착 단추가 잠겨 있다', await pc.locator('#menu [data-id="use"]').isDisabled());
+    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 22; player.refreshStats(); });
+    await pc.waitForTimeout(500);
+    await pc.locator('#menu [data-id="use"]').click();
+    check('레벨이 되면 장착할 수 있다', await pc.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.equipped.weapon?.itemId === 't3_weapon_common'));
+  }
   if (part === 'growth') {
     // --- 성장 순환: 비법서 사용, 장착, 자동 무공, 구매, 장비, 판매, 새로고침. 조작은 모두 실제 클릭이다 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });

@@ -103,3 +103,31 @@
 /* 낮은 화면에서는 단추를 한 줄로 모아 설명이 보일 자리를 남긴다 */
 #menu.short .info .actions { flex-direction: row; gap: 6px; padding: 8px 12px 10px; }
 #menu.short .info .actions > * { flex: 1; padding: 6px 4px; }
+
+/* 여러 개 고르기 */
+#menu .cell em { position: absolute; left: 4px; bottom: 1px; font-style: normal; font-size: 13px; color: #ff9c86; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+#menu .cell .tick { position: absolute; right: 3px; top: 3px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; border: 1px solid #8a744f; background: rgba(12, 8, 5, .8); color: #c2ae8d; font-size: 13px; line-height: 22px; text-align: center; }
+#menu button.cell.picked { background: #6a4a16; border-color: #ffdf94; box-shadow: 0 0 0 3px #ffdf94; }
+#menu .cell.picked .tick { background: #ffdf94; border-color: #fff4d0; color: #3a240a; font-size: 18px; }
+#menu .cell.barred img { opacity: .35; }
+#menu .picking .cell .tick:empty { min-width: 22px; height: 22px; padding: 0; }
+#menu .grid { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+#menu button.on { border-color: #ffdf94; background: #6a4a16; color: #ffe9b8; }
+#menu .need { color: #a8967a; }
+#menu .need.low { color: #ff9c86; }
+#menu.short .info .actions.pick { flex-direction: column; }
+#menu.short .info .actions.pick > .row { padding: 0; flex: none; }
+#menu.short .info .actions.pick > button { flex: none; }
+#menu.short .info h3:has(~ .pick) { display: none; }
+
+/* 인증 코드 입력 */
+#code-dialog { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(8, 5, 3, .72); padding: 12px; color: #f0e4ca; font: 600 17px/1.45 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+#code-dialog form { width: min(440px, 100%); box-sizing: border-box; padding: 18px; background: linear-gradient(#35241a, #20150f); border: 3px double #b98d4b; display: flex; flex-direction: column; gap: 10px; }
+#code-dialog h3, #code-dialog p { margin: 0; }
+#code-dialog p { font-size: 15px; color: #cdb991; }
+#code-dialog input { font: 600 18px/1.3 ui-monospace, Menlo, Consolas, monospace; padding: 12px; background: #150d09; color: #ffe9b8; border: 1px solid #8a6a3c; border-radius: 4px; text-transform: uppercase; user-select: text; -webkit-user-select: text; }
+#code-dialog div { display: flex; gap: 8px; }
+#code-dialog button { flex: 1; font: inherit; min-height: 48px; color: #f0e4ca; background: #3a281b; border: 1px solid #6d5130; border-radius: 4px; }
+#code-dialog button[type="submit"] { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
+#code-dialog button[disabled] { opacity: .5; }
+#code-dialog .warn { color: #ff9c86; min-height: 1.4em; }

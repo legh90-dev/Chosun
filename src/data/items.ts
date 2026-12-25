@@ -27,8 +27,10 @@ interface BaseItem {
   grade: Grade;
   /** 상점 기준 가격(냥). 파는 값은 여기에 SELL_RATE를 곱한다 */
   price: number;
-  /** 구매, 장착, 사용에 필요한 레벨 */
+  /** 장착과 사용에 필요한 레벨. 사거나 가방에 넣어 두는 데에는 제한이 없다 */
   level: number;
+  /** 팔 수 없는 주요 재료와 특별한 물건 */
+  keep?: boolean;
 }
 export interface EquipmentItem extends BaseItem {
   type: 'equipment';
@@ -142,12 +144,12 @@ const CONSUMABLES: ConsumableItem[] = [
   { id: 'hpPotion', type: 'consumable', grade: 'common', level: 1, price: 12, name: 'HP 회복약', description: '약초를 달인 탕약. 최대 HP의 40%를 채운다.', restore: { stat: 'hp', rate: 0.4 } },
   { id: 'mpPotion', type: 'consumable', grade: 'common', level: 1, price: 14, name: 'MP 회복약', description: '솔잎과 이슬로 빚었다. 최대 MP의 50%를 채운다.', restore: { stat: 'mp', rate: 0.5 } },
 ];
-const material = (id: string, grade: Grade, price: number, name: string, description: string): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description });
+const material = (id: string, grade: Grade, price: number, name: string, description: string, keep = false): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description, keep });
 const MATERIALS: MaterialItem[] = [
   material('hide', 'common', 12, '짐승 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
   material('soulBead', 'common', 22, '원혼의 구슬', '차가운 빛이 맴돈다. 상점에 팔 수 있다.'),
   material('horn', 'uncommon', 48, '도깨비 뿔 조각', '두드리면 맑은 소리가 난다. 상점에 팔 수 있다.'),
-  material('starIron', 'rare', 380, '운철 조각', '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰인다.'),
+  material('starIron', 'rare', 380, '운철 조각', '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.', true),
   material('banditTag', 'common', 30, '산적의 호패', '이름이 긁혀 나간 나무패. 상점에 팔 수 있다.'),
   material('venomSac', 'common', 60, '독주머니', '약재상이 비싸게 쳐준다. 상점에 팔 수 있다.'),
   material('fiendClaw', 'uncommon', 110, '흉수의 발톱', '쇠도 가르는 발톱. 상점에 팔 수 있다.'),
@@ -168,6 +170,13 @@ export const SELL_RATE = 0.3;
 export const sellPrice = (def: ItemDef): number => Math.max(1, Math.floor(def.price * SELL_RATE));
 /** 팔기 전에 한 번 더 주의를 주는 아이템 */
 export const isPrecious = (def: ItemDef): boolean => def.type === 'book' || !['common', 'uncommon'].includes(def.grade);
+/**
+ * 여러 개를 한꺼번에 팔 때의 구분.
+ * - normal: 일반과 고급. 전체 선택에 들어간다.
+ * - precious: 희귀 이상과 비법서. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
+ * - never: 주요 재료처럼 어떤 방법으로도 팔 수 없는 것.
+ */
+export const bulkSellKind = (def: ItemDef): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : isPrecious(def) ? 'precious' : 'normal');
 
 export const BAG_SIZE = 40;
 export const MAX_STACK = 99;

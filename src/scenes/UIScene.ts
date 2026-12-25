@@ -7,6 +7,7 @@ import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
 import { PIERCING_SHOT, SKILLS, SKILL_SLOTS } from '../data/skills';
 import { levelGap, type ZoneDef } from '../data/zones';
+import type { Account } from '../systems/authority';
 import type { Controls } from '../systems/Controls';
 import { withSubject } from '../systems/text';
 import { uiZoom, viewSize } from '../systems/viewport';
@@ -27,6 +28,7 @@ import type { GameScene } from './GameScene';
 
 export interface UISceneData {
   world: World;
+  account: Account;
   controls: Controls;
 }
 
@@ -37,6 +39,7 @@ const HUNT_LABEL: Record<AutoHuntState, string> = {
 /** 게임 화면 위에 겹쳐지는 HUD와 터치 조작. 좌표는 모두 기준 단위(높이 720)로 잡는다. */
 export class UIScene extends Phaser.Scene {
   private world!: World;
+  private account!: Account;
   private controls!: Controls;
   private vignette!: Phaser.GameObjects.Image[];
   private hp!: StatBar;
@@ -78,6 +81,7 @@ export class UIScene extends Phaser.Scene {
 
   init(data: UISceneData): void {
     this.world = data.world;
+    this.account = data.account;
     this.controls = data.controls;
   }
 
@@ -122,7 +126,7 @@ export class UIScene extends Phaser.Scene {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
     });
-    this.settings = new SettingsPanel(this, this.world, this.monitor, (open) => {
+    this.settings = new SettingsPanel(this, this.world, this.account, this.monitor, (open) => {
       this.releaseAll();
       (this.scene.get('Game') as GameScene).paused = open;
     });
@@ -203,6 +207,7 @@ export class UIScene extends Phaser.Scene {
       b.setDimmed(id !== null && player.mp < SKILLS[id].mpCost);
     });
     const active: string[] = [];
+    if (this.world.admin.expRate > 1) active.push(`경험치 ${this.world.admin.expRate}배`);
     if (player.shield) active.push(`${SKILLS.waterGuard.skillName} ${Math.ceil(player.shield.amount)}`);
     if (player.poison) active.push(`중독 ${Math.ceil(player.poison.left)}초`);
     setText(this.buffs, active.join('   '));
