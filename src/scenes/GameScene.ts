@@ -357,11 +357,17 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 잇따라 주운 아이템의 이름이 겹치지 않게 한 줄씩 올린다 */
+  private readonly pickupLine = { at: 0, n: 0 };
+
   private onPickup(e: Extract<WorldEvent, { type: 'pickup' }>, player: Vec2): void {
     if (e.kind === 'item') {
       const def = itemDef(e.itemId);
       const { color } = GRADES[def.grade];
-      this.floating.show(player.x, player.y - 128, `+${def.name}`, color);
+      const line = this.pickupLine;
+      line.n = this.time.now - line.at < 500 ? (line.n + 1) % 6 : 0;
+      line.at = this.time.now;
+      this.floating.show(player.x, player.y - 128 - line.n * 26, `+${def.name}`, color);
       const rank = Object.keys(GRADES).indexOf(def.grade);
       if (rank < 2 && def.type !== 'book') return;
       this.ui.lootAlert(def, e.from);

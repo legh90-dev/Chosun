@@ -251,6 +251,15 @@ export class UIScene extends Phaser.Scene {
     this.showBanner(zone.name, `추천 레벨 ${zone.level[0]}~${zone.level[1]}${gap < 0 ? '  아직 버거운 곳입니다' : ''}`, '#ffe9b8', 1700);
   }
 
+  /** 지금 보이는 알림보다 덜 귀한 전리품은 덮어쓰지 않는다 */
+  private readonly bannerLoot = { rank: -1, until: 0 };
+
+  private lootBanner(rank: number, title: string, note: string, color: string, hold: number): void {
+    if (rank < this.bannerLoot.rank && this.time.now < this.bannerLoot.until) return;
+    Object.assign(this.bannerLoot, { rank, until: this.time.now + hold });
+    this.showBanner(title, note, color, hold);
+  }
+
   private showBanner(title: string, note: string, color: string, hold: number): void {
     this.tweens.killTweensOf(this.banner);
     this.banner[0].setText(title).setColor(color).setScale(0.62);
@@ -267,8 +276,8 @@ export class UIScene extends Phaser.Scene {
     const { name, color } = GRADES[def.grade];
     const source = from ? `${MONSTERS[from].rank === 'normal' ? '' : `${RANK_LABEL[MONSTERS[from].rank]} `}${MONSTERS[from].name}` : '';
     this.loot.add(`[${name}] ${def.name}`, source, color);
-    if (def.type === 'scroll') return this.showBanner('보스소환주문서를 얻었습니다!', `${MONSTERS[def.boss].name}: ${zoneDef(def.zone).name}에서 인벤토리를 열어 사용`, '#ff8a5a', 3400);
-    if (['hero', 'legend', 'unique', 'mythic'].includes(def.grade)) this.showBanner(`${name} ${withSubject(itemDef(def.id).name)} 나왔습니다!`, source ? `${source}에게서 얻음` : '', color, ['unique', 'mythic'].includes(def.grade) ? 3600 : 2200);
+    if (def.type === 'scroll') return this.lootBanner(4, '보스소환주문서를 얻었습니다!', `${MONSTERS[def.boss].name}: ${zoneDef(def.zone).name}에서 인벤토리를 열어 사용`, '#ff8a5a', 3400);
+    if (['hero', 'legend', 'unique', 'mythic'].includes(def.grade)) this.lootBanner(Object.keys(GRADES).indexOf(def.grade), `${name} ${withSubject(itemDef(def.id).name)} 나왔습니다!`, source ? `${source}에게서 얻음` : '', color, ['unique', 'mythic'].includes(def.grade) ? 3600 : 2200);
   }
 
   beginTravel(zone: ZoneDef): void {

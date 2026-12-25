@@ -44,6 +44,7 @@ export class CombatEffects {
   private readonly leaves: Emitter;
   private readonly fireflies: Emitter;
   private readonly mist: Emitter;
+  private mistTimer = 0;
   private readonly cinders: Emitter;
   /** 무덤 사이를 떠도는 푸른 혼불 */
   private readonly wispsFar: Emitter;
@@ -94,7 +95,7 @@ export class CombatEffects {
     });
     this.mist = make('smoke', {
       lifespan: 9000, speedX: { min: 10, max: 26 }, speedY: { min: -3, max: 3 }, scale: { min: 4.5, max: 7 },
-      alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.16 }, tint: 0xcfe6e6, maxAliveParticles: 12,
+      alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.22 }, tint: 0xcfe6e6, maxAliveParticles: 6,
     });
     this.wispsFar = make('glow', {
       lifespan: 5200, speedX: { min: -16, max: 16 }, speedY: { min: -22, max: -6 }, scale: { start: 0.16, end: 0.26 }, alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.8 },
@@ -312,9 +313,11 @@ export class CombatEffects {
     if (ambience === 'leaves' || ambience === 'ash') at(this.leaves, 1.2, 0.5);
     if (ambience === 'leaves' || ambience === 'fireflies') at(this.fireflies);
     if (ambience === 'fireflies') at(this.fireflies);
-    if (ambience === 'mist') at(this.mist);
-    if (ambience === 'souls') {
-      at(this.wispsFar);
+    if (ambience === 'souls') at(this.wispsFar);
+    // 안개는 화면을 넓게 덮어 칠하는 비용이 크다. 여섯 장만 고른 간격으로 흘려보낸다
+    this.mistTimer -= 340;
+    if ((ambience === 'mist' || ambience === 'souls') && this.mistTimer <= 0) {
+      this.mistTimer = 1500;
       at(this.mist);
     }
     if (ambience === 'embers') for (let i = 0; i < 2; i++) at(this.cinders);
