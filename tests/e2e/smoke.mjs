@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin', 'scroll', 'dev', 'newzones', 'density'];
 const part = process.argv[2];
 
 if (!part) {
@@ -210,13 +210,14 @@ try {
     check('골드를 얻는다', s.gold > 0);
   }
   if (part === 'death') {
-    // --- 4. 사망과 부활: 산적 옆에 세워 두고 실제로 맞아 죽게 한다 ---
+    // --- 4. 사망과 부활: 염소 옆에 세워 두고 실제로 맞아 죽게 한다 ---
     const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
     await pc.evaluate(() => {
       const { world } = window.__game.scene.getScene('Game');
-      const m = world.monsters.find((v) => v.type === 'bandit' && v.alive);
+      const m = world.monsters.find((v) => v.type === 'goat' && v.alive);
       world.monsters = world.monsters.filter((v) => v === m); // 어느 몬스터에게 졌는지 분명하게 한다
       world.player.autoAttack = false;
+      world.player.hp = 45; // 약한 몬스터라 오래 걸리므로 다친 채로 시작한다
       const [dx, dy] = [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].find(([x, y]) => !world.map.collision.pointBlocked({ x: m.pos.x + x, y: m.pos.y + y }, 'walk'));
       world.player.pos = { x: m.pos.x + dx, y: m.pos.y + dy };
     });
@@ -306,7 +307,7 @@ try {
   if (part === 'screens') {
     // --- 1. 개발 서버 ---
     const devPage = await open('http://127.0.0.1:4190/', { viewport: { width: 1280, height: 720 } });
-    check('개발 서버에서 게임이 실행된다', (await state(devPage)).monsters === 84);
+    check('개발 서버에서 게임이 실행된다', (await state(devPage)).monsters >= 95);
     await devPage.context().close();
 
     // --- 6. 4:3 태블릿 비율 ---
@@ -659,7 +660,7 @@ try {
     const a = await page.evaluate(() => JSON.parse(localStorage.getItem('chosun-rpg-save')));
     const p3 = await progress(page);
     const same = (k) => JSON.stringify(p3[k]) === JSON.stringify(p2[k]);
-    check('새로고침해도 골드, 가방, 무공 칸, 상점 상품과 갱신 시각이 그대로다', ['level', 'gold', 'slots', 'shop', 'nextRefresh'].every(same) && a.version === 2, JSON.stringify(['level', 'gold', 'slots', 'shop', 'nextRefresh'].filter((k) => !same(k))));
+    check('새로고침해도 골드, 가방, 무공 칸, 상점 상품과 갱신 시각이 그대로다', ['level', 'gold', 'slots', 'shop', 'nextRefresh'].every(same) && a.version === 3, JSON.stringify(['level', 'gold', 'slots', 'shop', 'nextRefresh'].filter((k) => !same(k))));
     check('새로고침해도 장비와 숙련도가 그대로다', p3.equipped.weapon[0] === 'bow1' && p3.attack === p0.attack + 3 && p3.skills.heavyShot[2] === cast.mastery);
 
     // 자동사냥이 무공을 쓰고 기본 공격으로 돌아온다
@@ -707,11 +708,11 @@ try {
     await calm(page);
     await page.mouse.click(764, 44);
     await page.waitForTimeout(250);
-    check('사냥터 단추로 사냥터 다섯 곳이 열린다', (await page.locator('#menu [data-id^="zone-"]').count()) === 5);
+    check('사냥터 단추로 사냥터 열 곳이 열린다', (await page.locator('#menu [data-id^="zone-"]').count()) === 10);
     check('레벨에 맞는 사냥터에 추천 표시가 붙는다', /추천/.test(await id('zone-forest').innerText()) && /현재/.test(await id('zone-forest').innerText()));
-    await click('zone-temple');
+    await click('zone-stronghold');
     const text = await info();
-    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['41~50', '40 모자람', '나찰 졸개', '준보스 나찰', '경험치', '골드', '주요 보상'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
+    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['41~50', '40 모자람', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '주요 보상'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
     check('들어갈 수 없는 사냥터는 이동 단추가 잠긴다', await id('travel').isDisabled());
     await page.screenshot({ path: `${OUT}/40-zones.png` });
 
@@ -724,7 +725,7 @@ try {
     const keep = async () => { const { level, exp, gold, items, equipped, slots, skills } = await progress(page); return JSON.stringify({ level, exp, gold, items, equipped, slots, skills }); };
     const before = await keep();
     const visited = [];
-    for (const zone of ['village', 'valley', 'blackwood', 'temple']) {
+    for (const zone of ['field', 'valley', 'blackwood', 'stronghold']) {
       if (!(await page.locator('#menu').isVisible())) await page.keyboard.press('m');
       await click(`zone-${zone}`);
       if (zone === 'valley') await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
@@ -783,14 +784,219 @@ try {
     check('이정표에 걸어 들어가면 이웃 사냥터의 출구 쪽에 선다', walked && exit < 3, `${exit.toFixed(1)}칸`);
     await page.waitForTimeout(600);
     const pages = await page.evaluate(() => ({ atlas: Object.keys(window.__game.textures.list).filter((k) => k.startsWith('atlas-')), ground: new Set(Object.keys(window.__game.textures.list).filter((k) => k.startsWith('ground')).map((k) => k.replace(/[\d_]+$/, ''))).size }));
-    check('떠난 사냥터의 그림은 메모리에서 내린다', pages.ground === 1 && !pages.atlas.some((k) => /tigerling|boar|guardian/.test(k)), `${pages.atlas.join(', ')}`);
+    check('떠난 사냥터의 그림은 메모리에서 내린다', pages.ground === 1 && !pages.atlas.some((k) => /atlas-(tiger|boar|bandit)$/.test(k)), `${pages.atlas.join(', ')}`);
     const reloadZone = async () => { await page.evaluate(() => window.__game.scene.getScene('Game').persist()); await reload(page); return page.evaluate(() => window.__game.scene.getScene('Game').world.zone.id); };
     check('새로고침해도 마지막 사냥터에서 시작한다', (await reloadZone()) === 'valley');
+  }
+  if (part === 'scroll') {
+    // --- 보스소환주문서: 준보스 처치, 획득, 안내, 소환, 미니맵, 보상까지 이어서 본다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`).first();
+    const click = (name) => id(name).click({ timeout: 5000 });
+    const wait = (fn, timeout, arg = null) => page.waitForFunction(fn, arg, { timeout, polling: 50 }).then(() => true, () => false);
+    await calm(page);
+    await setLevel(page, 30);
+    const marks = () => page.evaluate(() => window.__game.scene.getScene('UI').children.list.filter((o) => o.visible && /mapMidBoss|mapBoss/.test(String(o.frame?.name))).map((o) => ({ icon: String(o.frame.name).replace(/^.*\//, ''), x: o.x, y: o.y, w: o.displayWidth })));
+    check('준보스가 없을 때는 미니맵에 표시가 없다', (await marks()).length === 0);
+    // 확률만 고정하고, 나머지는 게임이 하는 대로 둔다
+    await page.evaluate(() => {
+      const { world } = window.__game.scene.getScene('Game');
+      window.realRand = world.rand;
+      world.rand = () => 0.01;
+      world.summonBoss('fightingCock');
+      world.bosses.active.update = () => undefined;
+      world.bosses.active.pos = { x: world.player.pos.x + 3, y: world.player.pos.y };
+    });
+    await page.waitForTimeout(200);
+    const m0 = await marks();
+    check('준보스가 나타나면 미니맵에 바로 표시된다', m0.length === 1 && m0[0].icon === 'mapMidBoss', JSON.stringify(m0));
+    await page.evaluate(() => { const b = window.__game.scene.getScene('Game').world.bosses.active; b.pos = { x: b.pos.x + 10, y: b.pos.y }; });
+    await page.waitForTimeout(200);
+    const m1 = await marks();
+    check('준보스가 움직이면 표시도 따라간다', Math.hypot(m1[0].x - m0[0].x, m1[0].y - m0[0].y) > 5);
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); const b = world.bosses.active; const p = world.player.pos; const [dx, dy] = [[3, 0], [2, -2], [0, -3], [-2, 2], [0, 3]].find(([x, y]) => world.map.collision.lineClear(p, { x: p.x + x, y: p.y + y }, 'shot')); b.pos = { x: p.x + dx, y: p.y + dy }; b.hp = 1; world.player.stats.accuracy = 5; world.player.autoAttack = true; });
+    const got = await wait(() => window.__game.scene.getScene('Game').world.player.inventory.items.some((i) => i.itemId === 'scroll_forest'), 15000);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${OUT}/70-scroll-drop.png` });
+    check('준보스를 쓰러뜨리면 주문서를 얻고 따로 알린다', got && await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return [ui.banner[0].text, ...ui.loot.rows.map((r) => r.title.text)].some((t) => t.includes('보스소환주문서')); }));
+    check('쓰러뜨리면 미니맵 표시가 사라진다', (await marks()).length === 0);
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.rand = window.realRand; world.player.autoAttack = false; world.monsters = []; world.player.inventory.add('scroll_field', 1); world.player.inventory.add('scroll_hellgate', 1); });
+
+    await page.keyboard.press('i');
+    await click('bag-scroll');
+    await click('item-scroll_field');
+    check('다른 사냥터의 주문서는 쓸 수 없고 이유를 알려 준다', (await id('use').isDisabled()) && (await id('scroll-block').isVisible()));
+    await click('item-scroll_hellgate');
+    check('레벨이 모자란 주문서도 쓸 수 없다', await id('use').isDisabled());
+    await click('item-scroll_forest');
+    check('쓰기 전에 보스 이름과 위험도를 보여 준다', (await id('scroll-boss').innerText()).includes('흑염소') && (await id('scroll-danger').innerText()).includes('낮음'));
+    await click('use');
+    const text = await id('dialog').innerText();
+    await page.screenshot({ path: `${OUT}/71-scroll-confirm.png` });
+    check('확인 창에서도 이름과 위험도를 알린다', text.includes('흑염소') && text.includes('위험도'));
+    await click('cancel');
+    const count = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.countOf('scroll_forest'));
+    check('취소하면 주문서가 남는다', (await count()) === 1);
+    await click('use');
+    await id('ok').dblclick();
+    await page.waitForTimeout(1300);
+    await page.screenshot({ path: `${OUT}/72-boss-summoned.png` });
+    const boss = await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const ui = window.__game.scene.getScene('UI'); return { type: g.world.bosses.active?.type, n: g.world.monsters.filter((m) => m.def.rank === 'boss').length, bar: ui.bossBar.shown, name: ui.bossBar.name.text }; });
+    check('사냥터의 보스가 하나만 나타나고 전용 체력 바가 보인다', boss.type === 'blackGoat' && boss.n === 1 && boss.bar && boss.name.includes('보스') && (await count()) === 0, JSON.stringify(boss));
+    check('보스는 준보스와 다른 표시로 미니맵에 나온다', (await marks()).map((m) => m.icon).join() === 'mapBoss');
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.player.inventory.add('scroll_forest', 1); });
+    await page.keyboard.press('i');
+    await click('bag-scroll');
+    await click('item-scroll_forest');
+    check('보스가 있는 동안에는 또 부를 수 없다', await id('use').isDisabled());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('q');
+    check('자동사냥이 보스를 먼저 노린다', await wait(() => { const { world } = window.__game.scene.getScene('Game'); return world.bosses.active && world.autoHunt.target === world.bosses.active; }, 10000));
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.rand = () => 0.01; world.bosses.active.hp = 1; });
+    check('보스를 잡으면 유니크 장비를 얻는다', await wait(() => window.__game.scene.getScene('Game').world.player.inventory.items.some((i) => i.itemId.startsWith('u') && /^u[A-Z]/.test(i.itemId)), 20000));
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${OUT}/73-unique-drop.png` });
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.rand = window.realRand; if (world.autoHunt.enabled) world.toggleAutoHunt(); world.monsters = []; window.__game.scene.getScene('Game').persist(); });
+    const bag = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.items.map((i) => `${i.itemId}x${i.count}`).join());
+    const had = await bag();
+    await reload(page);
+    check('새로고침해도 주문서와 유니크가 그대로다', (await bag()) === had && /scroll_forest/.test(had), had);
+  }
+  if (part === 'dev') {
+    // --- 개발자 상점: 일반, 관리자, 개발자 계정으로 각각 연다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, testAccounts);
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`).first();
+    const click = (name) => id(name).click({ timeout: 5000 });
+    const signIn = (code) => page.evaluate((c) => window.__game.scene.getScene('UI').account.signIn(c), code);
+    const world = (fn, arg) => page.evaluate(`(${fn})(window.__game.scene.getScene('Game').world, ${JSON.stringify(arg ?? null)})`);
+    const hasTab = async () => { await page.keyboard.press('i'); await page.waitForTimeout(150); const n = await page.locator('#menu [data-id="tab-dev"]').count(); await page.keyboard.press('Escape'); return n === 1; };
+    await calm(page);
+    await setLevel(page, 5);
+    check('일반 계정에는 개발자 상점이 보이지 않는다', !(await hasTab()));
+    check('일반 계정이 직접 불러도 아이템을 받지 못한다', (await world((w) => w.devShop.grant('uHellBow'))) === 'denied');
+    await signIn(CODES.admin);
+    check('관리자 계정에도 보이지 않는다', !(await hasTab()) && (await world((w) => w.devShop.grant('uHellBow'))) === 'denied');
+    await page.evaluate(() => window.__game.scene.getScene('UI').account.signOut());
+    check('개발자 코드로 확인하면 나타난다', (await signIn(CODES.developer)) === 'ok' && (await hasTab()));
+    check('개발자는 경험치 배율을 바꿀 수 없다', await world((w) => !w.admin.available && !w.admin.setExpRate(100)));
+    const stall = () => world((w) => JSON.stringify([w.shop.random, w.shop.nextRefresh, w.player.gold]));
+    const before = await stall();
+    await page.keyboard.press('i');
+    await click('tab-dev');
+    const n = async () => Number((await id('dev-count').innerText()).replace(/\D/g, ''));
+    const all = await n();
+    await page.locator('#menu [data-id="dev-search"]').pressSequentially('심판');
+    check('이름으로 찾으며, 글자가 단축키로 눌리지 않는다', (await n()) === 1 && all > 500 && (await id('dev-uHellBow').isVisible()), `${all}개 중 ${await n()}개`);
+    await click('dev-uHellBow');
+    check('레벨이 모자라면 바로 착용이 잠기고 까닭을 알려 준다', (await id('dev-wear').isDisabled()) && (await id('dev-block').innerText()).includes('100'));
+    await click('dev-bypass');
+    await click('dev-wear');
+    await page.screenshot({ path: `${OUT}/74-dev-shop.png` });
+    check('시험용 설정을 켜야만 착용된다', await world((w) => w.player.inventory.equipped.weapon?.itemId === 'uHellBow'));
+    await click('dev-bypass');
+    check('설정을 끄면 장비가 가방으로 돌아온다', await world((w) => w.player.inventory.equipped.weapon === null && w.player.inventory.countOf('uHellBow') === 1));
+    await page.locator('#menu [data-id="dev-search"]').fill('');
+    const counts = {};
+    for (const g of ['common', 'uncommon', 'rare', 'hero', 'legend', 'unique', 'mythic']) { await id('dev-grade').selectOption(g); counts[g] = await n(); }
+    check('등급마다 추려서 본다', Object.values(counts).every((v) => v > 0) && Object.values(counts).reduce((a, b) => a + b) === all, JSON.stringify(counts));
+    await setLevel(page, 100);
+    const worn = [];
+    for (const g of ['common', 'uncommon', 'rare', 'hero', 'legend', 'unique', 'mythic']) {
+      await id('dev-grade').selectOption(g);
+      await id('dev-slot').selectOption('weapon');
+      const cell = page.locator('#menu .list .cell').first();
+      const item = (await cell.getAttribute('data-id')).slice(4);
+      await cell.click();
+      await click('dev-wear');
+      worn.push(await world((w, i) => w.player.inventory.equipped.weapon?.itemId === i, item));
+    }
+    check('일반부터 신화까지 받아서 착용한다', worn.length === 7 && worn.every(Boolean), worn.join());
+    check('일반 상점의 상품과 골드는 바뀌지 않는다', (await stall()) === before);
+    const items = () => world((w) => JSON.stringify([w.player.inventory.items.map((i) => [i.itemId, i.count]), w.player.inventory.equipped.weapon?.itemId]));
+    const had = await items();
+    await page.evaluate(() => window.__game.scene.getScene('Game').persist());
+    await reload(page);
+    check('창을 연 채 새로고침해도 아이템이 늘거나 줄지 않는다', (await items()) === had);
+    check('새로고침한 뒤 제한 무시는 꺼져 있다', await world((w) => !w.devShop.ignoreLevel));
+  }
+  if (part === 'newzones') {
+    // --- 새 사냥터: 실제로 옮겨 가서 저마다의 몬스터, 지면, 이름을 본다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    await calm(page);
+    await setLevel(page, 100);
+    const seen = [];
+    for (const zone of ['coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate']) {
+      await page.keyboard.press('m');
+      await page.locator(`#menu [data-id="zone-${zone}"]`).click();
+      await page.locator('#menu [data-id="travel"]').click();
+      const ok = await arrived(page, zone);
+      await page.waitForTimeout(700);
+      // 걸어서 움직일 수 있고, 몬스터에게 다가가면 그 사냥터의 그림으로 그려진다
+      const at = await page.evaluate(() => {
+        const g = window.__game.scene.getScene('Game');
+        const { world } = g;
+        const near = world.monsters.map((m) => ({ m, d: Math.hypot(m.pos.x - world.player.pos.x, m.pos.y - world.player.pos.y) })).sort((a, b) => a.d - b.d)[0].m;
+        world.player.autoAttack = false;
+        world.player.pos = { x: near.pos.x + 1, y: near.pos.y };
+        world.map.collision.resolve(world.player.pos, 0.3);
+        window.from = { ...world.player.pos };
+        return { name: world.zone.name, level: world.zone.level, count: world.monsters.length, types: [...new Set(world.monsters.map((m) => m.type))], own: world.monsters.every((m) => world.zone.monsters.some((z) => z.type === m.type)) };
+      });
+      const key = await page.evaluate(() => { const { collision } = window.__game.scene.getScene('Game').world.map; const p = window.from; return [['s', 1, 1], ['w', -1, -1], ['d', 1, -1], ['a', -1, 1]].find(([, x, y]) => [0.5, 1, 1.5].every((r) => !collision.pointBlocked({ x: p.x + x * r, y: p.y + y * r }, 'walk')))?.[0] ?? 's'; });
+      await page.keyboard.down(key);
+      await page.waitForTimeout(500);
+      await page.keyboard.up(key);
+      Object.assign(at, await page.evaluate(() => {
+        const g = window.__game.scene.getScene('Game');
+        const { pos } = g.world.player;
+        return { walked: Math.hypot(pos.x - window.from.x, pos.y - window.from.y), drawn: [...g.monsterViews.values()].filter((v) => v.sprite.visible).every((v) => String(v.sprite.frame.name).includes('/')), ground: g.zoneView.ground.some((c) => c.state === 'shown') };
+      }));
+      seen.push(at);
+      await page.screenshot({ path: `${OUT}/75-${zone}.png` });
+      check(`${at.name}: 들어가서 움직이고 고유한 몬스터가 나온다`, ok && at.own && at.types.length >= 5 && at.walked > 0.4 && at.drawn && at.ground, `${at.types.length}종 ${at.count}마리, ${at.walked.toFixed(1)}칸 이동`);
+      await calm(page);
+    }
+    check('사냥터끼리 몬스터가 겹치지 않는다', new Set(seen.flatMap((v) => v.types)).size === seen.flatMap((v) => v.types).length);
+    await page.evaluate(() => window.__game.scene.getScene('Game').persist());
+    await reload(page);
+    check('마지막 사냥터와 열린 사냥터가 저장된다', await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); return world.zone.id === 'hellgate' && world.unlocked.size === 10; }));
+    // 0.6.0에서 실제로 저장한 기록
+    const text = readFileSync(fileURLToPath(new URL('../fixtures/save-0.6.0.json', import.meta.url)), 'utf8');
+    const old = JSON.parse(text);
+    const v6 = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, (p) => p.addInitScript((t) => { if (!localStorage.getItem('chosun-rpg-save')) localStorage.setItem('chosun-rpg-save', t); }, text));
+    const now = await v6.evaluate(() => { const { world: w } = window.__game.scene.getScene('Game'); const { player: p } = w; return { level: p.level, gold: p.gold, items: p.inventory.items.map((i) => [i.itemId, i.count]), weapon: p.inventory.equipped.weapon?.itemId ?? null, zone: w.zone.id, field: w.progress.field }; });
+    check('0.6.0의 기록을 이어 받고 이름이 바뀐 사냥터로 옮긴다', now.level === old.level && now.gold === old.gold && JSON.stringify(now.items) === JSON.stringify(old.inventory.map((i) => [i.itemId, i.count])) && now.weapon === (old.equipped.weapon?.itemId ?? null) && now.zone === 'stronghold' && now.field.kills === old.progress.village.kills, JSON.stringify([now.level, now.gold, now.weapon, now.zone]));
+  }
+  if (part === 'density') {
+    // --- 밀집도: 자동사냥이 이동만 하지 않고 계속 싸우는지 실제 화면에서 본다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    for (const [zone, level] of [['forest', 12], ['coast', 62]]) {
+      await setLevel(page, level);
+      await page.evaluate(async (z) => { const g = window.__game.scene.getScene('Game'); if (g.world.zone.id !== z) await g.travel(z); }, zone);
+      const r = await page.evaluate(async () => {
+        const { world: w } = window.__game.scene.getScene('Game');
+        w.toggleAutoHunt();
+        const start = w.progress[w.zone.id].kills;
+        let [attack, n, near, idle, longest] = [0, 0, 0, 0, 0];
+        for (let i = 0; i < 220; i++) {
+          await new Promise((done) => setTimeout(done, 100));
+          w.player.hp = w.player.maxHp;
+          n++;
+          const busy = w.autoHunt.state === 'attack';
+          attack += busy; idle = busy ? 0 : idle + 0.1; longest = Math.max(longest, idle);
+          near += w.monsters.filter((m) => m.alive && Math.hypot(m.pos.x - w.player.pos.x, m.pos.y - w.player.pos.y) < 14).length;
+        }
+        w.toggleAutoHunt();
+        return { name: w.zone.name, kills: w.progress[w.zone.id].kills - start, attack: attack / n, near: near / n, longest };
+      });
+      await page.screenshot({ path: `${OUT}/76-density-${zone}.png` });
+      check(`${r.name}: 자동사냥이 이동만 되풀이하지 않는다`, r.kills >= 3 && r.longest < 12, `22초에 ${r.kills}마리, 공격 ${(r.attack * 100) | 0}%, 둘레 ${r.near.toFixed(1)}마리, 가장 긴 이동 ${r.longest.toFixed(1)}초`);
+    }
   }
   if (part === 'boss') {
     // --- 준보스: 실제 처치 횟수로 출현시키고, 자동사냥에 맡긴다 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
-    await setLevel(page, 16);
+    await setLevel(page, 9);
     const seen = await page.evaluate(() => {
       // 화면에 보이는 알림과 자동사냥의 대상을 매 프레임 적는다
       const g = window.__game.scene.getScene('Game');
@@ -815,15 +1021,15 @@ try {
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/42-boss-spawn.png` });
     const look = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return { log: window.log, bar: ui.bossBar.shown, name: ui.bossBar.name.text, visible: ui.bossBar.name.visible }; });
-    check('출현을 알리고 전용 체력 바에 이름을 보여 준다', look.log[0] === '광폭한 산짐승이 출현했습니다!' && look.bar && look.visible && look.name.includes('준보스'), `${look.log[0]} / ${look.name}`);
+    check('출현을 알리고 전용 체력 바에 이름을 보여 준다', look.log[0] === '싸움닭 대장이 출현했습니다!' && look.bar && look.visible && look.name.includes('준보스'), `${look.log[0]} / ${look.name}`);
     check('자동사냥이 준보스를 먼저 노린다', await wait(() => { const { world } = window.__game.scene.getScene('Game'); return world.autoHunt.target === world.bosses.active && world.bosses.active; }, 5000));
     const hurt = await wait(() => { const b = window.__game.scene.getScene('Game').world.bosses.active; return b && b.hp < b.maxHp * 0.85; }, 40000);
     await page.screenshot({ path: `${OUT}/43-boss-fight.png` });
     const drawn = await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const v = g.monsterViews.get(g.world.bosses.active); return v?.sprite.frame.name; });
-    check('준보스를 전용 그림으로 그린다', hurt && /^madBeast\//.test(String(drawn)), String(drawn));
+    check('준보스를 전용 그림으로 그린다', hurt && /^fightingCock\//.test(String(drawn)), String(drawn));
     const before = await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return { exp: player.exp, level: player.level, gold: player.gold }; });
     const killed = await wait(() => window.__game.scene.getScene('Game').world.progress.forest.bossKills === 1, 60000);
-    check('준보스를 스스로 쓰러뜨린다', killed && (await page.evaluate(() => window.log.at(-1))) === '광폭한 산짐승 처치!');
+    check('준보스를 스스로 쓰러뜨린다', killed && (await page.evaluate(() => window.log.at(-1))) === '싸움닭 대장 처치!');
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${OUT}/44-boss-down.png` });
     check('처치하면 체력 바가 사라지고 일반 사냥으로 돌아간다', await wait(() => { const g = window.__game.scene.getScene('Game'); const t = g.world.autoHunt.target; return !window.__game.scene.getScene('UI').bossBar.shown && t && t.def.rank === 'normal'; }, 15000));
@@ -864,7 +1070,7 @@ try {
     // 폭발: 한 마리만 겨눠도 옆의 적이 다친다
     await page.evaluate(async () => {
       const g = window.__game.scene.getScene('Game');
-      await g.travel('village'); await g.travel('forest'); // 치웠던 몬스터를 다시 채운다
+      await g.travel('field'); await g.travel('forest'); // 치웠던 몬스터를 다시 채운다
     });
     await setLevel(page, 45);
     await page.evaluate(() => {
@@ -895,7 +1101,7 @@ try {
       const ui = window.__game.scene.getScene('UI');
       const { world } = g;
       const out = [];
-      for (const itemId of ['bow3', 'flameBow', 'whiteTigerBow', 'guardianRing']) {
+      for (const itemId of ['bow3', 'flameBow', 'whiteTigerBow', 'uHellBow', 'guardianRing']) {
         world.drops.push(world.makeDrop('item', 1, { def: { rank: 'normal' }, type: 'sangun', pos: { ...world.player.pos } }, itemId));
         await new Promise((r) => setTimeout(r, 1300));
         const row = ui.loot.rows[0];
@@ -904,8 +1110,8 @@ try {
       return out;
     });
     await page.screenshot({ path: `${OUT}/47-loot.png` });
-    check('희귀, 영웅, 전설, 신화를 색으로 구분해 이름과 출처를 알린다', new Set(alerts.map((a) => a[1])).size === 4 && ['희귀', '영웅', '전설', '신화'].every((n, i) => alerts[i][0].includes(n) && alerts[i][2].includes('산군')), JSON.stringify(alerts));
-    check('영웅 등급부터 화면 위쪽에 크게 알린다', ['영웅', '전설', '신화'].every((n, i) => alerts[i + 1][3].startsWith(n)));
+    check('희귀, 영웅, 전설, 유니크, 신화를 색으로 구분해 이름과 출처를 알린다', new Set(alerts.map((a) => a[1])).size === 5 && ['희귀', '영웅', '전설', '유니크', '신화'].every((n, i) => alerts[i][0].includes(n) && alerts[i][2].includes('산군')), JSON.stringify(alerts));
+    check('영웅 등급부터 화면 위쪽에 크게 알린다', ['영웅', '전설', '유니크', '신화'].every((n, i) => alerts[i + 1][3].startsWith(n)));
 
     await page.keyboard.press('i');
     await click('item-whiteTigerBow');
@@ -960,7 +1166,7 @@ try {
       player.level = 40; player.refreshStats();
       player.inventory.add('flameBow', 1); player.inventory.equip(player.inventory.items.find((i) => i.itemId === 'flameBow').uid); player.refreshStats();
       world.autoHunt.config.bossPriority = false; world.autoHunt.config.huntingRadius = 100;
-      world.progress.forest.kills = 321; world.progress.village.towardLord = 2;
+      world.progress.forest.kills = 321; world.progress.field.towardLord = 2;
       await g.travel('blackwood');
       world.monsters = [];
       g.persist();
@@ -1017,6 +1223,15 @@ try {
         await tap(`tab-${tab}`);
         await page.screenshot({ path: `${OUT}/${no}-touch-${tab}.png` });
       }
+      await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.devShop.authority = { can: () => true }; world.player.inventory.add('scroll_hellgate', 1); window.__game.scene.getScene('UI').menu.open('bag'); });
+      await tap('bag-scroll');
+      await page.screenshot({ path: `${OUT}/${no}-touch-scroll.png` });
+      await page.evaluate(() => window.__game.scene.getScene('UI').menu.open('dev'));
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: `${OUT}/${no}-touch-dev.png` });
+      const wide = await page.evaluate(() => [...document.querySelectorAll('#menu, #menu .list, #menu .info')].every((e) => e.scrollWidth <= e.clientWidth + 1));
+      const seenAll = await page.evaluate(() => [...document.querySelectorAll('#menu .actions button')].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 38 && r.bottom <= innerHeight + 1; }));
+      check(`${name}: 개발자 상점이 화면 안에 들어온다`, wide && seenAll);
       check(`${name}: 가로로 넘치는 부분이 없다`, await page.evaluate(() => [...document.querySelectorAll('#menu, #menu .list, #menu .info')].every((e) => e.scrollWidth <= e.clientWidth + 1)));
       await tapGame(200, 500);
       await page.waitForTimeout(150);
@@ -1056,21 +1271,21 @@ try {
       return {
         drawn, gear: game.playerView.gear.length, webgl: renderer.type === 2, width: scale.width,
         shown: game.zoneView.scenery.filter((s) => s.image).length, total: game.zoneView.scenery.length,
-        frames: ['archer', 'hornBow', 'dhole', 'boar', 'bandit', 'madBeast'].map((name) =>
+        frames: ['archer', 'hornBow', 'rabbit', 'hen', 'goat', 'fightingCock'].map((name) =>
           Object.values(textures.list).reduce((n, t) => n + t.getFrameNames().filter((f) => f.startsWith(`${name}/`)).length, 0)),
         ground: game.zoneView.ground.map((g) => g.state), chunks: Object.keys(textures.list).filter((k) => k.startsWith('ground')).length,
       };
     });
     const requests = [];
     const page = await open(PROD_URL, size, (p) => p.on('request', (r) => r.url().includes('/assets/') && requests.push(r.url())));
-    await page.waitForFunction(() => window.__game.scene.getScene('Game').zoneView.ground.every((g) => g.state !== 'loading') && window.__game.textures.exists('atlas-madBeast'), null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__game.scene.getScene('Game').zoneView.ground.every((g) => g.state !== 'loading') && window.__game.textures.exists('atlas-fightingCock'), null, { timeout: 20000 });
     const art = await inspect(page);
     // 글자, 미니맵은 원래 실행 중에 그린다
     const generated = /^(glyphs|minimap|__.*|[0-9a-f-]{36})$/;
     const missing = art.drawn.filter((k) => !generated.test(k));
     check('모든 그래픽이 이미지 파일로 적용된다', missing.length === 0, missing.join(', ') || `이미지 요청 ${requests.length}건`);
     check('같은 이미지를 두 번 불러오지 않는다', new Set(requests).size === requests.length);
-    check('캐릭터마다 8방향 x 32칸이 있다', art.frames.every((n) => n === 256));
+    check('주인공은 8방향, 몬스터는 5방향 x 32칸이 있다', art.frames.join() === '256,256,160,160,160,160');
     check('WebGL로 그린다', art.webgl);
     check('화면 둘레의 지면만 불러온다', art.ground.includes('shown') && !art.ground.includes('loading') && art.chunks < art.ground.length, `${art.chunks} / ${art.ground.length}장`);
     check('화면 밖 배경은 그리지 않는다', art.shown < art.total * 0.4, `${art.shown} / ${art.total}개 표시`);
@@ -1093,7 +1308,7 @@ try {
     await page.screenshot({ path: `${OUT}/09-settings-panel.png` });
     // 성능 탭: 화질을 바꾸고 성능 모니터를 켠다
     check('성능 모니터는 기본으로 꺼져 있다', (await page.locator('#perf').count()) === 0);
-    await page.mouse.click(804, 252);
+    await page.mouse.click(640 + 1.5 * 69, 252);
     const widths = [];
     for (let i = 0; i < 4; i++) {
       await page.mouse.click(640, 310);

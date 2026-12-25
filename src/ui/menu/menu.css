@@ -101,8 +101,9 @@
 }
 #menu .note.show { opacity: 1; }
 /* 낮은 화면에서는 단추를 한 줄로 모아 설명이 보일 자리를 남긴다 */
-#menu.short .info .actions { flex-direction: row; gap: 6px; padding: 8px 12px 10px; }
-#menu.short .info .actions > * { flex: 1; padding: 6px 4px; }
+#menu.short .info .actions { flex-flow: row wrap; gap: 6px; padding: 8px 12px 10px; }
+#menu.short .info .actions > * { flex: 1; padding: 6px 4px; white-space: nowrap; }
+#menu.short .info .actions > p { flex: 1 0 100%; padding: 0; white-space: normal; line-height: 1.25; }
 
 /* 여러 개 고르기 */
 #menu .cell em { position: absolute; left: 4px; bottom: 1px; font-style: normal; font-size: 13px; color: #ff9c86; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
@@ -115,9 +116,9 @@
 #menu button.on { border-color: #ffdf94; background: #6a4a16; color: #ffe9b8; }
 #menu .need { color: #a8967a; }
 #menu .need.low { color: #ff9c86; }
-#menu.short .info .actions.pick { flex-direction: column; }
-#menu.short .info .actions.pick > .row { padding: 0; flex: none; }
-#menu.short .info .actions.pick > button { flex: none; }
+#menu.short .info .actions:is(.pick, .stack) { flex-flow: column; }
+#menu.short .info .actions:is(.pick, .stack) > .row { padding: 0; flex: none; }
+#menu.short .info .actions:is(.pick, .stack) > :is(button, p) { flex: none; }
 #menu.short .info h3:has(~ .pick) { display: none; }
 
 /* 인증 코드 입력 */

@@ -649,10 +649,9 @@ export class GameMenu {
       ? h('p', { id: 'dev-block', class: 'warn' }, devShop.ignoreLevel ? `착용 레벨 ${def.level}에 모자라지만 시험용 설정이 켜져 있어 착용할 수 있습니다` : `착용할 수 없습니다: 레벨 ${def.level} 필요, 지금 ${player.level} (${def.level - player.level} 모자람)`)
       : null;
     return [
-      ...this.itemHead(def), ...this.details(def, preview),
+      ...this.itemHead(def), ...(reason ? [reason] : []), ...this.details(def, preview),
       h('p', { class: 'dim' }, `가진 수량 ${player.inventory.countOf(def.id)}개. 일반 상점의 값은 ${def.price.toLocaleString()}냥이며 여기서는 받지 않습니다.`),
-      h('div', { class: 'actions pick' }, ...([
-        reason,
+      h('div', { class: 'actions stack' }, ...([
         def.type !== 'equipment' && h('div', { class: 'row' }, step('dev-minus', '-', () => this.devCount - 1), count, step('dev-plus', '+', () => this.devCount + 1), step('dev-ten', '+10', () => this.devCount + 10)),
         h('div', { class: 'row' }, h('button', { id: 'dev-give', class: 'main', onClick: () => give(def.type === 'equipment' ? 1 : this.devCount, false) }, '가방에 받기'),
           def.type === 'equipment' && h('button', { id: 'dev-wear', class: 'main', disabled: !wearable, onClick: () => give(1, true) }, '받아서 착용')),
