@@ -1,4 +1,5 @@
 import { Player } from '../characters/Player';
+import { AutoHunt } from '../combat/AutoHunt';
 import { rollDamage } from '../combat/damage';
 import { tryBasicAttack, trySkill } from '../combat/PlayerCombat';
 import type { Projectile } from '../combat/Projectile';
@@ -32,6 +33,7 @@ const MAX_FRAME = 0.25;
 /** 게임 규칙 전체를 진행하는 시뮬레이션. Phaser에 의존하지 않아 단독 테스트가 가능하다. */
 export class World {
   readonly player: Player;
+  readonly autoHunt: AutoHunt;
   monsters: Monster[];
   playerShots: Projectile[] = [];
   monsterShots: Projectile[] = [];
@@ -49,6 +51,7 @@ export class World {
     this.spawner = new MonsterSpawner(map.spawns);
     this.monsters = this.spawner.initial();
     this.flow = new FlowField(map.collision);
+    this.autoHunt = new AutoHunt(map.collision, this.flow, rand);
     this.monsterContext = {
       player: this.player,
       map: map.collision,
@@ -83,11 +86,20 @@ export class World {
     this.player.revive(this.map.playerStart);
   }
 
+  /** 켜는 순간의 위치가 사냥 기준점이 된다. */
+  toggleAutoHunt(): void {
+    if (this.autoHunt.enabled) this.autoHunt.stop();
+    else if (this.player.alive) this.autoHunt.start(this.player.pos);
+  }
+
   private step(dt: number, intent: PlayerIntent): void {
     const { player } = this;
     const { collision } = this.map;
 
-    player.update(dt, intent.move, collision);
+    const manualMove = intent.move.x !== 0 || intent.move.y !== 0;
+    this.flow.update(player.pos);
+    const huntMove = this.autoHunt.update(dt, player, this.monsters, manualMove);
+    player.update(dt, manualMove ? intent.move : huntMove, collision);
     this.flow.update(player.pos);
     this.handlePlayerAttack(intent);
 
@@ -108,7 +120,10 @@ export class World {
       if (result.ok) this.playerShots.push(result.arrow);
       else this.events.push({ type: 'skillFailed', reason: result.reason });
     }
-    const arrow = tryBasicAttack(player, monsters, this.map.collision, intent.attack);
+    const { autoHunt } = this;
+    // 자동사냥 중에는 고른 대상을 쏠 자리에 섰을 때만 쏜다.
+    const targets = autoHunt.enabled && !intent.attack ? (autoHunt.target && autoHunt.state === 'attack' ? [autoHunt.target] : []) : monsters;
+    const arrow = tryBasicAttack(player, targets, this.map.collision, intent.attack, autoHunt.enabled || player.autoAttack);
     if (arrow) this.playerShots.push(arrow);
   }
 
@@ -146,7 +161,9 @@ export class World {
     const amount = rollDamage(attack, player.stats.defense, this.rand);
     if (!player.takeDamage(amount)) return;
     this.events.push({ type: 'damage', target: 'player', pos: { ...player.pos }, amount, crit: false, dir: { x: 0, y: 0 } });
-    if (!player.alive) this.events.push({ type: 'playerDeath' });
+    if (player.alive) return;
+    this.autoHunt.stop();
+    this.events.push({ type: 'playerDeath' });
   }
 
   private updateDrops(dt: number): void {

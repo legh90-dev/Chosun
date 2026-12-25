@@ -12,15 +12,16 @@ export type SkillResult = { ok: true; arrow: Projectile } | { ok: false; reason:
 /**
  * 기본 공격. 수동과 자동이 같은 경로를 쓴다.
  * - 수동(버튼/키): 대상이 없어도 바라보는 방향으로 쏜다.
- * - 자동(AUTO): 사거리 안에 쏠 수 있는 대상이 있을 때만 쏜다.
+ * - 자동(자동 공격, 자동사냥): 사거리 안에 쏠 수 있는 대상이 있을 때만 쏜다.
  */
 export function tryBasicAttack(
   player: Player,
   monsters: readonly Monster[],
   map: CollisionMap,
   manual: boolean,
+  auto: boolean,
 ): Projectile | null {
-  if (!player.alive || player.attackCooldown > 0 || (!manual && !player.autoAttack)) return null;
+  if (!player.alive || player.attackCooldown > 0 || (!manual && !auto)) return null;
   const target = findTarget(player.pos, monsters, PLAYER.attackRange, map);
   if (!target && !manual) return null;
 

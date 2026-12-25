@@ -50,6 +50,11 @@ export class MiniMap {
     const { player, monsters, map } = this.world;
     this.dots.clear().fillStyle(0xff5a48);
     for (const m of monsters) if (m.alive) this.dot(map, m.pos, 2);
+    const { anchor } = this.world.autoHunt;
+    if (anchor) {
+      this.dots.fillStyle(0x6fffc0);
+      this.dot(map, anchor, 3);
+    }
     this.dots.fillStyle(0x101010);
     this.dot(map, player.pos, 5);
     this.dots.fillStyle(0xffe08a);

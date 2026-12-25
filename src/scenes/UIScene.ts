@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { addImage } from '../assets/textures';
+import type { AutoHuntState } from '../combat/AutoHunt';
 import { expToNext } from '../data/player';
 import { PIERCING_SHOT } from '../data/skills';
 import type { Controls } from '../systems/Controls';
@@ -19,6 +20,10 @@ export interface UISceneData {
   world: World;
   controls: Controls;
 }
+
+const HUNT_LABEL: Record<AutoHuntState, string> = {
+  off: '사냥 OFF', search: '탐색 중', chase: '추적 중', attack: '공격 중', patrol: '순찰 중', return: '복귀 중',
+};
 
 /** 게임 화면 위에 겹쳐지는 HUD와 터치 조작. 좌표는 모두 기준 단위(높이 720)로 잡는다. */
 export class UIScene extends Phaser.Scene {
@@ -76,12 +81,10 @@ export class UIScene extends Phaser.Scene {
     this.joystick = new VirtualJoystick(this, this.controls.touch.stick);
     this.attackButton = new ActionButton(this, 'uiAttack', touch ? '' : 'Space');
     this.skillButton = new ActionButton(this, 'uiSkill', `${PIERCING_SHOT.name} MP${PIERCING_SHOT.mpCost}`, () => this.controls.pressSkill());
-    this.autoButton = new ActionButton(this, 'uiAutoOn', '자동 ON', () => {
-      player.autoAttack = !player.autoAttack;
-    });
+    this.autoButton = new ActionButton(this, 'uiAutoOff', HUNT_LABEL.off, () => this.world.toggleAutoHunt());
 
     this.character = new CharacterPanel(this, player);
-    this.settings = new SettingsPanel(this, (open) => {
+    this.settings = new SettingsPanel(this, this.world, (open) => {
       this.releaseAll();
       (this.scene.get('Game') as GameScene).paused = open;
     });
@@ -135,7 +138,7 @@ export class UIScene extends Phaser.Scene {
     for (const b of [this.skillButton, this.autoButton, ...this.menuButtons]) b.update();
     this.skillButton.setCooldown(player.skillCooldown, PIERCING_SHOT.cooldown);
     this.skillButton.setDimmed(player.mp < PIERCING_SHOT.mpCost);
-    this.autoButton.setImage(player.autoAttack ? 'uiAutoOn' : 'uiAutoOff', player.autoAttack ? '자동 ON' : '자동 OFF');
+    this.autoButton.setImage(this.world.autoHunt.enabled ? 'uiAutoOn' : 'uiAutoOff', HUNT_LABEL[this.world.autoHunt.state]);
   }
 
   toast(message: string, color: string): void {

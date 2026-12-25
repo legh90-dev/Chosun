@@ -13,6 +13,7 @@ export class Player implements Actor {
   stats: Stats = statsForLevel(1);
   hp = this.stats.maxHp;
   mp = this.stats.maxMp;
+  /** 자동사냥을 끄고 직접 움직일 때, 사거리 안의 적을 알아서 쏠지 */
   autoAttack = true;
 
   attackCooldown = 0;

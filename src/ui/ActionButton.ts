@@ -49,9 +49,8 @@ export class ActionButton {
   }
 
   setImage(key: UiKey, label: string): void {
-    if (this.image.texture.key === key) return;
-    this.image.setTexture(key);
-    this.label.setText(label);
+    if (this.image.texture.key !== key) this.image.setTexture(key);
+    if (this.label.text !== label) this.label.setText(label);
   }
 
   setDimmed(dimmed: boolean): void {

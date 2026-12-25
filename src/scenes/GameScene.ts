@@ -35,6 +35,8 @@ export class GameScene extends Phaser.Scene {
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private ring!: Phaser.GameObjects.Image;
+  /** 자동사냥 기준점 표시 */
+  private anchorMark!: Phaser.GameObjects.Image;
   private waterSpots: { x: number; y: number }[] = [];
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
@@ -51,12 +53,11 @@ export class GameScene extends Phaser.Scene {
     createNumberFonts(this);
     this.createNameplates();
     this.world = new World(createForestMap());
-    this.controls = new Controls(this, () => {
-      this.world.player.autoAttack = !this.world.player.autoAttack;
-    });
+    this.controls = new Controls(this, () => this.world.toggleAutoHunt());
     this.forest = new ForestView(this, this.world.map);
     this.playerView = new ActorView(this, this.world.player, 'archer', { gear: ['hornBow'] });
     this.ring = addImage(this, 'playerRing').setDepth(-1e6 + 15).setAlpha(0.8);
+    this.anchorMark = addImage(this, 'playerRing').setDepth(-1e6 + 14).setTint(0x6fffc0);
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
     const { ground, size } = this.world.map;
@@ -85,6 +86,9 @@ export class GameScene extends Phaser.Scene {
     this.playerView.update(null);
     const { sprite } = this.playerView;
     this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
+    const { anchor } = this.world.autoHunt;
+    this.anchorMark.setVisible(anchor !== null);
+    if (anchor) this.anchorMark.setPosition(toScreen(anchor).x, toScreen(anchor).y);
     this.syncMonsters();
     this.syncShots();
     this.syncDrops();

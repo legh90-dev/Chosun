@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto'];
 const part = process.argv[2];
 
 if (!part) {
@@ -71,7 +71,7 @@ const state = (page) =>
     const p = world.player;
     return {
       pos: { ...p.pos }, sx: (p.pos.x - p.pos.y) * 48, sy: (p.pos.x + p.pos.y) * 24, facing: { ...p.facing },
-      hp: p.hp, mp: p.mp, level: p.level, exp: p.exp, gold: p.gold, auto: p.autoAttack, alive: p.alive,
+      hp: p.hp, mp: p.mp, level: p.level, exp: p.exp, gold: p.gold, auto: world.autoHunt.enabled, alive: p.alive,
       serial: p.animSerial, skillCooldown: p.skillCooldown, monsters: world.monsters.length,
     };
   });
@@ -82,6 +82,7 @@ const calm = (page) =>
     const { world } = window.__game.scene.getScene('Game');
     world.monsters = [];
     world.player.autoAttack = false;
+    if (world.autoHunt.enabled) world.toggleAutoHunt();
     world.player.pos = { ...world.map.playerStart };
   });
 
@@ -142,7 +143,7 @@ try {
     check('K로 스킬을 쓰면 MP가 줄고 쿨타임이 돈다', s1.mp < s0.mp - 8 && s1.skillCooldown > 3);
     await pc.keyboard.press('q');
     await pc.waitForTimeout(80);
-    check('Q로 자동 공격을 켠다', (await state(pc)).auto === true);
+    check('Q로 자동사냥을 켠다', (await state(pc)).auto === true);
   }
   if (part === 'hunt') {
     // --- 3. 실제 사냥: 상태는 읽기만 하고, 조작은 키보드로만 한다 ---
@@ -269,7 +270,7 @@ try {
     check('손을 모두 떼면 멈춘다', s0.sx === s1.sx && s0.sy === s1.sy);
     await mobile.touchscreen.tap((fit.gw - 72) * fit.k, (fit.gh - 262) * fit.k);
     await mobile.waitForTimeout(100);
-    check('자동 버튼으로 자동 공격을 켠다', (await state(mobile)).auto === true);
+    check('자동 버튼으로 자동사냥을 켠다', (await state(mobile)).auto === true);
     await mobile.setViewportSize({ width: 390, height: 844 });
     check('세로 화면에서는 회전 안내를 보여 준다', await mobile.locator('#rotate').isVisible());
     await mobile.context().close();
@@ -284,6 +285,60 @@ try {
     const tablet = await open(PROD_URL, { viewport: { width: 1024, height: 768 } });
     await tablet.screenshot({ path: `${OUT}/07-tablet.png` });
     await tablet.context().close();
+  }
+  if (part === 'auto') {
+    // --- 자동사냥: 버튼을 한 번 누른 뒤로는 조작하지 않는다 ---
+    const pc = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    const hunt = () => pc.evaluate(() => {
+      const { autoHunt, player } = window.__game.scene.getScene('Game').world;
+      const { anchor, state, config } = autoHunt;
+      return { state, anchor, config: { ...config }, pos: { ...player.pos }, exp: player.exp, level: player.level, alive: player.alive };
+    });
+    const wait = (fn, timeout) => pc.waitForFunction(fn, null, { timeout }).then(() => true, () => false);
+    const h0 = await hunt();
+    check('처음에는 자동사냥이 꺼져 있고 기본값은 50칸, 복귀 켜짐이다',
+      h0.state === 'off' && h0.config.huntingRadius === 50 && h0.config.returnToAnchor && h0.config.targetPriority === 'nearest');
+
+    await pc.mouse.click(792, 674);
+    await pc.waitForTimeout(250);
+    const seen = [];
+    await pc.screenshot({ path: `${OUT}/11-hunt-settings.png` });
+    for (let i = 0; i < 3; i++) {
+      await pc.mouse.click(640, 310);
+      await pc.waitForTimeout(120);
+      seen.push((await hunt()).config.huntingRadius);
+    }
+    check('설정에서 50, 100, 20칸을 차례로 고른다', seen.join() === '100,20,50', seen.join());
+    await pc.mouse.click(640, 502);
+    await pc.waitForTimeout(200);
+
+    await pc.mouse.click(1208, 458);
+    await pc.waitForTimeout(200);
+    const h1 = await hunt();
+    check('자동 버튼을 누른 위치가 기준점이 된다', h1.state !== 'off' && Math.hypot(h1.anchor.x - h0.pos.x, h1.anchor.y - h0.pos.y) < 0.01);
+    check('스스로 찾아가 공격한다', await wait(() => window.__game.scene.getScene('Game').world.autoHunt.state === 'attack', 20000));
+    await pc.waitForTimeout(400);
+    await pc.screenshot({ path: `${OUT}/12-auto-hunt.png` });
+    check('조작 없이 레벨 2까지 성장한다', await wait(() => window.__game.scene.getScene('Game').world.player.level >= 2, 40000));
+
+    // 범위를 20칸으로 줄이고 밖으로 옮겨 복귀를 확인한다
+    await pc.evaluate(() => {
+      const { autoHunt, player, map } = window.__game.scene.getScene('Game').world;
+      autoHunt.config.huntingRadius = 20;
+      player.pos = { x: 22.5, y: 41.5 };
+      map.collision.resolve(player.pos, player.radius);
+    });
+    check('범위를 벗어나면 복귀 상태가 된다', await wait(() => window.__game.scene.getScene('Game').world.autoHunt.state === 'return', 3000));
+    await pc.screenshot({ path: `${OUT}/13-auto-return.png` });
+    check('기준점까지 돌아간 뒤 다시 사냥한다', await wait(() => {
+      const { autoHunt } = window.__game.scene.getScene('Game').world;
+      return ['chase', 'attack', 'patrol'].includes(autoHunt.state);
+    }, 20000));
+    const h2 = await hunt();
+    check('복귀가 끝난 위치가 기준점 근처다', Math.hypot(h2.pos.x - h1.anchor.x, h2.pos.y - h1.anchor.y) < 3 && h2.alive);
+    await pc.keyboard.press('q');
+    await pc.waitForTimeout(150);
+    check('Q로 끈다', (await hunt()).state === 'off');
   }
   if (part === 'art') {
     const size = { viewport: { width: 1280, height: 720 } };
@@ -325,7 +380,7 @@ try {
     await page.waitForTimeout(600);
     check('설정 창이 열리면 게임이 멈춘다', (await isOpen('settings')) && (await mp()) === 5);
     await page.screenshot({ path: `${OUT}/09-settings-panel.png` });
-    await page.mouse.click(640, 498);
+    await page.mouse.click(640, 502);
     await page.waitForTimeout(600);
     check('계속하기를 누르면 다시 진행된다', !(await isOpen('settings')) && (await mp()) > 5);
     await page.context().close();
