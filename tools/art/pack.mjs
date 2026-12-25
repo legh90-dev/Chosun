@@ -8,7 +8,6 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const FRAME = 160;
-const FRAMES = 256;
 const COLUMNS = 16;
 const OUT = 'public/assets';
 
@@ -23,14 +22,15 @@ const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWi
 
 /** 자주 함께 그려지는 것끼리 한 장에 묶어 텍스처 전환을 줄인다. */
 const PAGES = [
-  { file: 'world', images: [...inDir('environment'), ...inDir('effects'), ...inDir('ui')], sheets: [] },
+  { file: 'world', images: [...inDir('environment'), ...inDir('effects')], sheets: [] },
+  { file: 'ui', images: inDir('ui'), sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
   // 몬스터와 희귀 활은 쓰일 때만 불러오도록 한 장씩 따로 둔다
   ...sheetsIn('monsters', () => true), ...sheetsIn('characters', (f) => !f.startsWith('archer_')),
 ];
 
 /** 브라우저 안에서 실행된다. */
-async function packPage({ images, sheets, FRAME, FRAMES, COLUMNS }) {
+async function packPage({ images, sheets, FRAME, COLUMNS }) {
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
   const items = [];
@@ -72,7 +72,7 @@ async function packPage({ images, sheets, FRAME, FRAMES, COLUMNS }) {
     add('vignetteLeft', s, 0, by, bx, h - by * 2, 1);
     add('vignetteRight', s, w - bx, by, bx, h - by * 2, 1);
   }
-  if (images.length) {
+  if (images.some((i) => i.name === 'vignette')) {
     // 막대와 점을 도형 대신 이미지로 그리기 위한 흰색 조각
     const white = canvas(4, 4);
     const g = white.getContext('2d');
@@ -89,8 +89,10 @@ async function packPage({ images, sheets, FRAME, FRAMES, COLUMNS }) {
   }
   for (const { name, src } of sheets) {
     const img = await load(src);
-    if (img.width !== COLUMNS * FRAME || img.height !== (FRAMES / COLUMNS) * FRAME) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
-    for (let i = 0; i < FRAMES; i++) add(`${name}/${i}`, img, (i % COLUMNS) * FRAME, Math.floor(i / COLUMNS) * FRAME, FRAME, FRAME);
+    // 여덟 방향은 256칸, 좌우를 뒤집어 쓰는 다섯 방향은 160칸이다
+    const count = (img.height / FRAME) * COLUMNS;
+    if (img.width !== COLUMNS * FRAME || ![256, 160].includes(count)) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
+    for (let i = 0; i < count; i++) add(`${name}/${i}`, img, (i % COLUMNS) * FRAME, Math.floor(i / COLUMNS) * FRAME, FRAME, FRAME);
   }
 
   // 높이 순으로 줄을 채우되, 가장 작은 면적이 되는 폭을 고른다.
@@ -152,7 +154,7 @@ try {
     const page = await browser.newPage();
     while (queue.length) {
       const p = queue.shift();
-      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, FRAMES, COLUMNS }));
+      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, COLUMNS }));
     }
   }));
   const page = await browser.newPage();
@@ -180,5 +182,5 @@ function record(atlas, { file, sheets }, { image, frames, width, height }) {
   atlas.pages[file] = {};
   for (const [name, frame] of Object.entries(frames)) if (!name.includes('/')) atlas.pages[file][name] = frame;
   // 시트의 칸은 크기가 모두 같으므로 [x, y, 폭, 높이, 잘린 왼쪽, 잘린 위]를 순서대로 이어 적는다
-  for (const { name } of sheets) atlas.sheets[name] = { page: file, frames: Array.from({ length: FRAMES }, (_, i) => frames[`${name}/${i}`].slice(0, 6)).flat() };
+  for (const { name } of sheets) atlas.sheets[name] = { page: file, frames: Array.from({ length: Object.keys(frames).filter((k) => k.startsWith(`${name}/`)).length }, (_, i) => frames[`${name}/${i}`].slice(0, 6)).flat() };
 }

@@ -38,6 +38,10 @@ export const UI_IMAGES = {
   itBook: item('#33507e'), itHpPotion: item('#d13b33'), itMpPotion: item('#3a78d6'),
   itHide: item('#b06f3c'), itSoulBead: item('#79b8f0'), itHorn: item('#d9c49a'), itStarIron: item('#5f6478'),
   itTag: item('#a5713d'), itVenomSac: item('#6cae34'), itClaw: item('#5a4a52'), itShard: item('#b08a3a'), itBeastCore: item('#d9552f'), itLordCore: item('#8a5ad0'),
+  itFur: item('#d9c4a0'), itFeather: item('#c8b090'), itWakoTag: item('#7a2424'), itFoxBead: item('#f08ab0'), itDeathScroll: item('#2a2834'), itBossScroll: item('#c8402a'),
+  itUniqueBow: item('#3fe0d0'),
+  /** 미니맵에서 준보스와 보스를 알리는 표시 */
+  mapMidBoss: ui(30, 30, draw.disc(30, '#ffa02a')), mapBoss: ui(38, 38, draw.disc(38, '#ff3a3a')),
   itFlameBow: item('#e0672a'), itTigerBow: item('#dfe6ee'),
 } satisfies Record<string, ImageAsset>;
 export type UiKey = keyof typeof UI_IMAGES;

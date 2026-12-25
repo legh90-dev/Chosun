@@ -1,9 +1,14 @@
 /** 그림 파일과 그 안의 배우들 */
 const RIGS = {
   archer: ['archer', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'],
-  dhole: ['dhole', 'boar', 'fiend', 'tigerling', 'madBeast', 'sangun'],
-  wraith: ['wraith', 'shade', 'specter', 'wraithElder', 'wraithLord'],
-  dokkaebi: ['dokkaebi', 'bandit', 'banditChief', 'mountainGhost', 'demon', 'rakshasa', 'guardian', 'miasmaGhost', 'rakshasaKing', 'ruinGuardian'],
+  dhole: ['rabbit', 'rat', 'pig', 'goat', 'blackGoat', 'dhole', 'boar', 'ram', 'horse', 'bull', 'madBeast', 'bullKing', 'fox', 'wildcat', 'lynx', 'leopard', 'leopardLord', 'wolf', 'panther', 'bear', 'tigerling', 'whiteTiger', 'alphaWolf', 'sangun', 'gumiho', 'elderFox', 'fiend'],
+  bird: ['hen', 'fightingCock', 'eagle', 'eagleKing'],
+  imugi: ['imugi'],
+  wraith: ['wraith', 'eggGhost', 'maidenGhost', 'shade', 'tigerSlave', 'geuseundae', 'darkling', 'specter', 'reaper', 'wraithElder', 'wraithLord'],
+  dokkaebi: [
+    'dokkaebi', 'bandit', 'thief', 'banditArcher', 'thiefAssassin', 'campGuard', 'banditChief', 'banditKing', 'wakoSoldier', 'wakoArcher', 'ninja', 'armedAssassin', 'wakoMonk', 'samurai', 'wakoCaptain', 'wakoWarlord',
+    'nightThief', 'tombGuard', 'mountainGhost', 'demon', 'dueoksini', 'dokkaebiKing', 'rakshasa', 'guardian', 'miasmaGhost', 'rakshasaKing', 'ruinGuardian',
+  ],
   centipede: ['centipede'],
 };
 const ACTORS = Object.fromEntries(Object.entries(RIGS).flatMap(([file, names]) => names.map((n) => [n, `./${file}.js`])));

@@ -5,22 +5,22 @@
  *   node tools/art/build.mjs --preview archer out.png "0,1,2" "0,12"   방향과 칸을 골라 미리보기
  *   node tools/art/build.mjs --preview ground:temple out.png            사냥터 지면 미리보기
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { createServer } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+const MONSTERS = [...readFileSync('src/data/monsters.ts', 'utf8').matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
+const MONSTER_DIRS = [0, 1, 2, 6, 7];
 const SHEETS = {
   archer: [['body', 'characters/archer_body'], ['gear', 'characters/archer_bow']],
   // 활은 몸 위에 겹치는 층만 그린다
   ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'].map((n) => [n, [['gear', `characters/${n}`]]])),
-  ...Object.fromEntries([
-    'boar', 'dhole', 'bandit', 'wraith', 'dokkaebi', 'banditChief', 'centipede', 'mountainGhost', 'shade', 'fiend', 'demon', 'tigerling', 'specter', 'rakshasa', 'guardian',
-    'madBeast', 'wraithElder', 'miasmaGhost', 'sangun', 'rakshasaKing', 'wraithLord', 'ruinGuardian',
-  ].map((n) => [n, [['body', `monsters/${n}`]]])),
+  // 몬스터는 다섯 방향만 그리고, 서쪽 셋은 게임에서 좌우를 뒤집어 쓴다
+  ...Object.fromEntries(MONSTERS.map((n) => [n, [['body', `monsters/${n}`]]])),
 };
-const ZONES = ['forest', 'village', 'valley', 'blackwood', 'temple'];
+const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate'];
 /** 지면은 ground 전체 또는 ground:temple처럼 사냥터 하나 */
 const GROUNDS = ZONES.map((z) => `ground:${z}`);
 const GROUPS = [...GROUNDS, 'props', 'effects', 'ui'];
@@ -46,7 +46,7 @@ const save = (path, dataUrl) => {
 async function make(name) {
   const page = await newPage();
   if (SHEETS[name]) {
-    for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate(([n, l]) => window.art.sheet(n, l), [name, layer]));
+    for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate(([n, l, d]) => window.art.sheet(n, l, d), [name, layer, path.startsWith('monsters/') ? MONSTER_DIRS : undefined]));
   } else {
     const [group, zone] = name.split(':'), dir = zone ? `ground/${zone}` : group === 'props' ? 'environment' : group;
     const images = await page.evaluate((a) => window.art.images(...a), [group, zone]);
@@ -70,7 +70,8 @@ try {
     const [, name, out, dirs, slots] = args;
     const list = (s) => s.split(',').map(Number);
     const page = await newPage();
-    save(out, await page.evaluate((a) => window.art.sheet(...a), [name, 'both', list(dirs), list(slots), list(slots).length, 'image/png']));
+    // 이름을 쉼표로 이으면 한 번에 여럿을 out 뒤에 이름을 붙여 저장한다
+    for (const n of name.split(',')) save(name === n ? out : out.replace('.png', `-${n}.png`), await page.evaluate((a) => window.art.sheet(...a), [n, 'both', list(dirs), list(slots), list(slots).length, 'image/png']));
   } else {
     const names = args.length ? args.flatMap((a) => (a === 'ground' ? GROUNDS : a)) : [...Object.keys(SHEETS), ...GROUPS];
     for (const n of names) if (!SHEETS[n] && !GROUPS.includes(n)) throw new Error(`알 수 없는 항목: ${n}`);

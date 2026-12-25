@@ -10,9 +10,14 @@ export const EFFECTS = {
   piercingArrow: fx(190, 56, draw.piercingArrow),
   ghostFire: fx(60, 60, draw.ghostFire),
   venom: fx(56, 56, draw.ghostFire),
+  soulFire: fx(60, 60, draw.ghostFire),
+  enemyArrow: fx(84, 20, draw.arrow),
+  shuriken: fx(30, 30, draw.spark),
   explosion: fx(170, 170, draw.burst),
   /** 범위 공격이 떨어질 자리. 지름 180px */
   dangerZone: fx(188, 94, draw.ring),
+  /** 붉은 달이 뜬 사냥터의 하늘 */
+  redMoon: fx(200, 200, draw.softGlow),
   coin: fx(24, 24, draw.coin),
   expOrb: fx(30, 30, draw.expOrb),
   actorShadow: fx(64, 32, draw.actorShadow),

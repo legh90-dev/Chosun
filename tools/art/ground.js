@@ -1,6 +1,6 @@
 /** 맵 데이터에서 사냥터의 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
 import { GROUND_CHUNK as K, groundChunkKey } from '/src/assets/manifest/environment.ts';
-import { createZoneMap } from '/src/data/gameMap.ts';
+import { createZoneMap, isBuilding } from '/src/data/gameMap.ts';
 import { ellipse, lerp, mix3, poly, rng, smooth, stroke, vol, sin, cos, PI, abs, max, min } from './paint.js';
 
 const W = K.width * K.columns, H = K.height * K.rows;
@@ -20,10 +20,15 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1 + 5) * 0.3
  */
 const PALETTES = {
   forest: { grass: [[52, 72, 34], [98, 112, 46]], dry: [128, 116, 60], shadow: [32, 50, 30], path: [[98, 76, 48], [158, 128, 84]], water: [[74, 96, 78], [22, 58, 70]], blade: [[44, 62, 26], [150, 160, 74]], leaf: null, light: 1 },
-  village: { grass: [[78, 74, 40], [124, 114, 58]], dry: [150, 126, 78], shadow: [52, 50, 34], path: [[108, 84, 58], [172, 142, 102]], water: [[74, 96, 78], [22, 58, 70]], blade: [[76, 70, 34], [176, 158, 88]], leaf: [['#4c4640', '#6e655a', '#8a7a62'], 2600], light: 0.97 },
+  field: { grass: [[96, 98, 42], [148, 140, 66]], dry: [182, 158, 88], shadow: [66, 72, 34], path: [[108, 84, 58], [172, 142, 102]], water: [[74, 96, 78], [22, 58, 70]], blade: [[84, 84, 34], [206, 188, 98]], leaf: null, light: 1.02 },
   valley: { grass: [[36, 74, 56], [78, 118, 76]], dry: [112, 128, 92], shadow: [22, 46, 44], path: [[92, 88, 66], [150, 146, 112]], water: [[70, 116, 104], [14, 66, 82]], blade: [[30, 66, 46], [128, 172, 112]], leaf: null, light: 0.98 },
   blackwood: { grass: [[34, 42, 38], [62, 74, 56]], dry: [84, 80, 66], shadow: [18, 24, 28], path: [[62, 52, 48], [112, 98, 82]], water: [[50, 72, 78], [12, 34, 48]], blade: [[28, 38, 34], [104, 118, 86]], leaf: [['#2c2830', '#4a3a3c', '#5d4a3a'], 5200], light: 0.9 },
-  temple: { grass: [[72, 66, 44], [112, 100, 58]], dry: [138, 112, 74], shadow: [46, 40, 36], path: [[112, 106, 98], [168, 160, 146]], water: [[74, 96, 78], [22, 58, 70]], blade: [[66, 58, 32], [158, 138, 78]], leaf: [['#2a2422', '#5a4a40', '#8c4a2a'], 3600], light: 0.96, paving: true },
+  stronghold: { grass: [[70, 66, 40], [108, 98, 56]], dry: [132, 108, 70], shadow: [44, 42, 32], path: [[104, 78, 52], [162, 128, 88]], water: [[74, 96, 78], [22, 58, 70]], blade: [[62, 58, 30], [150, 136, 74]], leaf: [['#2a2420', '#5a4a3a', '#8a6a42'], 2600], light: 0.94 },
+  coast: { grass: [[118, 112, 74], [168, 156, 108]], dry: [198, 180, 128], shadow: [82, 88, 58], path: [[142, 118, 82], [200, 176, 130]], water: [[86, 142, 146], [18, 70, 104]], blade: [[80, 90, 46], [186, 178, 108]], leaf: [['#2c2826', '#4a4440', '#6a5a4a'], 2800], light: 0.98 },
+  graves: { grass: [[44, 50, 42], [82, 84, 60]], dry: [106, 98, 70], shadow: [26, 32, 38], path: [[78, 70, 62], [126, 114, 98]], water: [[50, 72, 78], [12, 34, 48]], blade: [[36, 44, 36], [138, 134, 96]], leaf: [['#3a3432', '#5a5048', '#7a6e5c'], 3000], light: 0.88 },
+  wraithvale: { grass: [[30, 50, 44], [58, 88, 64]], dry: [88, 100, 68], shadow: [16, 32, 34], path: [[72, 74, 58], [118, 120, 92]], water: [[96, 168, 92], [18, 74, 58]], blade: [[24, 48, 38], [112, 160, 98]], leaf: [['#2a3428', '#4a5a3c', '#3a4a4a'], 1800], light: 0.86 },
+  ghostwood: { grass: [[46, 36, 50], [80, 62, 74]], dry: [106, 76, 78], shadow: [26, 20, 36], path: [[80, 62, 60], [128, 104, 94]], water: [[70, 60, 96], [22, 18, 52]], blade: [[42, 30, 48], [146, 104, 120]], leaf: [['#5a1a24', '#8a2c34', '#4a2a4a'], 5200], light: 0.86 },
+  hellgate: { grass: [[42, 28, 28], [78, 48, 44]], dry: [104, 62, 48], shadow: [22, 14, 18], path: [[90, 78, 76], [138, 122, 116]], water: [[200, 80, 24], [120, 24, 14]], blade: [[40, 22, 22], [130, 70, 54]], leaf: [['#141012', '#3a2a28', '#c8502a'], 4200], light: 0.86, paving: true },
 };
 
 export async function build(zone) {
@@ -35,7 +40,7 @@ export async function build(zone) {
   const water = mask(['water', 'bridge', 'ford']), path = mask(['path', 'bridge', 'ford']);
   const big = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = big.getContext('2d');
   const img = g.createImageData(W, H), px = img.data;
-  const build3 = map.props.filter((p) => p.type === 'pavilion' || p.type === 'ruin');
+  const build3 = map.props.filter((p) => isBuilding(p.type));
   let o = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++, o += 4) {
     const wx = i + K.x, wy = j + K.y, gx = (wx / 48 + wy / 24) / 2, gy = (wy / 24 - wx / 48) / 2;
@@ -70,7 +75,7 @@ export async function build(zone) {
   // 물체 아래 깔리는 부드러운 그늘
   for (const p of map.props) {
     if (p.type === 'rail') continue;
-    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, pagoda: 84, well: 62, tomb: 66 }[p.type] ?? 36;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66 }[p.type] ?? 36;
     g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
   }
   // 풀잎

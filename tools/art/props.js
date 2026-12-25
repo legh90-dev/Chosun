@@ -217,8 +217,9 @@ function pavilion(g) {
   for (const f of [F1, F2]) for (let i = 0; i <= 30; i++) { const q = f.at(i / 30, 0); vol(g, ellipse(q[0], q[1] + 2, 2.6, 2.8), f === F1 ? '#8b919c' : '#5b616d', 1.6); }
   const t = I(0, 0, z[1]); vol(g, capsule([t[0], t[1] + 2], [t[0], t[1] - 9], 8, 6), '#6a717e', 4); vol(g, ellipse(t[0], t[1] - 17, 5, 6.5), '#c79a45', 3);
 }
-function ruin(g) {
-  const r = rng(77), s = 1.38, zb = 9, zt = 78;
+/** 흙벽 초가. broken이면 벽과 지붕이 무너지고 풀이 자란 폐가다 */
+const house = (seed, broken) => (g) => {
+  const r = rng(seed), s = 1.38, zb = 9, zt = 78;
   g.fillStyle = 'rgba(6,10,8,.45)'; g.fill(quad(I(-1.7, -1.5), I(1.9, -1.5), I(1.9, 1.9), I(-1.7, 1.9)));
   stoneBase(g, r, 1.46, zb);
   g.fillStyle = '#3a2d22'; g.fill(quad(I(-s, -s, zb), I(s, -s, zb), I(s, s, zb), I(-s, s, zb)));
@@ -235,10 +236,10 @@ function ruin(g) {
     const door = quad(P(0.34, zb), P(0.62, zb), P(0.62, 62), P(0.34, 62)); vol(g, door, rgb([196 * k, 184 * k, 150 * k]), 3);
     g.save(); g.clip(door);
     for (let i = 0; i <= 6; i++) { const t = lerp(0.34, 0.62, i / 6); stroke(g, poly([P(t, zb), P(t, 62)], false), '#4a2e1c', i % 3 ? 1.4 : 3); } for (let z = zb; z < 64; z += 9) stroke(g, poly([P(0.34, z), P(0.62, z)], false), '#4a2e1c', 1.3);
-    const hole = P(0.55, 46); g.fillStyle = 'rgba(16,10,12,.9)'; g.fill(poly([[hole[0] - 8, hole[1] - 5], [hole[0] + 4, hole[1] - 10], [hole[0] + 9, hole[1] + 5], [hole[0] - 2, hole[1] + 13]])); g.restore();
+    const hole = P(0.55, 46); if (broken) g.fillStyle = 'rgba(16,10,12,.9)'; else g.fillStyle = 'rgba(255,196,96,.28)'; g.fill(poly([[hole[0] - 8, hole[1] - 5], [hole[0] + 4, hole[1] - 10], [hole[0] + 9, hole[1] + 5], [hole[0] - 2, hole[1] + 13]])); g.restore();
     for (const t of [0, 0.33, 0.63, 1]) { const q = [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; pillar(g, ...q, zb, zt + 2, 3.6, rgb([112 * k, 76 * k, 48 * k])); }
   };
-  wall([-s, s], [s, s], 1); wall([s, s], [s, -s], 0.62, [0.6, 0.95]);
+  wall([-s, s], [s, s], 1); wall([s, s], [s, -s], 0.62, broken && [0.6, 0.95]);
   const e = 1.86, z = [zt - 8, zt + 58];
   const thatch = (dark, hole) => (c, at, line) => {
     for (let i = 0; i < 1500; i++) { const u = r(), v = r() * r(), a = at(u, v), b = at(u + (r() - 0.5) * 0.02, max(0, v - 0.1)); stroke(c, poly([a, b], false), rgb(mix3([70, 54, 34], [182, 152, 96], r() * (dark ? 0.6 : 1)), 0.8), 1.1); }
@@ -246,10 +247,10 @@ function ruin(g) {
     for (let i = 0; i < 90; i++) { const q = at(r(), r() * 0.8); c.fillStyle = rgb(mix3([48, 68, 30], [116, 130, 58], r()), 0.65); c.fill(ellipse(q[0], q[1], 4, 1.9)); }
     if (hole) { const pts = [[0.42, 0.2], [0.56, 0.14], [0.76, 0.24], [0.82, 0.52], [0.66, 0.72], [0.48, 0.55]].map((q) => at(...q)); c.fillStyle = '#140e10'; c.fill(poly(pts)); c.save(); c.clip(poly(pts)); for (let i = 0; i < 6; i++) stroke(c, poly(line(0.44 + i * 0.07), false), '#6a472c', 3.4); stroke(c, poly([at(0.3, 0.42), at(0.9, 0.42)], false), '#553722', 4); c.restore(); stroke(c, poly(pts), 'rgba(206,176,116,.6)', 1.6); }
   };
-  roofFace(g, r, [-e, e], [e, e], [-0.55, 0.05], [0.4, 0.05], z, { color: '#8a7148', sag: 1.25, pattern: thatch(false, true) });
+  roofFace(g, r, [-e, e], [e, e], [-0.55, 0.05], [0.4, 0.05], z, { color: '#8a7148', sag: 1.25, pattern: thatch(false, broken) });
   roofFace(g, r, [e, e], [e, -e], [0.4, 0.05], [0.4, -0.05], z, { color: '#5d4b32', dark: true, sag: 1.25, pattern: thatch(true, false) });
-  for (const [x, y, q] of [[-1.5, 1.6, 15], [1.75, 0.6, 14], [0.8, 1.75, 10]]) { const c = I(x, y); foliage(g, r, c[0], c[1] - 4, q, q * 0.7, OAK, { density: 2 }); }
-}
+  if (broken) for (const [x, y, q] of [[-1.5, 1.6, 15], [1.75, 0.6, 14], [0.8, 1.75, 10]]) { const c = I(x, y); foliage(g, r, c[0], c[1] - 4, q, q * 0.7, OAK, { density: 2 }); }
+};
 function rail(g) { // 한 타일 길이의 난간. 화면에서 오른쪽 위에서 왼쪽 아래로 놓인다
   const r = rng(5), a = I(0, -0.5), b = I(0, 0.5);
   for (const [p, h] of [[a, 27], [b, 27]]) bark(g, r, [[p[0], p[1] + 3, 3.4], [p[0], p[1] - h, 3]], '#8a5c38');
@@ -321,7 +322,115 @@ const pagoda = (g) => {
   vol(g, capsule([0, y], [0, y - 26], 4, 2), '#837f74', 3, o); for (const k of [6, 14]) vol(g, ellipse(0, y - k, 8 - k * 0.2, 3.4), '#97937f', 2, o);
 };
 
+/** 산채와 침략군의 막사 */
+const tent = (g) => {
+  const r = rng(91), s = 1.25, zt = 104, P = [[-s, s], [s, s], [s, -s]], top = [[-0.75, 0], [0.75, 0]];
+  g.fillStyle = 'rgba(6,10,8,.45)'; g.fill(quad(I(-1.4, -1.2), I(1.6, -1.2), I(1.6, 1.6), I(-1.4, 1.6)));
+  const cloth = (path, color, dark, lines) => vol(g, path, color, 9, { shade: `rgba(10,8,16,${dark ? 0.75 : 0.5})`, detail: (c) => { for (const l of lines) stroke(c, poly(l, false), 'rgba(30,18,12,.5)', 1.5); for (let i = 0; i < 160; i++) { const a = I(lerp(-s, s, r()), lerp(-s, s, r()), r() * zt); c.fillStyle = r() < 0.5 ? 'rgba(40,24,14,.16)' : 'rgba(255,236,200,.12)'; c.fill(ellipse(a[0], a[1], 5 + r() * 9, 3)); } } });
+  const [A, B, C] = P.map((p) => I(...p)), T0 = I(...top[0], zt), T1 = I(...top[1], zt), seam = (t) => [mix3(T0, T1, t), mix3(A, B, t)];
+  cloth(poly([B, C, T1]), '#6e5a44', true, [[mix3(B, C, 0.5), T1]]);
+  cloth(poly([A, B, T1, T0]), '#a08a68', false, [0.2, 0.4, 0.6, 0.8].map(seam));
+  const D = mix3(B, C, 0.5); g.fillStyle = '#120c0e'; g.fill(poly([mix3(B, C, 0.34), mix3(B, C, 0.66), mix3(D, T1, 0.62)])); glow(g, D[0], D[1] - 14, 22, 'rgba(255,170,80,.35)');
+  for (const [p, q] of [[T0, [T0[0] - 6, T0[1] - 16]], [T1, [T1[0] + 6, T1[1] - 16]]]) bark(g, r, [[p[0], p[1] + 4, 3], [q[0], q[1], 2.2]], '#5a3e28');
+  stroke(g, poly([T0, T1], false), '#4a3626', 4);
+  for (const [p, d] of [[A, [-24, 8]], [B, [4, 24]], [C, [26, 4]]]) { const e = [p[0] + d[0], p[1] + d[1]]; stroke(g, poly([mix3(p, T0, 0.18), e], false), '#c9ab74', 1.2); vol(g, capsule([e[0], e[1] + 2], [e[0], e[1] - 7], 2, 1.4), '#5a3e28', 1.5); }
+};
+/** 통나무 감시탑 */
+const watchtower = (g) => {
+  const r = rng(92), W = '#6a4a30', p = 0.95, q = 0.72, zf = 150, zt = 206;
+  g.fillStyle = 'rgba(6,10,8,.45)'; g.fill(quad(I(-1.1, -1), I(1.4, -1), I(1.4, 1.4), I(-1.1, 1.4)));
+  const leg = (sx, sy, a, b) => bark(g, r, [[...I(sx * lerp(p, q, a / zf), sy * lerp(p, q, a / zf), a), 5], [...I(sx * lerp(p, q, b / zf), sy * lerp(p, q, b / zf), b), 4]], W);
+  const brace = (a, b, z0, z1) => { const f = ([x, y], z) => I(x * lerp(p, q, z / zf), y * lerp(p, q, z / zf), z); bark(g, r, [[...f(a, z0), 2.6], [...f(b, z1), 2.4]], '#54392a'); };
+  leg(-1, -1, 0, zf); brace([-1, 1], [-1, -1], 20, 90); brace([-1, -1], [1, -1], 90, 20);
+  leg(1, -1, 0, zf); leg(-1, 1, 0, zf);
+  for (const z of [14, 78]) { brace([-1, 1], [1, 1], z, z + 62); brace([1, 1], [-1, 1], z, z + 62); brace([1, 1], [1, -1], z, z + 62); brace([1, -1], [1, 1], z, z + 62); }
+  leg(1, 1, 0, zf);
+  for (let z = 10; z < zf; z += 13) stroke(g, poly([I(0.2, 1.1 - z * 0.0016, z), I(0.55, 1.1 - z * 0.0016, z)], false), '#8a6240', 2.6); // 사다리
+  for (const x of [0.2, 0.55]) stroke(g, poly([I(x, 1.12, 0), I(x, 0.84, zf)], false), '#54392a', 3);
+  const f = 0.98; planks(g, r, I(-f, -f, zf), I(f, -f, zf), I(f, f, zf), I(-f, f, zf), 9, [138, 98, 62]);
+  for (const [x, y] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8]]) pillar(g, x, y, zf, zt, 3.4, W);
+  for (const [a, b] of [[[-f, f], [f, f]], [[f, f], [f, -f]]]) for (let i = 0; i < 9; i++) { const c = [lerp(a[0], b[0], (i + 0.5) / 9), lerp(a[1], b[1], (i + 0.5) / 9)]; bark(g, r, [[...I(...c, zf - 5), 5.4], [...I(...c, zf + 27 + r() * 4), 4.8]], '#7a5636'); }
+  pillar(g, 0.8, 0.8, zf + 20, zt, 3.6, W);
+  const e = 1.28, straw = (dark) => (c, at) => { for (let i = 0; i < 700; i++) { const u = r(), v = r(); stroke(c, poly([at(u, v), at(u + (r() - 0.5) * 0.03, max(0, v - 0.14))], false), rgb(mix3([74, 56, 34], [188, 156, 98], r() * (dark ? 0.55 : 1)), 0.8), 1.2); } };
+  roofFace(g, r, [-e, e], [e, e], [-0.08, 0.08], [0.08, 0.08], [zt - 4, zt + 48], { color: '#8a7148', sag: 1, pattern: straw(false) });
+  roofFace(g, r, [e, e], [e, -e], [0.08, 0.08], [0.08, -0.08], [zt - 4, zt + 48], { color: '#5d4b32', dark: true, sag: 1, pattern: straw(true) });
+};
+/** 저승으로 이어진 문. 문틀 안쪽에서 붉은 불길이 일렁인다 */
+const hellGate = (g) => {
+  const r = rng(93), a = [-1.3, 0], b = [1.3, 0], zt = 200;
+  g.fillStyle = 'rgba(4,2,4,.6)'; g.fill(quad(I(-1.6, -1), I(1.8, -1), I(1.8, 1.2), I(-1.6, 1.2)));
+  stoneBase(g, r, 1.2, 10); g.fillStyle = '#241a1c'; g.fill(quad(I(-1.2, -1.2, 10), I(1.2, -1.2, 10), I(1.2, 1.2, 10), I(-1.2, 1.2, 10)));
+  const door = quad(I(-1.1, 0, 10), I(1.1, 0, 10), I(1.1, 0, zt - 26), I(-1.1, 0, zt - 26));
+  g.save(); g.clip(door); const m = I(0, 0, 80); const q = g.createLinearGradient(0, m[1] - 110, 0, m[1] + 90); q.addColorStop(0, '#1a0408'); q.addColorStop(0.5, '#7a1210'); q.addColorStop(1, '#ff8a2a'); g.fillStyle = q; g.fillRect(-140, -260, 280, 320);
+  for (let i = 0; i < 46; i++) { const p = I(lerp(-1.1, 1.1, r()), 0, 8 + r() * r() * 150), k = 6 + r() * 16; g.fillStyle = ['rgba(255,190,70,.5)', 'rgba(255,90,30,.5)', 'rgba(190,20,20,.5)'][i % 3]; g.fill(smooth([[p[0], p[1] - k * 1.9], [p[0] + k * 0.6, p[1]], [p[0], p[1] + k * 0.6], [p[0] - k * 0.6, p[1]]])); }
+  for (const [x, z] of [[-0.5, 96], [0.45, 118], [0, 74]]) { const p = I(x, 0, z); g.fillStyle = 'rgba(20,4,6,.75)'; g.fill(ellipse(p[0], p[1], 13, 16)); g.fillStyle = '#ffce5a'; for (const s of [-1, 1]) g.fill(ellipse(p[0] + s * 5, p[1] - 2, 2.8, 3.8)); g.fill(ellipse(p[0], p[1] + 8, 4, 3)); }
+  g.restore(); glow(g, m[0], m[1] + 10, 120, 'rgba(255,70,20,.3)');
+  for (const p of [a, b]) { pillar(g, p[0], p[1], 6, zt, 13, '#2a1c20'); for (const z of [30, 90, 150]) { const c = I(...p, z); vol(g, ellipse(c[0], c[1], 15.5, 6), '#8a6a3a', 3); } for (let i = 0; i < 5; i++) { const c = I(...p, 44 + i * 30); stroke(g, poly([[c[0] - 5, c[1]], [c[0] + 2, c[1] - 8], [c[0] - 1, c[1] - 16]], false), 'rgba(255,90,40,.75)', 1.3); } }
+  for (const [z, w, c] of [[zt - 26, 1.42, '#3a2024'], [zt, 1.6, '#4a2428']]) { const u = quad(I(-w, 0.12, z), I(w, 0.12, z), I(w, 0.12, z + 18), I(-w, 0.12, z + 18)); vol(g, u, c, 5); for (let i = 0; i < 9; i++) { const k = I(lerp(-w, w, (i + 0.5) / 9), 0.12, z + 9); g.fillStyle = i % 2 ? '#c8963a' : '#8a1a18'; g.fill(ellipse(k[0], k[1], 3.4, 3.8)); } }
+  const e = 1.95, z = [zt + 14, zt + 62];
+  roofFace(g, r, [-e, 0.8], [e, 0.8], [-1.1, 0], [1.1, 0], z, { color: '#3a3038', lift: 20, sag: 0.4, pattern: tilePattern(true) });
+  const l = I(-1.1, 0, z[1]), k = I(1.1, 0, z[1]); stroke(g, poly([l, k], false), '#120c10', 11); stroke(g, poly([l, k], false), '#5a4a54', 7); for (const p of [l, k]) { vol(g, smooth([[p[0] - 7, p[1] + 5], [p[0] - 3, p[1] - 17], [p[0] + 5, p[1] - 13], [p[0] + 8, p[1] + 5]]), '#8a6a3a', 3); }
+  for (const x of [-0.6, 0.6]) { const p = I(x, 0.3, zt - 30); for (let i = 0; i < 8; i++) stroke(g, ellipse(p[0], p[1] + i * 7, 2.6, 4), '#7a7278', 1.5); }
+};
+/** 끝을 뾰족하게 깎아 세운 목책. 한 칸을 대각선으로 메우며, 좌우를 뒤집으면 다른 방향이 된다 */
+const palisade = (g) => {
+  const r = rng(94); g.fillStyle = 'rgba(8,12,8,.45)'; g.fill(poly([[-30, -12], [34, 14], [30, 24], [-34, 0]]));
+  for (let i = 0; i < 7; i++) { const t = i / 6, x = lerp(-25, 25, t), y = lerp(-12.5, 12.5, t), h = 76 + r() * 12; bark(g, r, [[x, y + 3, 5.4], [x + (r() - 0.5) * 2, y - h, 4.8]], '#7e5a3a'); vol(g, poly([[x - 5, y - h + 3], [x + (r() - 0.5) * 2, y - h - 13], [x + 5, y - h + 3]]), '#b08a5c', 2); }
+  for (const z of [24, 58]) { bark(g, r, [[-29, -14.5 - z + 4, 3], [29, 14.5 - z + 4, 3]], '#5f422c'); for (const t of [0.2, 0.5, 0.8]) stroke(g, poly([[lerp(-29, 29, t) - 2, lerp(-14.5, 14.5, t) - z], [lerp(-29, 29, t) + 3, lerp(-14.5, 14.5, t) - z + 8]], false), '#cbb07c', 2); }
+};
+const brazier = (g) => {
+  const r = rng(95); g.fillStyle = 'rgba(8,10,8,.45)'; g.fill(ellipse(2, 2, 26, 9)); glow(g, 0, 0, 34, 'rgba(255,130,40,.3)');
+  for (const a of [-15, 0, 15]) stroke(g, poly([[a, a ? 2 : 7], [a * -0.3, -40]], false), '#2a2226', 5); for (const a of [-15, 0, 15]) stroke(g, poly([[a, a ? 2 : 7], [a * -0.3, -40]], false), '#5a4c50', 2.6);
+  vol(g, smooth([[-19, -46], [19, -46], [13, -32], [0, -28], [-13, -32]]), '#4a4046', 5); g.fillStyle = '#2a0e08'; g.fill(ellipse(0, -46, 18, 5.6));
+  for (const [n, h, w, c] of [[7, 38, 9, 'rgba(230,70,20,.85)'], [6, 28, 7, 'rgba(255,150,40,.92)'], [4, 17, 5, 'rgba(255,236,150,1)']]) for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * w * 0.62, k = h * (0.65 + r() * 0.5) * (1 - abs(x) / 40); g.fillStyle = c; g.fill(smooth([[x + (r() - 0.5) * 4, -46 - k], [x + w * 0.5, -50], [x, -43], [x - w * 0.5, -50]])); }
+  glow(g, 0, -62, 34, 'rgba(255,170,70,.5)');
+};
+const crate = (g) => {
+  const r = rng(96); g.fillStyle = 'rgba(8,12,8,.45)'; g.fill(ellipse(2, 4, 44, 18));
+  const box = (ox, oy, s, h, c) => { const T = (x, y, z) => { const p = I(x * s, y * s, z); return [p[0] + ox, p[1] + oy]; }; const F = [[[-1, 1], [1, 1], 1], [[1, 1], [1, -1], 0.62]]; for (const [a, b, k] of F) { const col = c.map((v) => v * k); planks(g, r, T(...a, 0), T(...b, 0), T(...b, h), T(...a, h), 4, col); for (const [p, q] of [[T(...a, 2), T(...b, 2)], [T(...a, h - 2), T(...b, h - 2)], [T(...a, 0), T(...b, h)]]) { stroke(g, poly([p, q], false), '#24160c', 5); stroke(g, poly([p, q], false), rgb(col.map((v) => v * 1.12)), 3); } } planks(g, r, T(-1, -1, h), T(1, -1, h), T(1, 1, h), T(-1, 1, h), 4, c.map((v) => min(255, v * 1.18))); };
+  box(-14, -6, 0.27, 32, [140, 100, 62]); box(17, 2, 0.22, 24, [118, 84, 52]);
+  vol(g, smooth([[-28, -38], [-24, -50], [-12, -54], [-2, -49], [2, -40], [-12, -34]]), '#b8a274', 5); stroke(g, poly([[-16, -53], [-14, -60], [-10, -53]], false), '#6a4a2a', 2.6); // 노략질한 곡식 자루
+};
+/** 침략군이 꽂아 둔 검붉은 군기. 실제 가문이나 나라의 문장은 쓰지 않는다 */
+const invaderFlag = (g) => {
+  const r = rng(97); g.fillStyle = 'rgba(8,12,8,.45)'; g.fill(ellipse(2, 2, 18, 7)); bark(g, r, [[-12, 2, 2.8], [-12, -184, 2.2]], '#3a2a20'); stroke(g, poly([[-14, -178], [30, -174]], false), '#2a1c14', 3.6);
+  const f = smooth([[-10, -176], [10, -173], [29, -173], [27, -130], [31, -90], [26, -56], [18, -66], [10, -50], [2, -62], [-6, -52], [-9, -110]]); vol(g, f, '#6a1418', 8, { shade: 'rgba(8,2,8,.7)', detail: (c) => { for (const x of [-3, 8, 20]) stroke(c, smooth([[x, -176], [x + 3, -120], [x - 1, -54]], false), 'rgba(10,2,6,.45)', 3.4); for (const y of [-160, -78]) stroke(c, poly([[-10, y], [31, y + 1]], false), '#141218', 6); } });
+  for (const s of [-1, 1]) { stroke(g, poly([[10 - s * 11, -132], [10 + s * 11, -106]], false), '#120c10', 6); stroke(g, poly([[10 - s * 11, -132], [10 + s * 11, -106]], false), '#d8c8a4', 3); } // 엇갈린 칼자국
+  vol(g, poly([[-15, -184], [-12, -196], [-9, -184]]), '#b8b8c0', 1.5);
+};
+const boat = (g) => {
+  const r = rng(98); g.fillStyle = 'rgba(6,14,18,.4)'; g.fill(ellipse(4, 10, 98, 26));
+  const rim = smooth([[-98, -34], [-56, -18], [0, -8], [58, -14], [100, -40], [62, -34], [0, -30], [-58, -36]]);
+  vol(g, smooth([[-100, -35], [-56, -18], [0, -8], [58, -14], [101, -41], [82, 2], [40, 18], [-24, 20], [-74, 8]]), '#5c4230', 10, { shade: 'rgba(8,6,12,.7)', detail: (c) => { for (const k of [0, 9, 18]) stroke(c, smooth([[-96, -26 + k], [-50, -9 + k], [0, 0 + k], [56, -5 + k], [96, -30 + k]], false), 'rgba(16,8,6,.6)', 1.6); for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(80,110,80,.3)'; c.fill(ellipse((r() * 2 - 1) * 84, 8 + r() * 12, 5, 2)); } } });
+  g.fillStyle = '#1c120e'; g.fill(rim); stroke(g, rim, '#8a6444', 3); for (const x of [-46, 0, 46]) bark(g, r, [[x, -36 + abs(x) * 0.02, 3], [x + 5, -13, 3]], '#7a5638');
+  bark(g, r, [[6, -20, 4], [12, -96, 2.6]], '#4a3424'); stroke(g, poly([[-20, -82], [44, -86]], false), '#4a3424', 4); vol(g, smooth([[-18, -82], [12, -84], [42, -86], [36, -62], [20, -50], [6, -58], [-8, -48], [-14, -60]]), '#8f8468', 5, { shade: 'rgba(10,8,16,.6)' }); // 찢어진 돛
+};
+/** 글자가 닳아 읽을 수 없는 묘비 */
+const stele = (g) => {
+  const r = rng(99), G = '#7f7f7a', o = { shade: 'rgba(12,14,30,.75)' }; g.fillStyle = 'rgba(8,10,14,.45)'; g.fill(ellipse(3, 3, 28, 10));
+  vol(g, poly([[-24, 2], [0, 12], [25, 1], [22, -10], [0, 0], [-22, -9]]), '#6a6a66', 5, o); vol(g, poly([[-15, -4], [16, -5], [18, -76], [-16, -80]]), G, 7, { ...o, detail: (c) => { for (let i = 0; i < 16; i++) { const y = -70 + (i >> 1) * 8, x = i & 1 ? 5 : -7; stroke(c, poly([[x - 3 + r() * 2, y], [x + 3 * r(), y + 4]], false), 'rgba(20,20,30,.6)', 1.6); } for (let i = 0; i < 50; i++) { c.fillStyle = rgb(mix3([50, 66, 44], [104, 116, 70], r()), 0.5); c.fill(ellipse((r() * 2 - 1) * 16, -6 - r() * r() * 60, 3, 1.6)); } } });
+  vol(g, smooth([[-22, -76], [-15, -88], [2, -95], [18, -84], [23, -73], [0, -78]]), '#8c8c86', 5, o); stroke(g, poly([[8, -84], [3, -62], [10, -48]], false), 'rgba(16,14,24,.75)', 1.6);
+};
+const bones = (g) => {
+  const r = rng(100), B = '#d6cbb0', o = { shade: 'rgba(30,20,30,.6)' }; g.fillStyle = 'rgba(8,10,10,.4)'; g.fill(ellipse(2, 4, 44, 14));
+  for (let i = 0; i < 5; i++) stroke(g, smooth([[-6 + i * 9, 6], [-10 + i * 9, -14 - (i % 3) * 4], [2 + i * 9, -22 + i]], false), '#3a3028', 5); for (let i = 0; i < 5; i++) stroke(g, smooth([[-6 + i * 9, 6], [-10 + i * 9, -14 - (i % 3) * 4], [2 + i * 9, -22 + i]], false), B, 3);
+  for (const [x, y, a] of [[-30, 9, 0.3], [14, 12, -0.2], [30, 6, 0.7]]) { const c = [cos(a) * 13, sin(a) * 13]; vol(g, capsule([x - c[0], y - c[1]], [x + c[0], y + c[1]], 2.2, 2.2), B, 1.6, o); for (const s of [-1, 1]) for (const k of [-2, 2]) vol(g, ellipse(x + s * c[0], y + s * c[1] + k, 2.8, 2.4), B, 1.4, o); }
+  vol(g, smooth([[-38, -6], [-36, -20], [-24, -26], [-12, -20], [-12, -7], [-18, 1], [-32, 1]]), '#e2d8bc', 5, o); g.fillStyle = '#1a1014'; for (const x of [-30, -19]) g.fill(ellipse(x, -10, 4, 4.8)); g.fill(poly([[-25, -5], [-27, -1], [-23, -1]])); for (let i = 0; i < 5; i++) stroke(g, poly([[-31 + i * 3.4, -1], [-31 + i * 3.4, 4]], false), '#3a3028', 1); void r;
+};
+/** 부적과 오색 천이 감긴 신목 */
+const spiritTree = (g) => {
+  const r = rng(101), c = '#4a3a40'; roots(g, 20, c);
+  const B = [[[-4, -80, 10], [-52, -128, 5], [-88, -140, 1.4]], [[4, -92, 9], [50, -138, 5], [88, -154, 1.4]], [[-30, -112, 5], [-46, -168, 2]], [[30, -122, 5], [34, -180, 2]], [[0, -118, 7], [-6, -170, 3], [8, -204, 1]]];
+  bark(g, r, [[0, 0, 22], [-6, -40, 17], [4, -84, 13], [0, -122, 7]], c); B.forEach((b) => bark(g, r, b, c));
+  g.fillStyle = '#0c0608'; g.fill(smooth([[-4, -58], [6, -48], [4, -30], [-6, -28], [-10, -44]])); glow(g, -2, -42, 14, 'rgba(190,90,255,.55)');
+  stroke(g, smooth([[-20, -70], [0, -62], [18, -74]], false), '#e0cfa0', 6); stroke(g, smooth([[-20, -70], [0, -62], [18, -74]], false), '#a8905c', 1.4);
+  for (const x of [-14, -4, 6, 14]) { const y = -67 + abs(x) * -0.2; vol(g, poly([[x - 3, y], [x + 3, y], [x + 4, y + 20], [x - 3, y + 21]]), '#e8d27a', 1.5); stroke(g, poly([[x, y + 4], [x + 1, y + 9], [x - 1, y + 13], [x + 1, y + 17]], false), '#b01c1c', 1.5); }
+  const cols = ['#c8303a', '#2f6ab0', '#e0c040', '#e8e4dc', '#3a8a5a'];
+  for (const [i, [x, y]] of [[-50, -126], [-74, -136], [48, -136], [72, -148], [-44, -150], [34, -160], [-30, -112], [28, -118], [2, -160]].entries()) { const l = 26 + r() * 18; stroke(g, smooth([[x, y], [x + 4, y + l * 0.5], [x + (r() - 0.3) * 9, y + l]], false), cols[i % 5], 3.6); }
+};
+
 const DRAW = {
+  hut0: house(78, false), tent0: tent, watchtower0: watchtower, hellGate0: hellGate, palisade0: palisade, brazier0: brazier, crate0: crate, invaderFlag0: invaderFlag, boat0: boat, stele0: stele, bones0: bones, spiritTree0: spiritTree,
   well0: well, tomb0: tomb(81, 50, 44, false), tomb1: tomb(82, 40, 52, true), pillar0: column(140, false), pillar1: column(62, true), pagoda0: pagoda,
   pine0: pine(11, 200, [[-46, -118, 38], [48, -134, 40], [-14, -160, 46], [16, -192, 38], [-2, -212, 24]], 9.5),
   pine1: pine(12, 240, [[-40, -128, 32], [42, -152, 34], [-34, -184, 38], [26, -204, 40], [0, -228, 32], [6, -243, 18]], 9),
@@ -331,7 +440,7 @@ const DRAW = {
   oak0: broad(23, 190, 11, OAK, [[-54, -108, 40], [54, -110, 40], [0, -100, 40], [-30, -152, 41], [30, -156, 40], [0, -182, 26]]),
   oak1: broad(24, 150, 9, OAK, [[-40, -84, 33], [42, -88, 33], [0, -80, 30], [-4, -128, 38]]),
   deadtree0: dead, rock0: rock(1, 38, 50), rock1: rock(5, 32, 74), rock2: rock(8, 44, 34), stump0: stump, cairn0: cairn, lantern0: lantern,
-  jangseung0: jangseung(41, 126, false), jangseung1: jangseung(42, 118, true), cliff0: cliff(51, 176), cliff1: cliff(52, 158), pavilion0: pavilion, ruin0: ruin, rail0: rail,
+  jangseung0: jangseung(41, 126, false), jangseung1: jangseung(42, 118, true), cliff0: cliff(51, 176), cliff1: cliff(52, 158), pavilion0: pavilion, ruin0: house(77, true), rail0: rail,
   tuft0: grass(61, 20, 32, 26, [[52, 78, 32], [140, 156, 70]]), tuft1: grass(62, 16, 28, 22, [[84, 96, 42], [170, 164, 84]]), tuft2: grass(63, 24, 36, 32, [[40, 66, 30], [116, 140, 60]]),
   flower0: grass(64, 17, 28, 26, [[50, 76, 34], [110, 132, 58]], [206, 92, 142]), flower1: grass(65, 17, 28, 26, [[50, 76, 34], [110, 132, 58]], [240, 230, 196]), flower2: grass(66, 17, 27, 29, [[46, 72, 34], [104, 128, 58]], [128, 106, 206]),
   reed0: reed(67, 66), reed1: reed(68, 54), bush0: bush(69, 37, 46, OAK, '#c33a36'), bush1: bush(70, 31, 38, [[24, 42, 24], [44, 70, 32], [80, 106, 44], [130, 146, 66]]),
