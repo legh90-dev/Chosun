@@ -10,7 +10,8 @@ import { ADMIN_KEY } from '../../src/systems/AdminTools';
 import { DEV_EXP_KEY, EVENT_KEY } from '../../src/systems/ExpRates';
 import { Account, type Permission, type Role } from '../../src/systems/authority';
 import { seededRandom } from '../../src/systems/math';
-import { SaveGame, restore, snapshot, type SaveStorage } from '../../src/systems/save';
+import { MemoryStorage, Roster, SaveGame } from '../../src/systems/roster';
+import { restore, snapshot, type SaveStorage } from '../../src/systems/save';
 import { World, type WorldEvent } from '../../src/systems/World';
 import V07_SAVE from '../fixtures/save-0.7.0.json';
 
@@ -21,6 +22,7 @@ const DEV: Permission[] = ['devShop', 'testExp'];
 const IDS = ZONES.map((z) => z.id);
 const DOUBLE: ExpEvent = { name: '시험', rate: 2 };
 type Memory = SaveStorage & { data: Record<string, string> };
+const saveOf = (w: World, storage: MemoryStorage) => new SaveGame(w, new Roster(storage), 'c1');
 const memory = (data: Record<string, string> = {}): Memory => ({ data, getItem: (k) => data[k] ?? null, setItem: (k, v) => void (data[k] = v) });
 function world({ can = [] as Permission[], storage = memory() as SaveStorage, events = [] as ExpEvent[], zone = 'forest' as ZoneId, level = 1, now = Date.now, seed = 1 } = {}): World {
   const w = new World(createZoneMap(zone), seededRandom(seed), now, { authority: { can: (p) => can.includes(p) }, storage, expEvents: events });
@@ -173,12 +175,12 @@ describe('사냥터 입장', () => {
   });
 
   it('저레벨이 들어간 사냥터도 그대로 저장된다', () => {
-    const storage = memory();
+    const storage = new MemoryStorage();
     const w = world({ level: 3 });
     w.travel('hellgate');
-    new SaveGame(w, storage).save();
+    saveOf(w, storage).save();
     const b = world();
-    expect(new SaveGame(b, storage).load()).toBe('loaded');
+    expect(saveOf(b, storage).load()).toBe('loaded');
     expect([b.zone?.id, b.player.level, b.previousZone]).toEqual(['hellgate', 3, 'forest']);
   });
 });
@@ -290,7 +292,8 @@ describe('저장 호환과 그림', () => {
     expect(restore(w, structuredClone(V07_SAVE))).toBe(true);
     const old = V07_SAVE as unknown as Record<string, unknown> & { inventory: unknown[]; equipped: Record<string, { itemId: string } | null>; unlocked: string[] };
     const now = JSON.parse(JSON.stringify(snapshot(w))) as Record<string, unknown> & { inventory: unknown[]; equipped: Record<string, { itemId: string } | null>; unlocked: string[] };
-    for (const key of ['version', 'level', 'exp', 'gold', 'inventory', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop']) expect(now[key], key).toEqual(old[key]);
+    expect(now).toMatchObject({ version: 4, classId: 'archer' });
+    for (const key of ['level', 'exp', 'gold', 'inventory', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop']) expect(now[key], key).toEqual(old[key]);
     for (const slot of EQUIP_SLOTS) expect(now.equipped[slot]).toEqual(old.equipped[slot]);
     for (const id of old.unlocked) expect(now.unlocked).toContain(id);
     expect(w.expRates.final).toBe(1);

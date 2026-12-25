@@ -1,10 +1,11 @@
 import type { Player } from '../characters/Player';
-import { PLAYER } from '../data/player';
+import { classDef } from '../data/classes';
 import { AUTO_SKILL, SKILLS, atMastery, masteryLevel, type MartialArt, type PracticeTrigger, type SkillId, type SkillType } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { dirTo, dist, type Vec2 } from '../systems/math';
 import type { AutoHunt } from './AutoHunt';
+import type { Swing } from './Melee';
 import { aim } from './PlayerCombat';
 import { Projectile } from './Projectile';
 import { findTarget } from './targeting';
@@ -26,6 +27,7 @@ export interface SkillContext {
   map: () => CollisionMap;
   monsters: () => readonly Monster[];
   shoot: (shot: Projectile) => void;
+  swing: (swing: Swing) => void;
   strike: (m: Monster, attack: number, dir: Vec2, cast: Cast) => void;
   emit: (e: SkillEvent) => void;
 }
@@ -35,15 +37,15 @@ const AUTO_ORDER: readonly SkillType[] = ['heal', 'move', 'guard', 'buff', 'area
 
 /** 무공 발동, 자동 사용 판단, 숙련도 상승. 수치는 모두 data/skills.ts에서 읽는다. */
 export class SkillSystem {
-  /** 이어서 나갈 화살 */
-  private volley: { cast: Cast; target: Monster | null; left: number; timer: number } | null = null;
+  /** 이어서 나갈 화살이나 검격 */
+  private volley: { cast: Cast; target: Monster | null; left: number; timer: number; total: number } | null = null;
 
   /** 패시브마다 다음 숙련까지 남은 시간 */
   private readonly practiceLeft = new Map<SkillId, number>();
 
   constructor(private readonly ctx: SkillContext) {}
 
-  /** 사냥터를 옮길 때 이어 쏘던 화살을 거둔다. */
+  /** 사냥터를 옮길 때 이어지던 화살과 검격을 거둔다. */
   reset(): void {
     this.volley = null;
   }
@@ -59,11 +61,12 @@ export class SkillSystem {
       return;
     }
     const { effect } = SKILLS[volley.cast.id];
-    if (effect.kind !== 'shot') return;
+    if (effect.kind !== 'shot' && effect.kind !== 'slash') return;
     volley.timer -= dt;
     while (volley.timer <= 0 && volley.left > 0) {
-      this.fire(volley.cast, volley.target);
       volley.left--;
+      if (effect.kind === 'shot') this.fire(volley.cast, volley.target);
+      else this.slash(volley.cast, volley.target, volley.total - volley.left - 1, volley.left === 0);
       volley.timer += effect.interval;
     }
     if (volley.left <= 0) this.volley = null;
@@ -96,16 +99,29 @@ export class SkillSystem {
     const event: Extract<SkillEvent, { type: 'skillUsed' }> = { type: 'skillUsed', id, from: { ...player.pos }, radius: 0 };
     player.mp -= skill.mpCost;
     player.skills.startCooldown(id);
-    player.castLock = PLAYER.attackAnimTime;
+    const { attackTime } = classDef(player.classId);
+    player.castLock = attackTime;
 
     switch (effect.kind) {
       case 'shot': {
         const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map());
-        player.attackCooldown = Math.max(player.attackCooldown, PLAYER.attackAnimTime);
+        player.attackCooldown = Math.max(player.attackCooldown, attackTime);
         this.volley = null;
         this.fire(cast, target);
         const left = Math.round(atMastery(effect.arrows, mastery)) - 1;
-        if (left > 0) this.volley = { cast, target, left, timer: effect.interval };
+        if (left > 0) this.volley = { cast, target, left, timer: effect.interval, total: left + 1 };
+        break;
+      }
+      case 'slash': {
+        const target = preferred ?? findTarget(player.pos, ctx.monsters(), atMastery(effect.reach, mastery) + 1, ctx.map());
+        const total = Math.round(atMastery(effect.hits, mastery));
+        // 이어 베는 동안에는 기본 공격이 끼어들지 않는다.
+        player.attackCooldown = Math.max(player.attackCooldown, attackTime + effect.interval * (total - 1));
+        player.castLock += effect.interval * (total - 1);
+        event.radius = atMastery(effect.reach, mastery);
+        this.volley = null;
+        this.slash(cast, target, 0, total === 1);
+        if (total > 1) this.volley = { cast, target, left: total - 1, timer: effect.interval, total };
         break;
       }
       case 'nova': {
@@ -179,12 +195,30 @@ export class SkillSystem {
     const live = target?.alive ? target : findTarget(player.pos, monsters(), skill.range, map());
     const dir = aim(player, live);
     const targets = Math.round(atMastery(skill.effect.targets, mastery));
-    player.beginShoot(dir, true);
+    player.beginAttack(dir, true);
     shoot(new Projectile({
       kind: skill.effect.interval > 0 ? 'arrow' : 'piercingArrow',
       pos: player.pos, dir, speed: skill.effect.arrowSpeed, range: skill.range + 1, radius: skill.effect.arrowRadius,
       attack: player.stats.attack * this.damageRate(skill), pierce: targets > 1, maxTargets: targets, cast,
     }));
+  }
+
+  /** 한 번 휘두른다. 이어 벨 때는 두 동작을 번갈아 쓰고 마지막은 크게 휘두른다. */
+  private slash(cast: Cast, target: Monster | null, index: number, last: boolean): void {
+    const { player, map, monsters, swing } = this.ctx;
+    const skill = SKILLS[cast.id];
+    const { effect } = skill;
+    if (effect.kind !== 'slash') return;
+    const { mastery } = player.skills.states[cast.id];
+    const reach = atMastery(effect.reach, mastery);
+    const live = target?.alive && dist(player.pos, target.pos) <= reach + target.radius + 1 ? target : findTarget(player.pos, monsters(), reach + 1, map());
+    const dir = aim(player, live);
+    const heavy = last || index % 2 === 1;
+    player.beginAttack(dir, heavy);
+    swing({
+      source: 'skill', dir, reach, arc: effect.arc, attack: player.stats.attack * this.damageRate(skill), maxTargets: Math.round(atMastery(effect.targets, mastery)),
+      splashRate: 1, windup: effect.windup, heavy, cast,
+    });
   }
 
   /** radius 안에서 사이가 막히지 않은 적을 가까운 순서로 */
@@ -238,6 +272,12 @@ export class SkillSystem {
     switch (skill.effect.kind) {
       case 'shot':
         return attacking && dist(player.pos, hunt.target!.pos) <= skill.range;
+      case 'slash': {
+        const reach = atMastery(skill.effect.reach, player.skills.states[skill.skillId].mastery);
+        if (!attacking || dist(player.pos, hunt.target!.pos) > reach + hunt.target!.radius) return false;
+        // 넓게 베는 무공은 여럿이 모였거나 강한 적일 때 아껴 쓴다.
+        return skill.skillType !== 'area' || hunt.target!.def.rank !== 'normal' || this.around(reach).length >= AUTO_SKILL.areaTargets;
+      }
       case 'nova':
         return this.around(atMastery(skill.effect.radius, player.skills.states[skill.skillId].mastery)).length >= AUTO_SKILL.areaTargets
           || this.around(AUTO_SKILL.areaClose).length > 0;

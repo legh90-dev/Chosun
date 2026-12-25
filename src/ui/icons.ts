@@ -7,6 +7,7 @@ import type { SkillId } from '../data/skills';
 export const SKILL_ICON: Record<SkillId, UiKey> = {
   heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
   fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind', swiftHand: 'skSwiftHand', armorBreak: 'skArmorBreak',
+  flash: 'skFlash', chainBlade: 'skChainBlade', crescent: 'skCrescent', ironWall: 'skIronWall', swordAura: 'skSwordAura',
 };
 export const SLOT_ICON: Record<EquipSlot, UiKey> = {
   weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',
@@ -16,10 +17,12 @@ const ITEM_ICON: Record<string, UiKey | undefined> = {
   banditTag: 'itTag', venomSac: 'itVenomSac', fiendClaw: 'itClaw', templeShard: 'itShard', beastCore: 'itBeastCore', lordCore: 'itLordCore',
   softFur: 'itFur', feather: 'itFeather', wakoTag: 'itWakoTag', foxBead: 'itFoxBead', deathScroll: 'itDeathScroll',
   uForestBow: 'itUniqueBow', uGhostwoodBow: 'itUniqueBow', uHellBow: 'itUniqueBow',
+  uForestSword: 'itUniqueSword', uGhostwoodSword: 'itUniqueSword', uHellSword: 'itUniqueSword', flameSword: 'itFlameSword', whiteTigerSword: 'itTigerSword',
+  hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2',
   flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };
 export function itemIcon(def: ItemDef): UiKey {
-  if (def.type === 'equipment') return ITEM_ICON[def.id] ?? SLOT_ICON[def.slot];
+  if (def.type === 'equipment') return ITEM_ICON[def.id] ?? (def.kind === 'sword' ? 'itSword' : def.kind === 'scabbard' ? 'itScabbard' : SLOT_ICON[def.slot]);
   if (def.type === 'scroll') return 'itBossScroll';
   return def.type === 'book' ? 'itBook' : (ITEM_ICON[def.id] ?? 'itStarIron');
 }

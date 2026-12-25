@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import type { ImageKey } from '../assets/manifest';
 import { addImage } from '../assets/textures';
 import type { AutoHuntState } from '../combat/AutoHunt';
+import { classDef, type PlayableClass } from '../data/classes';
 import { expToNext } from '../data/player';
+import { VITALS } from '../data/potions';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
-import { PIERCING_SHOT, SKILLS, SKILL_SLOTS } from '../data/skills';
+import { SKILLS, SKILL_SLOTS } from '../data/skills';
 import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
 import type { Account } from '../systems/authority';
 import type { Controls } from '../systems/Controls';
@@ -18,6 +20,8 @@ import { GameMenu } from '../ui/menu/GameMenu';
 import { DeathOverlay } from '../ui/DeathOverlay';
 import { MiniMap } from '../ui/MiniMap';
 import { PerfMonitor } from '../ui/PerfMonitor';
+import { PotionButton } from '../ui/PotionButton';
+import { PotionPanel } from '../ui/PotionPanel';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
@@ -41,6 +45,7 @@ export class UIScene extends Phaser.Scene {
   private world!: World;
   private account!: Account;
   private controls!: Controls;
+  private cls!: PlayableClass;
   private vignette!: Phaser.GameObjects.Image[];
   /** 사냥터의 공기 색과 붉은 달. 조작 단추보다 아래에 깔린다 */
   private veil!: Phaser.GameObjects.Image;
@@ -75,6 +80,10 @@ export class UIScene extends Phaser.Scene {
   /** 수벽의 남은 양과 중독 */
   private buffs!: Phaser.GameObjects.Text;
   private autoButton!: ActionButton;
+  /** 아래쪽 막대 위의 HP, MP 자동 물약 */
+  private potionButtons!: PotionButton[];
+  private potionSetup!: ActionButton;
+  private potionPanel!: PotionPanel;
   private menuButtons!: ActionButton[];
   private menu!: GameMenu;
   private settings!: SettingsPanel;
@@ -89,6 +98,9 @@ export class UIScene extends Phaser.Scene {
     this.world = data.world;
     this.account = data.account;
     this.controls = data.controls;
+    this.cls = classDef(this.world.player.classId);
+    this.shownRate = 0;
+    Object.assign(this.bannerLoot, { rank: -1, until: 0 });
   }
 
   create(): void {
@@ -100,7 +112,7 @@ export class UIScene extends Phaser.Scene {
     this.moon = addImage(this, 'redMoon').setDepth(-2).setAlpha(0.6).setVisible(false);
     this.vignette = (['vignetteTop', 'vignetteBottom', 'vignetteLeft', 'vignetteRight'] satisfies ImageKey[]).map((k) => addImage(this, k).setOrigin(0));
     addImage(this, 'uiStatus', 214, 70);
-    addImage(this, 'uiPortrait', 68, 68);
+    addImage(this, this.cls.look.portrait, 68, 68);
     this.hp = new StatBar(this, 130, 24, 268, 24, COLORS.hp, 'HP');
     this.mp = new StatBar(this, 130, 57, 268, 19, COLORS.mp, 'MP');
     this.exp = new StatBar(this, 130, 86, 268, 14, COLORS.exp, 'EXP');
@@ -120,8 +132,9 @@ export class UIScene extends Phaser.Scene {
     this.banner = [this.label(0, 0, 40, '#ffb35c'), this.label(0, 0, 21, '#f0e4ca')].map((t) => t.setOrigin(0.5).setAlpha(0).setDepth(60));
 
     this.joystick = new VirtualJoystick(this, this.controls.touch.stick);
-    this.attackButton = new ActionButton(this, 'uiAttack', touch ? '' : 'Space');
-    this.skillButton = new ActionButton(this, 'uiSkill', `${PIERCING_SHOT.name} MP${PIERCING_SHOT.mpCost}`, () => this.controls.pressSkill());
+    const { basicSkill } = this.cls;
+    this.attackButton = new ActionButton(this, this.cls.look.attackIcon, touch ? '' : 'Space');
+    this.skillButton = new ActionButton(this, basicSkill.icon, `${basicSkill.name} MP${basicSkill.mpCost}`, () => this.controls.pressSkill());
     const { skills } = player;
     this.slotButtons = Array.from({ length: SKILL_SLOTS }, (_, i) => new ActionButton(this, 'skEmpty', '', () => {
       if (skills.slots[i]) this.controls.pressSlot(i);
@@ -134,7 +147,16 @@ export class UIScene extends Phaser.Scene {
     this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), (to) => {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
-    });
+    }, (force) => (this.scene.get('Game') as GameScene).leave(force));
+    const saveNow = () => (this.scene.get('Game') as GameScene).persist();
+    this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
+      this.world.potions.toggle(stat);
+      const { on, item } = this.world.potions.config[stat];
+      this.toast(on ? `${itemDef(item).name}: 자동으로 마십니다` : `${itemDef(item).name}: 자동 사용을 껐습니다`, '#c9d6e8');
+      saveNow();
+    }));
+    this.potionSetup = new ActionButton(this, 'uiMenuSettings', '물약 설정', () => this.potionPanel.open());
+    this.potionPanel = new PotionPanel(this, this.world, saveNow);
     this.settings = new SettingsPanel(this, this.world, this.account, this.monitor, (open) => {
       this.releaseAll();
       (this.scene.get('Game') as GameScene).paused = open;
@@ -157,14 +179,18 @@ export class UIScene extends Phaser.Scene {
     for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone']] as const) {
       this.input.keyboard?.on(`keydown-${key}`, () => player.alive && !this.settings.isOpen && this.menu.toggle(tab));
     }
-    this.input.keyboard?.on('keydown-ESC', () => this.menu.close());
+    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && player.alive && this.world.potions.drink(stat));
+    this.input.keyboard?.on('keydown-ESC', () => {
+      this.menu.close();
+      this.potionPanel.close();
+    });
     if (this.scale.fullscreen.available) {
       this.menuButtons.push(new ActionButton(this, 'uiMenuFullscreen', '전체화면'));
       // 브라우저는 손을 떼는 순간에만 전체화면 전환을 허용한다.
       this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
         if ((over[0] as Phaser.GameObjects.Image | undefined)?.name === 'uiMenuFullscreen') this.scale.toggleFullscreen();
       });
-      this.scale.on(Phaser.Scale.Events.FULLSCREEN_FAILED, () => this.toast('이 화면에서는 전체화면을 쓸 수 없습니다', '#c9d6e8'), this);
+      this.scale.on(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
     }
     this.death = new DeathOverlay(this, () => {
       this.world.revivePlayer();
@@ -180,7 +206,16 @@ export class UIScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(Phaser.Core.Events.BLUR, this.releaseAll, this);
+      this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
+      this.menu.destroy();
+      if (this.monitor.shown) this.monitor.toggle();
+      this.account.onChange = () => undefined;
+      document.getElementById('code-dialog')?.remove();
     });
+  }
+
+  private fullscreenFailed(): void {
+    this.toast('이 화면에서는 전체화면을 쓸 수 없습니다', '#c9d6e8');
   }
 
   /** 고해상도에서도 선명하도록 두 배로 그려 절반으로 줄인 글자 */
@@ -204,17 +239,24 @@ export class UIScene extends Phaser.Scene {
       this.expRate.setText(`EXP ×${rate.toFixed(1)}`).setColor(rate > 1 ? '#ffd34d' : '#cfc4ae');
     }
     setText(this.level, `Lv.${player.level}`);
-    setText(this.gold, `${player.gold.toLocaleString()} 냥`);
-    setText(this.status, `공격 ${Math.round(player.stats.attack)}  방어 ${Math.round(player.stats.defense)}`);
+    const purse = `${player.gold.toLocaleString()} 냥`;
+    const power = `공격 ${Math.round(player.stats.attack)}  방어 ${Math.round(player.stats.defense)}`;
+    if (this.gold.text !== purse || this.status.text !== power) {
+      this.gold.setText(purse);
+      this.status.setText(power);
+      // 골드가 많아 자리가 모자라면 글자를 줄인다.
+      this.gold.setScale(0.5).setScale(Math.min(0.5, (0.5 * (this.status.x - this.status.displayWidth - this.gold.x - 10)) / this.gold.displayWidth));
+    }
     this.miniMap.update();
     this.bossBar.update(this.world.bosses?.active ?? null);
     this.menu.update(this.time.now);
 
     this.joystick.update();
     this.controls.touch.attack = this.attackButton.update();
-    for (const b of [this.skillButton, this.autoButton, ...this.slotButtons, ...this.menuButtons, ...this.topButtons]) b.update();
-    this.skillButton.setCooldown(player.skillCooldown, PIERCING_SHOT.cooldown);
-    this.skillButton.setDimmed(player.mp < PIERCING_SHOT.mpCost);
+    for (const b of [this.skillButton, this.autoButton, this.potionSetup, ...this.potionButtons, ...this.slotButtons, ...this.menuButtons, ...this.topButtons]) b.update();
+    const { basicSkill } = this.cls;
+    this.skillButton.setCooldown(player.skillCooldown, basicSkill.cooldown);
+    this.skillButton.setDimmed(player.mp < basicSkill.mpCost);
     this.slotButtons.forEach((b, i) => {
       const id = player.skills.slots[i];
       b.setImage(id ? SKILL_ICON[id] : 'skEmpty', id ? SKILLS[id].skillName : '');
@@ -298,6 +340,16 @@ export class UIScene extends Phaser.Scene {
     this.showBanner(zone.name, '이동하고 있습니다', '#ffe9b8', 20000);
   }
 
+  /** 캐릭터 선택 화면으로 나가는 동안 화면을 덮는다 */
+  beginLeave(): void {
+    this.releaseAll();
+    this.menu.close();
+    this.potionPanel.close();
+    this.tweens.killTweensOf(this.curtain);
+    this.curtain.setVisible(true);
+    this.tweens.add({ targets: this.curtain, alpha: 1, duration: 240 });
+  }
+
   endTravel(zone: ZoneDef): void {
     this.miniMap.redraw();
     this.showSky();
@@ -331,6 +383,8 @@ export class UIScene extends Phaser.Scene {
     bottom.setPosition(0, height - edgeY).setDisplaySize(width, edgeY);
     left.setPosition(0, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
     right.setPosition(width - edgeX, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
+    this.potionButtons.forEach((b, i) => b.setPosition(cx - 112 + i * 108, height - 122));
+    this.potionSetup.setPosition(cx + 98, height - 120);
     this.miniMap.setPosition(width - 116, 72);
     this.bar.setPosition(cx, barY);
     this.coin.setPosition(cx - 244, barY);
@@ -340,7 +394,7 @@ export class UIScene extends Phaser.Scene {
     this.zoneName.setPosition(width - 116, 138);
     this.expRate.setPosition(width - 116, 163);
     this.bossBar.setPosition(cx, 152);
-    this.message.setPosition(cx, Math.max(218, height * 0.32));
+    this.message.setPosition(cx, Math.max(214, height * 0.3) + 76); // 사냥터 이름과 추천 레벨의 바로 아래
     this.banner[0].setPosition(cx, Math.max(214, height * 0.3));
     this.banner[1].setPosition(cx, Math.max(214, height * 0.3) + 38);
     this.loot.setPosition(26, 176);
@@ -351,7 +405,7 @@ export class UIScene extends Phaser.Scene {
     [[334, 160], [240, 204], [162, 252]].forEach(([dx, dy], i) => this.slotButtons[i].setPosition(width - dx, height - dy));
     this.topButtons.forEach((b, i) => b.setPosition(width - 516 + i * 84, 44));
     this.menu.layout();
-    for (const p of [this.settings, this.death]) p.layout(width, height);
+    for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
   }
 }
 

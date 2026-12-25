@@ -202,6 +202,7 @@ export class ZoneView {
 
   destroy(): void {
     this.destroyed = true;
+    if (ZoneView.current === this) ZoneView.current = null;
     for (const c of this.ground) if (c.state === 'shown') this.dropChunk(c);
     for (const s of this.scenery) s.image?.destroy();
     for (const i of this.spare) i.destroy();

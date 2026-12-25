@@ -25,8 +25,11 @@ const PAGES = [
   { file: 'world', images: [...inDir('environment'), ...inDir('effects')], sheets: [] },
   { file: 'ui', images: inDir('ui'), sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
-  // 몬스터와 희귀 활은 쓰일 때만 불러오도록 한 장씩 따로 둔다
-  ...sheetsIn('monsters', () => true), ...sheetsIn('characters', (f) => !f.startsWith('archer_')),
+  { file: 'swordsman', images: [], sheets: [{ name: 'swordsman', src: dataUrl('art/characters/swordsman_body.webp') }, { name: 'ironSword', src: dataUrl('art/characters/swordsman_sword.webp') }] },
+  // 움직이며 공격할 때 겹치는 윗몸과 다리
+  ...['archer', 'swordsman'].map((n) => ({ file: `${n}_parts`, images: [], sheets: ['Legs', 'Upper'].map((p) => ({ name: n + p, src: dataUrl(`art/characters/${n}_${p.toLowerCase()}.webp`) })) })),
+  // 몬스터와 희귀 무기는 쓰일 때만 불러오도록 한 장씩 따로 둔다
+  ...sheetsIn('monsters', () => true), ...sheetsIn('characters', (f) => !/^(archer|swordsman)_/.test(f)),
 ];
 
 /** 브라우저 안에서 실행된다. */
@@ -89,9 +92,9 @@ async function packPage({ images, sheets, FRAME, COLUMNS }) {
   }
   for (const { name, src } of sheets) {
     const img = await load(src);
-    // 여덟 방향은 256칸, 좌우를 뒤집어 쓰는 다섯 방향은 160칸이다
+    // 여덟 방향은 256칸, 좌우를 뒤집어 쓰는 다섯 방향은 160칸, 다리는 64칸, 윗몸은 96칸이다
     const count = (img.height / FRAME) * COLUMNS;
-    if (img.width !== COLUMNS * FRAME || ![256, 160].includes(count)) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
+    if (img.width !== COLUMNS * FRAME || ![256, 160, 64, 96].includes(count)) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
     for (let i = 0; i < count; i++) add(`${name}/${i}`, img, (i % COLUMNS) * FRAME, Math.floor(i / COLUMNS) * FRAME, FRAME, FRAME);
   }
 

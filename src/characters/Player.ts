@@ -1,4 +1,5 @@
-import { PLAYER, expToNext, statsForLevel } from '../data/player';
+import { classDef, type ClassId } from '../data/classes';
+import { PLAYER, expToNext } from '../data/player';
 import type { Ailments, Poison } from '../data/monsters';
 import { MAX_EVASION, MAX_PENETRATION, STAT_KEYS, type Stats } from '../data/stats';
 import type { CollisionMap } from '../systems/CollisionMap';
@@ -7,7 +8,7 @@ import type { Actor, ActorAnim } from './Actor';
 import { Inventory } from './Inventory';
 import { SkillBook } from './SkillBook';
 
-const DASH_TIME = 0.18;
+export const DASH_TIME = 0.18;
 
 export class Player implements Actor {
   readonly radius = PLAYER.radius;
@@ -18,6 +19,8 @@ export class Player implements Actor {
   gold = 0;
   readonly inventory = new Inventory();
   readonly skills = new SkillBook();
+  /** 물약을 다시 마실 수 있을 때까지 남은 시간(초). 자동 사용이 지킨다 */
+  readonly potionLeft = { hp: 0, mp: 0 };
   /** 걸린 독. 초마다 damage만큼 깎인다 */
   poison: { damage: number; left: number; tick: number } | null = null;
   /** 느려짐과 저주. rate만큼 이동 속도와 주는 피해가 준다 */
@@ -26,9 +29,9 @@ export class Player implements Actor {
   /** 피해를 대신 받는 기운 */
   shield: { amount: number; left: number } | null = null;
   /** 기본 + 장비 + 패시브 무공을 합한 최종 능력치. 바뀔 일이 생기면 refreshStats로 다시 계산한다 */
-  stats: Stats = statsForLevel(1);
-  hp = this.stats.maxHp;
-  mp = this.stats.maxMp;
+  stats: Stats;
+  hp: number;
+  mp: number;
   /** 자동사냥을 끄고 직접 움직일 때, 사거리 안의 적을 알아서 쏠지 */
   autoAttack = true;
 
@@ -39,6 +42,8 @@ export class Player implements Actor {
 
   animSerial = 0;
   hitSerial = 0;
+  /** 이번 스텝에 실제로 움직인 방향(지면 기준 단위 벡터)과 빠르기(칸/초). 발걸음을 여기에 맞춘다. 벽에 막히면 0에 가깝다 */
+  readonly gait = { dir: { x: 1, y: 1 } as Vec2, speed: 0, travel: 0 };
   private moving = false;
   private shootTimer = 0;
   private usingSkill = false;
@@ -47,12 +52,23 @@ export class Player implements Actor {
   private sinceHit = Infinity;
   private dash: { dir: Vec2; speed: number; left: number } | null = null;
 
-  constructor(start: Vec2) {
+  /** 캐릭터 이름 */
+  name = '';
+
+  constructor(start: Vec2, readonly classId: ClassId = 'archer') {
     this.pos = { ...start };
+    this.stats = this.baseStats;
+    this.hp = this.stats.maxHp;
+    this.mp = this.stats.maxMp;
   }
 
   get maxHp(): number {
     return this.stats.maxHp;
+  }
+
+  /** 회피나 돌진으로 빠르게 움직이는 중 */
+  get dashing(): boolean {
+    return this.dash !== null;
   }
 
   get alive(): boolean {
@@ -62,13 +78,14 @@ export class Player implements Actor {
   get anim(): ActorAnim {
     if (!this.alive) return 'death';
     if (this.shootTimer > 0) return this.usingSkill ? 'skill' : 'shoot';
-    if (this.hitTimer > 0) return 'hit';
+    // 움직이면서 맞으면 발을 멈추지 않는다. 멈춘 자세로 미끄러져 보이기 때문이다.
+    if (this.hitTimer > 0 && !this.moving) return 'hit';
     return this.moving ? 'walk' : 'idle';
   }
 
   /** 레벨만으로 정해지는 기본 능력치 */
   get baseStats(): Stats {
-    return statsForLevel(this.level);
+    return classDef(this.classId).stats(this.level);
   }
 
   /** 레벨, 장비, 패시브 무공이 바뀐 뒤 최종 능력치를 다시 계산한다. */
@@ -136,6 +153,7 @@ export class Player implements Actor {
     this.dash = null;
     this.clearAilments();
     this.moving = false;
+    this.gait.speed = 0;
     this.invulnerable = Math.max(this.invulnerable, 2);
   }
 
@@ -155,6 +173,18 @@ export class Player implements Actor {
 
   /** move는 지면 기준 단위 벡터(또는 0) */
   update(dt: number, move: Vec2, map: CollisionMap): void {
+    const from = { ...this.pos };
+    const dashing = this.dash !== null;
+    this.advance(dt, move, map);
+    const moved = { x: this.pos.x - from.x, y: this.pos.y - from.y };
+    const length = Math.hypot(moved.x, moved.y);
+    this.gait.speed = dt > 0 ? length / dt : 0;
+    if (length > 1e-4) this.gait.dir = { x: moved.x / length, y: moved.y / length };
+    // 멈추면 첫 칸으로 돌려, 다시 달릴 때 늘 발을 디디며 나선다.
+    if (!dashing) this.gait.travel = this.moving ? this.gait.travel + length : 0;
+  }
+
+  private advance(dt: number, move: Vec2, map: CollisionMap): void {
     if (!this.alive) return;
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.skillCooldown = Math.max(0, this.skillCooldown - dt);
@@ -184,11 +214,11 @@ export class Player implements Actor {
     this.moving = move.x !== 0 || move.y !== 0;
     if (!this.moving) return;
     const shooting = this.shootTimer > 0;
-    const speed = PLAYER.speed * (1 + this.stats.moveSpeed) * (shooting ? PLAYER.shootingSpeedRate : 1) * (1 - (this.slow?.rate ?? 0));
+    const speed = PLAYER.speed * (1 + this.stats.moveSpeed) * (shooting ? classDef(this.classId).attackMoveRate : 1) * (1 - (this.slow?.rate ?? 0));
     this.pos.x += move.x * speed * dt;
     this.pos.y += move.y * speed * dt;
     map.resolve(this.pos, this.radius);
-    // 쏘는 중에는 이동 방향이 아니라 조준 방향을 계속 바라본다.
+    // 공격하는 동안에는 이동 방향이 아니라 겨눈 쪽을 바라본다. 다리는 gait를 따라 움직인다.
     if (!shooting) this.facing = { ...move };
   }
 
@@ -198,10 +228,11 @@ export class Player implements Actor {
     this.mp = Math.min(this.stats.maxMp, this.mp + this.stats.mpRegen * dt);
   }
 
-  beginShoot(aim: Vec2, skill = false): void {
-    this.usingSkill = skill;
+  /** 기본 공격이나 무공의 동작을 시작한다. big이면 더 크게 휘두르거나 당기는 동작이다. */
+  beginAttack(aim: Vec2, big = false): void {
+    this.usingSkill = big;
     this.facing = { ...aim };
-    this.shootTimer = PLAYER.attackAnimTime;
+    this.shootTimer = classDef(this.classId).attackTime;
     this.animSerial++;
   }
 

@@ -1,22 +1,23 @@
 import type { ItemStack } from '../characters/Inventory';
+import type { Player } from '../characters/Player';
 import { HUNTING_RADII } from '../data/autoHunt';
-import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, STARTER_ITEMS, type EquipmentItem, type Grade } from '../data/items';
+import { isPlayable } from '../data/classes';
+import { BAG_SIZE, EQUIP_SLOTS, ITEMS, type EquipmentItem, type Grade } from '../data/items';
 import { expToNext } from '../data/player';
 import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
-import { SKILL_IDS, SKILL_SLOTS, type SkillId } from '../data/skills';
+import { VITALS } from '../data/potions';
+import { SKILL_SLOTS, skillsOf, type SkillId } from '../data/skills';
 import { ZONES, isZoneId } from '../data/zones';
 import { enforceLevel } from './DevShop';
 import type { World } from './World';
 
-export const SAVE_KEY = 'chosun-rpg-save';
-/** 읽지 못한 저장 기록을 버리지 않고 옮겨 두는 곳 */
-export const BROKEN_KEY = 'chosun-rpg-save-broken';
 /** 저장 구조를 바꾸면 하나 올리고 MIGRATIONS에 이전 구조를 바꾸는 함수를 더한다 */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const MAX_LEVEL = 200;
 const MAX_GOLD = 1e12;
 
-type Raw = Record<string, unknown>;
+/** 캐릭터 하나의 저장 기록. 저장소에서의 위치와 목록은 systems/roster.ts가 맡는다 */
+export type Raw = Record<string, unknown>;
 type SavedStack = Omit<ItemStack, 'uid'>;
 
 /** MIGRATIONS[n]은 버전 n을 n+1로 바꾼다. */
@@ -38,19 +39,29 @@ const MIGRATIONS: ((data: Raw) => Raw)[] = [
     const seen = Object.entries(progress).filter(([, p]) => isObject(p) && Number(p.kills) > 0).map(([id]) => id);
     return { ...d, progress, zone: rename(d.zone), previousZone: rename(d.previousZone), unlocked: [...new Set([...seen, rename(d.zone)])] };
   },
+  // 3(0.7): 캐릭터가 하나뿐이던 때의 기록은 모두 궁수의 것이다. 성장과 소지품은 그대로 두고 이름표만 더한다.
+  (d) => ({ ...d, classId: 'archer', name: typeof d.name === 'string' ? d.name : '궁수' }),
 ];
+/** 이전 구조의 기록을 지금 구조로 바꾼다. 원본은 건드리지 않는다. */
+export function upgrade(input: Raw): Raw {
+  let data = input;
+  for (let v = integer(data.version, 0, SAVE_VERSION, 0); v < SAVE_VERSION; v++) data = MIGRATIONS[v](data);
+  return { ...data, version: SAVE_VERSION };
+}
 
-export function snapshot({ player, shop, autoHunt, progress, zone, previousZone, unlocked }: World): Raw {
+export function snapshot({ player, shop, autoHunt, potions, progress, zone, previousZone, unlocked }: World): Raw {
   const strip = ({ itemId, count, enhancementLevel }: ItemStack): SavedStack => ({ itemId, count, enhancementLevel });
   const { inventory, skills } = player;
   return {
     version: SAVE_VERSION,
+    name: player.name,
+    classId: player.classId,
     level: player.level,
     exp: player.exp,
     gold: player.gold,
     inventory: inventory.items.map(strip),
     equipped: Object.fromEntries(EQUIP_SLOTS.map((s) => [s, inventory.equipped[s] && strip(inventory.equipped[s])])),
-    skills: Object.fromEntries(SKILL_IDS.map((id) => {
+    skills: Object.fromEntries(skillsOf(player.classId).map((id) => {
       const { isLearned, autoUseEnabled, mastery } = skills.states[id];
       return [id, { isLearned, autoUseEnabled, mastery }];
     })),
@@ -61,11 +72,12 @@ export function snapshot({ player, shop, autoHunt, progress, zone, previousZone,
     unlocked: [...unlocked],
     progress: Object.fromEntries(Object.entries(progress).map(([id, p]) => [id, { ...p }])),
     auto: { ...autoHunt.config, autoAttack: player.autoAttack },
+    potions: { hp: { ...potions.config.hp }, mp: { ...potions.config.mp } },
     shop: { nextRefresh: shop.nextRefresh, random: shop.random.map((r) => ({ ...r })) },
   };
 }
 
-const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const number = (v: unknown, min: number, max: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
@@ -75,21 +87,14 @@ function readStack(v: unknown): SavedStack | null {
   const def = isObject(v) && typeof v.itemId === 'string' ? ITEMS.get(v.itemId) : undefined;
   if (!def || !isObject(v)) return null;
   const gear = def.type === 'equipment';
-  const count = gear ? 1 : integer(v.count, 0, MAX_STACK, 1);
+  const count = gear ? 1 : integer(v.count, 0, def.maxStack, 1);
   if (count < 1) return null;
   return { itemId: def.id, count, enhancementLevel: gear ? integer(v.enhancementLevel, 0, def.enhancementMaxLevel, 0) : 0 };
 }
 
-/**
- * 저장 기록을 새 캐릭터에 옮긴다. 빠졌거나 잘못된 항목은 기본값으로 두고 나머지는 살린다.
- * 객체가 아니면 false.
- */
-export function restore(world: World, input: unknown): boolean {
-  const { player, shop, autoHunt, progress } = world;
-  if (!isObject(input)) return false;
-  let data = input;
-  for (let v = integer(data.version, 0, SAVE_VERSION, 0); v < SAVE_VERSION; v++) data = MIGRATIONS[v](data);
-
+/** 성장과 소지품만 옮긴다. 월드를 만들지 않고 캐릭터의 능력치를 보여 줄 때도 쓴다. data는 upgrade를 거친 기록이다. */
+export function restorePlayer(player: Player, data: Raw): void {
+  player.name = typeof data.name === 'string' ? data.name.slice(0, 20) : '';
   player.level = integer(data.level, 1, MAX_LEVEL, 1);
   player.exp = integer(data.exp, 0, expToNext(player.level) - 1, 0);
   player.gold = integer(data.gold, 0, MAX_GOLD, 0);
@@ -109,7 +114,8 @@ export function restore(world: World, input: unknown): boolean {
   }
 
   const saved = isObject(data.skills) ? data.skills : {};
-  for (const id of SKILL_IDS) {
+  const known = skillsOf(player.classId);
+  for (const id of known) {
     const s = saved[id];
     if (!isObject(s)) continue;
     skills.states[id].isLearned = s.isLearned === true;
@@ -119,15 +125,40 @@ export function restore(world: World, input: unknown): boolean {
   for (const [key, slots] of [['slots', skills.slots], ['passiveSlots', skills.passiveSlots]] as const) {
     list(data[key]).slice(0, SKILL_SLOTS).forEach((v, i) => {
       const id = v as SkillId;
-      if (SKILL_IDS.includes(id) && skills.slotsFor(id) === slots) skills.equip(id, i);
+      if (known.includes(id) && skills.slotsFor(id) === slots) skills.equip(id, i);
     });
   }
+
+  if (isObject(data.auto) && typeof data.auto.autoAttack === 'boolean') player.autoAttack = data.auto.autoAttack;
+  // 개발자 상점에서 레벨 제한 없이 낀 장비는 다시 시작하면 가방으로 돌아간다.
+  enforceLevel(player);
+  player.refreshStats();
+  player.hp = player.maxHp;
+  player.mp = player.stats.maxMp;
+}
+
+/**
+ * 저장 기록을 새 캐릭터에 옮긴다. 빠졌거나 잘못된 항목은 기본값으로 두고 나머지는 살린다.
+ * 객체가 아니거나 다른 직업의 기록이면 false.
+ */
+export function restore(world: World, input: unknown): boolean {
+  const { player, shop, autoHunt, potions, progress } = world;
+  if (!isObject(input)) return false;
+  const data = upgrade(input);
+  if (data.classId !== player.classId) return false;
+  restorePlayer(player, data);
 
   const auto = isObject(data.auto) ? data.auto : {};
   const { config } = autoHunt;
   config.huntingRadius = HUNTING_RADII.find((r) => r === auto.huntingRadius) ?? config.huntingRadius;
   for (const key of ['returnToAnchor', 'bossPriority', 'bossRetreat'] as const) if (typeof auto[key] === 'boolean') config[key] = auto[key];
-  if (typeof auto.autoAttack === 'boolean') player.autoAttack = auto.autoAttack;
+  const drinks = isObject(data.potions) ? data.potions : {};
+  for (const stat of VITALS) {
+    const saved = drinks[stat];
+    if (!isObject(saved)) continue;
+    potions.config[stat].on = saved.on === true;
+    if (typeof saved.item === 'string') potions.choose(stat, saved.item);
+  }
 
   const savedProgress = isObject(data.progress) ? data.progress : {};
   for (const { id } of ZONES) {
@@ -138,8 +169,6 @@ export function restore(world: World, input: unknown): boolean {
 
   for (const id of list(data.unlocked)) if (isZoneId(id)) world.unlocked.add(id);
   world.unlockZones();
-  // 개발자 상점에서 레벨 제한 없이 낀 장비는 다시 시작하면 가방으로 돌아간다.
-  enforceLevel(player);
 
   const stall = isObject(data.shop) ? data.shop : {};
   shop.random = list(stall.random).flatMap((r) => {
@@ -150,10 +179,6 @@ export function restore(world: World, input: unknown): boolean {
   // 진열이 비어 있으면 곧바로 새로 채우게 한다.
   shop.nextRefresh = shop.random.length ? number(stall.nextRefresh, 0, Number.MAX_SAFE_INTEGER, 0) : 0;
 
-  player.refreshStats();
-  player.hp = player.maxHp;
-  player.mp = player.stats.maxMp;
-
   // 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
   world.previousZone = isZoneId(data.previousZone) ? data.previousZone : null;
   const zone = isZoneId(data.zone) ? data.zone : ZONES[0].id;
@@ -163,63 +188,15 @@ export function restore(world: World, input: unknown): boolean {
 
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** 저장소에 읽고 쓴다. 저장소를 쓸 수 없어도 게임은 계속된다. */
-export class SaveGame {
-  /** 마지막 저장이 성공했는지 */
-  ok = true;
-  private last = '';
-
-  constructor(
-    private readonly world: World,
-    private readonly storage: SaveStorage | null,
-  ) {}
-
-  /** 저장 기록을 불러온다. 없으면 새 캐릭터로 시작한다. */
-  load(): 'loaded' | 'new' | 'broken' {
-    let text: string | null = null;
-    try {
-      text = this.storage?.getItem(SAVE_KEY) ?? null;
-      if (text !== null) {
-        const data: unknown = JSON.parse(text);
-        // 더 새로운 버전의 기록은 모르는 항목을 잃을 수 있으므로 원본을 남겨 둔다.
-        if (isObject(data) && Number(data.version) > SAVE_VERSION) this.keepBroken(text);
-        if (restore(this.world, data)) return 'loaded';
-      }
-    } catch {
-      // 아래에서 원본을 옮겨 두고 새로 시작한다.
-    }
-    for (const [id, count] of STARTER_ITEMS) this.world.player.inventory.add(id, count);
-    if (text === null) return 'new';
-    this.keepBroken(text);
-    return 'broken';
-  }
-
-  private keepBroken(text: string): void {
-    try {
-      this.storage?.setItem(BROKEN_KEY, text);
-    } catch {
-      // 옮기지 못해도 게임은 시작한다.
-    }
-  }
-
-  /** 지난번과 달라졌을 때만 쓴다. */
-  save(): boolean {
-    const text = JSON.stringify(snapshot(this.world));
-    if (text === this.last) return this.ok;
-    try {
-      if (!this.storage) throw new Error('저장소 없음');
-      this.storage.setItem(SAVE_KEY, text);
-      this.last = text;
-      this.ok = true;
-    } catch {
-      this.ok = false;
-    }
-    return this.ok;
-  }
+/** 저장 기록이 읽을 수 있는 캐릭터인지. 고칠 수 없을 만큼 상한 것과 이 버전이 모르는 것을 가려낸다. */
+export function checkSave(data: unknown): data is Raw {
+  if (!isObject(data) || typeof data.level !== 'number' || !Number.isFinite(data.level)) return false;
+  const version = data.version ?? 0;
+  return typeof version === 'number' && version >= 0 && version <= SAVE_VERSION && (version < 4 || isPlayable(data.classId));
 }
 
 /** 브라우저 설정에 따라 접근하는 것만으로도 오류가 난다. */
-export function browserStorage(): SaveStorage | null {
+export function browserStorage(): Storage | null {
   try {
     return window.localStorage;
   } catch {

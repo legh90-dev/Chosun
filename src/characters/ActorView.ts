@@ -20,6 +20,8 @@ export interface ActorViewOptions {
   gear?: GearKey[];
   /** 몸 뒤에서 일렁이는 빛의 색. 준보스와 보스에게만 있으며, 체력은 화면 위쪽의 전용 막대에 보인다 */
   glow?: number;
+  /** 칸을 스스로 정하는 그림(플레이어). 애니메이션을 재생하지 않는다 */
+  manual?: boolean;
 }
 
 /** Actor 상태를 읽어 화면에 그리기만 한다. 게임 규칙은 바꾸지 않는다. */
@@ -28,6 +30,8 @@ export class ActorView {
   private gear: { key: GearKey; image: Phaser.GameObjects.Image }[] = [];
   /** 본체와 장비. 색과 표시 여부를 함께 바꾼다 */
   private body: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[];
+  /** 본체 말고 함께 물들고 사라지는 조각 */
+  private extra: Phaser.GameObjects.Image[] = [];
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly shadowScale: number;
   private readonly glow: Phaser.GameObjects.Image | null = null;
@@ -46,7 +50,7 @@ export class ActorView {
   private visible = true;
 
   constructor(
-    private readonly scene: Phaser.Scene,
+    protected readonly scene: Phaser.Scene,
     readonly actor: Actor,
     private readonly sheet: ActorSheetKey,
     options: ActorViewOptions = {},
@@ -70,7 +74,7 @@ export class ActorView {
       for (const b of this.bar) b.setDepth(OVERLAY_DEPTH).setVisible(false);
     }
     this.lastHit = actor.hitSerial;
-    this.update(null);
+    if (!options.manual) this.update(null);
   }
 
   /** 겹쳐 입은 장비를 바꾼다. 방향과 동작은 본체를 그대로 따라간다. */
@@ -82,7 +86,7 @@ export class ActorView {
       key,
       image: scene.add.image(sprite.x, sprite.y, ...sheetRef(key, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(sprite.scale).setDepth(sprite.depth + 0.1 * (i + 1)).setVisible(this.visible),
     }));
-    this.body = [sprite, ...this.gear.map((g) => g.image)];
+    this.body = [sprite, ...this.extra, ...this.gear.map((g) => g.image)];
     this.lastFrame = null;
   }
 
@@ -104,7 +108,7 @@ export class ActorView {
     this.glow?.setPosition(x, y - this.headY * 0.42).setDepth(y - 1).setScale(this.headY * (0.026 + beat * 0.0015)).setAlpha(actor.hp > 0 ? 0.42 + beat * 0.08 : 0);
 
     const started = this.playAnimation();
-    const index = sprite.frame === this.lastFrame ? null : sprite.frame.name.slice(this.sheet.length + 1);
+    const index = this.gearIndex ?? (sprite.frame === this.lastFrame ? null : sprite.frame.name.slice(this.sheet.length + 1));
     this.lastFrame = sprite.frame;
     this.gear.forEach(({ key, image }, i) => {
       image.setPosition(x, y);
@@ -126,7 +130,17 @@ export class ActorView {
     return started;
   }
 
-  private playAnimation(): ActorAnim | null {
+  /** 장비가 따라갈 칸. null이면 본체의 칸을 그대로 따른다 */
+  protected get gearIndex(): number | null {
+    return null;
+  }
+
+  protected addPart(image: Phaser.GameObjects.Image): void {
+    this.extra.push(image);
+    this.body.push(image);
+  }
+
+  protected playAnimation(): ActorAnim | null {
     const { actor, sprite } = this;
     const { anim } = actor;
     const dir = groundToDir8(actor.facing);

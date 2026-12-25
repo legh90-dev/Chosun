@@ -1,5 +1,5 @@
 import type { Player } from '../characters/Player';
-import { EQUIP_SLOTS, ITEMS, MAX_STACK, itemDef, type EquipSlot, type Grade, type ItemDef, type ItemType } from '../data/items';
+import { EQUIP_SLOTS, ITEMS, itemDef, type EquipSlot, type Grade, type ItemDef, type ItemType } from '../data/items';
 import type { Authority } from './authority';
 
 export interface DevFilter {
@@ -8,6 +8,8 @@ export interface DevFilter {
   type: ItemType | null;
   slot: EquipSlot | null;
 }
+/** 한 번에 받을 수 있는 수 */
+export const MAX_GRANT = 9999;
 export type GrantResult = 'ok' | 'full' | 'denied' | 'invalid';
 
 /**
@@ -48,7 +50,7 @@ export class DevShop {
 
   grant(itemId: string, count = 1): GrantResult {
     if (!this.available) return 'denied';
-    if (!ITEMS.has(itemId) || !Number.isInteger(count) || count < 1 || count > MAX_STACK) return 'invalid';
+    if (!ITEMS.has(itemId) || !Number.isInteger(count) || count < 1 || count > MAX_GRANT) return 'invalid';
     return this.player.inventory.add(itemId, count) ? 'ok' : 'full';
   }
 

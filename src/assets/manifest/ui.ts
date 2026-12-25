@@ -11,6 +11,11 @@ const item = (color: string) => ui(56, 56, draw.disc(56, color));
 export const UI_IMAGES = {
   uiStatus: ui(400, 116, draw.panel(400, 116)),
   uiPortrait: ui(104, 104, draw.disc(104, '#3f6296')),
+  uiPortraitSword: ui(104, 104, draw.disc(104, '#8a4a40')),
+  /** 캐릭터 선택 화면의 전신 그림 */
+  uiFigureArcher: ui(200, 240, draw.disc(200, '#3f6296')), uiFigureSword: ui(200, 240, draw.disc(200, '#8a4a40')),
+  uiAttackSword: ui(152, 152, draw.disc(152, '#9c3530')),
+  uiLunge: ui(108, 108, draw.disc(108, '#b96024')),
   uiAttack: ui(152, 152, draw.disc(152, '#9c3530')),
   uiSkill: ui(108, 108, draw.disc(108, '#b98524')),
   uiAutoOn: ui(92, 92, draw.disc(92, '#4c8a45')),
@@ -32,7 +37,9 @@ export const UI_IMAGES = {
   // 무공
   skHeavyShot: skill('#b3482c'), skVolley: skill('#b3842f'), skInsight: skill('#6450a4'), skWaterGuard: skill('#3581a8'),
   skFullMoon: skill('#d9c88c'), skArhat: skill('#a3702c'), skSkyStep: skill('#478a76'), skCalmMind: skill('#5d8546'), skSwiftHand: skill('#3f8f9c'), skArmorBreak: skill('#8a5a5a'), skEmpty: skill('rgba(40,36,44,.7)'),
+  skFlash: skill('#b3402c'), skChainBlade: skill('#b3702f'), skCrescent: skill('#4a68a4'), skIronWall: skill('#5f6a80'), skSwordAura: skill('#7048a4'),
   // 아이템
+  itSword: item('#9aa6b8'), itScabbard: item('#5a3428'), itFlameSword: item('#e0672a'), itTigerSword: item('#dfe6ee'), itUniqueSword: item('#3fe0d0'), itHpPotion2: item('#e8602c'), itMpPotion2: item('#7a5ae0'),
   itWeapon: item('#a9743c'), itQuiver: item('#8a5a30'), itHelmet: item('#6f7a8c'), itArmor: item('#9a3a34'),
   itGloves: item('#8f6236'), itShoes: item('#5d6f94'), itNecklace: item('#58b98a'), itRing: item('#e2ba6c'),
   itBook: item('#33507e'), itHpPotion: item('#d13b33'), itMpPotion: item('#3a78d6'),

@@ -16,6 +16,13 @@ export function skillLines(id: SkillId, mastery: number): [label: string, value:
       const arrows = Math.round(atMastery(e.arrows, mastery));
       return [damage(), ...(e.interval > 0 ? [['화살', `${arrows}발`] as [string, string]] : [['꿰뚫는 적', `${Math.round(atMastery(e.targets, mastery))}명`] as [string, string]])];
     }
+    case 'slash': {
+      const hits = Math.round(atMastery(e.hits, mastery));
+      return [
+        [hits > 1 ? '한 번의 피해' : '피해', damage()[1]], ...(e.hits[1] > 1 ? [['검격', `${hits}번`] as [string, string]] : []),
+        ['닿는 거리', `${digit(atMastery(e.reach, mastery))}칸`], ['최대 대상', `${Math.round(atMastery(e.targets, mastery))}명`],
+      ];
+    }
     case 'nova':
       return [damage(), ['범위', `${digit(atMastery(e.radius, mastery))}칸`], ['최대 대상', `${Math.round(atMastery(e.targets, mastery))}명`]];
     case 'passive':

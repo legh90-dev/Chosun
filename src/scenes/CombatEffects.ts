@@ -13,6 +13,7 @@ const FRONT = 9e5;
 
 const SKILL_TINT: Record<SkillId, number> = {
   heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a, swiftHand: 0x9ff0f0, armorBreak: 0xffb48a,
+  flash: 0xfff0d0, chainBlade: 0xffc890, crescent: 0xa8d0ff, ironWall: 0xb8c8e8, swordAura: 0xd0a0ff,
 };
 /** 몬스터가 쏘는 순간의 빛 */
 const SHOT_TINT: Partial<Record<ProjectileKind, number>> = { venom: 0x9be84a, soulFire: 0xd070ff, enemyArrow: 0xffd0a0, shuriken: 0xc8dcff };
@@ -34,6 +35,8 @@ interface FlashOptions {
 export class CombatEffects {
   private readonly pool: Phaser.GameObjects.Image[] = [];
   private readonly emitters: Emitter[] = [];
+  /** 칼자국. 세로를 절반으로 눌러 바닥에 누운 원처럼 보이게 한다 */
+  private readonly arcs: Phaser.GameObjects.Container[] = [];
   private flashes = 0;
   private readonly sparks: Emitter;
   private readonly embers: Emitter;
@@ -143,7 +146,7 @@ export class CombatEffects {
   /** 시위를 놓는 순간의 섬광 */
   release(kind: ProjectileKind, x: number, y: number, angle: number, footY: number): void {
     const mx = x + Math.cos(angle) * 34;
-    const my = y + Math.sin(angle) * 34;
+    const my = y + Math.sin(angle) * 30;
     if (kind === 'arrow') {
       this.flash('glow', mx, my, { from: 0.3, to: 0.95, duration: 130, tint: 0xffe9bd });
     } else if (kind === 'piercingArrow') {
@@ -159,6 +162,33 @@ export class CombatEffects {
   trail(kind: ProjectileKind, x: number, y: number): void {
     if (kind === 'piercingArrow') this.embers.emitParticleAt(x, y, 2);
     else if ((kind === 'ghostFire' || kind === 'soulFire') && !settings.lowSpec) this.wisps.emitParticleAt(x, y, 1);
+  }
+
+  /** 칼이 지나간 자국. angle은 지면에서의 방향을 화면의 원 위로 옮긴 각도, reach는 칼이 닿는 거리(칸) */
+  slash(x: number, y: number, footY: number, angle: number, o: { reach: number; arc: number; heavy: boolean; skill: SkillId | null; flip: boolean; tint: number }): void {
+    const tint = o.skill ? SKILL_TINT[o.skill] : o.tint;
+    // 초승달 하나는 약 150도를 덮는다. 더 넓게 벨 때는 겹쳐서 잇는다.
+    const wide = o.arc > 2.8;
+    for (const turn of wide ? [-0.55, 0.55] : [0]) {
+      const box = this.arcs.pop() ?? this.scene.add.container(0, 0, [addImage(this.scene, 'slashArc').setBlendMode(ADD)]);
+      const img = box.list[0] as Phaser.GameObjects.Image;
+      const scale = (imageScale(this.scene, 'slashArc') * o.reach * CIRCLE_W * 0.5) / 92;
+      this.flashes++;
+      box.setPosition(x, y).setScale(1, 0.5).setDepth(footY + (Math.sin(angle) >= 0 ? 2 : -2)).setVisible(true);
+      const side = o.flip ? -1 : 1;
+      img.setTint(tint).setAlpha(1).setScale(scale * 0.9, scale * 0.9 * side).setRotation(angle + turn - 0.5 * side);
+      this.scene.tweens.add({
+        targets: img, rotation: angle + turn + 0.22 * side, scaleX: scale * 1.04, scaleY: scale * 1.04 * side, alpha: { from: 1, to: 0, ease: 'Quad.easeIn' },
+        duration: o.heavy ? 240 : 170, ease: 'Cubic.easeOut',
+        onComplete: () => {
+          box.setVisible(false);
+          this.arcs.push(box);
+          this.flashes--;
+        },
+      });
+    }
+    if (o.heavy) this.dust.explode(5, x + Math.cos(angle) * 40, footY + Math.sin(angle) * 20);
+    if (o.skill === 'flash') this.flash('spark', x + Math.cos(angle) * 60, y + Math.sin(angle) * 34, { from: 3, to: 5.5, duration: 200, rotation: Math.atan2(Math.sin(angle) * 0.5, Math.cos(angle)) });
   }
 
   hit(x: number, y: number, angle: number, crit: boolean): void {
@@ -276,6 +306,11 @@ export class CombatEffects {
   /** 무공을 쓴 자리. radius는 광역 무공의 반지름(칸) */
   skill(id: SkillId, x: number, y: number, radius: number): void {
     const tint = SKILL_TINT[id];
+    // 검격은 칼이 지나갈 때 slash가 그린다.
+    if (SKILLS[id].effect.kind === 'slash') {
+      this.dust.explode(6, x, y);
+      return;
+    }
     switch (SKILLS[id].skillType) {
       case 'attack':
         this.flash('shockRing', x, y, { from: 0.35, to: 1.1, duration: 360, depth: GROUND, tint });

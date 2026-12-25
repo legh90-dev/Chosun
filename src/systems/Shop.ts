@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { bulkSellKind, itemDef, sellPrice } from '../data/items';
-import { FIXED_GOODS, RANDOM_GOODS, type ShopTab } from '../data/shop';
+import { RANDOM_GOODS, fixedGoods, randomPool, type ShopTab } from '../data/shop';
 
 export interface RandomOffer {
   tab: ShopTab;
@@ -41,7 +41,7 @@ export class Shop {
   }
 
   private pick(tab: ShopTab): RandomOffer[] {
-    const pool = [...RANDOM_GOODS.pool[tab]];
+    const pool = randomPool(tab, this.player.classId);
     const [low, high] = RANDOM_GOODS.priceRate;
     const out: RandomOffer[] = [];
     while (out.length < RANDOM_GOODS.count[tab] && pool.length > 0) {
@@ -55,7 +55,7 @@ export class Shop {
 
   offers(tab: ShopTab): { fixed: Offer[]; random: Offer[] } {
     return {
-      fixed: FIXED_GOODS[tab].map((itemId) => ({ itemId, price: itemDef(itemId).price, index: null, sold: false })),
+      fixed: fixedGoods(tab, this.player.classId).map((itemId) => ({ itemId, price: itemDef(itemId).price, index: null, sold: false })),
       random: this.random.flatMap((r, index) => (r.tab === tab ? [{ itemId: r.itemId, price: r.price, index, sold: r.sold }] : [])),
     };
   }
@@ -66,7 +66,7 @@ export class Shop {
     if (!Number.isInteger(count) || count < 1) return 'invalid';
     // 화면이 들고 있던 상품이 그사이 바뀌었을 수 있으므로 지금 진열된 것과 비교한다.
     if (offer.index === null) {
-      if (!Object.values(FIXED_GOODS).some((list) => list.includes(offer.itemId))) return 'invalid';
+      if (!(Object.keys(RANDOM_GOODS.pool) as ShopTab[]).some((tab) => fixedGoods(tab, player.classId).includes(offer.itemId))) return 'invalid';
     } else {
       const live = this.random[offer.index];
       if (!live || live.itemId !== offer.itemId || live.price !== offer.price || count !== 1) return 'invalid';

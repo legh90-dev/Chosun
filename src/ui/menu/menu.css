@@ -142,3 +142,14 @@
 #menu .filters input { flex: 1.4 1 0; user-select: text; -webkit-user-select: text; }
 #menu .filters :focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
 #menu .cell em.fit { color: #b9d8a8; }
+
+/* 300칸 가방 */
+#menu .side { flex: 1 1 52%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#menu .side .list { flex: 1; }
+#menu .pager { display: flex; gap: 6px; align-items: center; }
+#menu .pager button { min-height: 46px; flex: 0 0 52px; padding: 4px; }
+#menu .pager button[data-id="sort"] { flex: 1 1 72px; }
+#menu .pager span { flex: 1 1 74px; text-align: center; font-size: 15px; color: #cdb991; white-space: nowrap; }
+#menu .cell i { font-size: 14px; letter-spacing: -.3px; }
+#menu button.wide { width: 100%; margin: 8px 0 2px; }
+#menu .purse .warn { color: #ff9c86; }

@@ -19,6 +19,8 @@ const STUCK_MOVE = 0.4;
 const SKIP_TIME = 4;
 /** 이 시간 동안 쏴도 한 발도 맞지 않으면 다른 대상을 찾는다 */
 const MISS_TIME = 5;
+/** 포기한 보스라도 이만큼 다가오면 상대한다 */
+const GIVEN_UP_RANGE = 2.5;
 /** 사격선 양옆의 여유. 모서리를 스치는 자리에서 막히는 화살을 계속 쏘지 않게 한다 */
 const SHOT_MARGIN = 0.12;
 
@@ -55,6 +57,8 @@ export class AutoHunt {
     /** 주인공에게서 잰 거리장. 걸어갈 수 있는 곳인지 판단한다 */
     private reach: FlowField,
     private readonly rand: () => number,
+    /** 기본 공격이 그 적에게 닿는 거리. 직업마다 다르다 */
+    private readonly reachOf: (m: Monster) => number = () => PLAYER.attackRange,
   ) {
     this.path = new FlowField(map);
   }
@@ -208,7 +212,7 @@ export class AutoHunt {
   }
 
   canShoot(from: Vec2, m: Monster): boolean {
-    return dist(from, m.pos) <= PLAYER.attackRange && this.corridorClear(from, m.pos, SHOT_MARGIN, 'shot');
+    return dist(from, m.pos) <= this.reachOf(m) && this.corridorClear(from, m.pos, SHOT_MARGIN, 'shot');
   }
 
   private inRange(p: Vec2): boolean {
@@ -226,7 +230,7 @@ export class AutoHunt {
     if (boss) return boss;
     for (const m of monsters) {
       // 포기한 보스는 코앞까지 쫓아왔을 때만 상대한다.
-      if (this.givenUp(m) && dist(from, m.pos) > PLAYER.attackRange) continue;
+      if (this.givenUp(m) && dist(from, m.pos) > Math.max(this.reachOf(m), GIVEN_UP_RANGE)) continue;
       const d = dist(from, m.pos);
       if (d < bestDist && this.isCandidate(from, m)) {
         best = m;

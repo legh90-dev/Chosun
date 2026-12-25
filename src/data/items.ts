@@ -1,3 +1,4 @@
+import { CLASSES, type ClassId, type GearKind } from './classes';
 import type { SkillId } from './skills';
 import { SKILLS, SKILL_IDS } from './skills';
 import { withObject } from '../systems/text';
@@ -24,7 +25,7 @@ export const SLOT_LABEL: Record<EquipSlot, string> = {
 export const EQUIP_SLOTS = Object.keys(SLOT_LABEL) as EquipSlot[];
 
 /** 장착한 모습. 이름이 같은 시트를 assets/manifest/characters.ts에서 찾는다 */
-export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow';
+export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow' | 'rareSword' | 'heroSword' | 'legendSword' | 'flameSword' | 'tigerSword';
 const BOW_LOOK: Record<Grade, AppearanceId | null> = { common: null, uncommon: null, rare: 'rareBow', hero: 'heroBow', legend: 'legendBow', unique: 'tigerBow', mythic: 'legendBow' };
 
 interface BaseItem {
@@ -38,12 +39,16 @@ interface BaseItem {
   level: number;
   /** 팔 수 없는 주요 재료와 특별한 물건 */
   keep?: boolean;
+  /** 한 칸에 겹쳐 담는 수. 장비는 늘 1이다 */
+  maxStack: number;
 }
 export interface EquipmentItem extends BaseItem {
   type: 'equipment';
   slot: EquipSlot;
   stats: Partial<Stats>;
-  /** 장착했을 때 바꿔 보여 줄 외형. 없으면 그 칸의 기본 모습이다. 지금은 활만 그림이 있다 */
+  /** 갈래가 맞는 직업만 착용한다. null이면 누구나 착용한다 */
+  kind: GearKind | null;
+  /** 장착했을 때 바꿔 보여 줄 외형. 없으면 그 칸의 기본 모습이다. 활과 검만 그림이 있다 */
   appearanceId: AppearanceId | null;
   /** 무기에 깃든 특수 효과 */
   weaponEffect: WeaponEffectId | null;
@@ -63,7 +68,7 @@ export type ItemType = ItemDef['type'];
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', scroll: '주문서', material: '재료' };
 
 const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
-  id, type: 'equipment', slot, grade, level, price, name, stats, description,
+  id, type: 'equipment', slot, grade, level, price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
   appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, enhancementBonus: 0.05, ...more,
 });
 
@@ -165,21 +170,104 @@ const TIER_EQUIPMENT = TIERS.flatMap((tier) => TIER_GRADES.flatMap(({ grade, pre
   return gear(`${tier.id}_${slot}_${grade}`, slot, grade, level, cost, `${prefix} ${tier.name} ${noun}`, scaled, `${tier.name}에서 쓰이던 ${noun}.`);
 })));
 
+/**
+ * 활과 화살통마다 짝이 되는 검과 칼집. [짝이 되는 궁수 장비, 새 이름표, 이름, 설명]
+ * 능력치와 값, 등급, 레벨은 짝을 따르므로 드롭과 상점의 균형이 직업마다 같다.
+ */
+const SWORD_NAMES: [from: string, id: string, name: string, description: string][] = [
+  ['bow1', 'sword1', '무쇠 환도', '대장간에서 흔히 벼리는 무쇠 칼.'],
+  ['bow2', 'sword2', '흑피 환도', '검은 물소 가죽으로 자루를 감았다.'],
+  ['bow3', 'sword3', '백전노장의 환도', '수많은 싸움을 치른 무관이 물려준 칼.'],
+  ['bow4', 'sword4', '범 이빨 장검', '칼코등이에 큰 범의 송곳니를 박았다.'],
+  ['bow5', 'sword5', '척준경의 검', '홀로 적진을 가른 무장의 이름이 깃든 검.'],
+  ['bow6', 'sword6', '해모수의 용광검', '해를 품은 듯 스스로 빛나는 검.'],
+  ['longbow1', 'longsword1', '초보자 장검', '칼을 처음 잡는 이에게 알맞은 가벼운 검.'],
+  ['longbow15', 'longsword15', '산적 토벌 장검', '관아에서 산적을 치러 가는 군졸에게 내준 검.'],
+  ['longbow25', 'longsword25', '안개 계곡 장검', '안개를 베어 길을 연다.'],
+  ['longbow40', 'longsword40', '산군의 장검', '산군의 숲을 지키던 검객이 남긴 검.'],
+  ['longbow50', 'longsword50', '나찰의 장검', '나찰의 뿔로 자루를 깎았다.'],
+  ['quiver1', 'scabbard1', '가죽 칼집', '거친 소가죽으로 만든 칼집.'],
+  ['quiver2', 'scabbard2', '자작나무 칼집', '가볍고 물에 젖지 않는다.'],
+  ['quiver3', 'scabbard3', '어피 칼집', '상어 껍질을 입혀 칼이 매끄럽게 뽑힌다.'],
+  ['quiver4', 'scabbard4', '번개 맞은 대추나무 칼집', '벼락 맞은 나무는 삿된 것을 쫓는다.'],
+  ['flameBow', 'flameSword', '폭염의 장검', '꺼지지 않는 불씨를 품어 칼날이 늘 타오른다.'],
+  ['whiteTigerBow', 'whiteTigerSword', '백호의 장검', '산군이 지키던 흰 범의 뼈로 만든 검.'],
+  ['foxQuiver', 'foxScabbard', '구미호 꼬리 칼집', '아홉 꼬리털로 엮은 칼집.'],
+  ['uForestBow', 'uForestSword', '숲지기의 뿔검', '검은 염소의 뿔로 만들어 숲이 주인을 알아본다.'],
+  ['uCoastQuiver', 'uCoastScabbard', '승전의 칼집', '적장을 물리친 검객에게만 내리는 칼집.'],
+  ['uGhostwoodBow', 'uGhostwoodSword', '도깨비 대왕의 요술검', '벨 때마다 도깨비불이 터진다.'],
+  ['uHellBow', 'uHellSword', '명부의 단죄', '원귀의 군주가 지옥문을 열 때 쓰던 검.'],
+];
+const SWORD_LOOK: Partial<Record<AppearanceId, AppearanceId>> = { rareBow: 'rareSword', heroBow: 'heroSword', legendBow: 'legendSword', flameBow: 'flameSword', tigerBow: 'tigerSword' };
+const TIER_SWORDS = TIER_EQUIPMENT.filter((i) => i.kind).map((i): [string, string, string, string] => {
+  const bow = i.kind === 'bow';
+  const [from, to] = bow ? ['각궁', '환도'] : ['전통', '칼집'];
+  const slot = bow ? 'weapon' : 'quiver';
+  return [i.id, i.id.replace(slot, bow ? 'sword' : 'scabbard'), i.name.replace(from, to), i.description.replaceAll(from, to)];
+});
+const SWORD_PAIRS = [...SWORD_NAMES, ...TIER_SWORDS];
+const ARCHER_GEAR = new Map([...EQUIPMENT, ...TIER_EQUIPMENT].map((i) => [i.id, i]));
+const SWORDS: EquipmentItem[] = SWORD_PAIRS.map(([from, id, name, description]) => {
+  const bow = ARCHER_GEAR.get(from)!;
+  return { ...bow, id, name, description, stats: { ...bow.stats }, kind: bow.kind === 'bow' ? 'sword' : 'scabbard', appearanceId: bow.appearanceId && (SWORD_LOOK[bow.appearanceId] ?? null) };
+});
+
+/** 드롭과 상점의 목록은 궁수를 기준으로 적고, 다른 직업에게는 짝이 되는 것으로 바꿔 준다. 확률은 바뀌지 않는다 */
+const COUNTERPARTS: Partial<Record<ClassId, ReadonlyMap<string, string>>> = {
+  swordsman: new Map([
+    ...SWORD_PAIRS.map(([from, id]): [string, string] => [from, id]),
+    ...(Object.entries({
+      heavyShot: 'flash', volley: 'chainBlade', waterGuard: 'ironWall', calmMind: 'swordAura', skyStep: 'ironWall', insight: 'swordAura',
+      fullMoon: 'crescent', arhat: 'crescent', swiftHand: 'flash', armorBreak: 'chainBlade',
+    }) as [SkillId, SkillId][]).map(([from, to]): [string, string] => [`book_${from}`, `book_${to}`]),
+  ]),
+};
+export const itemFor = (id: string, classId: ClassId): string => COUNTERPARTS[classId]?.get(id) ?? id;
+
+/** 그 직업이 착용하거나 익힐 수 있는지. 약과 재료, 주문서는 누구나 쓴다 */
+export function usableBy(def: ItemDef, classId: ClassId): boolean {
+  if (def.type === 'book') return SKILLS[def.skill].category === classId;
+  if (def.type !== 'equipment' || !def.kind) return true;
+  const cls = CLASSES[classId];
+  return cls.playable && Object.values(cls.gear).includes(def.kind);
+}
+/** 그 물건을 쓰는 직업의 이름. 누구나 쓰면 null */
+export function classOnly(def: ItemDef): string | null {
+  const users = Object.values(CLASSES).filter((c) => c.playable && usableBy(def, c.id));
+  return users.length === Object.values(CLASSES).filter((c) => c.playable).length ? null : users.map((c) => c.name).join(', ');
+}
+/** 무기 칸과 보조 칸은 직업에 따라 부르는 이름이 다르다 */
+export function slotLabel(slot: EquipSlot, classId: ClassId): string {
+  const cls = CLASSES[classId];
+  return cls.playable && (slot === 'weapon' || slot === 'quiver') ? cls.slotLabel[slot] : SLOT_LABEL[slot];
+}
+/** 장비가 들어가는 칸의 이름. 칼집은 화살통이 아니라 칼집이라고 적는다 */
+export const gearLabel = (def: EquipmentItem): string => {
+  const owner = Object.values(CLASSES).find((c) => c.playable && def.kind !== null && Object.values(c.gear).includes(def.kind));
+  return owner ? slotLabel(def.slot, owner.id) : SLOT_LABEL[def.slot];
+};
+
 const BOOK: Record<SkillId, { price: number; grade: Grade }> = {
   heavyShot: { price: 90, grade: 'common' }, volley: { price: 130, grade: 'common' }, waterGuard: { price: 160, grade: 'common' }, calmMind: { price: 180, grade: 'common' },
   skyStep: { price: 420, grade: 'uncommon' }, insight: { price: 460, grade: 'uncommon' }, fullMoon: { price: 700, grade: 'rare' }, arhat: { price: 850, grade: 'rare' },
   swiftHand: { price: 1600, grade: 'rare' }, armorBreak: { price: 2400, grade: 'rare' },
+  flash: { price: 90, grade: 'common' }, chainBlade: { price: 130, grade: 'common' }, ironWall: { price: 160, grade: 'uncommon' }, swordAura: { price: 460, grade: 'rare' }, crescent: { price: 700, grade: 'rare' },
 };
 const BOOKS: BookItem[] = SKILL_IDS.map((skill) => ({
-  id: `book_${skill}`, type: 'book', skill, ...BOOK[skill], level: SKILLS[skill].unlockCondition.level,
+  id: `book_${skill}`, type: 'book', maxStack: 99, skill, ...BOOK[skill], level: SKILLS[skill].unlockCondition.level,
   name: `${SKILLS[skill].skillName} 비법서`, description: `펼쳐 읽으면 ${withObject(SKILLS[skill].skillName)} 영구히 익힌다.`,
 }));
 
+const potion = (id: string, stat: 'hp' | 'mp', rate: number, level: number, price: number, name: string, description: string): ConsumableItem => ({
+  id, type: 'consumable', grade: level > 1 ? 'uncommon' : 'common', level, price, name, maxStack: 999, restore: { stat, rate }, description: `${description} 최대 ${stat.toUpperCase()}의 ${Math.round(rate * 100)}%를 채운다.`,
+});
 const CONSUMABLES: ConsumableItem[] = [
-  { id: 'hpPotion', type: 'consumable', grade: 'common', level: 1, price: 12, name: 'HP 회복약', description: '약초를 달인 탕약. 최대 HP의 40%를 채운다.', restore: { stat: 'hp', rate: 0.4 } },
-  { id: 'mpPotion', type: 'consumable', grade: 'common', level: 1, price: 14, name: 'MP 회복약', description: '솔잎과 이슬로 빚었다. 최대 MP의 50%를 채운다.', restore: { stat: 'mp', rate: 0.5 } },
+  potion('hpPotion', 'hp', 0.4, 1, 12, 'HP 회복약', '약초를 달인 탕약.'),
+  potion('mpPotion', 'mp', 0.5, 1, 14, 'MP 회복약', '솔잎과 이슬로 빚었다.'),
+  potion('hpPotion2', 'hp', 0.7, 20, 60, '산삼탕', '깊은 산의 삼을 오래 고았다.'),
+  potion('mpPotion2', 'mp', 0.85, 20, 66, '백화 청명주', '백 가지 꽃으로 빚은 맑은 술.'),
 ];
-const material = (id: string, grade: Grade, price: number, name: string, description: string, keep = false): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description, keep });
+const material = (id: string, grade: Grade, price: number, name: string, description: string, keep = false): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description, keep, maxStack: 9999 });
 const MATERIALS: MaterialItem[] = [
   material('hide', 'common', 12, '짐승 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
   material('soulBead', 'common', 22, '원혼의 구슬', '차가운 빛이 맴돈다. 상점에 팔 수 있다.'),
@@ -201,11 +289,11 @@ const MATERIALS: MaterialItem[] = [
 /** 사냥터마다 한 가지씩, 그곳의 보스와 이어진 주문서 */
 export const scrollId = (zone: ZoneId): string => `scroll_${zone}`;
 const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
-  id: scrollId(z.id), type: 'scroll', grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
+  id: scrollId(z.id), type: 'scroll', maxStack: 99, grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
   name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
 }));
 
-export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...BOOKS, ...CONSUMABLES, ...SCROLLS, ...MATERIALS].map((i) => [i.id, i]));
+export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...SWORDS, ...BOOKS, ...CONSUMABLES, ...SCROLLS, ...MATERIALS].map((i) => [i.id, i]));
 export function itemDef(id: string): ItemDef {
   const def = ITEMS.get(id);
   if (!def) throw new Error(`없는 아이템: ${id}`);
@@ -225,7 +313,5 @@ export const isPrecious = (def: ItemDef): boolean => def.type === 'book' || !['c
  */
 export const bulkSellKind = (def: ItemDef): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : isPrecious(def) ? 'precious' : 'normal');
 
-export const BAG_SIZE = 40;
-export const MAX_STACK = 99;
-/** 저장 기록이 없는 새 캐릭터가 갖고 시작하는 것 */
-export const STARTER_ITEMS: readonly [id: string, count: number][] = [['book_heavyShot', 1], ['hpPotion', 3], ['mpPotion', 2]];
+/** 가방의 칸 수 */
+export const BAG_SIZE = 300;

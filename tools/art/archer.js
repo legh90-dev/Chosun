@@ -1,11 +1,10 @@
 import { capsule, column, ellipse, fur, glow, joint, lerp, limb, mix3, poly, smooth, stroke, surfLine, vol, sin, cos, PI, abs, max } from './paint.js';
+import { add, legs, run, yawed } from './human.js';
 
 const C = {
   coat: '#2c4a7c', coatDark: '#1f3559', inner: '#e8e0cc', sash: '#a32634', leather: '#6a4326', gold: '#d8ad55',
   pants: '#34323d', boot: '#211e24', skin: '#dca983', hair: '#1a1719', felt: '#24222a', wood: '#8a4d26',
 };
-const add = (a, b) => a.map((v, i) => v + b[i]);
-const yawed = (f, r, u, y) => [f * cos(y) - r * sin(y), f * sin(y) + r * cos(y), u];
 
 /** 기본 자세: 활을 왼손에 들고 살짝 낮춘 전투 준비 자세 */
 const READY = {
@@ -29,12 +28,11 @@ function poseOf({ name, i, phase }) {
     return { ...READY, hip: 57 + b * 0.6, chest: b * 1.0, L: add(READY.L, [0, 0, b]), R: add(READY.R, [0, 0, b]), flutter: b * 0.25 };
   }
   if (name === 'walk') {
-    const foot = (p, r) => [17 * cos(p), r, max(0, -sin(p)) * 11];
-    const sw = cos(phase);
+    const r = run(phase), sw = r.swing;
+    // 활은 앞에 낮게 들고, 오른팔은 반대쪽 다리와 엇갈려 젓는다.
     return {
-      ...READY, yaw: 0.12 + sw * 0.16, lean: 7, hip: 56 + abs(sin(phase)) * 2.4 - 1,
-      stance: [foot(phase, -6), foot(phase + PI, 6)], toe: [-sin(phase), sin(phase)].map((v) => max(0, v)),
-      L: [12 - sw * 7, -17, 63 + sw], R: [6 + sw * 15, 16, 64 + abs(sw) * 5], flutter: 1 + sin(phase * 2) * 0.35, drag: 7,
+      ...READY, ...r, yaw: 0.1 + sw * 0.2, lean: 9, chest: -1,
+      L: [13 - sw * 5, -17, r.hip + 7 + sw], R: [2 + sw * 17, 16, r.hip + 8 + abs(sw) * 6], flutter: 1 + sin(phase * 2) * 0.4, drag: 9,
     };
   }
   if (name === 'attack') {
@@ -75,23 +73,8 @@ function pose(rig, info) {
   const head = [lean * 1.4 + 1 + p.head, 0, p.hip + 52];
   const y = p.yaw;
 
-  // 다리
-  [-1, 1].forEach((side, i) => {
-    const h = add(hip, yawed(0, side * 6, -2, y * 0.4));
-    h[2] = p.hip - 2;
-    const foot = p.stance[i];
-    const lift = (p.toe?.[i] ?? 0) * 0.7;
-    const ankle = [foot[0], foot[1], foot[2] + 7 + lift * 3];
-    const [knee, an] = joint(h, ankle, 27, 26, [1, side * 0.18, 0.1]);
-    limb(rig, h, knee, 7, 5.6, C.pants);
-    limb(rig, knee, an, 5.8, 4.4, C.boot, {
-      bias: 0.3,
-      detail: (g, A, B) => {
-        for (const t of [0.12, 0.42, 0.72]) stroke(g, poly([[lerp(A[0], B[0], t) - 6, lerp(A[1], B[1], t) - 1], [lerp(A[0], B[0], t) + 6, lerp(A[1], B[1], t) + 1]], false), t < 0.2 ? C.gold : '#5a3c28', 1.3);
-      },
-    });
-    limb(rig, [an[0] - 2, an[1], an[2] - 3], [an[0] + 8, an[1], an[2] - 4.5 - lift * 4], 4, 3, C.boot, { bias: 0.4 });
-  });
+  rig.part = 'legs';
+  legs(rig, p, { pants: C.pants, boot: C.boot, band: '#5a3c28', trim: C.gold });
 
   // 철릭 자락: 걸음에 맞춰 벌어지고 뒤로 날린다
   const fl = p.flutter, drag = p.drag ?? 0;
@@ -121,6 +104,7 @@ function pose(rig, info) {
     },
   });
 
+  rig.part = 'upper';
   // 몸통
   column(rig, [
     { c: neck, wr: 5, wf: 5, yaw: y },
@@ -334,7 +318,7 @@ function drawHead(rig, hd, p, fl) {
 
 const archerWith = (look = {}) => {
   const own = { ...HORN_BOW, ...look };
-  return { pose: (rig, info) => { B = own; FRAME_NO = info.i; pose(rig, info); }, hasSkill: true, scale: 0.95, gear: true };
+  return { pose: (rig, info) => { B = own; FRAME_NO = info.i; pose(rig, info); }, hasSkill: true, scale: 0.95, gear: true, parts: true };
 };
 export const archer = archerWith();
 export const rareBow = archerWith({ wood: '#1f4f86', line: '#9fd2ff', wrap: '#e8edf4', tip: '#dfe8f2', half: 29, width: 1.15, gem: '#6fd0ff' });

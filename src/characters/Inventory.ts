@@ -1,4 +1,4 @@
-import { BAG_SIZE, EQUIP_SLOTS, MAX_STACK, itemDef, type EquipSlot, type EquipmentItem } from '../data/items';
+import { BAG_SIZE, EQUIP_SLOTS, GRADES, itemDef, type EquipSlot, type EquipmentItem } from '../data/items';
 import { STAT_KEYS, type Stats } from '../data/stats';
 
 /** 가방 한 칸. 장비는 한 개씩, 나머지는 count만큼 겹쳐 담는다 */
@@ -37,20 +37,20 @@ export class Inventory {
   }
 
   canAdd(itemId: string, count = 1): boolean {
-    if (itemDef(itemId).type === 'equipment') return this.freeSlots >= count;
-    const room = this.items.reduce((n, i) => n + (i.itemId === itemId ? MAX_STACK - i.count : 0), 0);
-    return room + this.freeSlots * MAX_STACK >= count;
+    const { maxStack } = itemDef(itemId);
+    const room = maxStack === 1 ? 0 : this.items.reduce((n, i) => n + (i.itemId === itemId ? maxStack - i.count : 0), 0);
+    return room + this.freeSlots * maxStack >= count;
   }
 
   /** 전부 들어갈 때만 넣는다. */
   add(itemId: string, count = 1, enhancementLevel = 0): boolean {
     if (!Number.isInteger(count) || count < 1 || !this.canAdd(itemId, count)) return false;
-    const size = itemDef(itemId).type === 'equipment' ? 1 : MAX_STACK;
+    const size = itemDef(itemId).maxStack;
     let left = count;
     if (size > 1) {
       for (const i of this.items) {
         if (i.itemId !== itemId) continue;
-        const moved = Math.min(left, MAX_STACK - i.count);
+        const moved = Math.min(left, size - i.count);
         i.count += moved;
         left -= moved;
       }
@@ -66,6 +66,29 @@ export class Inventory {
     stack.count -= count;
     if (stack.count === 0) this.items = this.items.filter((i) => i !== stack);
     return true;
+  }
+
+  /** 종류, 등급, 레벨 순으로 가지런히 놓고, 나뉘어 있던 같은 물건을 한 칸에 모은다. 수량은 바뀌지 않는다. */
+  sort(): void {
+    const merged: ItemStack[] = [];
+    for (const stack of this.items) {
+      const { maxStack } = itemDef(stack.itemId);
+      for (const into of merged) {
+        if (maxStack === 1 || stack.count === 0 || into.itemId !== stack.itemId || into.count >= maxStack) continue;
+        const moved = Math.min(stack.count, maxStack - into.count);
+        into.count += moved;
+        stack.count -= moved;
+      }
+      if (stack.count > 0) merged.push(stack);
+    }
+    const kinds = ['equipment', 'book', 'consumable', 'scroll', 'material'];
+    const grades = Object.keys(GRADES);
+    this.items = merged.map((stack) => ({ stack, def: itemDef(stack.itemId) })).sort((a, b) =>
+      kinds.indexOf(a.def.type) - kinds.indexOf(b.def.type)
+      || grades.indexOf(b.def.grade) - grades.indexOf(a.def.grade)
+      || b.def.level - a.def.level
+      || (a.def.type === 'equipment' && b.def.type === 'equipment' ? EQUIP_SLOTS.indexOf(a.def.slot) - EQUIP_SLOTS.indexOf(b.def.slot) : 0)
+      || a.def.name.localeCompare(b.def.name, 'ko')).map(({ stack }) => stack);
   }
 
   /** 가방의 장비를 장착한다. 끼고 있던 장비는 그 자리로 돌아온다. */

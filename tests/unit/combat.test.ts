@@ -6,7 +6,7 @@ import { findTarget } from '../../src/combat/targeting';
 import type { GameMap } from '../../src/data/gameMap';
 import { MONSTERS, MONSTER_RESPAWN_SEC, type MonsterType } from '../../src/data/monsters';
 import { PLAYER, expToNext, statsForLevel } from '../../src/data/player';
-import { PIERCING_SHOT } from '../../src/data/skills';
+import { classDef } from '../../src/data/classes';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { dist, type Vec2 } from '../../src/systems/math';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
@@ -114,7 +114,7 @@ describe('공격', () => {
     const world = arena([]);
     const mp = world.player.mp;
     world.update(1 / 60, { ...IDLE, skill: true });
-    expect(world.player.mp).toBeCloseTo(mp - PIERCING_SHOT.mpCost, 0);
+    expect(world.player.mp).toBeCloseTo(mp - classDef('archer').basicSkill.mpCost, 0);
     expect(world.playerShots[0].kind).toBe('piercingArrow');
     world.update(1 / 60, { ...IDLE, skill: true });
     expect(world.drainEvents()).toContainEqual({ type: 'skillFailed', reason: 'cooldown' });

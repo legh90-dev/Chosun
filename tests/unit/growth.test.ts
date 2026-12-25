@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createZoneMap, type GameMap } from '../../src/data/gameMap';
-import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, itemDef, sellPrice, type EquipmentItem } from '../../src/data/items';
+import { BAG_SIZE, EQUIP_SLOTS, ITEMS, itemDef, sellPrice, usableBy, type EquipmentItem } from '../../src/data/items';
 import { DROPS } from '../../src/data/loot';
 import type { MonsterType } from '../../src/data/monsters';
 import { statsForLevel } from '../../src/data/player';
-import { FIXED_GOODS, RANDOM_GOODS, type ShopTab } from '../../src/data/shop';
-import { MASTERY_LEVELS, SKILLS, SKILL_IDS, masteryLevel, type SkillId } from '../../src/data/skills';
+import { FIXED_GOODS, RANDOM_GOODS, fixedGoods, randomPool, type ShopTab } from '../../src/data/shop';
+import { MASTERY_LEVELS, SKILLS, SKILL_IDS, masteryLevel, skillsOf, type SkillId } from '../../src/data/skills';
 import { combatPower } from '../../src/data/stats';
 import { equipmentStats } from '../../src/characters/Inventory';
 import { takeOff, toggleSkill, useItem } from '../../src/systems/actions';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { dist, seededRandom, type Vec2 } from '../../src/systems/math';
-import { BROKEN_KEY, SAVE_KEY, SAVE_VERSION, SaveGame, restore, snapshot, type SaveStorage } from '../../src/systems/save';
+import { BROKEN_KEY, MemoryStorage, Roster, SaveGame, charKey } from '../../src/systems/roster';
+import { SAVE_VERSION, restore, snapshot } from '../../src/systems/save';
 import type { Offer } from '../../src/systems/Shop';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
 
@@ -53,8 +54,8 @@ const uidOf = (w: World, itemId: string) => w.player.inventory.items.find((i) =>
 const freeze = (w: World) => w.monsters.forEach((m) => { m.hp = 1e6; m.update = () => undefined; });
 
 describe('데이터', () => {
-  it('액티브 6종과 패시브 4종, 장비 칸 8개가 있고 모든 표가 실제 아이템을 가리킨다', () => {
-    expect(SKILL_IDS.map((id) => SKILLS[id].skillName)).toEqual(['이격필살', '연환격', '수벽', '만월경', '비천보', '도심경', '심안', '나한기공', '속사결', '파갑공']);
+  it('궁수의 액티브 6종과 패시브 4종, 장비 칸 8개가 있고 모든 표가 실제 아이템을 가리킨다', () => {
+    expect(skillsOf('archer').map((id) => SKILLS[id].skillName)).toEqual(['이격필살', '연환격', '수벽', '만월경', '비천보', '도심경', '심안', '나한기공', '속사결', '파갑공']);
     expect(EQUIP_SLOTS).toHaveLength(8);
     const used = [
       ...Object.values(FIXED_GOODS).flat(), ...Object.values(RANDOM_GOODS.pool).flat().map((p) => p.item), ...Object.values(DROPS).flatMap((d) => d.items.map((l) => l.item)),
@@ -65,7 +66,10 @@ describe('데이터', () => {
 
   it('모든 비법서를 상점이나 몬스터에게서 얻을 수 있고, 되팔아 이득을 볼 수 없다', () => {
     const sources = [...FIXED_GOODS.book, ...RANDOM_GOODS.pool.book.map((p) => p.item), ...Object.values(DROPS).flatMap((d) => d.items.map((l) => l.item))];
-    for (const id of SKILL_IDS) expect(sources).toContain(`book_${id}`);
+    for (const id of skillsOf('archer')) expect(sources).toContain(`book_${id}`);
+    const forSword = [...fixedGoods('book', 'swordsman'), ...randomPool('book', 'swordsman').map((p) => p.item)];
+    for (const id of skillsOf('swordsman')) expect(forSword).toContain(`book_${id}`);
+    expect(forSword.every((id) => usableBy(itemDef(id), 'swordsman'))).toBe(true);
     for (const def of ITEMS.values()) expect(sellPrice(def)).toBeLessThan(def.price * RANDOM_GOODS.priceRate[0]);
   });
 });
@@ -484,17 +488,18 @@ describe('장비와 가방', () => {
     expect(fast.player.pos.x - START.x).toBeCloseTo(4.2 * 1.5, 0);
   });
 
-  it('소모품은 99개까지 겹치고, 약은 가득할 때 낭비되지 않는다', () => {
+  it('소모품은 정해진 수까지 겹치고, 약은 가득할 때 낭비되지 않는다', () => {
     const w = make();
     const { inventory } = w.player;
-    inventory.add('hpPotion', 98);
+    const { maxStack } = itemDef('hpPotion');
+    inventory.add('hpPotion', maxStack - 1);
     inventory.add('hpPotion', 3);
-    expect(inventory.items.map((i) => i.count)).toEqual([MAX_STACK, 2]);
+    expect(inventory.items.map((i) => i.count)).toEqual([maxStack, 2]);
     expect(useItem(w.player, inventory.items[0].uid)).toBe('useless');
     w.player.hp = 10;
     expect(useItem(w.player, inventory.items[0].uid)).toBe('ok');
     expect(w.player.hp).toBe(50);
-    expect(inventory.countOf('hpPotion')).toBe(100);
+    expect(inventory.countOf('hpPotion')).toBe(maxStack + 1);
     expect(inventory.remove(inventory.items[1].uid, 3)).toBe(false);
   });
 
@@ -623,9 +628,8 @@ const V04_SAVE = {
 };
 
 describe('저장', () => {
-  const memory = (init: Record<string, string> = {}): SaveStorage & { data: Record<string, string> } => ({
-    data: init, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = v; },
-  });
+  const memory = (init: Record<string, string> = {}) => new MemoryStorage(init);
+  const saveOf = (w: World, storage: MemoryStorage) => new SaveGame(w, new Roster(storage), 'c1');
 
   function grown(): World {
     const w = new World(createZoneMap('forest'), seededRandom(5), () => clock);
@@ -653,9 +657,9 @@ describe('저장', () => {
   it('저장하고 다시 불러오면 모든 데이터가 같다', () => {
     const storage = memory();
     const a = grown();
-    expect(new SaveGame(a, storage).save()).toBe(true);
+    expect(saveOf(a, storage).save()).toBe(true);
     const b = new World(createZoneMap('forest'), seededRandom(9), () => clock);
-    expect(new SaveGame(b, storage).load()).toBe('loaded');
+    expect(saveOf(b, storage).load()).toBe('loaded');
     expect(b.zone?.id).toBe('field');
     expect(snapshot(b)).toEqual(snapshot(a));
     expect(b.player.stats).toEqual(a.player.stats);
@@ -691,16 +695,18 @@ describe('저장', () => {
     }
   });
 
-  it('기록이 없으면 시작 아이템을 한 번만 준다', () => {
-    const storage = memory();
-    const a = make();
-    const save = new SaveGame(a, storage);
-    expect(save.load()).toBe('new');
-    expect(a.player.inventory.countOf('book_heavyShot')).toBe(1);
-    save.save();
-    const b = make();
-    new SaveGame(b, storage).load();
-    expect(b.player.inventory.countOf('hpPotion')).toBe(3);
+  it('궁수를 새로 만들면 시작 아이템을 한 번만 준다', () => {
+    const roster = new Roster(memory());
+    const made = roster.create('새궁수', 'archer');
+    if (!made.ok) throw new Error(made.reason);
+    for (let i = 0; i < 2; i++) {
+      const w = make();
+      const save = new SaveGame(w, roster, made.id);
+      expect(save.load()).toBe('loaded');
+      expect(w.player.inventory.countOf('book_heavyShot')).toBe(1);
+      expect(w.player.inventory.countOf('hpPotion')).toBe(3);
+      save.save();
+    }
   });
 
   it('버전이 없는 옛 기록에 새 항목을 채워 불러온다', () => {
@@ -725,7 +731,7 @@ describe('저장', () => {
     expect(restore(w, bad)).toBe(true);
     const { player, shop } = w;
     expect(player).toMatchObject({ level: 1, exp: 0, gold: 0 });
-    expect(player.inventory.items.map((i) => [i.itemId, i.count, i.enhancementLevel])).toEqual([['hide', 99, 0], ['bow1', 1, 10], ['ring1', 1, 0]]);
+    expect(player.inventory.items.map((i) => [i.itemId, i.count, i.enhancementLevel])).toEqual([['hide', 9999, 0], ['bow1', 1, 10], ['ring1', 1, 0]]);
     expect(player.inventory.equipped.weapon).toBeNull();
     expect(player.inventory.equipped.armor?.itemId).toBe('armor1');
     expect(player.skills.slots).toEqual(['volley', null, null]);
@@ -736,21 +742,30 @@ describe('저장', () => {
   });
 
   it('읽지 못하는 기록은 따로 남겨 두고 새로 시작한다', () => {
-    const storage = memory({ [SAVE_KEY]: '{"level":' });
+    const storage = memory({ [charKey('c1')]: '{"level":' });
     const w = make();
-    expect(new SaveGame(w, storage).load()).toBe('broken');
-    expect(storage.data[BROKEN_KEY]).toBe('{"level":');
+    expect(saveOf(w, storage).load()).toBe('broken');
+    expect(storage.getItem(charKey('c1'))).toBe('{"level":');
     expect(w.player.level).toBe(1);
+    // 그 자리에 새로 저장하게 되더라도 상한 기록은 따로 남는다.
+    expect(saveOf(w, storage).save()).toBe(true);
+    expect(storage.getItem(BROKEN_KEY)).toBe('{"level":');
   });
 
   it('저장소를 쓸 수 없어도 오류 없이 실패를 알린다', () => {
-    const blocked: SaveStorage = { getItem: () => { throw new Error('막힘'); }, setItem: () => { throw new Error('막힘'); } };
-    for (const storage of [null, blocked]) {
-      const save = new SaveGame(make(), storage);
-      expect(save.load()).toBe('new');
-      expect(save.save()).toBe(false);
-      expect(save.ok).toBe(false);
+    const no = () => { throw new Error('막힘'); };
+    // 읽지도 못하면 게임을 끌 때까지만 기억하고, 그 사실을 알 수 있게 한다.
+    for (const storage of [null, { length: 0, key: no, getItem: no, setItem: no, removeItem: no }]) {
+      const roster = new Roster(storage);
+      expect(roster.persistent).toBe(false);
+      expect(roster.create('임시궁수', 'archer').ok).toBe(true);
     }
+    // 읽을 수는 있지만 쓸 수 없으면(용량 초과) 저장이 실패했다고 알린다.
+    const full = memory();
+    full.setItem = no;
+    const save = new SaveGame(make(), new Roster(full), 'c1');
+    expect(save.save()).toBe(false);
+    expect(save.ok).toBe(false);
   });
 });
 

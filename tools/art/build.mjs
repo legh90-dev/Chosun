@@ -14,12 +14,15 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const MONSTERS = [...readFileSync('src/data/monsters.ts', 'utf8').matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
 const MONSTER_DIRS = [0, 1, 2, 6, 7];
 const SHEETS = {
-  archer: [['body', 'characters/archer_body'], ['gear', 'characters/archer_bow']],
-  // 활은 몸 위에 겹치는 층만 그린다
-  ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'].map((n) => [n, [['gear', `characters/${n}`]]])),
+  // legs는 달리는 다리만, upper는 공격하는 윗몸만 담는다. 움직이며 공격할 때 겹쳐 그린다
+  archer: [['body', 'characters/archer_body'], ['gear', 'characters/archer_bow'], ['legs', 'characters/archer_legs'], ['upper', 'characters/archer_upper']],
+  swordsman: [['body', 'characters/swordsman_body'], ['gear', 'characters/swordsman_sword'], ['legs', 'characters/swordsman_legs'], ['upper', 'characters/swordsman_upper']],
+  // 활과 검은 몸 위에 겹치는 층만 그린다
+  ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword'].map((n) => [n, [['gear', `characters/${n}`]]])),
   // 몬스터는 다섯 방향만 그리고, 서쪽 셋은 게임에서 좌우를 뒤집어 쓴다
   ...Object.fromEntries(MONSTERS.map((n) => [n, [['body', `monsters/${n}`]]])),
 };
+const RUN = [4, 5, 6, 7, 8, 9, 10, 11], ATTACK = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate'];
 /** 지면은 ground 전체 또는 ground:temple처럼 사냥터 하나 */
 const GROUNDS = ZONES.map((z) => `ground:${z}`);
@@ -46,7 +49,7 @@ const save = (path, dataUrl) => {
 async function make(name) {
   const page = await newPage();
   if (SHEETS[name]) {
-    for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate(([n, l, d]) => window.art.sheet(n, l, d), [name, layer, path.startsWith('monsters/') ? MONSTER_DIRS : undefined]));
+    for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate((a) => window.art.sheet(...a), [name, layer, path.startsWith('monsters/') ? MONSTER_DIRS : undefined, { legs: RUN, upper: ATTACK }[layer]]));
   } else {
     const [group, zone] = name.split(':'), dir = zone ? `ground/${zone}` : group === 'props' ? 'environment' : group;
     const images = await page.evaluate((a) => window.art.images(...a), [group, zone]);

@@ -1,13 +1,16 @@
 import Phaser from 'phaser';
-import type { GearKey, ImageKey } from '../assets/manifest';
+import type { ActorSheetKey, GearKey, ImageKey } from '../assets/manifest';
 import { MONSTER_SHEETS } from '../assets/manifest/monsters';
 import { addImage, loadSheet, setImage, sheetReady, unloadSheet } from '../assets/textures';
 import { loadBosses, loadZone, unloadZone } from '../assets/zoneAssets';
 import { ActorView } from '../characters/ActorView';
+import { PlayerView } from '../characters/PlayerView';
 import type { Projectile } from '../combat/Projectile';
+import { classDef } from '../data/classes';
 import { createZoneMap } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
+import type { WeaponEffectId } from '../data/weaponEffects';
 import { zoneDef, type ZoneId } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import type { Account } from '../systems/authority';
@@ -16,7 +19,7 @@ import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
-import type { SaveGame } from '../systems/save';
+import type { SaveGame } from '../systems/roster';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
 import { withSubject } from '../systems/text';
@@ -25,6 +28,7 @@ import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
+import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
 import { ZoneView } from './ZoneView';
 
@@ -41,6 +45,9 @@ const MASTERY_TEXT_INTERVAL = 1200;
 const VIEW_NEAR = 220;
 const VIEW_FAR = 460;
 
+/** 특수 효과가 있는 검이 남기는 칼자국의 색 */
+const SLASH_TINT: Record<WeaponEffectId, number> = { flameBurst: 0xffa050, tigerFang: 0xb8e4ff };
+
 const SKILL_FAIL = {
   mp: '기력이 부족합니다', cooldown: '아직 사용할 수 없습니다', useless: '이미 HP와 MP가 가득합니다', empty: '장착한 무공이 없습니다',
 } as const;
@@ -49,7 +56,8 @@ export interface GameSceneData {
   world: World;
   account: Account;
   saveGame: SaveGame;
-  loaded: 'loaded' | 'new' | 'broken';
+  /** recovered는 상한 기록 대신 바로 전 기록으로 시작한 것 */
+  loaded: 'loaded' | 'recovered';
 }
 
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
@@ -60,10 +68,16 @@ export class GameScene extends Phaser.Scene {
   private saveGame!: SaveGame;
   private loaded!: GameSceneData['loaded'];
   private zoneView!: ZoneView;
-  private playerView!: ActorView;
-  /** 지금 손에 든 활의 모습 */
-  private bow: GearKey = 'hornBow';
-  private bowWanted: GearKey = 'hornBow';
+  private playerView!: PlayerView;
+  /** 지금 손에 든 무기의 모습 */
+  private weapon!: GearKey;
+  private weaponWanted!: GearKey;
+  /** 칼을 번갈아 좌우로 휘두른다 */
+  private swings = 0;
+  /** 이 화면이 끝날 때 함께 거두는 창의 이벤트 */
+  private listeners!: AbortController;
+  /** 캐릭터 선택 화면으로 나가는 중 */
+  private leaving = false;
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private ring!: Phaser.GameObjects.Image;
@@ -95,12 +109,21 @@ export class GameScene extends Phaser.Scene {
 
   init(data: GameSceneData): void {
     Object.assign(this, data);
+    // 캐릭터를 바꾸면 같은 화면 객체를 다시 쓰므로 지난 캐릭터의 것을 비운다.
+    for (const views of [this.monsterViews, this.shotViews, this.dropViews, this.masteryGains]) views.clear();
+    for (const list of [this.shots, this.spareImages, this.nearMonsters]) list.length = 0;
+    this.paused = this.traveling = this.leaving = this.saveWarned = false;
+    this.saveTimer = this.masteryTimer = this.swings = 0;
+    this.pickupLine.at = 0;
+    this.listeners = new AbortController();
   }
 
   create(): void {
     createGlyphs(this);
     this.controls = new Controls(this, () => this.world.toggleAutoHunt());
-    this.playerView = new ActorView(this, this.world.player, 'archer', { gear: ['hornBow'] });
+    const { look } = classDef(this.world.player.classId);
+    this.weapon = this.weaponWanted = look.gear;
+    this.playerView = new PlayerView(this, this.world.player, look.sheet as ActorSheetKey, look.gear);
     this.ring = addImage(this, 'playerRing').setDepth(-1e6 + 15).setAlpha(0.8);
     this.anchorMark = addImage(this, 'playerRing').setDepth(-1e6 + 14).setTint(0x6fffc0);
     this.aura = addImage(this, 'glow').setTint(0x6fc8ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setVisible(false);
@@ -116,17 +139,18 @@ export class GameScene extends Phaser.Scene {
     const data: UISceneData = { world: this.world, account: this.account, controls: this.controls };
     this.scene.launch('UI', data);
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
-      if (this.loaded === 'broken') this.ui.toast('저장 기록을 읽지 못해 새로 시작합니다', '#ffb4a0');
-      else this.ui.showZoneName(this.world.zone!);
+      this.ui.showZoneName(this.world.zone!);
+      if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
       this.persist();
     });
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
-    window.addEventListener('pagehide', () => this.persist());
+    const { signal } = this.listeners;
+    window.addEventListener('pagehide', () => this.persist(), { signal });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.persist();
       pauseSound(document.hidden);
-    });
-    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true });
+    }, { signal });
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
 
@@ -177,6 +201,33 @@ export class GameScene extends Phaser.Scene {
     return 'ok';
   }
 
+  /**
+   * 저장하고 캐릭터 선택 화면으로 나간다. 저장하지 못했으면 나가지 않고 false를 돌려준다.
+   * force면 저장하지 못했어도 나간다.
+   */
+  async leave(force = false): Promise<boolean> {
+    if (this.leaving || this.traveling) return true;
+    this.world.shop.refresh();
+    if (!this.saveGame.save() && !force) return false;
+    this.leaving = true;
+    this.ui.beginLeave();
+    const zone = this.world.zone!.id;
+    // 뒤에서 불러오던 그림까지 마저 받은 뒤에 내려야 남는 것이 없다.
+    await Promise.all([loadBosses(this, zone), loadSheet(this, this.weaponWanted), new Promise((done) => this.time.delayedCall(280, done))]);
+    this.clearViews();
+    this.playerView.destroy();
+    this.zoneView.destroy();
+    unloadZone(this, zone, null);
+    const { gear } = classDef(this.world.player.classId).look;
+    for (const key of new Set([this.weapon, this.weaponWanted])) if (key !== gear) unloadSheet(this, key);
+    this.listeners.abort();
+    setAmbience(null);
+    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, imported: 'none' };
+    this.scene.stop('UI');
+    this.scene.start('Select', data);
+    return true;
+  }
+
   private clearViews(): void {
     for (const v of this.monsterViews.values()) v.destroy();
     for (const views of [this.shotViews, this.dropViews]) {
@@ -188,10 +239,13 @@ export class GameScene extends Phaser.Scene {
 
   /** 저장하고, 저장할 수 없는 환경이면 한 번만 알린다. */
   persist(): void {
+    // 나가는 중에는 이미 저장했다. 다른 캐릭터로 바뀐 뒤에 덮어쓰지 않는다.
+    if (this.leaving) return;
     this.world.shop.refresh();
-    if (this.saveGame.save() || this.saveWarned) return;
+    const { persistent } = this.saveGame.roster;
+    if ((this.saveGame.save() && persistent) || this.saveWarned) return;
     this.saveWarned = true;
-    this.ui.toast('이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
+    this.ui.toast(persistent ? '저장하지 못했습니다. 저장 공간을 확인해 주세요' : '이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
   }
 
   update(_time: number, deltaMs: number): void {
@@ -202,7 +256,7 @@ export class GameScene extends Phaser.Scene {
       this.persist();
     }
     tickAmbience(deltaMs / 1000);
-    if (this.paused || this.traveling) return;
+    if (this.paused || this.traveling || this.leaving) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
 
@@ -210,7 +264,7 @@ export class GameScene extends Phaser.Scene {
     const lerp = 1 - Math.exp((-CAMERA_FOLLOW_RATE * Math.min(deltaMs, 250)) / 1000);
     this.cameras.main.setLerp(lerp, lerp);
 
-    this.updateBow();
+    this.updateWeapon();
     this.playerView.update(null);
     const { sprite } = this.playerView;
     this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
@@ -228,19 +282,21 @@ export class GameScene extends Phaser.Scene {
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
   }
 
-  /** 장착한 무기의 외형을 따른다. 그림을 받는 동안에는 이전 활을 그대로 든다. */
-  private updateBow(): void {
-    const weapon = this.world.player.inventory.equipped.weapon;
-    const wanted: GearKey = (weapon && (itemDef(weapon.itemId) as EquipmentItem).appearanceId) ?? 'hornBow';
-    if (wanted !== this.bowWanted) {
-      this.bowWanted = wanted;
+  /** 장착한 무기의 외형을 따른다. 그림을 받는 동안에는 이전 무기를 그대로 든다. */
+  private updateWeapon(): void {
+    const { inventory, classId } = this.world.player;
+    const basic = classDef(classId).look.gear;
+    const worn = inventory.equipped.weapon;
+    const wanted: GearKey = (worn && (itemDef(worn.itemId) as EquipmentItem).appearanceId) ?? basic;
+    if (wanted !== this.weaponWanted) {
+      this.weaponWanted = wanted;
       void loadSheet(this, wanted);
     }
-    if (this.bow === wanted || !sheetReady(wanted)) return;
-    const old = this.bow;
-    this.bow = wanted;
+    if (this.weapon === wanted || !sheetReady(wanted)) return;
+    const old = this.weapon;
+    this.weapon = wanted;
     this.playerView.setGear([wanted]);
-    if (old !== 'hornBow') unloadSheet(this, old);
+    if (old !== basic) unloadSheet(this, old);
   }
 
   private onWorldEvent(e: WorldEvent): void {
@@ -262,6 +318,25 @@ export class GameScene extends Phaser.Scene {
         if (settings.damageNumbers) this.floating.show(s.x, s.y - 100, e.target === 'player' ? '회피' : '빗나감', e.target === 'player' ? '#a8f0d8' : '#c9c2b2');
         break;
       }
+      case 'slash': {
+        const s = toScreen(e.pos);
+        const d = toScreen(e.dir);
+        const worn = this.world.player.inventory.equipped.weapon;
+        const effect = worn && (itemDef(worn.itemId) as EquipmentItem).weaponEffect;
+        this.effects.slash(s.x, s.y - 46, s.y, Math.atan2(d.y * 2, d.x), {
+          reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip: this.swings++ % 2 === 1, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
+        });
+        play(e.heavy ? 'heavySwing' : 'swing');
+        if (e.heavy && e.hits > 0) this.shake(90, 0.002);
+        break;
+      }
+      case 'potion':
+        this.floating.show(player.x, player.y - 112, `+${e.amount} ${e.stat.toUpperCase()}`, e.stat === 'hp' ? '#ffa79a' : '#9fd0ff');
+        play('drink');
+        break;
+      case 'potionLow':
+        ui.toast(e.left === 0 ? `${withSubject(itemDef(e.itemId).name)} 떨어졌습니다` : `${withSubject(itemDef(e.itemId).name)} ${e.left}개 남았습니다`, '#ffb4a0');
+        break;
       case 'absorb':
         this.effects.absorbed(player.x, player.y - SHOT_HEIGHT);
         if (settings.damageNumbers) this.floating.show(player.x, player.y - 112, `흡수 ${e.amount}`, '#8fd8ff');

@@ -22,6 +22,8 @@ const STYLES: Record<NumberStyle, { colors: [string, string]; size: number }> = 
 
 /** 숫자와 몬스터 이름을 텍스처 한 장에 한 번만 그려 둔다. 맞을 때마다 글자를 새로 그리지 않는다. */
 export function createGlyphs(scene: Phaser.Scene): void {
+  // 캐릭터를 바꿔 다시 들어왔을 때는 처음에 그린 것을 그대로 쓴다.
+  if (scene.textures.exists(GLYPHS)) return;
   const tex = scene.textures.createCanvas(GLYPHS, 1024, 768)!;
   const c = tex.getContext();
   c.textAlign = 'center';

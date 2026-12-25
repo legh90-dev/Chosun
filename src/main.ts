@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { EnterScene } from './scenes/EnterScene';
 import { GameScene } from './scenes/GameScene';
+import { SelectScene } from './scenes/SelectScene';
 import { UIScene } from './scenes/UIScene';
 import { loadSettings } from './systems/settings';
 import { BASE_HEIGHT, BASE_WIDTH, viewport } from './systems/viewport';
@@ -27,7 +29,7 @@ const game = new Phaser.Game({
     defaultPipeline: 'MobilePipeline',
     powerPreference: 'high-performance',
   },
-  scene: [BootScene, GameScene, UIScene],
+  scene: [BootScene, SelectScene, EnterScene, GameScene, UIScene],
 });
 
 // 개발 서버이거나 주소에 ?debug가 있을 때만 콘솔/자동 테스트에서 게임에 접근할 수 있다.

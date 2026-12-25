@@ -1,41 +1,24 @@
+import type { ClassId } from './classes';
 import type { StatKey } from './stats';
-
-export interface SkillDef {
-  name: string;
-  mpCost: number;
-  cooldown: number;
-  damageRate: number;
-  range: number;
-  arrowSpeed: number;
-  arrowRadius: number;
-}
-
-/** 관통 사격: 일직선상의 모든 적을 꿰뚫는 강한 화살 */
-export const PIERCING_SHOT: SkillDef = {
-  name: '관통',
-  mpCost: 12,
-  cooldown: 4,
-  damageRate: 2.2,
-  range: 9,
-  arrowSpeed: 19,
-  arrowRadius: 0.3,
-};
 
 /** [숙련도 0%, 숙련도 100%]일 때의 값. 그 사이는 비례해서 오른다 */
 export type Scale = readonly [start: number, master: number];
 export const atMastery = ([start, master]: Scale, mastery: number): number => start + ((master - start) * mastery) / 100;
 
-export type SkillId = 'heavyShot' | 'volley' | 'fullMoon' | 'waterGuard' | 'skyStep' | 'calmMind' | 'insight' | 'arhat' | 'swiftHand' | 'armorBreak';
+export type SkillId = 'heavyShot' | 'volley' | 'fullMoon' | 'waterGuard' | 'skyStep' | 'calmMind' | 'insight' | 'arhat' | 'swiftHand' | 'armorBreak'
+  | 'flash' | 'chainBlade' | 'crescent' | 'ironWall' | 'swordAura';
 /** 액티브는 눌러서 쓰고, 패시브는 장착한 동안 늘 적용된다 */
 export type SkillMode = 'active' | 'passive';
 export type SkillType = 'attack' | 'buff' | 'guard' | 'area' | 'move' | 'heal';
-/** 무공 계열. 전사, 도사를 추가할 때 여기에 더한다 */
-export type SkillCategory = 'archer';
+/** 무공을 익힐 수 있는 직업 */
+export type SkillCategory = ClassId;
 
 /** 무공이 실제로 하는 일. 새 무공은 되도록 이 가운데 하나를 골라 수치만 정한다. */
 export type SkillEffect =
   /** 화살을 쏜다. 한 발이 targets명까지 꿰뚫는다 */
   | { kind: 'shot'; arrows: Scale; interval: number; targets: Scale; arrowSpeed: number; arrowRadius: number }
+  /** 칼을 hits번 휘둘러, 휘두를 때마다 부채꼴 안의 적을 targets명까지 벤다 */
+  | { kind: 'slash'; hits: Scale; interval: number; reach: Scale; arc: number; targets: Scale; windup: number }
   /** 주위의 적을 가까운 순서로 targets명까지 친다 */
   | { kind: 'nova'; radius: Scale; targets: Scale }
   /** 장착한 동안 능력치를 올린다. add는 더하고 rate는 비율로 올린다 */
@@ -144,8 +127,44 @@ export const SKILLS: Record<SkillId, MartialArt> = {
     effect: { kind: 'passive', add: { penetration: [0.15, 0.45] } },
     practice: { trigger: 'pierce', gain: 0.05, interval: 1.5 }, unlockCondition: { level: 12 },
   },
+  // 검객
+  flash: {
+    skillId: 'flash', mode: 'active', grade: 'common', skillName: '일섬', category: 'swordsman', skillType: 'attack',
+    description: '칼집에서 뽑는 순간 이미 베었다. 한 명에게 온 힘을 싣는다.',
+    mpCost: 13, cooldown: 6, baseDamage: 3.9, masterDamage: 5.8, range: 2.2,
+    effect: { kind: 'slash', hits: [1, 1], interval: 0, reach: [2.2, 2.6], arc: 1.1, targets: [1, 1], windup: 0.1 },
+    training: { use: 0.15, hit: 0.2, extra: 0.05, extraMax: 0.15 }, unlockCondition: { level: 1 },
+  },
+  chainBlade: {
+    skillId: 'chainBlade', mode: 'active', grade: 'common', skillName: '연환검', category: 'swordsman', skillType: 'attack',
+    description: '칼끝이 고리를 그리며 쉬지 않고 이어진다. 익힐수록 이어지는 검격이 늘어난다.',
+    mpCost: 14, cooldown: 7, baseDamage: 1, masterDamage: 1.2, range: 1.8,
+    effect: { kind: 'slash', hits: [3, 6], interval: 0.16, reach: [1.8, 2], arc: 1.7, targets: [2, 3], windup: 0.08 },
+    training: { use: 0.15, hit: 0.2, extra: 0.05, extraMax: 0.15 }, unlockCondition: { level: 1 },
+  },
+  crescent: {
+    skillId: 'crescent', mode: 'active', grade: 'rare', skillName: '반월참', category: 'swordsman', skillType: 'area',
+    description: '반달 모양의 큰 검격으로 앞을 휩쓴다. 익힐수록 넓어지고 더 많은 적을 벤다.',
+    mpCost: 16, cooldown: 8, baseDamage: 1.8, masterDamage: 2.5, range: 2.8,
+    effect: { kind: 'slash', hits: [1, 1], interval: 0, reach: [2.8, 3.6], arc: 3.4, targets: [5, 10], windup: 0.14 },
+    training: { use: 0.15, hit: 0.15, extra: 0.03, extraMax: 0.12 }, unlockCondition: { level: 4 },
+  },
+  ironWall: {
+    ...PASSIVE, category: 'swordsman', skillId: 'ironWall', grade: 'uncommon', skillType: 'guard', skillName: '철벽심법',
+    description: '숨을 단전에 가라앉혀 몸을 쇠벽처럼 굳힌다. 방어력과 최대 HP가 오른다.',
+    effect: { kind: 'passive', rate: { defense: [0.2, 0.55], maxHp: [0.06, 0.18] } },
+    practice: { trigger: 'hurt', gain: 0.1, interval: 1.5 }, unlockCondition: { level: 2 },
+  },
+  swordAura: {
+    ...PASSIVE, category: 'swordsman', skillId: 'swordAura', grade: 'rare', skillName: '검기집중',
+    description: '흩어진 기운을 칼날에 모은다. 공격력과 치명타 확률이 오른다.',
+    effect: { kind: 'passive', add: { critChance: [0.05, 0.14] }, rate: { attack: [0.08, 0.22] } },
+    practice: { trigger: 'crit', gain: 0.08, interval: 1.5 }, unlockCondition: { level: 3 },
+  },
 };
 export const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
+/** 그 직업이 익힐 수 있는 무공 */
+export const skillsOf = (classId: ClassId): SkillId[] => SKILL_IDS.filter((id) => SKILLS[id].category === classId);
 /** 액티브와 패시브의 장착 칸 수. 서로 따로 센다 */
 export const SKILL_SLOTS = 3;
 export const SKILL_MODE_LABEL: Record<SkillMode, string> = { active: '액티브', passive: '패시브' };

@@ -27,8 +27,8 @@ export async function loadZone(scene: Phaser.Scene, zone: ZoneId, start: Vec2, o
 /** 준보스는 나타나기 전에 미리 불러 둔다. */
 export const loadBosses = (scene: Phaser.Scene, zone: ZoneId): Promise<unknown> => Promise.all(bossesOf(zone).map((type) => loadSheet(scene, type)));
 
-/** 떠난 사냥터의 몬스터 그림을 내린다. 지면은 ZoneView가 스스로 정리한다. */
-export function unloadZone(scene: Phaser.Scene, zone: ZoneId, next: ZoneId): void {
-  const keep = new Set([...normalsOf(next), ...bossesOf(next)]);
+/** 떠난 사냥터의 몬스터 그림을 내린다. next도 쓰는 그림은 남긴다. 지면은 ZoneView가 스스로 정리한다. */
+export function unloadZone(scene: Phaser.Scene, zone: ZoneId, next: ZoneId | null): void {
+  const keep = new Set(next ? [...normalsOf(next), ...bossesOf(next)] : []);
   for (const type of [...normalsOf(zone), ...bossesOf(zone)]) if (!keep.has(type)) unloadSheet(scene, type);
 }

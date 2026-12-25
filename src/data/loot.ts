@@ -1,4 +1,5 @@
-import { GRADES, ITEMS, type EquipmentItem, type Grade } from './items';
+import type { ClassId } from './classes';
+import { GRADES, ITEMS, itemFor, usableBy, type EquipmentItem, type Grade } from './items';
 import { MONSTERS, type MonsterType } from './monsters';
 import { SCROLL_CHANCE, type ZoneDef } from './zones';
 
@@ -116,7 +117,7 @@ export const DROPS: Record<MonsterType, DropTable> = {
 /** 그 몬스터가 떨어뜨릴 수 있는 등급별 장비: 고유 장비와 이름난 장비를 빼고, 레벨이 비슷한 것 */
 export function gearPool(type: MonsterType, grade: Grade): EquipmentItem[] {
   const { level } = MONSTERS[type];
-  const graded = [...ITEMS.values()].filter((i): i is EquipmentItem => i.type === 'equipment' && !i.unique && i.weaponEffect === null && i.grade === grade);
+  const graded = [...ITEMS.values()].filter((i): i is EquipmentItem => i.type === 'equipment' && usableBy(i, 'archer') && !i.unique && i.weaponEffect === null && i.grade === grade);
   // 그 등급의 장비가 모두 너무 높으면 가장 낮은 것을 준다.
   const reach = Math.max(level + 4, Math.min(...graded.map((i) => i.level)));
   const all = graded.filter((i) => i.level <= reach);
@@ -134,8 +135,8 @@ function pool(type: MonsterType, grade: Grade): EquipmentItem[] {
 /** 준보스를 잡았을 때 그 사냥터의 보스소환주문서가 나올 확률 */
 export const scrollChance = (zone: ZoneDef): number => zone.scrollChance ?? SCROLL_CHANCE;
 
-/** 한 마리를 잡았을 때 나오는 아이템 */
-export function rollLoot(type: MonsterType, rand: () => number): string[] {
+/** 한 마리를 잡았을 때 나오는 아이템. 무엇이 나올지는 궁수를 기준으로 굴리고, 무기와 비법서만 그 직업의 것으로 바꾼다 */
+export function rollLoot(type: MonsterType, rand: () => number, classId: ClassId = 'archer'): string[] {
   const { items, gear } = DROPS[type];
   const out = items.filter(({ chance }) => rand() < chance).map(({ item }) => item);
   for (const [grade, chance] of Object.entries(gear) as [Grade, number][]) {
@@ -143,13 +144,13 @@ export function rollLoot(type: MonsterType, rand: () => number): string[] {
     const list = pool(type, grade);
     if (list.length) out.push(list[Math.floor(rand() * list.length)].id);
   }
-  return out;
+  return out.map((id) => itemFor(id, classId));
 }
 
 /** 화면에 보여 줄 주요 보상: 귀한 것부터 */
-export function notableDrops(types: readonly MonsterType[], count: number): string[] {
+export function notableDrops(types: readonly MonsterType[], count: number, classId: ClassId = 'archer'): string[] {
   const order = Object.keys(GRADES);
-  const ids = new Set(types.flatMap((t) => DROPS[t].items.map((i) => i.item)));
+  const ids = new Set(types.flatMap((t) => DROPS[t].items.map((i) => itemFor(i.item, classId))));
   return [...ids].filter((id) => ITEMS.get(id)!.type !== 'consumable').sort((a, b) => order.indexOf(ITEMS.get(b)!.grade) - order.indexOf(ITEMS.get(a)!.grade)).slice(0, count);
 }
 

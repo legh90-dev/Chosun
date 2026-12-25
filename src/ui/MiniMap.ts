@@ -25,7 +25,7 @@ export class MiniMap {
     private readonly world: World,
   ) {
     const frame = addImage(scene, 'uiMapFrame');
-    scene.textures.createCanvas(KEY, HALF_W * 4, HALF_H * 4);
+    if (!scene.textures.exists(KEY)) scene.textures.createCanvas(KEY, HALF_W * 4, HALF_H * 4);
     this.parts = [frame, scene.add.image(0, 0, KEY).setScale(0.5).setAlpha(0.85)];
     this.redraw();
   }

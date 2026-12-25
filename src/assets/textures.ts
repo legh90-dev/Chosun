@@ -4,7 +4,7 @@ import { MONSTERS, type MonsterType } from '../data/monsters';
 import type { Dir8 } from '../systems/iso';
 import atlas from './atlas.json';
 import { loadTexture } from './loader';
-import { ACTOR_SHEETS, IMAGES, SHEETS, type ActorSheetKey, type GearKey, type ImageKey } from './manifest';
+import { ACTOR_SHEETS, IMAGES, SHEETS, type ActorSheetKey, type GearKey, type ImageKey, type PartKey } from './manifest';
 import { DIRS, FRAME, SHEET_COLUMNS, SLOTS, SLOTS_PER_DIR } from './sheetLayout';
 
 interface AnimSpec {
@@ -80,15 +80,15 @@ export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: nu
   // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.
   const overrides = Object.entries(IMAGES).flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
   let done = 0;
-  const step = () => onProgress(++done / (4 + overrides.length));
-  await Promise.all([loadPage(scene, 'world').then(step), loadPage(scene, 'ui').then(step), ...(['archer', 'hornBow'] as const).map((k) => loadSheet(scene, k).then(step))]);
+  const step = () => onProgress(++done / (2 + overrides.length));
+  await Promise.all([loadPage(scene, 'world').then(step), loadPage(scene, 'ui').then(step)]);
   await Promise.all(overrides.map(async ({ key, url }) => {
     if (await loadTexture(scene, `file-${key}`, url)) refs.set(key, [`file-${key}`]);
     step();
   }));
 }
 
-export type SheetKey = ActorSheetKey | GearKey;
+export type SheetKey = ActorSheetKey | GearKey | PartKey;
 interface SheetInfo { page: string; frames: number[] }
 const SHEET_INFO = atlas.sheets as unknown as Record<string, SheetInfo | undefined>;
 const loading = new Map<SheetKey, Promise<void>>();
@@ -120,7 +120,7 @@ async function readSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
     const name = `atlas-${info.page}`;
     const texture = scene.textures.get(name);
     const count = info.frames.length / 6;
-    if (count < FRAMES) halfSheets.add(key);
+    if (count < FRAMES && key in ACTOR_SHEETS) halfSheets.add(key);
     for (let i = 0; i < count; i++) {
       const [x, y, w, h, trimX, trimY] = info.frames.slice(i * 6, i * 6 + 6);
       const frame = frameName(key, i);
@@ -145,9 +145,11 @@ export function unloadSheet(scene: Phaser.Scene, key: SheetKey): void {
   halfSheets.delete(key);
   ready.delete(key);
   loading.delete(key);
-  const page = SHEET_INFO[key]?.page;
-  if (page) pages.delete(page);
   placeholders.delete(key);
+  // 몸과 기본 무기처럼 한 장을 함께 쓰는 시트가 남아 있으면 텍스처는 그대로 둔다.
+  const page = SHEET_INFO[key]?.page;
+  if (page && [...ready].some((other) => SHEET_INFO[other]?.page === page)) return;
+  if (page) pages.delete(page);
   scene.textures.remove(texture);
 }
 

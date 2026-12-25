@@ -34,6 +34,11 @@ const DRAW = {
   spark(g) { g.fillStyle = grad(g, [[0, 'rgba(255,255,255,0)'], [0.75, '#ffffff'], [1, 'rgba(255,255,255,0)']], -20, 0, 20, 0); g.fill(poly([[-20, 0], [10, -2.6], [20, 0], [10, 2.6]])); },
   hitBurst(g) { glow(g, 0, 0, 40, 'rgba(255,200,110,.6)'); star(g, 11, 5, 45, 3.2, 'rgba(255,206,110,.95)', 4); star(g, 7, 4, 32, 3.2, '#fffbe6', 9); glow(g, 0, 0, 15, 'rgba(255,255,255,1)'); },
   critBurst(g) { glow(g, 0, 0, 74, 'rgba(255,90,40,.6)'); star(g, 17, 8, 73, 5, 'rgba(255,92,40,.95)', 14); star(g, 12, 7, 58, 5, 'rgba(255,196,70,1)', 19); star(g, 7, 6, 42, 5, '#fffdf0', 24); ringBand(g, 46, 46, 'rgba(255,190,90,.7)', 2, 5); glow(g, 0, 0, 24, 'rgba(255,255,255,1)'); },
+  slashArc(g) {
+    // 꼬리(위)에서 칼끝(아래)으로 갈수록 두껍고 밝다
+    const crescent = (r, w, from, to, c) => { const a = [], b = []; for (let i = 0; i <= 60; i++) { const t = i / 60, q = from + (to - from) * t, k = Math.pow(sin(PI * Math.pow(t, 1.5)), 0.8) * w; a.push([cos(q) * r, sin(q) * r]); b.unshift([cos(q) * (r - k), sin(q) * (r - k)]); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
+for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1.7) + 1.5, -1.38 + i * 0.022, 1.24 - i * 0.004, `rgba(255,255,255,${0.05 + i * 0.012})`);
+  },
   smoke(g) { const r = rng(6); for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 17, s = 8 + r() * 9; glow(g, cos(a) * d, sin(a) * d, s, `rgba(${220 + r() * 35 | 0},${225 + r() * 30 | 0},255,.32)`); } },
   shockRing(g) { ringBand(g, 78, 37, 'rgba(255,206,110,.9)', 5, 9); ringBand(g, 70, 32, 'rgba(255,250,225,.9)', 1.6, 4); },
   pillar(g) { g.fillStyle = grad(g, [[0, 'rgba(255,226,140,0)'], [0.75, 'rgba(255,214,110,.55)'], [1, 'rgba(255,240,190,.9)']], 0, -130, 0, 118); g.fill(poly([[-22, -130], [22, -130], [42, 112], [0, 124], [-42, 112]])); g.globalCompositeOperation = 'destination-in'; g.fillStyle = grad(g, [[0, 'rgba(0,0,0,0)'], [0.3, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']], -46, 0, 46, 0); g.fillRect(-60, -130, 120, 260); g.globalCompositeOperation = 'source-over'; const r = rng(3); for (let i = 0; i < 26; i++) glow(g, (r() - 0.5) * 70, (r() - 0.5) * 230, 2 + r() * 5, 'rgba(255,250,215,.95)'); },

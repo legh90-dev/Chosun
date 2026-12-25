@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import atlas from '../../src/assets/atlas.json';
 import { MONSTER_SHEETS } from '../../src/assets/manifest/monsters';
 import { createZoneMap } from '../../src/data/gameMap';
-import { EQUIP_SLOTS, GRADES, ITEMS, itemDef, scrollId, type EquipmentItem, type Grade } from '../../src/data/items';
+import { EQUIP_SLOTS, GRADES, ITEMS, itemDef, scrollId, usableBy, type EquipmentItem, type Grade } from '../../src/data/items';
 import { DROPS, rollLoot, scrollChance } from '../../src/data/loot';
 import { MONSTERS, dangerOf, levelFactor, type MonsterType } from '../../src/data/monsters';
 import { FIXED_GOODS, RANDOM_GOODS } from '../../src/data/shop';
@@ -10,7 +10,8 @@ import { SCROLL_CHANCE, ZONES, zoneDef, type ZoneId } from '../../src/data/zones
 import { Monster } from '../../src/monsters/Monster';
 import { NEAR_DISTANCE } from '../../src/monsters/MonsterSpawner';
 import type { Permission } from '../../src/systems/authority';
-import { SaveGame, restore, snapshot, type SaveStorage } from '../../src/systems/save';
+import { MemoryStorage, Roster, SaveGame } from '../../src/systems/roster';
+import { restore, snapshot, type SaveStorage } from '../../src/systems/save';
 import { useItem } from '../../src/systems/actions';
 import { dist, seededRandom } from '../../src/systems/math';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
@@ -22,6 +23,7 @@ const DT = 1 / 30;
 const IDS = ZONES.map((z) => z.id);
 const TYPES = Object.keys(MONSTERS) as MonsterType[];
 
+const saveOf = (w: World, storage: MemoryStorage) => new SaveGame(w, new Roster(storage), 'c1');
 const memory = (): SaveStorage => {
   const data: Record<string, string> = {};
   return { getItem: (k) => data[k] ?? null, setItem: (k, v) => void (data[k] = v) };
@@ -90,11 +92,14 @@ describe('장비의 착용 레벨', () => {
   });
 
   it('유니크 장비는 저마다 요구 레벨이 있고, 상점에서는 살 수 없다', () => {
-    const uniques = [...ITEMS.values()].filter((i) => i.grade === 'unique') as EquipmentItem[];
+    const all = [...ITEMS.values()].filter((i) => i.grade === 'unique') as EquipmentItem[];
+    // 활과 화살통마다 같은 레벨의 검과 칼집이 짝지어 있다.
+    const uniques = all.filter((u) => usableBy(u, 'archer'));
+    expect(all.filter((u) => usableBy(u, 'swordsman')).map((u) => u.level).sort()).toEqual(uniques.map((u) => u.level).sort());
     expect(uniques).toHaveLength(ZONES.length);
     expect(new Set(uniques.map((u) => u.level)).size).toBe(ZONES.length);
     const goods = [...Object.values(FIXED_GOODS).flat(), ...Object.values(RANDOM_GOODS.pool).flat().map((p) => p.item)];
-    for (const u of uniques) expect(goods).not.toContain(u.id);
+    for (const u of all) expect(goods).not.toContain(u.id);
     for (const { id } of ZONES) expect(goods).not.toContain(scrollId(id));
     expect(Object.keys(GRADES)).toEqual(['common', 'uncommon', 'rare', 'hero', 'legend', 'unique', 'mythic']);
   });
@@ -300,9 +305,13 @@ describe('개발자 상점', () => {
       expect(devShop.grant(def.id), def.id).toBe('ok');
       if (def.level > 1) {
         player.level = def.level - 1;
-        expect(useItem(player, uidOf(w, def.id), devShop.ignoreLevel), def.id).toBe('level');
+        expect(useItem(player, uidOf(w, def.id), devShop.ignoreLevel), def.id).toBe(usableBy(def, 'archer') ? 'level' : 'class');
       }
       player.level = def.level;
+      if (!usableBy(def, 'archer')) {
+        expect(useItem(player, uidOf(w, def.id), true), def.id).toBe('class');
+        continue;
+      }
       expect(useItem(player, uidOf(w, def.id), devShop.ignoreLevel), def.id).toBe('ok');
       expect(player.inventory.equipped[def.slot]?.itemId).toBe(def.id);
     }
@@ -314,19 +323,19 @@ describe('개발자 상점', () => {
   });
 
   it('레벨 제한 무시는 기본이 꺼짐이고, 끄거나 다시 시작하면 모자란 장비가 가방으로 돌아온다', () => {
-    const storage = memory();
+    const storage = new MemoryStorage();
     const w = worldIn('forest', 5, { can: ['devShop'] });
     const { devShop, player } = w;
     expect(devShop.ignoreLevel).toBe(false);
     devShop.grant('uHellBow');
     devShop.setIgnoreLevel(true);
     expect(useItem(player, uidOf(w, 'uHellBow'), devShop.ignoreLevel)).toBe('ok');
-    new SaveGame(w, storage).save();
+    saveOf(w, storage).save();
     devShop.setIgnoreLevel(false);
     expect(player.inventory.equipped.weapon).toBeNull();
     expect(player.inventory.countOf('uHellBow')).toBe(1);
     const again = worldIn('forest', 1, { can: ['devShop'] });
-    expect(new SaveGame(again, storage).load()).toBe('loaded');
+    expect(saveOf(again, storage).load()).toBe('loaded');
     expect(again.devShop.ignoreLevel).toBe(false);
     expect(again.player.inventory.equipped.weapon).toBeNull();
     expect(again.player.inventory.countOf('uHellBow')).toBe(1);
@@ -479,14 +488,14 @@ describe('알맞은 사냥터 알림과 저장', () => {
   });
 
   it('주문서와 유니크, 개발자 상점에서 받은 아이템, 열린 사냥터가 저장된다', () => {
-    const storage = memory();
+    const storage = new MemoryStorage();
     const a = worldIn('coast', 62, { can: ['devShop'] });
     for (const [id, n] of [[scrollId('coast'), 3], ['uCoastQuiver', 1], ['bow6', 1]] as const) expect(a.devShop.grant(id, n)).toBe('ok');
     expect(useItem(a.player, uidOf(a, 'uCoastQuiver'))).toBe('ok');
-    new SaveGame(a, storage).save();
+    saveOf(a, storage).save();
     // 권한이 없는 계정으로 이어 해도 아이템은 그대로 남는다.
     const b = worldIn('forest', 1);
-    expect(new SaveGame(b, storage).load()).toBe('loaded');
+    expect(saveOf(b, storage).load()).toBe('loaded');
     expect(snapshot(b)).toEqual(snapshot(a));
     expect(b.devShop.available).toBe(false);
     expect(b.player.inventory.countOf(scrollId('coast'))).toBe(3);

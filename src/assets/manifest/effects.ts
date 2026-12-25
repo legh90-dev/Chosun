@@ -26,6 +26,8 @@ export const EFFECTS = {
   spark: fx(40, 10, draw.spark),
   hitBurst: fx(96, 96, draw.burst),
   critBurst: fx(150, 150, draw.burst),
+  /** 칼이 지나간 초승달. 오른쪽을 향하며 반지름은 92px이다 */
+  slashArc: fx(200, 200, draw.softGlow),
   smoke: fx(64, 64, draw.softGlow),
   shockRing: fx(180, 90, draw.ring),
   pillar: fx(120, 260, draw.pillar),

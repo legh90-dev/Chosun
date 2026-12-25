@@ -1,6 +1,7 @@
 import { UI_IMAGES } from '/src/assets/manifest/ui.ts';
 import { archer } from './archer.js';
 import { grad, render } from './kit.js';
+import { swordsman } from './swordsman.js';
 import { Rig, capsule, ellipse, glow, poly, smooth, stroke, vol, sin, cos, PI, max } from './paint.js';
 
 const GOLD = [[0, '#fbe7ad'], [0.35, '#c99a4b'], [0.6, '#7d5526'], [1, '#e2ba6c']];
@@ -27,7 +28,55 @@ const book = (g, k, page, cover) => { g.save(); g.scale(k, k); g.rotate(-0.12); 
 const flask = (g, c) => { vol(g, smooth([[-4, -12], [4, -12], [6, -4], [16, 6], [12, 20], [-12, 20], [-16, 6], [-6, -4]]), c, 6); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(ellipse(-7, 6, 2.6, 5.4, 0.3)); vol(g, poly([[-5, -19], [5, -19], [4, -12], [-4, -12]]), '#a9743c', 2); stroke(g, poly([[-6, -11], [6, -11]], false), '#e2ba6c', 3); };
 const curl = (g, r, c, w) => { for (let i = 0; i < 2; i++) { g.save(); g.rotate(i * PI); g.beginPath(); g.arc(0, 0, r, -0.35, 2.2); g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); const a = 2.2, x = cos(a) * r, y = sin(a) * r; g.fillStyle = c; g.fill(poly([[x - w * 2.6, y - w * 0.6], [x + w * 0.9, y + w * 1.8], [x + w * 0.7, y - w * 1.9]])); g.restore(); } };
 
+/** 비스듬히 세운 환도 */
+const swordIcon = (g, k, edge = '#eef3fa', core = '#9aa6b8', guard = '#e2ba6c', wrap = '#5a2c1c') => {
+  g.save(); g.scale(k, k); g.rotate(-PI / 4);
+  stroke(g, poly([[-27, 0], [-12, 0]], false), '#1a0c08', 8); stroke(g, poly([[-27, 0], [-12, 0]], false), wrap, 5.4);
+  for (const x of [-24, -20, -16]) stroke(g, poly([[x - 1, -2.6], [x + 1, 2.6]], false), guard, 1.3);
+  vol(g, smooth([[-10, -4.4], [8, -5], [22, -4.6], [32, -7], [27, 2], [10, 3.4], [-10, 3.4]]), core, 2, { line: '#1a0c08', lw: 1.8 });
+  stroke(g, smooth([[-9, -3], [8, -3.6], [22, -3.4], [30, -5.6]], false), edge, 2);
+  stroke(g, poly([[-10.5, -9], [-10.5, 8]], false), '#1a0c08', 6.4); stroke(g, poly([[-10.5, -8.4], [-10.5, 7.4]], false), guard, 4);
+  vol(g, ellipse(-28, 0, 3.6, 3.6), guard, 1.6); g.restore();
+};
+/** 칼이 지나간 자국. a0에서 a1까지 갈수록 굵어진다 */
+const arcCut = (g, x, y, r, a0, a1, w, c) => {
+  const outer = [], inner = [];
+  for (let i = 0; i <= 18; i++) { const t = i / 18, a = a0 + (a1 - a0) * t, k = sin(PI * t) * w; outer.push([x + cos(a) * r, y + sin(a) * r]); inner.unshift([x + cos(a) * (r - k), y + sin(a) * (r - k)]); }
+  g.fillStyle = c; g.fill(poly([...outer, ...inner]));
+};
+/** 네모 칸에 그린 전신 모습 */
+const figure = (g, actor, dir, glowColor) => {
+  glow(g, 0, 10, 96, glowColor);
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fill(ellipse(0, 98, 46, 15));
+  const rig = new Rig(dir); actor.pose(rig, { name: 'idle', i: 0, t: 0, phase: 0 });
+  g.translate(-4, 98); g.scale(1.72, 1.72);
+  rig.parts.sort((a, b) => a.depth - b.depth);
+  for (const p of rig.parts) { g.save(); p.draw(g); g.restore(); }
+  for (const l of rig.lights) l(g);
+};
+const portrait = (g, actor, dir, top, bottom, x, y) => {
+  disc(g, 52, top, bottom); g.save(); g.clip(ellipse(0, 0, 41, 41)); glow(g, -10, -14, 44, 'rgba(255,220,150,.4)');
+  const rig = new Rig(dir); actor.pose(rig, { name: 'idle', i: 0, t: 0, phase: 0 }); g.translate(x, y); g.scale(2.15, 2.15); rig.paint(g, 'body'); g.restore();
+};
+
 const DRAW = {
+  uiFigureArcher(g) { figure(g, archer, 1, 'rgba(110,160,240,.5)'); },
+  uiFigureSword(g) { figure(g, swordsman, 1, 'rgba(240,110,90,.5)'); },
+  uiPortraitSword(g) { portrait(g, swordsman, 1, '#a86a58', '#38161a', -9, 206); },
+  uiAttackSword(g) { disc(g, 76, '#d2493c', '#4a0f14'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(255,214,150,.35)', 1.4); arcCut(g, -4, 6, 46, -2.5, 0.5, 13, 'rgba(255,236,200,.4)'); swordIcon(g, 1.45); },
+  uiLunge(g) { disc(g, 54, '#e08a3a', '#5a1c10'); for (const [y, l] of [[-14, 20], [0, 30], [14, 20]]) { g.save(); g.rotate(-PI / 4); g.fillStyle = grad(g, [[0, 'rgba(255,240,210,0)'], [1, 'rgba(255,240,210,.75)']], -l - 6, 0, -2, 0); g.fill(poly([[-l - 6, y], [-2, y - 2.6], [-2, y + 2.6]])); g.restore(); } swordIcon(g, 0.96); },
+  skFlash(g) { disc(g, 42, '#c9473a', '#3c0c12', S0); arcCut(g, -10, 14, 36, -1.9, 0.25, 9, '#fff2d6'); glow(g, 8, -8, 18, 'rgba(255,240,200,.9)'); swordIcon(g, 0.6); for (let i = 0; i < 4; i++) { const a = i * PI / 2; g.fillStyle = '#fffbe8'; g.fill(poly([[14 + cos(a) * 15, -14 + sin(a) * 15], [14 + cos(a + 0.8) * 2.6, -14 + sin(a + 0.8) * 2.6], [14 + cos(a - 0.8) * 2.6, -14 + sin(a - 0.8) * 2.6]])); } },
+  skChainBlade(g) { disc(g, 42, '#d07a34', '#43200c', S0); for (const [x, y, r, a, c] of [[-12, 10, 24, -2.2, 'rgba(255,220,160,.65)'], [2, 2, 26, -1.7, '#ffe9bd'], [10, 16, 30, -2.3, '#fffaf0']]) arcCut(g, x, y, r, a, a + 2.1, 6.5, c); stroke(g, poly([[-20, -14], [18, 20]], false), 'rgba(255,250,235,.9)', 2.4); },
+  skCrescent(g) { disc(g, 42, '#3f5a96', '#0d1534', S0); glow(g, 2, 0, 30, 'rgba(170,210,255,.6)'); arcCut(g, -6, 4, 32, -2.2, 1.2, 17, '#e8f4ff'); arcCut(g, -8, 6, 22, -1.9, 0.9, 6, 'rgba(150,195,255,.8)'); },
+  skIronWall(g) { disc(g, 42, '#6d7688', '#1c2130', S0); vol(g, smooth([[0, -25], [19, -17], [17, 7], [0, 25], [-17, 7], [-19, -17]]), '#4d5870', 5); for (const y of [-12, -3, 6, 14]) { const w = y > 8 ? 9 : 14; stroke(g, poly([[-w, y], [w, y]], false), 'rgba(12,16,28,.8)', 2.4); stroke(g, poly([[-w, y + 1.8], [w, y + 1.8]], false), '#94a3c0', 1); } for (const y of [-16, -7, 2, 10]) for (const x of [-7, 0, 7]) vol(g, ellipse(x, y, 1.7, 1.7), '#ecc677', 1); stroke(g, smooth([[0, -25], [19, -17], [17, 7], [0, 25], [-17, 7], [-19, -17]]), '#e2ba6c', 2); },
+  skSwordAura(g) { disc(g, 42, '#7a4bb0', '#1d0f38', S0); for (const r of [24, 17, 10]) glow(g, 4, -4, r, 'rgba(210,150,255,.55)'); for (const s of [-1, 1]) { g.save(); g.rotate(-PI / 4); stroke(g, smooth([[-22, s * 6], [-6, s * 14], [10, s * 11], [30, s * 1]], false), 'rgba(232,200,255,.85)', 2.2); g.restore(); } swordIcon(g, 0.76, '#ffffff', '#c9a4f0'); },
+  itSword(g) { swordIcon(g, 0.78); },
+  itFlameSword(g) { glow(g, 0, 0, 27, 'rgba(255,120,30,.75)'); swordIcon(g, 0.8, '#ffe3a0', '#e0552a', '#3a1512', '#6a2012'); for (const [x, y, k] of [[4, -16, 1], [16, -20, 0.8], [-3, -4, 0.8]]) { g.fillStyle = 'rgba(255,206,80,.9)'; g.fill(smooth([[x, y - 8 * k], [x + 4 * k, y], [x, y + 4 * k], [x - 4 * k, y]])); } },
+  itTigerSword(g) { glow(g, 0, 0, 27, 'rgba(150,210,255,.65)'); swordIcon(g, 0.8, '#ffffff', '#dbe6f0', '#2a2c38', '#e9e6da'); },
+  itUniqueSword(g) { glow(g, 0, 0, 28, 'rgba(60,230,210,.8)'); swordIcon(g, 0.82, '#f0fffc', '#6fded0', '#e2ba6c', '#1f4a48'); },
+  itScabbard(g) { g.rotate(-PI / 4); vol(g, smooth([[-25, -5], [18, -6], [26, -3], [26, 4], [18, 6], [-25, 5]]), '#3a2320', 4, { line: '#120a08', lw: 1.6 }); for (const [x, w] of [[-23, 6.4], [-6, 6.4], [2, 6.4], [22, 6]]) stroke(g, poly([[x, -w], [x, w]], false), '#e2ba6c', 3); stroke(g, smooth([[-2, 6], [-8, 15], [-1, 21], [4, 15], [0, 8]], false), '#c3483a', 2.6); },
+  itHpPotion2(g) { glow(g, 0, 4, 26, 'rgba(255,130,90,.65)'); flask(g, '#e8602c'); stroke(g, smooth([[-8, 12], [-2, 4], [2, 12], [8, 5]], false), '#ffe6b0', 2.4); },
+  itMpPotion2(g) { glow(g, 0, 4, 26, 'rgba(130,170,255,.65)'); flask(g, '#7a5ae0'); for (let i = 0; i < 5; i++) { const a = i * PI * 0.4; g.fillStyle = '#f4e6ff'; g.fill(ellipse(cos(a) * 4.6, 7 + sin(a) * 4.6, 2.6, 2.6)); } },
   uiStatus(g, w, h) { lacquer(g, w, h, 13); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(-w / 2 + 104, -h / 2 + 11, w - 118, h - 22); },
   uiPortrait(g) {
     disc(g, 52, '#5c7aa8', '#1a2438'); g.save(); g.clip(ellipse(0, 0, 41, 41));

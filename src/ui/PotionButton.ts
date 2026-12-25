@@ -1,0 +1,40 @@
+import type Phaser from 'phaser';
+import { addImage, setImage } from '../assets/textures';
+import { itemDef } from '../data/items';
+import { POTION_COOLDOWN, type Vital } from '../data/potions';
+import type { World } from '../systems/World';
+import { ActionButton } from './ActionButton';
+import { itemIcon } from './icons';
+import { FONT } from './theme';
+
+/** 자동 물약을 켜고 끄는 단추. 고른 물약과 남은 수, 다시 마실 때까지의 시간을 보여 준다. */
+export class PotionButton {
+  private readonly button: ActionButton;
+  private readonly icon: Phaser.GameObjects.Image;
+  private readonly count: Phaser.GameObjects.Text;
+
+  constructor(scene: Phaser.Scene, private readonly world: World, private readonly stat: Vital, onPress: () => void) {
+    this.button = new ActionButton(scene, 'skEmpty', '', onPress);
+    this.icon = addImage(scene, 'itHpPotion');
+    this.count = scene.add.text(0, 0, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: 30, color: '#ffffff' }).setStroke('#120d0c', 8).setScale(0.5).setOrigin(1, 0.5).setDepth(1).setName(`potion-${stat}`);
+  }
+
+  setPosition(x: number, y: number): void {
+    this.button.setPosition(x, y);
+    this.icon.setPosition(x, y - 4);
+    this.count.setPosition(x + 38, y - 24);
+  }
+
+  update(): void {
+    const { potions, player } = this.world;
+    const { on, item } = potions.config[this.stat];
+    this.button.update();
+    this.button.setImage('skEmpty', `${this.stat.toUpperCase()} 자동 ${on ? 'ON' : 'OFF'}`);
+    this.button.setDimmed(!on);
+    this.button.setCooldown(player.potionLeft[this.stat], POTION_COOLDOWN);
+    setImage(this.icon, itemIcon(itemDef(item))).setAlpha(on ? 1 : 0.55);
+    const left = potions.count(this.stat);
+    const text = left.toLocaleString();
+    if (this.count.text !== text) this.count.setText(text).setColor(left === 0 ? '#ff8a74' : '#ffffff');
+  }
+}

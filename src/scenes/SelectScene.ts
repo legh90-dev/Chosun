@@ -1,0 +1,40 @@
+import Phaser from 'phaser';
+import type { Account } from '../systems/authority';
+import type { ImportResult, Roster } from '../systems/roster';
+import { CharacterSelect } from '../ui/CharacterSelect';
+import type { EnterSceneData } from './EnterScene';
+
+export interface SelectSceneData {
+  account: Account;
+  roster: Roster;
+  /** 이번 실행에서 v0.7.1 기록을 옮긴 결과 */
+  imported: ImportResult;
+  /** 바로 전에 플레이하던 캐릭터를 읽지 못했을 때의 안내 */
+  notice?: string;
+}
+
+/** 캐릭터를 고르거나 만드는 화면. 글자를 입력해야 하므로 HTML로 그린다. */
+export class SelectScene extends Phaser.Scene {
+  private entry!: SelectSceneData;
+
+  constructor() {
+    super('Select');
+  }
+
+  init(data: SelectSceneData): void {
+    this.entry = data;
+  }
+
+  create(): void {
+    const { account, roster, imported, notice } = this.entry;
+    const screen = new CharacterSelect(this, roster, { imported, notice }, (id) => {
+      const data: EnterSceneData = { account, roster, id };
+      this.scene.start('Enter', data);
+    });
+    this.scale.on(Phaser.Scale.Events.RESIZE, screen.layout, screen);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, screen.layout, screen);
+      screen.destroy();
+    });
+  }
+}

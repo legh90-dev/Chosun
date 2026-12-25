@@ -2,7 +2,7 @@ import type { ZoneDef } from '../data/zones';
 import { settings } from './settings';
 
 /** 효과음. 파일 없이 그때그때 소리를 만들어 낸다 */
-export type SoundId = 'bossSpawn' | 'bossDeath' | 'explosion' | 'fang' | 'slam' | 'loot' | 'greatLoot' | 'travel' | 'bossSummon' | 'roar' | 'blink';
+export type SoundId = 'bossSpawn' | 'bossDeath' | 'explosion' | 'fang' | 'slam' | 'loot' | 'greatLoot' | 'travel' | 'bossSummon' | 'roar' | 'blink' | 'swing' | 'heavySwing' | 'drink';
 
 let audio: { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null = null;
 const lastPlayed = new Map<SoundId, number>();
@@ -123,6 +123,15 @@ const SOUNDS: Record<SoundId, () => void> = {
     tone('sine', 110, 36, { hold: 0.4, volume: 0.7 });
     noise(1200, 100, { hold: 0.3, volume: 0.32 });
   },
+  // 칼이 바람을 가르는 소리
+  swing: () => noise(3600, 900, { attack: 0.02, hold: 0.09, volume: 0.09 }),
+  heavySwing: () => {
+    noise(4600, 500, { attack: 0.03, hold: 0.17, volume: 0.16 });
+    tone('triangle', 1400, 700, { hold: 0.14, volume: 0.03 });
+  },
+  drink: () => {
+    for (const at of [0, 0.09]) tone('sine', 420, 760, { at, hold: 0.06, volume: 0.09 });
+  },
   loot: () => chime([659, 880], 0.09, 0.16),
   greatLoot: () => chime([523, 659, 784, 1047, 1319], 0.1, 0.2),
   travel: () => {
@@ -197,10 +206,11 @@ let bed: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNo
 let callIn = 3;
 let ambienceTime = 0;
 
-/** 사냥터의 배경음을 바꾼다. 실제 소리는 tickAmbience가 낸다 */
-export function setAmbience(id: AmbienceId): void {
+/** 사냥터의 배경음을 바꾼다. 실제 소리는 tickAmbience가 낸다. null이면 멈춘다 */
+export function setAmbience(id: AmbienceId | null): void {
   ambienceId = id;
   callIn = 2;
+  if (!id) bed?.gain.gain.setTargetAtTime(0, audio!.ctx.currentTime, 0.2);
 }
 
 /** 매 프레임 불러 바람의 세기를 바꾸고 가끔 소리를 낸다. */

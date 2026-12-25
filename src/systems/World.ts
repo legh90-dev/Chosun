@@ -1,10 +1,12 @@
-import { Player } from '../characters/Player';
+import { DASH_TIME, Player } from '../characters/Player';
 import { AutoHunt } from '../combat/AutoHunt';
 import { rollDamage } from '../combat/damage';
-import { tryBasicAttack, trySkill } from '../combat/PlayerCombat';
+import { Melee, type SlashEvent } from '../combat/Melee';
+import { aim, tryBasicAttack, trySkill } from '../combat/PlayerCombat';
 import { SkillSystem, type Cast, type CastResult, type SkillEvent } from '../combat/SkillSystem';
 import type { Projectile } from '../combat/Projectile';
 import { WeaponEffects, type WeaponEffectEvent } from '../combat/WeaponEffects';
+import { attackReach, classDef, type ClassId } from '../data/classes';
 import { PLAYER } from '../data/player';
 import { createZoneMap, type GameMap } from '../data/gameMap';
 import { itemDef, scrollId, type EquipmentItem } from '../data/items';
@@ -15,6 +17,7 @@ import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
 import { AdminTools } from './AdminTools';
+import { AutoPotion, type PotionEvent } from './AutoPotion';
 import { DevShop } from './DevShop';
 import { ExpRates } from './ExpRates';
 import { GUEST, type Authority } from './authority';
@@ -47,6 +50,8 @@ export type WorldEvent =
   | { type: 'skillFailed'; reason: Exclude<CastResult, 'ok'> }
   | SkillEvent
   | WeaponEffectEvent
+  | SlashEvent
+  | PotionEvent
   | { type: 'areaStrike'; pos: Vec2; radius: number; roar: boolean }
   /** 몬스터가 순간이동했다 */
   | { type: 'blink'; from: Vec2; to: Vec2 }
@@ -70,6 +75,11 @@ const PORTAL_SEC = 0.6;
 /** 방어력과 상관없이 몬스터에게 들어가는 공격력의 비율 */
 const MIN_DAMAGE_SHARE = 0.1;
 
+/** 칼로 싸울 때는 닿는 거리보다 조금 더 다가선다. 물러나는 적을 헛치지 않기 위해서다 */
+const MELEE_APPROACH = 0.82;
+/** 돌진이 끝나는 자리가 적의 몸 가장자리에서 떨어진 거리(칸) */
+const LUNGE_GAP = 0.45;
+
 const MAX_STEP = 1 / 30;
 const MAX_FRAME = 0.25;
 
@@ -78,6 +88,8 @@ export class World {
   readonly player: Player;
   readonly autoHunt: AutoHunt;
   readonly skills: SkillSystem;
+  readonly melee: Melee;
+  readonly potions: AutoPotion;
   readonly shop: Shop;
   readonly admin: AdminTools;
   readonly devShop: DevShop;
@@ -107,23 +119,36 @@ export class World {
     map: GameMap,
     private readonly rand: () => number = Math.random,
     now: () => number = Date.now,
-    { authority = GUEST, storage = null, expEvents }: { authority?: Authority; storage?: SaveStorage | null; expEvents?: readonly ExpEvent[] } = {},
+    { classId = 'archer', authority = GUEST, storage = null, expEvents }: { classId?: ClassId; authority?: Authority; storage?: SaveStorage | null; expEvents?: readonly ExpEvent[] } = {},
   ) {
     this.map = map;
-    this.player = new Player(map.playerStart);
+    this.player = new Player(map.playerStart, classId);
     this.monsters = this.setField(map);
-    this.autoHunt = new AutoHunt(map.collision, this.flow, rand);
+    this.autoHunt = new AutoHunt(map.collision, this.flow, rand, (m) => {
+      const cls = classDef(classId);
+      return attackReach(cls, m.radius) * (cls.attack.kind === 'slash' ? MELEE_APPROACH : 1);
+    });
     this.shop = new Shop(this.player, rand, now);
     this.admin = new AdminTools(authority, storage);
     this.devShop = new DevShop(authority, this.player);
     this.expRates = new ExpRates(authority, storage, this.admin, now, expEvents);
     this.unlockZones();
     const emit = (e: WorldEvent) => this.events.push(e);
+    this.potions = new AutoPotion(this.player, emit);
+    this.melee = new Melee({
+      player: this.player,
+      map: () => this.map.collision,
+      monsters: () => this.monsters,
+      // 무기의 특수 효과는 화살과 같이 겨눈 적에게서만 일어난다.
+      strike: (m, attack, dir, { source, cast }, main) => this.damageMonster(m, attack, dir, source === 'basic' && main ? 'basic' : 'skill', cast),
+      emit,
+    });
     this.skills = new SkillSystem({
       player: this.player,
       map: () => this.map.collision,
       monsters: () => this.monsters,
       shoot: (shot) => this.playerShots.push(shot),
+      swing: (swing) => this.melee.add(swing),
       strike: (m, attack, dir, cast) => this.damageMonster(m, attack, dir, 'skill', cast),
       emit,
     });
@@ -210,6 +235,7 @@ export class World {
     this.playerShots = [];
     this.monsterShots = [];
     this.skills.reset();
+    this.melee.reset();
     this.player.moveTo(at, facing);
     this.autoHunt.changeField(map.collision, this.flow, at);
   }
@@ -255,6 +281,7 @@ export class World {
     player.update(dt, manualMove ? intent.move : huntMove, collision);
     this.flow.update(player.pos);
     this.skills.update(dt);
+    this.melee.update(dt);
     this.weaponEffects.update(dt);
     this.handlePlayerAttack(intent, manualMove);
 
@@ -266,6 +293,7 @@ export class World {
     this.monsters.push(...this.spawner.update(dt, player.pos, this.bosses?.active?.pos, (p) => this.autoHunt.covers(p)));
     this.updateBoss(dt);
     this.updatePoison(dt);
+    this.potions.update(dt);
     this.updatePortals(dt);
 
     this.updateShots(dt);
@@ -346,9 +374,10 @@ export class World {
     const { player, monsters } = this;
     if (!player.alive) return;
     if (intent.skill) {
-      const result = trySkill(player, monsters, this.map.collision);
-      if (result.ok) this.playerShots.push(result.arrow);
-      else this.events.push({ type: 'skillFailed', reason: result.reason });
+      const result = trySkill(player, monsters, this.map.collision, (target) => this.lunge(target));
+      if (result.ok) {
+        if (result.arrow) this.playerShots.push(result.arrow);
+      } else this.events.push({ type: 'skillFailed', reason: result.reason });
     }
     const { autoHunt, skills } = this;
     const { slot = null } = intent;
@@ -360,8 +389,30 @@ export class World {
     if (autoHunt.enabled && !intent.attack && !intent.skill && slot === null) skills.autoUse(autoHunt, manualMove);
     // 자동사냥 중에는 고른 대상을 쏠 자리에 섰을 때만 쏜다.
     const targets = autoHunt.enabled && !intent.attack ? (autoHunt.target && autoHunt.state === 'attack' ? [autoHunt.target] : []) : monsters;
-    const arrow = tryBasicAttack(player, targets, this.map.collision, intent.attack, autoHunt.enabled || player.autoAttack);
+    this.basicAttack(targets, intent.attack, autoHunt.enabled || player.autoAttack);
+  }
+
+  /** 직업의 공격 방식에 따라 화살을 쏘거나 칼을 휘두른다. */
+  private basicAttack(targets: readonly Monster[], manual: boolean, auto: boolean): void {
+    const { player } = this;
+    if (classDef(player.classId).attack.kind === 'slash') {
+      this.melee.tryBasic(targets, manual, auto);
+      return;
+    }
+    const arrow = tryBasicAttack(player, targets, this.map.collision, manual, auto);
     if (arrow) this.playerShots.push(arrow);
+  }
+
+  /** 적의 코앞까지 달려들며 벤다. 적이 없으면 바라보는 쪽으로 짧게 달려든다. */
+  private lunge(target: Monster | null): void {
+    const { player } = this;
+    const { effect, damageRate } = classDef(player.classId).basicSkill;
+    if (effect.kind !== 'lunge') return;
+    const dir = aim(player, target);
+    const distance = target ? Math.max(0, dist(player.pos, target.pos) - target.radius - player.radius - LUNGE_GAP) : 1.5;
+    player.beginDash(dir, distance, effect.evade, { ...dir });
+    player.beginAttack(dir, true);
+    this.melee.add({ source: 'skill', dir, reach: effect.reach, arc: effect.arc, attack: player.stats.attack * damageRate, maxTargets: effect.targets, splashRate: 0.7, windup: DASH_TIME, heavy: true });
   }
 
   private updateShots(dt: number): void {
@@ -410,7 +461,7 @@ export class World {
     const coins = m.def.rank === 'normal' ? 1 : 8;
     this.drops.push(this.makeDrop('exp', Math.max(1, Math.round(m.def.exp * levelFactor(this.player.level, m.def.level).exp)), m));
     for (let i = 0; i < coins; i++) this.drops.push(this.makeDrop('gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0), m));
-    for (const item of rollLoot(m.type, this.rand)) this.drops.push(this.makeDrop('item', 1, m, item));
+    for (const item of rollLoot(m.type, this.rand, this.player.classId)) this.drops.push(this.makeDrop('item', 1, m, item));
     if (m.def.rank === 'midboss' && this.zone && this.rand() < scrollChance(this.zone)) this.drops.push(this.makeDrop('item', 1, m, scrollId(this.zone.id)));
     const next = this.bosses?.onKill(m, this.player.level, this.player.stats);
     if (next) this.summonBoss(next);

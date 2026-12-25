@@ -27,6 +27,8 @@ export class Rig {
     this.s = sin(a);
     this.dir = dir;
     this.parts = [];
+    /** 지금 그리는 부위가 윗몸인지 다리인지. 움직이며 공격할 때 둘을 따로 겹친다 */
+    this.part = 'upper';
     this.lights = []; // 명암 처리가 끝난 뒤 더해 그리는 빛
     this.pitch = 0; // 뒤로 넘어가는 각도
     this.roll = 0;
@@ -55,11 +57,15 @@ export class Rig {
     return this.P([f, r, u])[2] - o[2];
   }
   add(depth, draw, layer = 'body') {
-    this.parts.push({ depth, draw, layer });
+    this.parts.push({ depth, draw, layer, part: this.part });
   }
   /** layer에 속한 부위만 그리고, 앞을 가리는 다른 부위 모양은 도려낸다 */
   paint(g, layer) {
     this.parts.sort((a, b) => a.depth - b.depth);
+    if (layer === 'legs' || layer === 'upper') {
+      for (const p of this.parts) if (p.layer === 'body' && p.part === layer) { g.save(); p.draw(g); g.restore(); }
+      return;
+    }
     for (const p of this.parts) {
       g.save();
       if (p.layer !== layer) {

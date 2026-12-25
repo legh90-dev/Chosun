@@ -1,8 +1,9 @@
 import type { Player } from '../characters/Player';
-import { itemDef, type EquipSlot } from '../data/items';
+import { itemDef, usableBy, type EquipSlot } from '../data/items';
+import { POTION_COOLDOWN } from '../data/potions';
 import type { SkillId } from '../data/skills';
 
-export type UseResult = 'ok' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned';
+export type UseResult = 'ok' | 'class' | 'cooldown' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned';
 
 /**
  * 가방의 아이템을 쓴다. 장비는 장착하고, 비법서는 익히고, 약은 마신다. 주문서는 World.useScroll로 쓴다.
@@ -13,6 +14,8 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
   if (!stack) return 'invalid';
   if (!player.alive) return 'dead';
   const def = itemDef(stack.itemId);
+  // 레벨 제한과 달리 직업 제한은 시험용 설정으로도 풀리지 않는다. 다른 직업의 동작에는 그 무기의 그림이 없다.
+  if (!usableBy(def, player.classId)) return 'class';
   if (player.level < def.level && !ignoreLevel) return 'level';
   switch (def.type) {
     case 'equipment':
@@ -28,6 +31,7 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
       if (player[stat] >= (stat === 'hp' ? player.maxHp : player.stats.maxMp)) return 'useless';
       player.restore(stat, rate);
       player.inventory.remove(uid);
+      player.potionLeft[stat] = POTION_COOLDOWN;
       return 'ok';
     }
     case 'scroll':
