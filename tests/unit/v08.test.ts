@@ -7,6 +7,7 @@ import { CLASS_IDS, CLASSES, attackReach, classDef, isPlayable, type ClassId } f
 import { createZoneMap } from '../../src/data/gameMap';
 import { BAG_SIZE, ITEMS, classOnly, itemDef, itemFor, usableBy, type EquipmentItem } from '../../src/data/items';
 import { rollLoot } from '../../src/data/loot';
+import { fromOldLevel } from '../../src/data/levels';
 import { MONSTERS, type MonsterType } from '../../src/data/monsters';
 import { PLAYER } from '../../src/data/player';
 import { POTION_COOLDOWN, POTION_LOW } from '../../src/data/potions';
@@ -16,9 +17,9 @@ import type { ZoneId } from '../../src/data/zones';
 import { useItem } from '../../src/systems/actions';
 import { screenInputToGround8, type Dir8 } from '../../src/systems/iso';
 import { LEGACY_ID, LEGACY_KEY, MAX_CHARACTERS, MemoryStorage, ROSTER_KEY, Roster, SaveGame, backupKey, charKey } from '../../src/systems/roster';
-import { snapshot } from '../../src/systems/save';
+import { convertLevel, snapshot } from '../../src/systems/save';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
-import ARCHER_071 from '../fixtures/archer-0.7.1.json';
+import ARCHER_090 from '../fixtures/archer-0.9.0.json';
 import SAVE_071 from '../fixtures/save-0.7.1.json';
 import { ARCHER_SCENES, seeded, traceArcher } from '../helpers/archerTrace';
 
@@ -69,8 +70,8 @@ const dealt = (events: WorldEvent[]) => events.flatMap((e) => (e.type === 'damag
 
 describe('궁수 회귀', () => {
   for (const [i, scene] of ARCHER_SCENES.entries()) {
-    it(`0.7.1과 전투 결과가 완전히 같다: ${scene.name}`, () => {
-      expect(JSON.parse(JSON.stringify(traceArcher(scene)))).toEqual(ARCHER_071[i]);
+    it(`0.9.0의 기준 기록과 전투 결과가 완전히 같다: ${scene.name}`, () => {
+      expect(JSON.parse(JSON.stringify(traceArcher(scene)))).toEqual(ARCHER_090[i]);
     });
   }
 
@@ -89,10 +90,11 @@ describe('0.7.1 저장 이전', () => {
     expect(roster.importLegacy()).toBe('done');
     expect(roster.ids).toEqual([LEGACY_ID]);
     expect(roster.last).toBe(LEGACY_ID);
-    expect(roster.list()[0]).toMatchObject({ classId: 'archer', name: '궁수', level: 72, gold: 7654321, zone: 'graves', status: 'ok' });
+    expect(roster.list()[0]).toMatchObject({ classId: 'archer', name: '궁수', level: convertLevel(72, SAVE_071.exp).level, gold: 7654321, zone: 'graves', status: 'ok' });
     const { world } = enter(roster, LEGACY_ID);
     const now = JSON.parse(JSON.stringify(snapshot(world)));
-    for (const key of ['level', 'exp', 'gold', 'equipped', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop'] as const) expect(now[key], key).toEqual(old[key]);
+    expect(now).toMatchObject(convertLevel(72, SAVE_071.exp));
+    for (const key of ['gold', 'equipped', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop'] as const) expect(now[key], key).toEqual(old[key]);
     for (const id of SAVE_071.unlocked) expect(now.unlocked).toContain(id);
     // 99개씩 나뉘어 있던 것은 한 칸에 모이지만 수량은 같다.
     const total = (items: { itemId: string; count: number }[]) => items.reduce<Record<string, number>>((n, i) => ({ ...n, [i.itemId]: (n[i.itemId] ?? 0) + i.count }), {});
@@ -141,7 +143,7 @@ describe('0.7.1 저장 이전', () => {
       storage.setItem = write;
       const roster = new Roster(storage);
       expect(roster.importLegacy()).toBe('done');
-      expect(roster.list()[0].level).toBe(67);
+      expect(roster.list()[0].level).toBe(662);
     }
   });
 
@@ -177,7 +179,7 @@ describe('0.7.1 저장 이전', () => {
     expect(roster.ids).toEqual([]);
     expect(roster.canRestoreLegacy).toBe(true);
     expect(roster.restoreLegacy()).toBe('done');
-    expect(roster.list()[0]).toMatchObject({ level: 67, gold: 7654321 });
+    expect(roster.list()[0]).toMatchObject({ level: 662, gold: 7654321 });
   });
 
   it('목록이 상해도 캐릭터 기록에서 목록을 되찾는다', () => {
@@ -274,7 +276,7 @@ describe('복수 캐릭터', () => {
     expect(again.player.gold).toBe(7654300);
     expect(again.player.inventory.countOf('feather')).toBe(archer.world.player.inventory.countOf('feather'));
     expect({ ...snapshot(again), gold: 0, inventory: 0 }).toEqual({ ...before, gold: 0, inventory: 0 });
-    expect(new Roster(storage).list().map((c) => [c.name, c.level])).toEqual([['궁수', 67], ['검객하나', 22]]);
+    expect(new Roster(storage).list().map((c) => [c.name, c.level])).toEqual([['궁수', 662], ['검객하나', 22]]);
   });
 
   it('다른 직업의 기록은 덮어 읽지 않는다', () => {
@@ -337,7 +339,7 @@ describe('직업 데이터', () => {
   it('검객은 궁수보다 짧게 닿고, 더 튼튼하고, 한 번의 피해가 크다', () => {
     const [archer, sword] = [classDef('archer'), classDef('swordsman')];
     expect(attackReach(sword, 0.4)).toBeLessThan(attackReach(archer, 0.4) / 2);
-    for (const level of [1, 30, 100]) {
+    for (const level of [1, 291, 991]) {
       const [a, s] = [archer.stats(level), sword.stats(level)];
       expect(s.maxHp).toBeGreaterThan(a.maxHp * 1.2);
       expect(s.defense).toBeGreaterThan(a.defense);
@@ -356,7 +358,7 @@ describe('직업 데이터', () => {
       if (own && usableBy(def, 'archer')) expect(itemDef(itemFor(def.id, 'swordsman')), def.id).toMatchObject({ grade: def.grade, level: def.level, slot: def.slot });
     }
     const w = worldOf('swordsman');
-    w.player.level = 100;
+    w.player.level = 991;
     w.player.inventory.add('bow1');
     expect(useItem(w.player, w.player.inventory.items.at(-1)!.uid)).toBe('class');
     w.player.inventory.add('book_volley');
@@ -468,7 +470,7 @@ describe('검객의 전투', () => {
 
   it('철벽심법은 방어력을, 검기집중은 공격력과 치명타를 올리고 숙련도를 따라 커진다', () => {
     const p = new Player({ x: 0, y: 0 }, 'swordsman');
-    p.level = 40;
+    p.level = 391;
     p.refreshStats();
     const base = { ...p.stats };
     for (const id of ['ironWall', 'swordAura'] as const) p.skills.learn(id);
@@ -503,7 +505,7 @@ describe('검객의 전투', () => {
     for (const [zone, level, gear] of [['forest', 5, ['longsword1', 'armor1']], ['blackwood', 38, ['whiteTigerSword', 't4_armor_rare', 't4_helmet_rare']]] as const) {
       const w = worldOf('swordsman', 'forest', 4);
       const { player } = w;
-      player.level = level;
+      player.level = fromOldLevel(level);
       for (const id of gear) {
         player.inventory.add(id);
         expect(useItem(player, player.inventory.items.at(-1)!.uid), id).toBe('ok');
@@ -576,7 +578,7 @@ describe('자동 물약', () => {
     w.player.hp = 1;
     run(w, 0.2);
     expect(w.player.inventory.countOf('hpPotion2')).toBe(5);
-    w.player.level = 20;
+    w.player.level = 191;
     w.player.refreshStats();
     w.player.hp = 1;
     run(w, 0.2);

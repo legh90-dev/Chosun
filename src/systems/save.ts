@@ -1,9 +1,10 @@
 import type { ItemStack } from '../characters/Inventory';
 import type { Player } from '../characters/Player';
+import { noAttributes, pickAttributes, validAttributes } from '../data/attributes';
 import { HUNTING_RADII } from '../data/autoHunt';
 import { isPlayable } from '../data/classes';
 import { BAG_SIZE, EQUIP_SLOTS, ITEMS, type EquipmentItem, type Grade } from '../data/items';
-import { expToNext } from '../data/player';
+import { LEVEL_STEP, MAX_LEVEL, expToNext, fromOldLevel } from '../data/levels';
 import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
 import { VITALS } from '../data/potions';
 import { SKILL_SLOTS, skillsOf, type SkillId } from '../data/skills';
@@ -12,13 +13,28 @@ import { enforceLevel } from './DevShop';
 import type { World } from './World';
 
 /** 저장 구조를 바꾸면 하나 올리고 MIGRATIONS에 이전 구조를 바꾸는 함수를 더한다 */
-export const SAVE_VERSION = 4;
-const MAX_LEVEL = 200;
+export const SAVE_VERSION = 5;
 const MAX_GOLD = 1e12;
 
 /** 캐릭터 하나의 저장 기록. 저장소에서의 위치와 목록은 systems/roster.ts가 맡는다 */
 export type Raw = Record<string, unknown>;
 type SavedStack = Omit<ItemStack, 'uid'>;
+
+/** 버전 4(v0.8.0)까지의 레벨 상한과 필요 경험치. 이전 기록을 읽을 때만 쓰며 바꾸지 않는다 */
+const OLD_MAX_LEVEL = 200;
+const oldExpToNext = (level: number): number => Math.round(40 * Math.pow(1.35, Math.min(level, 12) - 1) * Math.pow(1.13, Math.max(0, level - 12)));
+/**
+ * 옛 레벨과 경험치를 지금의 것으로 바꾼다. 옛 한 레벨을 열로 나누고, 진행률도 그대로 옮긴다.
+ * 공식과 예시는 docs/level-1000.md에 있다.
+ */
+export function convertLevel(oldLevel: unknown, oldExp: unknown): { level: number; exp: number } {
+  const old = integer(oldLevel, 1, OLD_MAX_LEVEL, 1);
+  const need = oldExpToNext(old);
+  const progress = (integer(oldExp, 0, need - 1, 0) / need) * LEVEL_STEP;
+  const level = fromOldLevel(old) + Math.floor(progress);
+  if (level >= MAX_LEVEL) return { level: MAX_LEVEL, exp: 0 };
+  return { level, exp: Math.floor((progress % 1) * expToNext(level)) };
+}
 
 /** MIGRATIONS[n]은 버전 n을 n+1로 바꾼다. */
 const MIGRATIONS: ((data: Raw) => Raw)[] = [
@@ -28,8 +44,8 @@ const MIGRATIONS: ((data: Raw) => Raw)[] = [
   (d) => {
     const isPassive = (id: unknown) => id === 'insight' || id === 'arhat';
     const slots = list(d.slots);
-    let [level, exp] = [integer(d.level, 1, MAX_LEVEL, 1), integer(d.exp, 0, MAX_GOLD, 0)];
-    while (level < MAX_LEVEL && exp >= expToNext(level)) exp -= expToNext(level++);
+    let [level, exp] = [integer(d.level, 1, OLD_MAX_LEVEL, 1), integer(d.exp, 0, MAX_GOLD, 0)];
+    while (level < OLD_MAX_LEVEL && exp >= oldExpToNext(level)) exp -= oldExpToNext(level++);
     return { ...d, level, exp, slots: slots.map((id) => (isPassive(id) ? null : id)), passiveSlots: slots.filter(isPassive), zone: ZONES[0].id };
   },
   // 2(0.6): 사냥터를 새로 짜면서 버려진 마을은 산짐승의 들판, 폐사찰은 산채가 되었다. 진행도를 옮기고, 가 본 적이 있는 사냥터를 열어 둔다.
@@ -41,6 +57,8 @@ const MIGRATIONS: ((data: Raw) => Raw)[] = [
   },
   // 3(0.7): 캐릭터가 하나뿐이던 때의 기록은 모두 궁수의 것이다. 성장과 소지품은 그대로 두고 이름표만 더한다.
   (d) => ({ ...d, classId: 'archer', name: typeof d.name === 'string' ? d.name : '궁수' }),
+  // 4(0.8): 최고 레벨이 1,000이 되면서 옛 한 레벨을 열로 나눈다. 스텟 포인트는 새 레벨만큼 모두 미사용으로 받는다.
+  (d) => ({ ...d, ...convertLevel(d.level, d.exp), attributes: noAttributes() }),
 ];
 /** 이전 구조의 기록을 지금 구조로 바꾼다. 원본은 건드리지 않는다. */
 export function upgrade(input: Raw): Raw {
@@ -59,6 +77,7 @@ export function snapshot({ player, shop, autoHunt, potions, progress, zone, prev
     level: player.level,
     exp: player.exp,
     gold: player.gold,
+    attributes: { ...player.attributes },
     inventory: inventory.items.map(strip),
     equipped: Object.fromEntries(EQUIP_SLOTS.map((s) => [s, inventory.equipped[s] && strip(inventory.equipped[s])])),
     skills: Object.fromEntries(skillsOf(player.classId).map((id) => {
@@ -96,7 +115,9 @@ function readStack(v: unknown): SavedStack | null {
 export function restorePlayer(player: Player, data: Raw): void {
   player.name = typeof data.name === 'string' ? data.name.slice(0, 20) : '';
   player.level = integer(data.level, 1, MAX_LEVEL, 1);
-  player.exp = integer(data.exp, 0, expToNext(player.level) - 1, 0);
+  player.exp = integer(data.exp, 0, Math.max(0, expToNext(player.level) - 1), 0);
+  // 받은 포인트보다 많거나 정수가 아니면 투자를 비워 모두 돌려준다.
+  player.attributes = validAttributes(data.attributes, player.level) ? pickAttributes(data.attributes) : noAttributes();
   player.gold = integer(data.gold, 0, MAX_GOLD, 0);
 
   const { inventory, skills } = player;

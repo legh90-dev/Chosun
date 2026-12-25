@@ -1,4 +1,5 @@
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
+import { MIN_HURT_SHARE } from '../combat/damage';
 import type { Stats } from '../data/stats';
 import type { ZoneDef } from '../data/zones';
 import { Monster } from '../monsters/Monster';
@@ -27,16 +28,16 @@ const SUMMONED = { leaveAfter: 240, winsToLeave: 3 };
  * 주인공이 보스보다 이보다 더 낮은 레벨이면 나타나지 않는다. 막 들어온 사냥터에서 이길 수 없는 적을 만나지 않게 한다.
  * 레벨이 높을수록 한 레벨의 차이가 작고 오르는 데 오래 걸리므로 더 넓게 허락한다.
  */
-const levelGapFor = (bossLevel: number): number => Math.max(3, Math.floor(bossLevel * 0.08));
+const levelGapFor = (bossLevel: number): number => Math.max(30, Math.floor(bossLevel * 0.08));
 /**
  * 레벨이 모자라도 장비와 무공으로 맞설 만하면 나타난다. 기본 공격만으로 버틸 수 있는지를 어림한다.
  * 이 시간(초) 안에 쓰러뜨릴 수 있고, 이만큼 맞고도 서 있을 수 있어야 한다.
  */
-const WORTHY = { killSec: 150, hits: 7 };
+const WORTHY = { killSec: 150, hits: 3.5 };
 function worthy(level: number, stats: Readonly<Stats>, type: MonsterType): boolean {
   const boss = MONSTERS[type], { dealt, taken } = levelFactor(level, boss.level);
-  const perSec = Math.max(stats.attack * 0.1, stats.attack - boss.defense * (1 - stats.penetration)) * dealt * 1.6 * (1 + stats.attackSpeed) * (1 + stats.critChance * 0.6);
-  const hurt = Math.max(1, boss.attack - stats.defense) * taken;
+  const perSec = Math.max(stats.attack * 0.1, stats.attack - boss.defense * (1 - stats.penetration)) * dealt * 1.6 * (1 + stats.attackSpeed) * (1 + stats.critChance * (stats.critDamage - 1));
+  const hurt = Math.max(boss.attack * MIN_HURT_SHARE, boss.attack - stats.defense) * taken;
   return boss.maxHp / perSec <= WORTHY.killSec && stats.maxHp / hurt >= WORTHY.hits;
 }
 /** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */

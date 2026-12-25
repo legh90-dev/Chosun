@@ -21,4 +21,4 @@ export type PotionConfig = Record<Vital, PotionSetting>;
 export const potionDefaults = (): PotionConfig => ({ hp: { on: false, item: 'hpPotion' }, mp: { on: false, item: 'mpPotion' } });
 
 /** 그 종류를 채우는 물약 */
-export const potionsFor = (stat: Vital): ConsumableItem[] => [...ITEMS.values()].filter((i): i is ConsumableItem => i.type === 'consumable' && i.restore.stat === stat);
+export const potionsFor = (stat: Vital): ConsumableItem[] => [...ITEMS.values()].filter((i): i is ConsumableItem => i.type === 'consumable' && i.restore?.stat === stat);

@@ -1,9 +1,10 @@
 import type { Player } from '../characters/Player';
+import { ATTRIBUTE_KEYS, noAttributes, spentPoints, type Attributes } from '../data/attributes';
 import { itemDef, usableBy, type EquipSlot } from '../data/items';
 import { POTION_COOLDOWN } from '../data/potions';
 import type { SkillId } from '../data/skills';
 
-export type UseResult = 'ok' | 'class' | 'cooldown' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned';
+export type UseResult = 'ok' | 'class' | 'cooldown' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned' | 'storage' | 'unspent';
 
 /**
  * 가방의 아이템을 쓴다. 장비는 장착하고, 비법서는 익히고, 약은 마신다. 주문서는 World.useScroll로 쓴다.
@@ -27,6 +28,8 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
       player.inventory.remove(uid);
       return 'ok';
     case 'consumable': {
+      // 스텟을 되돌리는 약은 저장까지 확인해야 하므로 resetAttributes로만 쓴다.
+      if (!def.restore) return 'invalid';
       const { stat, rate } = def.restore;
       if (player[stat] >= (stat === 'hp' ? player.maxHp : player.stats.maxMp)) return 'useless';
       player.restore(stat, rate);
@@ -67,4 +70,46 @@ export function toggleSkill(player: Player, id: SkillId): UseResult {
   if (!player.skills.states[id].isLearned) return 'unlearned';
   const slot = player.skills.slotsFor(id).indexOf(null);
   return slot < 0 ? 'full' : equipSkill(player, id, slot);
+}
+
+/**
+ * 고른 만큼 스텟에 투자하고 곧바로 저장한다. 투자는 되돌릴 수 없으므로 저장하지 못했으면 없던 일로 한다.
+ * save는 저장이 끝났으면 true를 돌려준다.
+ */
+export function investAttributes(player: Player, plan: Readonly<Attributes>, save: () => boolean): UseResult {
+  const total = spentPoints(plan);
+  if (total < 1 || total > player.pointsLeft || !ATTRIBUTE_KEYS.every((k) => Number.isSafeInteger(plan[k]) && plan[k] >= 0)) return 'invalid';
+  const before = player.attributes;
+  const next = noAttributes();
+  for (const k of ATTRIBUTE_KEYS) next[k] = before[k] + plan[k];
+  player.attributes = next;
+  player.refreshStats();
+  if (save()) return 'ok';
+  player.attributes = before;
+  player.refreshStats();
+  return 'storage';
+}
+
+/** 환골탈태단 한 알로 투자한 포인트를 모두 돌려받는다. 저장하지 못했으면 약과 투자를 모두 되돌린다. */
+export function resetAttributes(player: Player, uid: number, save: () => boolean): UseResult {
+  const { inventory } = player;
+  const stack = inventory.find(uid);
+  const def = stack && itemDef(stack.itemId);
+  if (!stack || def?.type !== 'consumable' || def.restore) return 'invalid';
+  if (!player.alive) return 'dead';
+  if (spentPoints(player.attributes) === 0) return 'unspent';
+  const before = player.attributes;
+  const [items, count] = [inventory.items, stack.count];
+  const { hp, mp } = player;
+  player.attributes = noAttributes();
+  inventory.remove(uid);
+  player.refreshStats();
+  if (save()) return 'ok';
+  player.attributes = before;
+  stack.count = count;
+  inventory.items = items;
+  player.refreshStats();
+  player.hp = hp;
+  player.mp = mp;
+  return 'storage';
 }

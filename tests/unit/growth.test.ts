@@ -12,8 +12,9 @@ import { takeOff, toggleSkill, useItem } from '../../src/systems/actions';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { dist, seededRandom, type Vec2 } from '../../src/systems/math';
 import { BROKEN_KEY, MemoryStorage, Roster, SaveGame, charKey } from '../../src/systems/roster';
-import { SAVE_VERSION, restore, snapshot } from '../../src/systems/save';
+import { convertLevel, SAVE_VERSION, restore, snapshot } from '../../src/systems/save';
 import type { Offer } from '../../src/systems/Shop';
+import { expToNext } from '../../src/data/levels';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
 
 const IDLE: PlayerIntent = { move: { x: 0, y: 0 }, attack: false, skill: false };
@@ -92,7 +93,7 @@ describe('무공 습득과 장착', () => {
     const w = make();
     w.player.inventory.add('book_arhat');
     expect(useItem(w.player, uidOf(w, 'book_arhat'))).toBe('level');
-    w.player.level = 5;
+    w.player.level = 41;
     expect(useItem(w.player, uidOf(w, 'book_arhat'))).toBe('ok');
   });
 
@@ -196,7 +197,7 @@ describe('무공 사용', () => {
     const rules = [['insight', ['accuracy', 'critChance']], ['arhat', ['attack', 'defense']], ['swiftHand', ['attackSpeed']], ['armorBreak', ['penetration']]] as const;
     for (const [id, keys] of rules) {
       const w = make();
-      w.player.level = 10;
+      w.player.level = 91;
       w.player.refreshStats();
       const before = { ...w.player.stats };
       w.player.skills.learn(id);
@@ -220,7 +221,7 @@ describe('무공 사용', () => {
     const w = make([['dokkaebi', 3, 0]], () => 0.01);
     freeze(w);
     for (const id of ['insight', 'swiftHand', 'armorBreak', 'arhat'] as const) w.player.skills.learn(id);
-    w.player.level = 20;
+    w.player.level = 191;
     w.player.refreshStats();
     run(w, 5, { ...IDLE, attack: true });
     for (const id of SKILL_IDS) expect(w.player.skills.states[id].mastery).toBe(0);
@@ -419,18 +420,18 @@ describe('장비와 가방', () => {
     const w = make();
     const { player } = w;
     const { inventory } = player;
-    player.level = 3;
+    player.level = 21;
     player.refreshStats();
     const base = { ...player.stats };
     inventory.add('bow1');
     inventory.add('bow2');
     const power = combatPower(player.stats);
     expect(useItem(player, uidOf(w, 'bow1'))).toBe('ok');
-    expect(player.stats.attack).toBe(base.attack + 3);
+    expect(player.stats.attack).toBeCloseTo(base.attack + 3);
     expect(combatPower(player.stats)).toBeGreaterThan(power);
-    expect(player.baseStats).toEqual(statsForLevel(3));
+    expect(player.baseStats).toEqual(statsForLevel(21));
     expect(useItem(player, uidOf(w, 'bow2'))).toBe('ok');
-    expect(player.stats.attack).toBe(base.attack + 7);
+    expect(player.stats.attack).toBeCloseTo(base.attack + 7);
     expect(inventory.items.map((i) => i.itemId)).toEqual(['bow1']);
     expect(takeOff(player, 'weapon')).toBe('ok');
     expect(player.stats).toEqual(base);
@@ -444,8 +445,9 @@ describe('장비와 가방', () => {
     w.player.inventory.add('armor1');
     expect(useItem(w.player, uidOf(w, 'armor2'))).toBe('level');
     useItem(w.player, uidOf(w, 'armor1'));
-    w.player.gainExp(40);
-    expect(w.player.stats.maxHp).toBe(statsForLevel(2).maxHp + 10);
+    w.player.gainExp(expToNext(1));
+    expect(w.player.level).toBe(2);
+    expect(w.player.stats.maxHp).toBe(Math.round(statsForLevel(2).maxHp + 10));
     expect(w.player.hp).toBe(w.player.maxHp);
   });
 
@@ -575,7 +577,7 @@ describe('상점', () => {
     for (let i = 0; i < 20; i++) expect(shop.refresh()).toBe(false);
     expect(JSON.stringify(shop.random)).toBe(first);
 
-    player.level = 60;
+    player.level = 591;
     player.gold = 1e6;
     const [o] = shop.offers('equipment').random;
     expect(shop.buy({ ...o, price: 1 })).toBe('invalid');
@@ -634,7 +636,7 @@ describe('저장', () => {
   function grown(): World {
     const w = new World(createZoneMap('forest'), seededRandom(5), () => clock);
     const { player, shop, autoHunt, progress } = w;
-    player.level = 9;
+    player.level = 81;
     w.unlockZones();
     player.exp = 12;
     player.gold = 345;
@@ -671,7 +673,7 @@ describe('저장', () => {
     const w = new World(createZoneMap('forest'), seededRandom(1), () => clock);
     expect(restore(w, structuredClone(V04_SAVE))).toBe(true);
     const { player, shop } = w;
-    expect(player).toMatchObject({ level: 15, exp: 1200, gold: 4321 });
+    expect(player).toMatchObject({ ...convertLevel(15, 1200), gold: 4321 });
     expect(player.inventory.items.map((i) => [i.itemId, i.count])).toEqual([['hide', 99], ['bow6', 1]]);
     expect(player.inventory.equipped.weapon).toMatchObject({ itemId: 'bow4', enhancementLevel: 2 });
     expect(player.skills.slots).toEqual(['heavyShot', null, null]);
@@ -712,8 +714,8 @@ describe('저장', () => {
   it('버전이 없는 옛 기록에 새 항목을 채워 불러온다', () => {
     const w = make();
     expect(restore(w, { level: 4, exp: 10, gold: 77 })).toBe(true);
-    expect(w.player).toMatchObject({ level: 4, exp: 10, gold: 77 });
-    expect(w.player.stats).toEqual(statsForLevel(4));
+    expect(w.player).toMatchObject({ ...convertLevel(4, 10), gold: 77 });
+    expect(w.player.stats).toEqual({ ...statsForLevel(convertLevel(4, 10).level), maxHp: 156, maxMp: 56 });
     expect(w.shop.refresh()).toBe(true);
     expect(snapshot(w).version).toBe(SAVE_VERSION);
   });
@@ -771,7 +773,7 @@ describe('저장', () => {
 
 describe('성장 순환', () => {
   it('무공을 쓰는 자동사냥을 10분 돌려도 값이 어긋나지 않고 성장한다', () => {
-    const spawns = Array.from({ length: 9 }, (_, i): [MonsterType, number, number] => [(['dhole', 'wraith', 'dokkaebi'] as const)[i % 3], Math.cos(i) * (6 + i), Math.sin(i) * (6 + i)]);
+    const spawns = Array.from({ length: 9 }, (_, i): [MonsterType, number, number] => [(['rabbit', 'pig', 'goat'] as const)[i % 3], Math.cos(i) * (6 + i), Math.sin(i) * (6 + i)]);
     const w = make(spawns, seededRandom(11));
     const { player } = w;
     (['heavyShot', 'fullMoon', 'calmMind'] as const).forEach((id, i) => give(w, id, i));

@@ -237,15 +237,17 @@ export class GameScene extends Phaser.Scene {
     this.monsterViews.clear();
   }
 
-  /** 저장하고, 저장할 수 없는 환경이면 한 번만 알린다. */
-  persist(): void {
+  /** 저장하고 성공했는지를 돌려준다. 저장할 수 없는 환경이면 한 번만 알린다. */
+  persist(): boolean {
     // 나가는 중에는 이미 저장했다. 다른 캐릭터로 바뀐 뒤에 덮어쓰지 않는다.
-    if (this.leaving) return;
+    if (this.leaving) return false;
     this.world.shop.refresh();
     const { persistent } = this.saveGame.roster;
-    if ((this.saveGame.save() && persistent) || this.saveWarned) return;
+    const saved = this.saveGame.save();
+    if ((saved && persistent) || this.saveWarned) return saved;
     this.saveWarned = true;
     this.ui.toast(persistent ? '저장하지 못했습니다. 저장 공간을 확인해 주세요' : '이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
+    return saved;
   }
 
   update(_time: number, deltaMs: number): void {
@@ -385,7 +387,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'levelUp':
         this.effects.levelUp(player.x, player.y);
-        ui.toast(`레벨 ${e.level} 달성!`, '#ffd34d');
+        ui.toast(`레벨 ${e.level} 달성! 남은 스텟 포인트 ${this.world.player.pointsLeft.toLocaleString()}`, '#ffd34d');
         break;
       case 'skillFailed':
         ui.toast(SKILL_FAIL[e.reason], '#c9d6e8');

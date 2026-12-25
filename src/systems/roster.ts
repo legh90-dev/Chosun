@@ -11,6 +11,7 @@ import type { World } from './World';
  * - LEGACY_KEY: v0.7.1까지의 저장 기록. 읽기만 하고 절대 고치거나 지우지 않는다
  * - ROSTER_KEY: 캐릭터의 순서와 마지막으로 플레이한 캐릭터
  * - charKey(id): 캐릭터 하나의 기록, backupKey(id): 그 바로 전에 잘 읽힌 기록
+ * - originalKey(id): 레벨 체계를 바꾸기 전(버전 4까지)의 원본. 한 번 남기면 캐릭터를 지울 때까지 고치지 않는다
  */
 export const LEGACY_KEY = 'chosun-rpg-save';
 export const ROSTER_KEY = 'chosun-rpg-roster';
@@ -20,6 +21,10 @@ const CHAR_PREFIX = 'chosun-rpg-char-';
 const BACKUP_SUFFIX = '-prev';
 export const charKey = (id: string): string => CHAR_PREFIX + id;
 export const backupKey = (id: string): string => charKey(id) + BACKUP_SUFFIX;
+/** CHAR_PREFIX로 시작하지 않아야 캐릭터로 세지 않는다 */
+export const originalKey = (id: string): string => `chosun-rpg-original-${id}`;
+/** 이 버전부터 최고 레벨이 1,000이다. 이보다 앞선 기록은 원본을 남긴 뒤에만 바꾼다 */
+const LEVEL_1000_VERSION = 5;
 /** v0.7.1의 궁수에게 주는 번호. 정해져 있으므로 이전하다 멈춰도 둘로 늘어나지 않는다 */
 export const LEGACY_ID = 'legacy';
 
@@ -65,6 +70,10 @@ export interface CharacterInfo {
   classId: ClassId | null;
   level: number;
   gold: number;
+  /** 아직 투자하지 않은 스텟 포인트 */
+  points: number;
+  /** 레벨 체계를 바꾸기 전의 원본이 남아 있으면 그때의 레벨 */
+  originalLevel: number | null;
   zone: ZoneId;
   stats: Stats | null;
   savedAt: number;
@@ -73,6 +82,14 @@ export interface CharacterInfo {
 
 /** none: 옮길 것이 없음, done: 이번에 옮김, partial: 옮겼지만 읽지 못한 항목이 있음, failed: 옮기지 못함(원본은 그대로) */
 export type ImportResult = 'none' | 'done' | 'partial' | 'failed';
+/** 캐릭터 하나를 새 레벨 체계로 옮긴 결과. failed면 원본이 그대로 남아 있다 */
+export interface Conversion {
+  id: string;
+  name: string;
+  result: 'done' | 'failed';
+  from: number;
+  to: number;
+}
 export type CreateResult = { ok: true; id: string } | { ok: false; reason: 'full' | 'name' | 'duplicate' | 'class' | 'storage' };
 
 const parse = (text: string): unknown => {
@@ -85,7 +102,7 @@ const parse = (text: string): unknown => {
 
 /** 이전하면서 잃으면 안 되는 것만 추린다. 가방에서 겹쳐 놓은 모양이 달라도 총수가 같으면 같다 */
 function growth(data: Raw): string {
-  const player = new Player({ x: 0, y: 0 }, 'archer');
+  const player = new Player({ x: 0, y: 0 }, isPlayable(data.classId) ? data.classId : 'archer');
   restorePlayer(player, data);
   const total: Record<string, number> = {};
   for (const i of [...player.inventory.items, ...EQUIP_SLOTS.map((s) => player.inventory.equipped[s])]) {
@@ -93,6 +110,9 @@ function growth(data: Raw): string {
   }
   return JSON.stringify([player.level, player.exp, player.gold, Object.entries(total).sort(([a], [b]) => (a < b ? -1 : 1)), player.skills.slots, player.skills.passiveSlots]);
 }
+/** 레벨 체계를 바꿔도 글자 하나 달라지면 안 되는 것 */
+const untouched = (data: Raw): string => JSON.stringify(['name', 'classId', 'gold', 'inventory', 'equipped', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'unlocked', 'progress', 'auto', 'potions', 'shop'].map((k) => data[k] ?? null));
+const versionOf = (data: unknown): number => (isObject(data) && typeof data.version === 'number' ? data.version : 0);
 /** 기록에 적힌 그대로의 수. 모르는 아이템이나 잘못된 값이 있으면 growth와 달라진다 */
 function written(data: Raw): string {
   const total: Record<string, number> = {};
@@ -183,8 +203,69 @@ export class Roster {
 
   /** 쓰고 나서 다시 읽어 확인한다. 실패하면 이전 기록이 그대로 남는다. */
   write(id: string, data: Raw): boolean {
+    if (!this.preserve(id)) return false;
     if (this.now() - (this.backedUp.get(id) ?? 0) >= BACKUP_INTERVAL) this.backup(id);
     return this.put(charKey(id), JSON.stringify({ ...data, id, savedAt: this.now() }));
+  }
+
+  /**
+   * 옛 레벨의 기록을 덮어쓰기 전에 원본을 글자 그대로 남긴다. 남기지 못했으면 false이고, 그때는 덮어쓰지 않아야 한다.
+   * 이미 남긴 원본은 바꾸지 않는다. 내용이 다른 옛 기록이 또 나타나면 번호를 붙여 따로 남긴다.
+   */
+  private preserve(id: string): boolean {
+    // 본 기록이 상했으면 이제부터 이어 갈 바로 전 기록이 원본이다.
+    const text = [charKey(id), backupKey(id)].map((key) => this.storage.getItem(key)).find((t) => t !== null && checkSave(parse(t)));
+    if (!text || versionOf(parse(text)) >= LEVEL_1000_VERSION) return true;
+    for (let n = 1; ; n++) {
+      const key = originalKey(id) + (n > 1 ? `~${n}` : '');
+      const kept = this.storage.getItem(key);
+      if (kept === text) return true;
+      if (kept === null) return this.put(key, text);
+    }
+  }
+
+  /** 옛 레벨의 캐릭터를 모두 새 레벨 체계로 옮긴다. 이미 옮긴 것은 건드리지 않으므로 여러 번 불러도 된다. */
+  convertLevels(): Conversion[] {
+    return this.ids.flatMap((id) => {
+      const text = this.storage.getItem(charKey(id));
+      const data = text === null ? undefined : parse(text);
+      return checkSave(data) && versionOf(data) < LEVEL_1000_VERSION ? [this.convert(id, text!, data)] : [];
+    });
+  }
+
+  private convert(id: string, text: string, original: Raw): Conversion {
+    const next = upgrade(original);
+    const info = { id, name: String(next.name), from: Number(original.level), to: Number(next.level) };
+    if (!this.preserve(id)) return { ...info, result: 'failed' };
+    try {
+      // savedAt은 그대로 두어 마지막으로 플레이한 때를 잃지 않는다.
+      if (!this.put(charKey(id), JSON.stringify({ ...next, id }))) throw new Error('쓰지 못함');
+      const found = this.read(id);
+      // 저장소에서 다시 읽은 것을 원본과 견준다. 버전 3 아래의 기록은 그 사이의 구조 변화까지 거친 것과 견준다.
+      const before = versionOf(original) === LEVEL_1000_VERSION - 1 ? original : next;
+      if (found.status !== 'ok' || untouched(found.data) !== untouched(before) || growth(found.data) !== growth(next)) throw new Error('내용이 다름');
+      return { ...info, result: 'done' };
+    } catch {
+      this.put(charKey(id), text);
+      return { ...info, result: 'failed' };
+    }
+  }
+
+  /** 레벨 체계를 바꾸기 전의 원본이 남아 있으면 그때의 레벨. 없거나 상했으면 null */
+  originalLevel(id: string): number | null {
+    const data = parse(this.storage.getItem(originalKey(id)) ?? '');
+    return checkSave(data) ? Number(data.level) : null;
+  }
+
+  /** 원본에서 다시 옮긴다. 그 뒤의 진행은 바로 전 기록으로 남는다. 원본은 그대로 둔다. */
+  revertToOriginal(id: string): boolean {
+    const text = this.storage.getItem(originalKey(id));
+    if (text === null || this.originalLevel(id) === null) return false;
+    const now = this.storage.getItem(charKey(id));
+    if (now !== null && !this.put(checkSave(parse(now)) ? backupKey(id) : BROKEN_KEY, now)) return false;
+    const { result } = this.convert(id, text, parse(text) as Raw);
+    if (result === 'failed' && now !== null) this.put(charKey(id), now);
+    return result === 'done';
   }
 
   /** 지금 기록이 멀쩡할 때만 바로 전 기록으로 남긴다. 상한 기록은 따로 옮겨 둔다. */
@@ -198,13 +279,13 @@ export class Roster {
   list(): CharacterInfo[] {
     return this.ids.map((id) => {
       const found = this.read(id);
-      const info: CharacterInfo = { id, name: '읽을 수 없는 기록', classId: null, level: 0, gold: 0, zone: ZONES[0].id, stats: null, savedAt: 0, status: found.status };
+      const info: CharacterInfo = { id, name: '읽을 수 없는 기록', classId: null, level: 0, gold: 0, points: 0, originalLevel: this.originalLevel(id), zone: ZONES[0].id, stats: null, savedAt: 0, status: found.status };
       if (!('data' in found)) return info;
       const { data } = found;
       const player = new Player({ x: 0, y: 0 }, data.classId);
       restorePlayer(player, data);
       return {
-        ...info, name: player.name, classId: data.classId, level: player.level, gold: player.gold, stats: player.stats,
+        ...info, name: player.name, classId: data.classId, level: player.level, gold: player.gold, points: player.pointsLeft, stats: player.stats,
         zone: isZoneId(data.zone) ? data.zone : ZONES[0].id, savedAt: Number(data.savedAt) || 0,
       };
     });
@@ -259,7 +340,13 @@ export class Roster {
   /** 캐릭터와 그 바로 전 기록을 지운다. 되돌릴 수 없으므로 화면에서 먼저 확인을 받는다. */
   remove(id: string): boolean {
     const { importedAt } = this.index();
-    return this.discard(id) && this.writeIndex({ importedAt });
+    if (!this.discard(id)) return false;
+    try {
+      for (let n = 1; this.storage.getItem(originalKey(id) + (n > 1 ? `~${n}` : '')) !== null; n++) this.storage.removeItem(originalKey(id) + (n > 1 ? `~${n}` : ''));
+    } catch {
+      // 원본이 남아도 캐릭터 목록에는 나타나지 않는다.
+    }
+    return this.writeIndex({ importedAt });
   }
 
   /** v0.7.1의 저장 기록을 첫 번째 캐릭터로 옮긴다. 한 번만 하며, 원본은 그대로 둔다. */

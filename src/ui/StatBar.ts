@@ -37,6 +37,12 @@ export class StatBar {
       .setDepth(1); // 글자를 뒤로 모으면 막대 그림이 한 번에 그려진다
   }
 
+  /** 더 채울 것이 없을 때 수 대신 글자를 보여 준다. */
+  showFull(text: string): void {
+    this.update(1, 1);
+    if (this.text.text !== `${this.label}  ${text}`) this.text.setText(`${this.label}  ${text}`);
+  }
+
   update(value: number, max: number): void {
     const ratio = Phaser.Math.Clamp(value / max, 0, 1);
     const shown = Math.ceil(value);

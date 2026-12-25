@@ -184,7 +184,8 @@ export class SkillSystem {
   }
 
   private damageRate(skill: MartialArt): number {
-    return atMastery([skill.baseDamage, skill.masterDamage], this.ctx.player.skills.states[skill.skillId].mastery);
+    const { skills, stats } = this.ctx.player;
+    return atMastery([skill.baseDamage, skill.masterDamage], skills.states[skill.skillId].mastery) * (1 + stats.skillDamage);
   }
 
   private fire(cast: Cast, target: Monster | null): void {

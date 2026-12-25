@@ -3,7 +3,7 @@ import type { ImageKey } from '../assets/manifest';
 import { addImage } from '../assets/textures';
 import type { AutoHuntState } from '../combat/AutoHunt';
 import { classDef, type PlayableClass } from '../data/classes';
-import { expToNext } from '../data/player';
+import { MAX_LEVEL, expToNext } from '../data/levels';
 import { VITALS } from '../data/potions';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
@@ -85,6 +85,8 @@ export class UIScene extends Phaser.Scene {
   private potionSetup!: ActionButton;
   private potionPanel!: PotionPanel;
   private menuButtons!: ActionButton[];
+  /** 캐릭터 단추 위의 남은 스텟 포인트 */
+  private points!: Phaser.GameObjects.Text;
   private menu!: GameMenu;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
@@ -171,6 +173,7 @@ export class UIScene extends Phaser.Scene {
       new ActionButton(this, 'uiMenuBag', '인벤토리', () => this.menu.toggle('bag')),
       new ActionButton(this, 'uiMenuShop', '상점', () => this.menu.toggle('shop')),
     ];
+    this.points = this.label(0, 0, 17, '#ffe45c').setOrigin(0.5).setDepth(2).setName('points');
     this.showSky();
     // 게임 화면을 누르면 메뉴를 닫고 바로 조작으로 돌아간다.
     this.input.on('pointerdown', () => {
@@ -231,7 +234,8 @@ export class UIScene extends Phaser.Scene {
     const { player } = this.world;
     this.hp.update(player.hp, player.maxHp);
     this.mp.update(player.mp, player.stats.maxMp);
-    this.exp.update(player.exp, expToNext(player.level));
+    if (player.level >= MAX_LEVEL) this.exp.showFull('최고 레벨');
+    else this.exp.update(player.exp, expToNext(player.level));
     setText(this.zoneName, this.world.zone!.name);
     const rate = this.world.expRates.final;
     if (rate !== this.shownRate) {
@@ -239,6 +243,9 @@ export class UIScene extends Phaser.Scene {
       this.expRate.setText(`EXP ×${rate.toFixed(1)}`).setColor(rate > 1 ? '#ffd34d' : '#cfc4ae');
     }
     setText(this.level, `Lv.${player.level}`);
+    // 쓰지 않은 스텟 포인트가 있으면 캐릭터 단추에 수를 띄운다.
+    const { pointsLeft } = player;
+    setText(this.points, pointsLeft > 0 ? `+${pointsLeft.toLocaleString()}` : '');
     const purse = `${player.gold.toLocaleString()} 냥`;
     const power = `공격 ${Math.round(player.stats.attack)}  방어 ${Math.round(player.stats.defense)}`;
     if (this.gold.text !== purse || this.status.text !== power) {
@@ -391,6 +398,7 @@ export class UIScene extends Phaser.Scene {
     this.gold.setPosition(cx - 224, barY);
     this.status.setPosition(cx + 28, barY);
     this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
+    this.points.setPosition(cx + 72, barY - 34);
     this.zoneName.setPosition(width - 116, 138);
     this.expRate.setPosition(width - 116, 163);
     this.bossBar.setPosition(cx, 152);

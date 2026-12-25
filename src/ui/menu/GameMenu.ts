@@ -5,10 +5,11 @@ import {
   BAG_SIZE, EQUIP_SLOTS, GRADES, ITEM_TYPE_LABEL, SLOT_LABEL, classOnly, gearLabel, isPrecious, itemDef, sellPrice, slotLabel, usableBy,
   type EquipSlot, type Grade, type ItemDef, type ItemType, type ScrollItem,
 } from '../../data/items';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, SPECIALTY, effectivePoints, nextEfficiency, noAttributes, recommend, spentPoints, type AttributeKey, type Attributes } from '../../data/attributes';
 import { classDef } from '../../data/classes';
 import { notableDrops, scrollChance } from '../../data/loot';
 import { MONSTERS, RANK_LABEL, dangerOf, levelFactor, type MonsterType } from '../../data/monsters';
-import { expToNext } from '../../data/player';
+import { MAX_LEVEL, expToNext } from '../../data/levels';
 import type { ShopTab } from '../../data/shop';
 import {
   MASTERY_LEVELS, PRACTICE_LABEL, SKILLS, SKILL_MODE_LABEL, SKILL_SLOTS, SKILL_TYPE_LABEL, masteryLevel, skillsOf, type SkillId, type SkillMode,
@@ -16,7 +17,7 @@ import {
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
 import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
-import { equipSkill, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
+import { equipSkill, investAttributes, resetAttributes, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
 import type { BuyResult, Offer } from '../../systems/Shop';
@@ -48,7 +49,7 @@ const FAIL: Record<Exclude<Result, 'ok'>, string> = {
   class: '지금 직업으로는 쓸 수 없습니다', cooldown: '아직 다시 마실 수 없습니다',
   zone: '이 주문서에 적힌 사냥터에서만 쓸 수 있습니다', busy: '이미 준보스나 보스가 있어 쓸 수 없습니다', noRoom: '보스가 나타날 자리가 없습니다. 넓은 곳으로 옮겨 주세요', denied: '개발자 계정만 쓸 수 있습니다',
   level: '레벨이 모자랍니다', learned: '이미 익힌 무공입니다', useless: '이미 가득 차 있습니다', full: '가방에 빈칸이 없습니다',
-  dead: '쓰러져 있어 쓸 수 없습니다', invalid: '지금은 할 수 없습니다', gold: '골드가 모자랍니다', sold: '이미 팔린 상품입니다', unlearned: '아직 익히지 않은 무공입니다',
+  dead: '쓰러져 있어 쓸 수 없습니다', invalid: '지금은 할 수 없습니다', gold: '골드가 모자랍니다', sold: '이미 팔린 상품입니다', unlearned: '아직 익히지 않은 무공입니다', storage: '저장하지 못해 되돌렸습니다', unspent: '되돌릴 스텟 투자가 없습니다',
 };
 
 const formatRate = (rate: number): string => `${Math.round(rate * 1000) / 10}%`;
@@ -61,6 +62,9 @@ export class GameMenu {
   private bagTab: ItemType = 'equipment';
   private shopTab: ShopTab | 'sell' = 'equipment';
   private slot: EquipSlot = 'weapon';
+  private sheet: 'gear' | 'attributes' = 'gear';
+  /** 아직 확정하지 않은 투자 */
+  private plan: Attributes = noAttributes();
   private skillTabId: SkillMode = 'active';
   /** 탭마다 고른 무공 */
   private readonly skill: Record<SkillMode, SkillId>;
@@ -90,8 +94,8 @@ export class GameMenu {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly world: World,
-    /** 아이템이나 골드가 바뀐 직후 */
-    private readonly onChange: () => void,
+    /** 아이템이나 골드가 바뀐 직후 저장한다. 저장했으면 true */
+    private readonly onChange: () => boolean,
     private readonly onTravel: (to: ZoneId) => void,
     /** 저장하고 캐릭터 선택 화면으로 나간다. 저장하지 못했으면 나가지 않고 false를 돌려준다 */
     private readonly onSwitch: (force: boolean) => Promise<boolean>,
@@ -175,6 +179,7 @@ export class GameMenu {
   }
 
   close(): void {
+    this.plan = noAttributes();
     this.root.classList.remove('open');
     this.dialog = null;
     this.picking.stop();
@@ -255,6 +260,71 @@ export class GameMenu {
   // --- 캐릭터 ---
 
   private characterTab(): HTMLElement[] {
+    const { pointsLeft } = this.world.player;
+    const tabs = this.tabs('sheet', [['gear', '장비와 능력치'], ['attributes', `스텟 투자${pointsLeft > 0 ? ` (${pointsLeft.toLocaleString()})` : ''}`]] as const, this.sheet, (id) => (this.sheet = id));
+    return [tabs, ...(this.sheet === 'gear' ? this.gearSheet() : this.attributeSheet())];
+  }
+
+  /** 포인트를 얼마나 어디에 쓸지 고르고, 확정하기 전에 능력치가 어떻게 바뀌는지 보여 준다. */
+  private attributeSheet(): HTMLElement[] {
+    const { player } = this.world;
+    const { plan } = this;
+    const planned = spentPoints(plan);
+    const left = player.pointsLeft - planned;
+    const main = SPECIALTY[player.classId];
+    const shift = (k: AttributeKey, by: number) => () => {
+      const room = player.pointsLeft - spentPoints(this.plan);
+      this.plan = { ...this.plan, [k]: Math.max(0, this.plan[k] + Math.min(by, room)) };
+      this.render();
+    };
+    const rows = ATTRIBUTE_KEYS.map((k) => {
+      const total = player.attributes[k] + plan[k];
+      const step = (id: string, label: string, by: number, disabled: boolean) => h('button', { id: `${id}-${k}`, disabled, onClick: shift(k, by) }, label);
+      return h('div', { id: `attr-${k}`, class: `attr${k === main ? ' main' : ''}` },
+        h('div', { class: 'line' }, h('b', {}, ATTRIBUTES[k].name, k === main && h('small', { class: 'mark best' }, '특화')),
+          h('span', {}, player.attributes[k].toLocaleString(), plan[k] > 0 && h('span', { class: 'up' }, ` +${plan[k].toLocaleString()}`))),
+        h('div', { class: 'line' }, h('small', { class: 'dim' }, ATTRIBUTES[k].note), h('small', { class: 'dim' }, `유효 ${(Math.round(effectivePoints(total, k === main) * 10) / 10).toLocaleString()}, 효율 ${nextEfficiency(total)}%`)),
+        h('div', { class: 'row' }, step('sub10', '-10', -10, plan[k] === 0), step('sub1', '-1', -1, plan[k] === 0), step('add1', '+1', 1, left === 0), step('add10', '+10', 10, left === 0), step('max', '최대', Infinity, left === 0)));
+    });
+    const now = player.stats;
+    const next = planned > 0 ? player.computeStats({ ...player.attributes, ...Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, player.attributes[k] + plan[k]])) }) : now;
+    const line = (id: string, label: string, a: string, b: string) => h('div', { id, class: 'line' }, h('span', { class: 'dim' }, label), h('span', {}, a, a !== b && h('span', { class: 'up' }, ` → ${b}`)));
+    return [h('div', { class: 'body' },
+      h('div', { class: 'list' }, h('div', { class: 'line' }, h('span', {}, '남은 포인트'), h('b', { id: 'points-left', style: 'color:#ffd97c' }, left.toLocaleString())), ...rows),
+      h('div', { class: 'info' }, h('h3', {}, planned > 0 ? '투자한 뒤의 능력치' : '지금 능력치'),
+        line('next-power', '전투력', combatPower(now).toLocaleString(), combatPower(next).toLocaleString()),
+        ...STAT_KEYS.filter((k) => k !== 'moveSpeed').map((k) => line(`next-${k}`, STAT_LABEL[k], formatStat(k, now[k]), formatStat(k, next[k]))),
+        h('p', { class: 'dim' }, '한 스텟에 많이 투자할수록 효율이 낮아집니다. 확정한 투자는 환골탈태단으로만 되돌릴 수 있습니다.'),
+        h('div', { class: 'actions stack' },
+          h('div', { class: 'row' }, h('button', { id: 'plan-auto', disabled: left === 0, onClick: () => { const more = recommend(player.classId, left, Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, player.attributes[k] + plan[k]])) as Attributes); for (const k of ATTRIBUTE_KEYS) more[k] += plan[k]; this.plan = more; this.render(); } }, '추천 배분'),
+            h('button', { id: 'plan-cancel', disabled: planned === 0, onClick: () => { this.plan = noAttributes(); this.render(); } }, '취소')),
+          h('button', { id: 'plan-ok', class: 'main', disabled: planned === 0, onClick: () => this.confirmPlan() }, planned > 0 ? `${planned.toLocaleString()}포인트 확정` : '확정')))),
+    ];
+  }
+
+  private confirmPlan(): void {
+    const plan = { ...this.plan };
+    const list = ATTRIBUTE_KEYS.filter((k) => plan[k] > 0).map((k) => `${ATTRIBUTES[k].name} +${plan[k].toLocaleString()}`).join(', ');
+    this.confirm('스텟에 투자할까요?', [h('p', {}, list), h('p', { class: 'dim' }, '확정한 투자는 환골탈태단으로만 되돌릴 수 있습니다.')], '확정', () => {
+      const result = investAttributes(this.world.player, plan, this.onChange);
+      if (result === 'ok') this.plan = noAttributes();
+      this.say(result === 'ok' ? '스텟에 투자했습니다' : FAIL[result]);
+      this.render();
+    });
+  }
+
+  private confirmReset(uid: number): void {
+    const { player } = this.world;
+    const spent = spentPoints(player.attributes);
+    if (spent === 0) return this.say(FAIL.unspent);
+    this.confirm('스텟을 초기화할까요?', [h('p', {}, `투자한 ${spent.toLocaleString()}포인트를 모두 돌려받습니다.`), h('p', { class: 'dim' }, '환골탈태단 하나가 사라집니다.')], '초기화', () => {
+      const result = resetAttributes(player, uid, this.onChange);
+      this.say(result === 'ok' ? '스텟을 초기화했습니다. 캐릭터 창에서 다시 투자하세요' : FAIL[result]);
+      this.render();
+    });
+  }
+
+  private gearSheet(): HTMLElement[] {
     const { player } = this.world;
     const { equipped } = player.inventory;
     const { name, look } = classDef(player.classId);
@@ -273,7 +343,7 @@ export class GameMenu {
     });
     return [h('div', { class: 'body' },
       h('div', { class: 'list' },
-        h('div', { class: 'line' }, h('span', { id: 'who' }, `${player.name} `, h('small', { style: `color:${look.color}` }, name)), h('span', { class: 'dim' }, `경험치 ${player.exp.toLocaleString()} / ${expToNext(player.level).toLocaleString()}`)),
+        h('div', { class: 'line' }, h('span', { id: 'who' }, `${player.name} `, h('small', { style: `color:${look.color}` }, name)), h('span', { class: 'dim' }, player.level >= MAX_LEVEL ? '최고 레벨' : `경험치 ${player.exp.toLocaleString()} / ${expToNext(player.level).toLocaleString()}`)),
         h('button', { id: 'switch', class: 'wide', onClick: () => this.switchCharacter(false) }, '저장하고 다른 캐릭터로 바꾸기'),
         h('h3', {}, '장비'), h('div', { class: 'grid' }, ...cells),
         h('h3', {}, '능력치'),
@@ -527,7 +597,7 @@ export class GameMenu {
       const use = { equipment: ['장착', `${withObject(def.name)} 장착했습니다`], book: ['사용', '새 무공을 익혔습니다. 무공 창에서 장착하세요'], consumable: ['사용', `${withObject(def.name)} 썼습니다`], scroll: ['사용', ''], material: null }[def.type];
       const { ignoreLevel } = this.world.devShop;
       const usable = def.type === 'scroll' ? this.world.checkScroll(picked.uid) === 'ok' : usableBy(def, player.classId) && (player.level >= def.level || ignoreLevel);
-      const act = () => (def.type === 'scroll' ? this.confirmScroll(def, picked.uid) : this.done(useItem(player, picked.uid, ignoreLevel), use![1]));
+      const act = () => (def.type === 'scroll' ? this.confirmScroll(def, picked.uid) : def.type === 'consumable' && !def.restore ? this.confirmReset(picked.uid) : this.done(useItem(player, picked.uid, ignoreLevel), use![1]));
       info.push(...this.itemHead(def), ...this.details(def, picked), h('div', { class: 'actions' }, h('p', { class: 'dim' }, def.keep ? `보유 ${picked.count.toLocaleString()}개, 팔 수 없는 아이템` : `보유 ${picked.count.toLocaleString()}개, 판매가 ${sellPrice(def).toLocaleString()}냥`),
         this.levelNote(def), this.potionPick(def),
         h('div', { class: 'row' }, use && h('button', { id: 'use', class: 'main', disabled: !usable, onClick: act }, use[0]), !def.keep && h('button', { id: 'sell', onClick: () => this.confirmSell(picked) }, '판매')),
@@ -545,7 +615,7 @@ export class GameMenu {
 
   /** 소모품을 자동으로 마실 물약으로 정한다. */
   private potionPick(def: ItemDef): HTMLElement | null {
-    if (def.type !== 'consumable') return null;
+    if (def.type !== 'consumable' || !def.restore) return null;
     const { potions } = this.world;
     const { stat } = def.restore;
     const chosen = potions.config[stat].item === def.id;

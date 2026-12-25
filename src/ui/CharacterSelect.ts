@@ -3,7 +3,7 @@ import type { UiKey } from '../assets/manifest/ui';
 import { CLASSES, CLASS_IDS, isPlayable, type ClassId } from '../data/classes';
 import { STAT_LABEL, combatPower, formatStat, type Stats } from '../data/stats';
 import { zoneDef } from '../data/zones';
-import { MAX_CHARACTERS, type CharacterInfo, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
+import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
 import { iconUrl } from './icons';
 import { h } from './menu/dom';
 import './select.css';
@@ -14,6 +14,9 @@ const NAME_FAIL: Record<Exclude<CreateResult, { ok: true }>['reason'], string> =
 };
 /** 지우기 전에 직접 입력해야 하는 말 */
 const DELETE_WORD = '삭제';
+const REVERT_WORD = '되돌리기';
+/** 새 체계의 끝에 해당하는 옛 레벨. 이보다 높던 캐릭터만 기본 능력치가 준다 */
+const OLD_TOP_LEVEL = 100;
 const SHOWN_STATS: (keyof Stats)[] = ['maxHp', 'maxMp', 'attack', 'defense', 'critChance', 'evasion'];
 const BAD_STATUS = {
   missing: '기록이 없습니다', broken: '기록이 상해 읽을 수 없습니다. 기록은 지우지 않고 그대로 두었습니다',
@@ -36,7 +39,7 @@ export class CharacterSelect {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly roster: Roster,
-    private readonly news: { imported: ImportResult; notice?: string },
+    private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string },
     private readonly onStart: (id: string) => void,
   ) {
     this.root.id = 'select';
@@ -106,6 +109,17 @@ export class CharacterSelect {
     } else if (roster.canRestoreLegacy) {
       add('restorable', '이전 버전의 궁수 기록이 남아 있어 되살릴 수 있습니다.', false, h('button', { id: 'restore', onClick: () => { news.imported = roster.restoreLegacy(); this.picked = roster.last; this.making = null; this.refresh(); } }, '궁수 되살리기'));
     }
+    const done = news.converted.filter((c) => c.result === 'done');
+    const failed = news.converted.filter((c) => c.result === 'failed');
+    if (done.length > 0) {
+      add('converted', `최고 레벨이 1,000으로 늘어 레벨을 새 기준으로 옮겼습니다: ${done.map((c) => `${c.name} ${c.from} → ${c.to}`).join(', ')}. 장비와 소지품은 그대로이며, 레벨만큼의 스텟 포인트를 캐릭터 창에서 투자할 수 있습니다. 옮기기 전의 기록도 보관합니다.`, true);
+    }
+    const capped = done.filter((c) => c.from > OLD_TOP_LEVEL);
+    if (capped.length > 0) add('capped', `${capped.map((c) => c.name).join(', ')}: 새 최고 레벨을 넘는 기록이라 1,000레벨로 맞췄습니다. 기본 능력치가 줄었습니다.`);
+    if (failed.length > 0) {
+      add('convert-failed', `${failed.map((c) => c.name).join(', ')}: 새 레벨로 옮기지 못했습니다. 원래 기록은 그대로 있습니다. 브라우저의 저장 공간을 확인해 주세요.`, false,
+        h('button', { id: 'convert-retry', onClick: () => { news.converted = roster.convertLevels(); this.refresh(); } }, '다시 옮기기'));
+    }
     if (!roster.persistent) add('volatile', '이 브라우저가 저장을 막고 있어, 게임을 닫으면 캐릭터와 진행 상황이 사라집니다.');
     return out;
   }
@@ -129,8 +143,9 @@ export class CharacterSelect {
   private detail(c: CharacterInfo): HTMLElement {
     const cls = c.classId && CLASSES[c.classId];
     const remove = h('button', { id: 'delete', class: 'danger', onClick: () => this.askDelete(c) }, '삭제');
+    const revert = c.originalLevel !== null && h('button', { id: 'revert', onClick: () => this.askRevert(c) }, '옮기기 전으로');
     if (!cls?.playable || !c.stats) {
-      return h('div', { class: 'card' }, h('div', { class: 'detail' }, h('div', { class: 'facts' }, h('h2', {}, c.name), h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]))), h('div', { class: 'actions' }, remove));
+      return h('div', { class: 'card' }, h('div', { class: 'detail' }, h('div', { class: 'facts' }, h('h2', {}, c.name), h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]))), h('div', { class: 'actions' }, remove, revert));
     }
     const { stats } = c;
     return h('div', { class: 'card' },
@@ -138,10 +153,10 @@ export class CharacterSelect {
         h('div', { class: 'facts' },
           h('h2', { id: 'picked-name' }, c.name), h('p', { style: `color:${cls.look.color}` }, `Lv.${c.level} ${cls.name}`),
           c.status === 'recovered' && h('p', { class: 'warn' }, '마지막 기록이 상해 바로 전 기록으로 시작합니다'),
-          this.statList(stats, [['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`]]),
+          this.statList(stats, [['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`], ...(c.points > 0 ? [['남은 스텟 포인트', c.points.toLocaleString()] as [string, string]] : [])]),
           h('p', { class: 'dim' }, `있는 곳  ${zoneDef(c.zone).name}`),
           c.savedAt > 0 && h('p', { class: 'dim' }, `마지막 저장  ${new Date(c.savedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}`))),
-      h('div', { class: 'actions' }, remove, h('button', { id: 'rename', onClick: () => this.askName(c) }, '이름 바꾸기'), h('button', { id: 'start', class: 'main', onClick: () => this.start(c.id) }, '게임 시작')));
+      h('div', { class: 'actions' }, remove, revert, h('button', { id: 'rename', onClick: () => this.askName(c) }, '이름 바꾸기'), h('button', { id: 'start', class: 'main', onClick: () => this.start(c.id) }, '게임 시작')));
   }
 
   private statList(stats: Stats, extra: [string, string][] = []): HTMLElement {
@@ -237,6 +252,15 @@ export class CharacterSelect {
     this.prompt('이름 바꾸기', [h('p', { class: 'dim' }, '한글, 영문, 숫자로 2~10자')], c.name, '바꾸기', (text) => {
       const result = this.roster.rename(c.id, text);
       return result === 'ok' ? null : NAME_FAIL[result];
+    });
+  }
+
+  private askRevert(c: CharacterInfo): void {
+    this.prompt('레벨을 옮기기 전으로 되돌리기', [
+      h('p', {}, `보관해 둔 옛 ${c.originalLevel}레벨의 기록에서 다시 옮깁니다.`), h('p', { class: 'warn' }, '레벨을 옮긴 뒤에 얻은 경험치, 아이템, 골드, 스텟 투자는 사라집니다.'), h('p', { class: 'dim' }, `되돌리려면 아래에 '${REVERT_WORD}'라고 입력하세요.`),
+    ], '', '되돌리기', (text) => {
+      if (text !== REVERT_WORD) return `'${REVERT_WORD}'라고 정확히 입력해야 합니다`;
+      return this.roster.revertToOriginal(c.id) ? null : NAME_FAIL.storage;
     });
   }
 

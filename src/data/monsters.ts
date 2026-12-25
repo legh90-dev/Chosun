@@ -1,3 +1,7 @@
+import { attributeBonus, earnedPoints, recommend } from './attributes';
+import type { ClassId } from './classes';
+import { MAX_LEVEL, fromOldLevel, monsterExp } from './levels';
+
 export type MonsterType =
   // 작은 동물의 숲
   | 'rabbit' | 'hen' | 'rat' | 'pig' | 'goat' | 'fightingCock' | 'blackGoat'
@@ -81,22 +85,45 @@ export interface MonsterDef {
   gold: [min: number, max: number];
 }
 
-/** 같은 레벨의 주인공과 겨룰 때를 기준으로 한 능력치. rate로 몬스터의 개성을 정한다 */
-function power(level: number, rate: { hp?: number; attack?: number; defense?: number; reward?: number }) {
+/** 받는 위협이 이 배율까지 서서히 오른다. 옛 1레벨에서는 1배, full부터는 most배 */
+const THREAT = { most: 2, full: 25 };
+/** 몬스터의 세기를 맞출 때 기준으로 삼는 직업. 추천 비율로 투자했다고 본다 */
+const REFERENCE: ClassId[] = ['archer', 'swordsman'];
+/** 스텟을 투자한 캐릭터가 투자하지 않은 캐릭터보다 강한 정도. 몬스터를 그만큼 키워 균형을 맞춘다 */
+function growth(level: number): { offense: number; defense: number; hp: number } {
+  // 장비와 무공을 갖춘 캐릭터의 흔한 값: 치명타 30%, 공격속도 +20%, 피해의 35%가 무공
+  const [crit, haste, skill] = [0.3, 0.2, 0.35];
+  const sum = { offense: 0, defense: 0, hp: 0 };
+  for (const id of REFERENCE) {
+    const { rate, add } = attributeBonus(id, recommend(id, earnedPoints(level)));
+    sum.offense += (1 + rate.attack) * (1 + add.comboChance * 0.6) * ((1 + haste + add.attackSpeed) / (1 + haste))
+      * ((1 + (crit + add.critChance) * (0.6 + add.critDamage)) / (1 + crit * 0.6)) * (1 + skill * add.skillDamage);
+    sum.defense += 1 + rate.defense;
+    sum.hp += 1 + rate.maxHp;
+  }
+  const n = REFERENCE.length;
+  return { offense: sum.offense / n, defense: sum.defense / n, hp: sum.hp / n };
+}
+
+/** 같은 레벨의 주인공과 겨룰 때를 기준으로 한 능력치. rate로 몬스터의 개성을 정한다. old는 옛 레벨이다 */
+function power(old: number, rate: { hp?: number; attack?: number; defense?: number; reward?: number }) {
   const { hp = 1, attack = 1, defense = 1, reward = hp } = rate;
-  const n = level - 1;
-  const def = Math.max(0, level - 4) * 0.9;
+  const n = old - 1;
+  const def = Math.max(0, old - 4) * 0.9;
   const heroAttack = 16 + 3.6 * n - def;
   const heroDefense = 2 + 1.3 * n;
   const heroHp = 100 + 20 * n;
-  const exp = (2.6 + 1.25 * level) * Math.pow(1.045, level);
-  const gold = (3 + level * 0.9) * reward;
+  // 옛 한 레벨이 지금의 열 레벨이므로 그 가운데에 둔다.
+  const level = Math.min(MAX_LEVEL, fromOldLevel(old) + 4);
+  const grown = growth(level);
+  const threat = 1 + (THREAT.most - 1) * Math.min(1, old / THREAT.full);
+  const gold = (3 + old * 0.9) * reward;
   return {
     level,
-    maxHp: Math.round(heroAttack * (2 + level * 0.055) * hp),
-    attack: Math.round((heroDefense + heroHp * 0.055) * attack),
-    defense: Math.round(def * defense),
-    exp: Math.round(exp * reward),
+    maxHp: Math.round(heroAttack * (2 + old * 0.055) * hp * grown.offense),
+    attack: Math.round((heroDefense * grown.defense + heroHp * 0.055 * grown.hp) * attack * threat),
+    defense: Math.round(def * defense * grown.offense),
+    exp: Math.round(monsterExp(level) * reward),
     gold: [Math.round(gold * 0.65), Math.round(gold * 1.35)] as [number, number],
   };
 }
@@ -270,8 +297,8 @@ export const MONSTERS: Record<MonsterType, MonsterDef> = {
 /** 준보스와 보스를 상대할 때의 위험도. 레벨 차이로 정한다 */
 export function dangerOf(playerLevel: number, type: MonsterType): { label: string; deadly: boolean } {
   const over = MONSTERS[type].level - playerLevel;
-  const label = over <= -8 ? '낮음' : over <= -2 ? '보통' : over <= 4 ? '높음' : '매우 높음';
-  return { label, deadly: over > -2 };
+  const label = over <= -80 ? '낮음' : over <= -20 ? '보통' : over <= 40 ? '높음' : '매우 높음';
+  return { label, deadly: over > -20 };
 }
 
 /** 스폰 지점이 주인공과 이보다 가까우면 재등장을 미룬다 */
@@ -281,8 +308,8 @@ export const AWAKE_DISTANCE = 20;
 export const MONSTER_RESPAWN_SEC = 14;
 
 /** 레벨 차이가 이보다 크면 전투 효율이 달라진다 */
-const GAP_OVER = 5;
-const GAP_UNDER = 12;
+const GAP_OVER = 50;
+const GAP_UNDER = 120;
 /**
  * 레벨 차이에 따른 배율. 너무 강한 몬스터에게는 피해가 줄고 더 아프게 맞으며, 너무 약한 몬스터에게서는 경험치가 준다.
  * 사냥터에 들어가는 것은 막지 않는다.
@@ -290,5 +317,5 @@ const GAP_UNDER = 12;
 export function levelFactor(playerLevel: number, monsterLevel: number): { dealt: number; taken: number; exp: number } {
   const over = Math.max(0, monsterLevel - playerLevel - GAP_OVER);
   const under = Math.max(0, playerLevel - monsterLevel - GAP_UNDER);
-  return { dealt: Math.max(0.3, 1 - over * 0.05), taken: Math.min(1.6, 1 + over * 0.04), exp: Math.max(0.1, 1 - under * 0.06) };
+  return { dealt: Math.max(0.3, 1 - over * 0.005), taken: Math.min(1.6, 1 + over * 0.004), exp: Math.max(0.1, 1 - under * 0.006) };
 }

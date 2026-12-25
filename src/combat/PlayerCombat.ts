@@ -67,7 +67,7 @@ export function trySkill(player: Player, monsters: readonly Monster[], map: Coll
       speed: skill.effect.speed,
       range: skill.range,
       radius: skill.effect.radius,
-      attack: player.stats.attack * skill.damageRate,
+      attack: player.stats.attack * skill.damageRate * (1 + player.stats.skillDamage),
       pierce: true,
     }),
   };

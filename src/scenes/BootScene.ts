@@ -25,9 +25,10 @@ export class BootScene extends Phaser.Scene {
     const account = new Account(new LocalAccounts(), storage);
     const roster = new Roster(storage);
     const imported = roster.importLegacy();
+    const converted = roster.convertLevels();
     await Promise.all([account.restore(), loadEssentials(this, show)]);
     loadTimes.assets = performance.now() - start;
-    const data: SelectSceneData = { account, roster, imported };
+    const data: SelectSceneData = { account, roster, imported, converted };
     this.scene.start('Select', data);
   }
 }

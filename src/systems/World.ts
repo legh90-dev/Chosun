@@ -1,6 +1,6 @@
 import { DASH_TIME, Player } from '../characters/Player';
 import { AutoHunt } from '../combat/AutoHunt';
-import { rollDamage } from '../combat/damage';
+import { MIN_HURT_SHARE, rollDamage } from '../combat/damage';
 import { Melee, type SlashEvent } from '../combat/Melee';
 import { aim, tryBasicAttack, trySkill } from '../combat/PlayerCombat';
 import { SkillSystem, type Cast, type CastResult, type SkillEvent } from '../combat/SkillSystem';
@@ -412,7 +412,7 @@ export class World {
     const distance = target ? Math.max(0, dist(player.pos, target.pos) - target.radius - player.radius - LUNGE_GAP) : 1.5;
     player.beginDash(dir, distance, effect.evade, { ...dir });
     player.beginAttack(dir, true);
-    this.melee.add({ source: 'skill', dir, reach: effect.reach, arc: effect.arc, attack: player.stats.attack * damageRate, maxTargets: effect.targets, splashRate: 0.7, windup: DASH_TIME, heavy: true });
+    this.melee.add({ source: 'skill', dir, reach: effect.reach, arc: effect.arc, attack: player.stats.attack * damageRate * (1 + player.stats.skillDamage), maxTargets: effect.targets, splashRate: 0.7, windup: DASH_TIME, heavy: true });
   }
 
   private updateShots(dt: number): void {
@@ -430,7 +430,7 @@ export class World {
   /** source가 basic일 때만 무기의 특수 효과가 일어난다. 효과가 준 피해는 빗나가지 않고 다른 효과를 부르지 않는다. */
   private damageMonster(m: Monster, attack: number, dir: Vec2, source: 'basic' | 'skill' | 'effect', cast?: Cast): void {
     if (!m.alive) return;
-    const { accuracy, critChance, penetration } = this.player.stats;
+    const { accuracy, critChance, critDamage, comboChance, penetration } = this.player.stats;
     if (source !== 'effect' && this.misses(accuracy - m.def.evasion)) {
       this.events.push({ type: 'miss', target: 'monster', pos: { ...m.pos } });
       return;
@@ -438,7 +438,7 @@ export class World {
     const crit = source !== 'effect' && this.rand() < critChance;
     // 저주에 걸렸거나 상대가 훨씬 강하면 피해가 준다.
     const weaken = (1 - (this.player.curse?.rate ?? 0)) * levelFactor(this.player.level, m.def.level).dealt;
-    const power = attack * (crit ? PLAYER.critRate : 1);
+    const power = attack * (crit ? critDamage : 1);
     // 방어가 아무리 두꺼워도 공격력의 일부는 들어간다. 레벨이 모자란다고 전혀 싸울 수 없는 적은 없다
     const amount = Math.max(1, Math.round(Math.max(power * MIN_DAMAGE_SHARE, rollDamage(power, m.def.defense * (1 - penetration), this.rand)) * weaken));
     const died = m.takeDamage(amount, dir, this.map.collision);
@@ -450,6 +450,8 @@ export class World {
     }
     if (cast) this.skills.onHit(cast, m);
     if (died) this.onMonsterDeath(m);
+    // 연속 공격은 이미 맞은 적을 한 번 더 친다. 이어서 또 일어나지는 않는다.
+    else if (source !== 'effect' && comboChance > 0 && this.rand() < comboChance) this.damageMonster(m, attack * PLAYER.comboRate, dir, 'effect');
     if (source === 'basic') this.weaponEffects.onBasicHit(m, crit, dir);
   }
 
@@ -485,7 +487,7 @@ export class World {
       this.events.push({ type: 'miss', target: 'player', pos: { ...player.pos } });
       return;
     }
-    const full = Math.round(rollDamage(attack, player.stats.defense, this.rand) * (by ? levelFactor(player.level, by.def.level).taken : 1));
+    const full = Math.round(Math.max(attack * MIN_HURT_SHARE, rollDamage(attack, player.stats.defense, this.rand)) * (by ? levelFactor(player.level, by.def.level).taken : 1));
     const absorbed = player.absorb(full);
     if (absorbed > 0) this.events.push({ type: 'absorb', amount: absorbed });
     const amount = full - absorbed;
@@ -516,7 +518,7 @@ export class World {
   private collect(drop: Drop): void {
     const { player } = this;
     // 모든 전투 경험치는 여기로 들어오므로 배율도 여기서 한 번만 곱한다.
-    const amount = drop.kind === 'exp' ? drop.amount * this.expRates.final : drop.amount;
+    const amount = drop.kind === 'exp' ? Math.round(drop.amount * this.expRates.final) : drop.amount;
     this.events.push({ type: 'pickup', kind: drop.kind, amount, itemId: drop.itemId, from: drop.source });
     if (drop.kind === 'item') {
       player.inventory.add(drop.itemId, drop.amount);

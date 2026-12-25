@@ -1,7 +1,9 @@
 import { classDef, type ClassId } from '../data/classes';
-import { PLAYER, expToNext } from '../data/player';
+import { attributeBonus, earnedPoints, noAttributes, spentPoints, type Attributes } from '../data/attributes';
+import { MAX_LEVEL, expToNext } from '../data/levels';
+import { PLAYER } from '../data/player';
 import type { Ailments, Poison } from '../data/monsters';
-import { MAX_EVASION, MAX_PENETRATION, STAT_KEYS, type Stats } from '../data/stats';
+import { ATTRIBUTE_LIMIT, MAX_EVASION, MAX_PENETRATION, STAT_KEYS, type Stats } from '../data/stats';
 import type { CollisionMap } from '../systems/CollisionMap';
 import type { Vec2 } from '../systems/math';
 import type { Actor, ActorAnim } from './Actor';
@@ -17,6 +19,8 @@ export class Player implements Actor {
   level = 1;
   exp = 0;
   gold = 0;
+  /** 스텟마다 투자한 포인트. 남은 포인트는 레벨에서 구하므로 따로 기억하지 않는다 */
+  attributes: Attributes = noAttributes();
   readonly inventory = new Inventory();
   readonly skills = new SkillBook();
   /** 물약을 다시 마실 수 있을 때까지 남은 시간(초). 자동 사용이 지킨다 */
@@ -88,26 +92,46 @@ export class Player implements Actor {
     return classDef(this.classId).stats(this.level);
   }
 
-  /** 레벨, 장비, 패시브 무공이 바뀐 뒤 최종 능력치를 다시 계산한다. */
+  /** 아직 투자하지 않은 스텟 포인트 */
+  get pointsLeft(): number {
+    return earnedPoints(this.level) - spentPoints(this.attributes);
+  }
+
+  /** 레벨, 장비, 패시브 무공, 스텟이 바뀐 뒤 최종 능력치를 다시 계산한다. */
   refreshStats(): void {
+    this.stats = this.computeStats();
+    this.hp = Math.min(this.hp, this.stats.maxHp);
+    this.mp = Math.min(this.mp, this.stats.maxMp);
+  }
+
+  /** 스텟을 이렇게 투자했을 때의 최종 능력치. 투자 화면의 미리 보기도 이것을 쓴다. */
+  computeStats(attributes: Readonly<Attributes> = this.attributes): Stats {
     const base = this.baseStats;
     const bonus = this.inventory.bonus();
     const { add, rate } = this.skills.passiveBonus();
     for (const k of STAT_KEYS) {
       base[k] = (base[k] + (bonus[k] ?? 0) + (add[k] ?? 0)) * (1 + (rate[k] ?? 0));
     }
+    const grown = attributeBonus(this.classId, attributes);
+    for (const [k, v] of Object.entries(grown.rate) as [keyof typeof grown.rate, number][]) base[k] *= 1 + v;
+    for (const [k, v] of Object.entries(grown.add) as [keyof typeof grown.add, number][]) {
+      const limit = k in ATTRIBUTE_LIMIT ? ATTRIBUTE_LIMIT[k as keyof typeof ATTRIBUTE_LIMIT] : Infinity;
+      base[k] = Math.max(base[k], Math.min(limit, base[k] + v));
+    }
+    base.maxHp = Math.round(base.maxHp);
+    base.maxMp = Math.round(base.maxMp);
     base.penetration = Math.min(MAX_PENETRATION, base.penetration);
     base.evasion = Math.min(MAX_EVASION, base.evasion);
-    this.stats = base;
-    this.hp = Math.min(this.hp, base.maxHp);
-    this.mp = Math.min(this.mp, base.maxMp);
+    return base;
   }
 
   /** 몬스터의 공격에 딸린 해로운 상태를 건다. 겹치지 않고 새로 걸린 것으로 바뀐다. */
   afflict(attack: number, { poison, slow, curse }: Ailments): void {
-    if (poison) this.addPoison(attack, poison);
-    if (slow) this.slow = { rate: slow.rate, left: slow.sec };
-    if (curse) this.curse = { rate: curse.rate, left: curse.sec };
+    // 저항은 독의 피해와, 둔화와 저주의 시간을 줄인다.
+    const taken = 1 - this.stats.resist;
+    if (poison) this.addPoison(attack * taken, poison);
+    if (slow) this.slow = { rate: slow.rate, left: slow.sec * taken };
+    if (curse) this.curse = { rate: curse.rate, left: curse.sec * taken };
   }
 
   private clearAilments(): void {
@@ -141,7 +165,7 @@ export class Player implements Actor {
   /** 최대치의 rate만큼 채우고 실제로 찬 양을 돌려준다. */
   restore(stat: 'hp' | 'mp', rate: number): number {
     const max = stat === 'hp' ? this.maxHp : this.stats.maxMp;
-    const amount = Math.min(max - this[stat], max * rate);
+    const amount = Math.min(max - this[stat], max * rate * (stat === 'hp' ? 1 + this.stats.healing : 1));
     this[stat] += amount;
     return Math.round(amount);
   }
@@ -224,7 +248,7 @@ export class Player implements Actor {
 
   private regenerate(dt: number): void {
     const rate = this.sinceHit >= PLAYER.outOfCombatDelay ? PLAYER.hpRegenRateOutOfCombat : PLAYER.hpRegenRate;
-    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * rate * dt);
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * rate * (1 + this.stats.healing) * dt);
     this.mp = Math.min(this.stats.maxMp, this.mp + this.stats.mpRegen * dt);
   }
 
@@ -265,10 +289,12 @@ export class Player implements Actor {
   gainExp(amount: number): number {
     const before = this.level;
     this.exp += amount;
-    while (this.exp >= expToNext(this.level)) {
+    while (this.level < MAX_LEVEL && this.exp >= expToNext(this.level)) {
       this.exp -= expToNext(this.level);
       this.level++;
     }
+    // 끝에 이르면 더 쌓아 두지 않는다.
+    if (this.level >= MAX_LEVEL) this.exp = 0;
     if (this.level > before) {
       this.refreshStats();
       this.hp = this.maxHp;

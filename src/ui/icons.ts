@@ -18,7 +18,7 @@ const ITEM_ICON: Record<string, UiKey | undefined> = {
   softFur: 'itFur', feather: 'itFeather', wakoTag: 'itWakoTag', foxBead: 'itFoxBead', deathScroll: 'itDeathScroll',
   uForestBow: 'itUniqueBow', uGhostwoodBow: 'itUniqueBow', uHellBow: 'itUniqueBow',
   uForestSword: 'itUniqueSword', uGhostwoodSword: 'itUniqueSword', uHellSword: 'itUniqueSword', flameSword: 'itFlameSword', whiteTigerSword: 'itTigerSword',
-  hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2',
+  hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2', resetPill: 'itFoxBead',
   flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };
 export function itemIcon(def: ItemDef): UiKey {

@@ -111,7 +111,7 @@ const FLOWERS = { tuft: 55, flower: 31, bush: 14 };
  */
 export const ZONES: readonly ZoneDef[] = [
   {
-    id: 'forest', name: '작은 동물의 숲', level: [1, 10],
+    id: 'forest', name: '작은 동물의 숲', level: [1, 100],
     description: '햇살이 드는 숲과 풀밭. 토끼와 닭, 염소 같은 작은 짐승이 논밭을 망친다.',
     monsters: [
       { type: 'rabbit', weight: 6, depth: [0, 0.45] },
@@ -136,7 +136,7 @@ export const ZONES: readonly ZoneDef[] = [
     },    look: { tint: 0xffffff, ambient: 'leaves', sound: 'birds', map: ['#8fb35c', '#dcc08a', '#4fb0d4', '#567a3c'] },
   },
   {
-    id: 'field', name: '산짐승의 들판', level: [11, 20],
+    id: 'field', name: '산짐승의 들판', level: [101, 200],
     description: '산자락까지 트인 넓은 초원. 멧돼지와 황소가 땅을 울리며 돌진한다.',
     monsters: [
       { type: 'dhole', weight: 6, depth: [0, 0.45] },
@@ -164,7 +164,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0xfff4dc, ambient: 'leaves', sound: 'plain', map: ['#a8ad5c', '#d8bd86', '#5fb0c4', '#6b7a3c'] },
   },
   {
-    id: 'valley', name: '중소형 맹수의 계곡', level: [21, 30],
+    id: 'valley', name: '중소형 맹수의 계곡', level: [201, 300],
     description: '바위산 사이로 안개가 고인 계곡. 날랜 맹수가 바위 뒤에 숨어 기습한다.',
     monsters: [
       { type: 'fox', weight: 6, depth: [0, 0.45] },
@@ -191,7 +191,7 @@ export const ZONES: readonly ZoneDef[] = [
     },    look: { tint: 0xc4dcd8, ambient: 'mist', sound: 'gorge', map: ['#6f9a80', '#b9b48c', '#4a9db4', '#3f6652'], veil: { color: 0xbfd8d8, alpha: 0.07 } },
   },
   {
-    id: 'blackwood', name: '대형 맹수의 검은 숲', level: [31, 40],
+    id: 'blackwood', name: '대형 맹수의 검은 숲', level: [301, 400],
     description: '한낮에도 빛이 들지 않는 험한 산. 포효 소리에 발이 굳는다.',
     monsters: [
       { type: 'wolf', weight: 6, depth: [0, 0.45] },
@@ -217,7 +217,7 @@ export const ZONES: readonly ZoneDef[] = [
     },    look: { tint: 0x8d93b4, ambient: 'fireflies', sound: 'night', map: ['#4a5a4c', '#8d7f66', '#3d6a7c', '#2c3a30'] },
   },
   {
-    id: 'stronghold', name: '산적과 도적의 산채', level: [41, 50],
+    id: 'stronghold', name: '산적과 도적의 산채', level: [401, 500],
     description: '목책과 감시탑을 두른 산속 소굴. 칼과 화살이 함께 날아든다.',
     monsters: [
       { type: 'bandit', weight: 6, depth: [0, 0.6] },
@@ -255,7 +255,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0xe8d2b8, ambient: 'ash', sound: 'camp', map: ['#857a52', '#c9a878', '#5c8f9c', '#4f5a36'] },
   },
   {
-    id: 'coast', name: '왜구와 해안의 침략자', level: [51, 60],
+    id: 'coast', name: '왜구와 해안의 침략자', level: [501, 600],
     description: '불탄 어촌과 폐항구. 바다를 건너온 왜구가 마을을 짓밟고 침략 거점을 세웠다.',
     monsters: [
       { type: 'wakoSoldier', weight: 6, depth: [0, 0.7] },
@@ -292,7 +292,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0xe4e6ea, ambient: 'ash', sound: 'sea', map: ['#b0a678', '#dcc79a', '#3f87ac', '#55704a'] },
   },
   {
-    id: 'graves', name: '원혼의 묘역', level: [61, 70],
+    id: 'graves', name: '원혼의 묘역', level: [601, 700],
     description: '돌보는 이 없는 무덤이 끝없이 이어진 묘역. 이름 잃은 원혼이 밤마다 운다.',
     monsters: [
       { type: 'wraith', weight: 6, depth: [0, 0.45] },
@@ -323,7 +323,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0xa9adc8, ambient: 'souls', sound: 'grave', map: ['#5f6652', '#9b8f78', '#3d6a7c', '#3d4438'], veil: { color: 0x1c2450, alpha: 0.16 } },
   },
   {
-    id: 'wraithvale', name: '망령의 계곡', level: [71, 80],
+    id: 'wraithvale', name: '망령의 계곡', level: [701, 800],
     description: '독기 서린 물이 흐르는 깊은 골짜기. 범에게 먹힌 창귀와 망령이 길을 잃게 만든다.',
     monsters: [
       { type: 'shade', weight: 6, depth: [0, 0.45] },
@@ -351,7 +351,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0x9cc0ae, ambient: 'mist', sound: 'gorge', map: ['#4c6a56', '#8f9474', '#3f8f6a', '#2f4a3a'], veil: { color: 0x1a4038, alpha: 0.18 } },
   },
   {
-    id: 'ghostwood', name: '귀곡의 숲', level: [81, 90],
+    id: 'ghostwood', name: '귀곡의 숲', level: [801, 900],
     description: '붉은 부적이 나부끼는 귀신 숲. 도깨비가 장난을 걸고 구미호가 사람을 홀린다.',
     monsters: [
       { type: 'dokkaebi', weight: 6, depth: [0, 0.45] },
@@ -381,7 +381,7 @@ export const ZONES: readonly ZoneDef[] = [
     look: { tint: 0xb48aa8, ambient: 'souls', sound: 'whisper', map: ['#54465a', '#8f7768', '#3d6a7c', '#3a2c40'], veil: { color: 0x38103c, alpha: 0.18 }, redMoon: true },
   },
   {
-    id: 'hellgate', name: '지옥문과 사령의 전당', level: [91, 100],
+    id: 'hellgate', name: '지옥문과 사령의 전당', level: [901, 1000],
     description: '무너진 사찰 너머로 지옥문이 열렸다. 저승의 군세가 붉은 달 아래 모여든다.',
     monsters: [
       { type: 'specter', weight: 6, depth: [0, 0.55] },
@@ -429,7 +429,7 @@ export const levelGap = ({ level: [min, max] }: ZoneDef, level: number): number 
 export const openZones = (level: number): ZoneDef[] => ZONES.filter((z) => level >= z.level[0]);
 
 /** 이보다 많이 모자라면 한 번 더 강하게 알린다 */
-const FAR_BELOW = 15;
+const FAR_BELOW = 150;
 /** 추천 레벨을 벗어난 사냥터에 대한 안내. 알맞으면 null. 안내만 할 뿐 입장은 막지 않는다 */
 export function zoneAdvice(zone: ZoneDef, level: number): { text: string; danger: boolean } | null {
   const gap = levelGap(zone, level);

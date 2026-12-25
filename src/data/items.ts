@@ -2,6 +2,7 @@ import { CLASSES, type ClassId, type GearKind } from './classes';
 import type { SkillId } from './skills';
 import { SKILLS, SKILL_IDS } from './skills';
 import { withObject } from '../systems/text';
+import { fromOldLevel } from './levels';
 import type { Stats } from './stats';
 import type { WeaponEffectId } from './weaponEffects';
 import { ZONES, type ZoneId } from './zones';
@@ -59,7 +60,8 @@ export interface EquipmentItem extends BaseItem {
   enhancementBonus: number;
 }
 export interface BookItem extends BaseItem { type: 'book'; skill: SkillId }
-export interface ConsumableItem extends BaseItem { type: 'consumable'; restore: { stat: 'hp' | 'mp'; rate: number } }
+/** restore가 없는 것은 투자한 스텟을 되돌리는 약이다(actions.ts의 resetAttributes) */
+export interface ConsumableItem extends BaseItem { type: 'consumable'; restore: { stat: 'hp' | 'mp'; rate: number } | null }
 export interface MaterialItem extends BaseItem { type: 'material' }
 /** zone에서만 쓸 수 있고, 그곳의 boss를 불러낸다 */
 export interface ScrollItem extends BaseItem { type: 'scroll'; zone: ZoneId; boss: MonsterType }
@@ -67,8 +69,9 @@ export type ItemDef = EquipmentItem | BookItem | ConsumableItem | MaterialItem |
 export type ItemType = ItemDef['type'];
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', scroll: '주문서', material: '재료' };
 
+/** level은 옛 레벨로 적는다(data/levels.ts) */
 const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
-  id, type: 'equipment', slot, grade, level, price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
+  id, type: 'equipment', slot, grade, level: fromOldLevel(level), price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
   appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, enhancementBonus: 0.05, ...more,
 });
 
@@ -137,7 +140,8 @@ const EQUIPMENT: EquipmentItem[] = [
   gear('uHellBow', 'weapon', 'unique', 100, 900000, '명부의 심판', { attack: 196, critChance: 0.15, attackSpeed: 0.13, penetration: 0.08 }, '원귀의 군주가 지옥문을 열 때 쓰던 활.', { unique: true, appearanceId: 'tigerBow', weaponEffect: 'tigerFang' }),
 ];
 
-/** 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
+/** 옛 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
+/** level은 옛 레벨. 요구 레벨은 gear가 바꾼다 */
 const TIERS = [
   { id: 't2', level: 12, name: '도깨비골', price: 900 }, { id: 't3', level: 22, name: '안개골', price: 3200 },
   { id: 't4', level: 32, name: '흑림', price: 8500 }, { id: 't5', level: 42, name: '산사', price: 18000 },
@@ -258,14 +262,20 @@ const BOOKS: BookItem[] = SKILL_IDS.map((skill) => ({
   name: `${SKILLS[skill].skillName} 비법서`, description: `펼쳐 읽으면 ${withObject(SKILLS[skill].skillName)} 영구히 익힌다.`,
 }));
 
+/** 스텟 초기화 아이템 */
+export const RESET_ITEM = 'resetPill';
 const potion = (id: string, stat: 'hp' | 'mp', rate: number, level: number, price: number, name: string, description: string): ConsumableItem => ({
   id, type: 'consumable', grade: level > 1 ? 'uncommon' : 'common', level, price, name, maxStack: 999, restore: { stat, rate }, description: `${description} 최대 ${stat.toUpperCase()}의 ${Math.round(rate * 100)}%를 채운다.`,
 });
 const CONSUMABLES: ConsumableItem[] = [
   potion('hpPotion', 'hp', 0.4, 1, 12, 'HP 회복약', '약초를 달인 탕약.'),
   potion('mpPotion', 'mp', 0.5, 1, 14, 'MP 회복약', '솔잎과 이슬로 빚었다.'),
-  potion('hpPotion2', 'hp', 0.7, 20, 60, '산삼탕', '깊은 산의 삼을 오래 고았다.'),
-  potion('mpPotion2', 'mp', 0.85, 20, 66, '백화 청명주', '백 가지 꽃으로 빚은 맑은 술.'),
+  potion('hpPotion2', 'hp', 0.7, 191, 60, '산삼탕', '깊은 산의 삼을 오래 고았다.'),
+  potion('mpPotion2', 'mp', 0.85, 191, 66, '백화 청명주', '백 가지 꽃으로 빚은 맑은 술.'),
+  {
+    id: RESET_ITEM, type: 'consumable', grade: 'rare', level: 1, price: 20000, name: '환골탈태단', maxStack: 999, restore: null,
+    description: '몸의 기운을 처음으로 되돌리는 단약. 투자한 스텟 포인트를 모두 돌려받는다.',
+  },
 ];
 const material = (id: string, grade: Grade, price: number, name: string, description: string, keep = false): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description, keep, maxStack: 9999 });
 const MATERIALS: MaterialItem[] = [
@@ -289,7 +299,7 @@ const MATERIALS: MaterialItem[] = [
 /** 사냥터마다 한 가지씩, 그곳의 보스와 이어진 주문서 */
 export const scrollId = (zone: ZoneId): string => `scroll_${zone}`;
 const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
-  id: scrollId(z.id), type: 'scroll', maxStack: 99, grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
+  id: scrollId(z.id), type: 'scroll', maxStack: 99, grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 12, keep: true, zone: z.id, boss: z.lord.type,
   name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
 }));
 

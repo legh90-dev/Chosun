@@ -69,7 +69,7 @@ describe('경험치 배율', () => {
     const w = new World(createZoneMap('forest'), () => 0.5, Date.now, { authority: rate === null ? GUEST : { can: (p) => p === 'expMultiplier' }, storage: memory({ [ADMIN_KEY]: '{"expRate":100}' }) });
     if (rate !== null) expect(w.admin.setExpRate(rate)).toBe(true);
     const { player } = w;
-    player.level = 100;
+    player.level = 990;
     player.refreshStats();
     const m = new Monster(type, { x: player.pos.x + 1, y: player.pos.y });
     w.monsters = [m];

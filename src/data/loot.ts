@@ -119,10 +119,10 @@ export function gearPool(type: MonsterType, grade: Grade): EquipmentItem[] {
   const { level } = MONSTERS[type];
   const graded = [...ITEMS.values()].filter((i): i is EquipmentItem => i.type === 'equipment' && usableBy(i, 'archer') && !i.unique && i.weaponEffect === null && i.grade === grade);
   // 그 등급의 장비가 모두 너무 높으면 가장 낮은 것을 준다.
-  const reach = Math.max(level + 4, Math.min(...graded.map((i) => i.level)));
+  const reach = Math.max(level + 40, Math.min(...graded.map((i) => i.level)));
   const all = graded.filter((i) => i.level <= reach);
   const top = Math.max(...all.map((i) => i.level));
-  return all.filter((i) => i.level > Math.min(level, top) - 11);
+  return all.filter((i) => i.level > Math.min(level, top) - 110);
 }
 const POOLS = new Map<string, EquipmentItem[]>();
 function pool(type: MonsterType, grade: Grade): EquipmentItem[] {
