@@ -3,6 +3,7 @@
  *   npm run balance -- exp [archer|swordsman]     레벨마다의 사냥 속도와 1~1,000레벨의 성장 시간
  *   npm run balance -- builds <직업> <레벨,레벨>   투자 방식 비교
  *   npm run balance -- boss <직업> <레벨,레벨>     준보스, 보스와 일대일
+ *   npm run balance -- climb <직업> <시작,끝>     실제로 경험치를 쌓아 레벨을 올리는 데 걸리는 시간
  * 장비는 그 레벨에 낄 수 있는 희귀 등급, 무공 숙련도는 레벨에 맞춘 값, 자동 물약은 HP와 MP 모두 켠 상태로 본다.
  */
 import { RECOMMENDED, earnedPoints, noAttributes, recommend, type AttributeKey, type Attributes } from '../../src/data/attributes';
@@ -178,6 +179,27 @@ function main([mode, who = 'archer', levels = '300,955']: string[]): void {
         show(level, name, f(a.win * 100, 0), f(a.sec), f(a.potions), f(b.win * 100, 0), f(b.sec), f(b.potions));
       }
     }
-  } else throw new Error('exp, builds, boss 가운데 하나를 고르세요');
+  } else if (mode === 'climb') {
+    // 경험치를 실제로 쌓아 레벨을 올린다. 열 레벨마다 그 레벨의 장비와 투자로 갈아입힌다.
+    const [from, to] = list;
+    let [level, exp, sec, deaths] = [from, 0, 0, 0];
+    while (level < to) {
+      const world = hero(classId, level, RECOMMENDED[classId], level);
+      const { player } = world;
+      player.exp = exp;
+      world.toggleAutoHunt();
+      const until = Math.min(to, level + 10);
+      for (; player.level < until; sec += STEP) {
+        world.update(STEP, { move: { x: 0, y: 0 }, attack: false, skill: false });
+        world.drainEvents();
+        if (player.alive) continue;
+        deaths++;
+        world.revivePlayer();
+        if (!world.autoHunt.enabled) world.toggleAutoHunt();
+      }
+      [level, exp] = [player.level, player.exp];
+    }
+    show(classId, `${from}~${to}`, `${f(sec / 3600, 2)}시간`, `사망 ${deaths}`);
+  } else throw new Error('exp, builds, boss, climb 가운데 하나를 고르세요');
 }
 if (process.argv[2]) main(process.argv.slice(2));

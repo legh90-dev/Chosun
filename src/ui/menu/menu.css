@@ -160,4 +160,5 @@
 #menu .attr .mark { margin-left: 8px; font-size: 13px; vertical-align: 1px; }
 #menu .attr .row { gap: 5px; margin-top: 6px; }
 #menu .attr small.dim { font-size: 13.5px; }
-#menu .attr .line small:last-child { white-space: nowrap; }
+#menu .attr .line:nth-child(2) { flex-wrap: wrap; gap: 0 10px; }
+#menu .attr .line small:last-child { white-space: nowrap; margin-left: auto; }

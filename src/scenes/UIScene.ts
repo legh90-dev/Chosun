@@ -398,7 +398,7 @@ export class UIScene extends Phaser.Scene {
     this.gold.setPosition(cx - 224, barY);
     this.status.setPosition(cx + 28, barY);
     this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
-    this.points.setPosition(cx + 72, barY - 34);
+    this.points.setPosition(cx + 72, barY - 22);
     this.zoneName.setPosition(width - 116, 138);
     this.expRate.setPosition(width - 116, 163);
     this.bossBar.setPosition(cx, 152);

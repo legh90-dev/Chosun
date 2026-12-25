@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin', 'scroll', 'dev', 'newzones', 'density', 'exp', 'entry', 'characters', 'swordsman', 'potion', 'bag300', 'motion', 'screens8'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin', 'scroll', 'dev', 'newzones', 'density', 'exp', 'entry', 'characters', 'swordsman', 'potion', 'bag300', 'motion', 'screens8', 'level1000'];
 const part = process.argv[2];
 
 if (!part) {
@@ -35,6 +35,8 @@ if (!PARTS.includes(part)) throw new Error(`알 수 없는 묶음: ${part}`);
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const OUT = 'test-output';
+/** v0.8.0까지의 기록이 옮겨질 레벨. 게임 코드와 따로 문서(docs/level-1000.md)의 공식대로 계산한다 */
+const converted = ({ level, exp }) => Math.min(1000, (level - 1) * 10 + 1 + Math.floor((exp / Math.round(40 * 1.35 ** (Math.min(level, 12) - 1) * 1.13 ** Math.max(0, level - 12))) * 10));
 mkdirSync(OUT, { recursive: true });
 
 let failed = 0;
@@ -450,7 +452,7 @@ try {
       const { world } = window.__game.scene.getScene('Game');
       const { player } = world;
       const m = world.spawner.initial()[0];
-      player.level = 60;
+      player.level = 591;
       player.exp = 0;
       m.pos = { x: player.pos.x + 1, y: player.pos.y };
       world.monsters = [m];
@@ -565,18 +567,18 @@ try {
     await pc.screenshot({ path: `${OUT}/62-pick-pc.png` });
 
     // 레벨보다 높은 장비를 미리 사 두기
-    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 11; player.gold = 1e6; player.refreshStats(); });
+    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 101; player.gold = 1e6; player.refreshStats(); });
     await pc.locator('#menu [data-id="tab-shop"]').click();
     const offer = pc.locator('#menu [data-id="offer-f:t3_weapon_common"]');
     await offer.click();
     await pc.screenshot({ path: `${OUT}/63-shop-level.png` });
-    check('구매 전에 착용 가능 레벨과 모자란 레벨을 보여 준다', (await pc.locator('#menu [data-id="need-level"]').textContent()).includes('22') && (await pc.locator('#menu [data-id="level-note"]').textContent()).includes('11레벨'));
+    check('구매 전에 착용 가능 레벨과 모자란 레벨을 보여 준다', (await pc.locator('#menu [data-id="need-level"]').textContent()).includes('211') && (await pc.locator('#menu [data-id="level-note"]').textContent()).includes('110레벨'));
     await pc.locator('#menu [data-id="buy"]').click();
     await pc.locator('#menu [data-id="ok"]').click();
     await pc.locator('#menu [data-id="tab-bag"]').click();
     await cell('t3_weapon_common').click();
     check('사 둔 장비는 가방에 있지만 장착 단추가 잠겨 있다', await pc.locator('#menu [data-id="use"]').isDisabled());
-    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 22; player.refreshStats(); });
+    await pc.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 211; player.refreshStats(); });
     await pc.waitForTimeout(500);
     await pc.locator('#menu [data-id="use"]').click();
     check('레벨이 되면 장착할 수 있다', await pc.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.equipped.weapon?.itemId === 't3_weapon_common'));
@@ -613,7 +615,7 @@ try {
     await click('tab-shop');
     await click('offer-f:bow1');
     check('골드가 모자라면 구매 단추가 잠긴다', await id('buy').isDisabled());
-    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.gold = 500; player.level = 3; player.refreshStats(); });
+    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.gold = 500; player.level = 21; player.refreshStats(); });
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/22-shop.png` });
     const p0 = await progress(page);
@@ -676,7 +678,7 @@ try {
     const a = await savedData(page);
     const p3 = await progress(page);
     const same = (k) => JSON.stringify(p3[k]) === JSON.stringify(p2[k]);
-    check('새로고침해도 골드, 가방, 무공 칸, 상점 상품과 갱신 시각이 그대로다', ['level', 'gold', 'slots', 'shop', 'nextRefresh'].every(same) && a.version === 4, JSON.stringify(['level', 'gold', 'slots', 'shop', 'nextRefresh'].filter((k) => !same(k))));
+    check('새로고침해도 골드, 가방, 무공 칸, 상점 상품과 갱신 시각이 그대로다', ['level', 'gold', 'slots', 'shop', 'nextRefresh'].every(same) && a.version === 5, JSON.stringify(['level', 'gold', 'slots', 'shop', 'nextRefresh'].filter((k) => !same(k))));
     check('새로고침해도 장비와 숙련도가 그대로다', p3.equipped.weapon[0] === 'bow1' && p3.attack === p0.attack + 3 && p3.skills.heavyShot[2] === cast.mastery);
 
     // 자동사냥이 무공을 쓰고 기본 공격으로 돌아온다
@@ -706,13 +708,14 @@ try {
       return out;
     };
     const old = await boot('{"level":4,"exp":3,"gold":88}');
-    check('버전이 없는 옛 기록도 이어서 불러온다', old.level === 4 && old.gold === 88);
+    check('버전이 없는 옛 기록도 이어서 불러온다', old.level === 31 && old.gold === 88);
     check('망가진 기록이면 새로 시작한다', (await boot('{"level":')).level === 1);
   }
   /** 규칙 쪽 상태를 시험에 맞게 바꾼다. 화면은 게임이 스스로 갱신한다 */
+  /** level은 옛 레벨(1~100)로 적는다 */
   const setLevel = (page, level) => page.evaluate((lv) => {
     const { player } = window.__game.scene.getScene('Game').world;
-    player.level = lv; player.refreshStats(); player.hp = player.maxHp; player.mp = player.stats.maxMp;
+    player.level = (lv - 1) * 10 + 1; player.refreshStats(); player.hp = player.maxHp; player.mp = player.stats.maxMp;
   }, level);
   const arrived = (page, zone) => page.waitForFunction((z) => { const g = window.__game.scene.getScene('Game'); return !g.traveling && g.world.zone.id === z; }, zone, { timeout: 15000 }).then(() => true, () => false);
   const expText = (page) => page.evaluate(() => { const t = window.__game.scene.getScene('UI').expRate; return t.visible && t.alpha === 1 ? t.text : ''; });
@@ -732,7 +735,7 @@ try {
         world.monsters = [];
         world.drops = [];
         world.bosses.active = null;
-        player.level = 50; player.exp = 0; player.hp = player.maxHp;
+        player.level = 500; player.exp = 0; player.hp = player.maxHp;
         const m = world.spawner.initial()[0];
         const boss = type === 'rabbit' ? m : (world.summonBoss(type), world.bosses.active);
         boss.pos = { x: player.pos.x + 1, y: player.pos.y };
@@ -787,7 +790,7 @@ try {
     await frame(page);
     const g10 = await gains();
     check('이벤트가 끝나면 개발자 배율 10배만 남는다', times(g10, 10) && (await expText(page)) === 'EXP ×10.0', list(g10));
-    check('재는 동안 레벨이 오르지 않아 값이 정확하다', await page.evaluate(() => window.__game.scene.getScene('Game').world.player.level === 50));
+    check('재는 동안 레벨이 오르지 않아 값이 정확하다', await page.evaluate(() => window.__game.scene.getScene('Game').world.player.level === 500));
     await page.reload();
     await enterGame(page);
     await frame(page);
@@ -848,19 +851,22 @@ try {
       return { text, enabled, ok };
     };
     const a = await go(1, 'hellgate', '95-entry-lv1.png');
-    check('레벨 1이 91~100 사냥터에 들어간다', a.enabled && a.ok && /현재 레벨\s*1/.test(a.text) && a.text.includes('91~100') && a.text.includes('크게 낮은'));
-    const b = await go(25, 'blackwood', '96-entry-lv25.png');
-    check('레벨 25가 31~40 사냥터에 안내를 보고 들어간다', b.enabled && b.ok && b.text.includes('6 모자람') && b.text.includes('높은 전투 난이도에 주의'));
+    check('레벨 1이 901~1,000 사냥터에 들어간다', a.enabled && a.ok && /현재 레벨\s*1/.test(a.text) && a.text.includes('901~1000') && a.text.includes('크게 낮은'));
+    const b = await go(241, 'blackwood', '96-entry-lv25.png');
+    check('레벨 241이 301~400 사냥터에 안내를 보고 들어간다', b.enabled && b.ok && b.text.includes('60 모자람') && b.text.includes('높은 전투 난이도에 주의'));
     const danger = await page.evaluate(() => {
       const { world } = window.__game.scene.getScene('Game');
+      // 포인트를 하나도 쓰지 않은 맨몸으로는 60레벨 높은 사냥터가 버겁다. 받은 만큼 투자하고 들어간다.
+      Object.assign(world.player.attributes, { agi: 300, str: 150, vit: 150, kill: 120 });
+      world.player.refreshStats();
       world.toggleAutoHunt();
       return world.autoHunt.enabled;
     });
     const hunted = await page.waitForFunction(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.player.alive) { world.revivePlayer(); window.__game.scene.getScene('UI').death.hide(); } if (!world.autoHunt.enabled) world.toggleAutoHunt(); return world.progress.blackwood.kills >= 3; }, null, { timeout: 50000 }).then(() => true, () => false);
     await page.screenshot({ path: `${OUT}/97-entry-hunt.png` });
     check('들어간 뒤 자동사냥으로 그곳의 몬스터를 잡는다', danger && hunted);
-    const c = await go(80, 'forest', '98-entry-high.png');
-    check('높은 레벨도 낮은 사냥터에 들어가고 경험치가 준다고 알려 준다', c.ok && c.text.includes('70 넘음') && c.text.includes('줄어든 경험치'));
+    const c = await go(800, 'forest', '98-entry-high.png');
+    check('높은 레벨도 낮은 사냥터에 들어가고 경험치가 준다고 알려 준다', c.ok && c.text.includes('700 넘음') && c.text.includes('줄어든 경험치'));
     await page.evaluate(() => window.__game.scene.getScene('Game').world.toggleAutoHunt());
     check('그곳에서도 자동사냥이 이어진다', await page.waitForFunction(() => window.__game.scene.getScene('Game').world.progress.forest.kills >= 3, null, { timeout: 30000 }).then(() => true, () => false));
 
@@ -873,7 +879,7 @@ try {
     const kept = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, (q) => q.addInitScript((t) => { if (!localStorage.getItem('seen')) { localStorage.setItem('chosun-rpg-save', t); localStorage.setItem('seen', '1'); } }, text));
     const old = JSON.parse(text);
     const now = await kept.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); const { player } = world; return { level: player.level, gold: player.gold, items: player.inventory.items.length, weapon: player.inventory.equipped.weapon?.itemId, zone: world.zone.id, rate: world.expRates.final, slots: [...player.skills.slots] }; });
-    check('0.7.0의 기록이 레벨, 골드, 장비, 무공, 사냥터까지 이어진다', now.level === old.level && now.gold === old.gold && now.items === old.inventory.length && now.weapon === old.equipped.weapon.itemId && now.zone === old.zone && now.rate === 1 && JSON.stringify(now.slots) === JSON.stringify(old.slots), JSON.stringify(now));
+    check('0.7.0의 기록이 레벨, 골드, 장비, 무공, 사냥터까지 이어진다', now.level === converted(old) && now.gold === old.gold && now.items === old.inventory.length && now.weapon === old.equipped.weapon.itemId && now.zone === old.zone && now.rate === 1 && JSON.stringify(now.slots) === JSON.stringify(old.slots), JSON.stringify(now));
   }
   if (part === 'zones') {
     // --- 사냥터: 선택 창과 이정표로 이동하고, 성장과 소지품이 그대로인지 본다 ---
@@ -888,7 +894,7 @@ try {
     check('레벨에 맞는 사냥터에 추천 표시가 붙는다', /추천/.test(await id('zone-forest').innerText()) && /현재/.test(await id('zone-forest').innerText()));
     await click('zone-stronghold');
     const text = await info();
-    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['41~50', '현재 레벨', '40 모자람', '주의하세요', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '얻을 수 있는 아이템'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
+    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['401~500', '현재 레벨', '400 모자람', '주의하세요', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '얻을 수 있는 아이템'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
     check('레벨이 모자라도 안내만 하고 이동 단추는 열려 있다', (await id('zone-advice').isVisible()) && await id('travel').isEnabled());
     await page.screenshot({ path: `${OUT}/40-zones.png` });
 
@@ -1064,7 +1070,7 @@ try {
     await page.locator('#menu [data-id="dev-search"]').pressSequentially('심판');
     check('이름으로 찾으며, 글자가 단축키로 눌리지 않는다', (await n()) === 1 && all > 500 && (await id('dev-uHellBow').isVisible()), `${all}개 중 ${await n()}개`);
     await click('dev-uHellBow');
-    check('레벨이 모자라면 바로 착용이 잠기고 까닭을 알려 준다', (await id('dev-wear').isDisabled()) && (await id('dev-block').innerText()).includes('100'));
+    check('레벨이 모자라면 바로 착용이 잠기고 까닭을 알려 준다', (await id('dev-wear').isDisabled()) && (await id('dev-block').innerText()).includes('991'));
     await click('dev-bypass');
     await click('dev-wear');
     await page.screenshot({ path: `${OUT}/74-dev-shop.png` });
@@ -1141,13 +1147,15 @@ try {
     const old = JSON.parse(text);
     const v6 = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, (p) => p.addInitScript((t) => { if (!localStorage.getItem('chosun-rpg-save')) localStorage.setItem('chosun-rpg-save', t); }, text));
     const now = await v6.evaluate(() => { const { world: w } = window.__game.scene.getScene('Game'); const { player: p } = w; return { level: p.level, gold: p.gold, items: p.inventory.items.map((i) => [i.itemId, i.count]), weapon: p.inventory.equipped.weapon?.itemId ?? null, zone: w.zone.id, field: w.progress.field }; });
-    check('0.6.0의 기록을 이어 받고 이름이 바뀐 사냥터로 옮긴다', now.level === old.level && now.gold === old.gold && JSON.stringify(now.items) === JSON.stringify(old.inventory.map((i) => [i.itemId, i.count])) && now.weapon === (old.equipped.weapon?.itemId ?? null) && now.zone === 'stronghold' && now.field.kills === old.progress.village.kills, JSON.stringify([now.level, now.gold, now.weapon, now.zone]));
+    check('0.6.0의 기록을 이어 받고 이름이 바뀐 사냥터로 옮긴다', now.level === converted(old) && now.gold === old.gold && JSON.stringify(now.items) === JSON.stringify(old.inventory.map((i) => [i.itemId, i.count])) && now.weapon === (old.equipped.weapon?.itemId ?? null) && now.zone === 'stronghold' && now.field.kills === old.progress.village.kills, JSON.stringify([now.level, now.gold, now.weapon, now.zone]));
   }
   if (part === 'density') {
     // --- 밀집도: 자동사냥이 이동만 하지 않고 계속 싸우는지 실제 화면에서 본다 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
     for (const [zone, level] of [['forest', 12], ['coast', 62]]) {
       await setLevel(page, level);
+      // 받은 포인트를 추천 비율대로 투자한 캐릭터로 잰다
+      await page.evaluate(() => { const { player: p } = window.__game.scene.getScene('Game').world; const n = (p.level - 1) * 3; Object.assign(p.attributes, { agi: Math.floor(n * 0.4), str: Math.floor(n * 0.2), vit: Math.floor(n * 0.2), kill: Math.floor(n * 0.15) }); p.refreshStats(); p.hp = p.maxHp; });
       await page.evaluate(async (z) => { const g = window.__game.scene.getScene('Game'); if (g.world.zone.id !== z) await g.travel(z); }, zone);
       const r = await page.evaluate(async () => {
         const { world: w } = window.__game.scene.getScene('Game');
@@ -1329,7 +1337,7 @@ try {
     });
     const old = JSON.parse(text);
     const a = await read();
-    check('0.4.0의 레벨, 골드, 장비, 가방을 이어 받는다', a.level === old.level && a.gold === old.gold && a.weapon === 'bow3' && JSON.stringify(a.items) === JSON.stringify(old.inventory.map((i) => [i.itemId, i.count])), `Lv ${a.level}, ${a.gold}냥, ${a.weapon}`);
+    check('0.4.0의 레벨, 골드, 장비, 가방을 이어 받는다', a.level === converted(old) && a.gold === old.gold && a.weapon === 'bow3' && JSON.stringify(a.items) === JSON.stringify(old.inventory.map((i) => [i.itemId, i.count])), `Lv ${a.level}, ${a.gold}냥, ${a.weapon}`);
     check('0.4.0의 숙련도를 잃지 않는다', a.mastery.join() === '12.5,32.5,72.5,52.5', a.mastery.join());
     check('심안과 나한기공은 패시브 칸으로 옮겨진다', a.active.join() === 'heavyShot,,' && a.passive.filter(Boolean).join() === 'insight,arhat', `${a.active} / ${a.passive}`);
     check('없던 항목은 안전한 기본값이다', a.zone === 'forest' && a.config.bossPriority && a.config.bossRetreat && a.config.huntingRadius === 50);
@@ -1339,7 +1347,7 @@ try {
       const { world } = g;
       const { player } = world;
       world.monsters = [];
-      player.level = 40; player.refreshStats();
+      player.level = 391; player.refreshStats();
       player.inventory.add('flameBow', 1); player.inventory.equip(player.inventory.items.find((i) => i.itemId === 'flameBow').uid); player.refreshStats();
       world.autoHunt.config.bossPriority = false; world.autoHunt.config.huntingRadius = 100;
       world.progress.forest.kills = 321; world.progress.field.towardLord = 2;
@@ -1555,13 +1563,130 @@ try {
   const seed = (key, text) => (p) => p.addInitScript(([k, t]) => { if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem(k, t); } }, [key, text]);
   const character = (extra) => JSON.stringify({ version: 4, id: 'cx', name: '시험자', classId: 'archer', level: 1, exp: 0, gold: 0, inventory: [], equipped: {}, zone: 'forest', ...extra });
 
+  if (part === 'level1000') {
+    // --- 0.8.0 기록의 이전, 스텟 투자, 초기화, 최고 레벨 ---
+    const v080 = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/save-0.8.0.json', import.meta.url)), 'utf8'));
+    const all = (p) => p.addInitScript((d) => { if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(d)) localStorage.setItem(k, v); } }, v080);
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, all, null);
+    await page.waitForSelector('#select .stage', { timeout: 20000 });
+    const raw = (key) => page.evaluate((k) => localStorage.getItem(k), key);
+    const ids = ['legacy', 'cloyw55cw'];
+    const olds = Object.fromEntries(ids.map((i) => [i, JSON.parse(v080[`chosun-rpg-char-${i}`])]));
+    const list = await page.locator('#select .list').innerText();
+    check('0.8.0의 궁수와 검객이 새 레벨로 보이고 안내가 나온다', ids.every((i) => list.includes(`Lv.${converted(olds[i])}`)) && (await sel(page, 'converted').innerText()).includes(`48 → ${converted(olds.cloyw55cw)}`), list.replaceAll('\n', ' '));
+    check('변환 전 원본이 글자 그대로 보관된다', (await Promise.all(ids.map((i) => raw(`chosun-rpg-original-${i}`)))).every((t, n) => t === v080[`chosun-rpg-char-${ids[n]}`]));
+    await page.screenshot({ path: `${OUT}/b0-converted.png` });
+    for (const i of ids) {
+      await page.locator(`#select [data-id="char-${i}"]`).click();
+      await sel(page, 'start').click();
+      await inGame(page);
+      await calm(page);
+      const o = olds[i];
+      const n = await me(page);
+      const worn = Object.fromEntries(Object.entries(o.equipped).filter(([, v]) => v).map(([k, v]) => [k, v.itemId]));
+      check(`${o.classId}: 장비, 골드, 무공, 숙련도, 사냥터가 그대로다`, n.level === converted(o) && n.gold === o.gold && JSON.stringify(Object.entries(n.worn).sort()) === JSON.stringify(Object.entries(worn).sort()) && Object.entries(o.skills).every(([k, v]) => !v.isLearned || n.skills[k] === v.mastery) && n.zone === o.zone, `Lv.${n.level}, ${n.gold}냥`);
+      if (i === ids[0]) await toSelect(page);
+    }
+    // 검객으로 스텟에 투자한다
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`);
+    const state = () => page.evaluate(() => { const { player: p } = window.__game.scene.getScene('Game').world; return { left: p.pointsLeft, attributes: { ...p.attributes }, attack: p.stats.attack, maxHp: p.maxHp, level: p.level, pills: p.inventory.countOf('resetPill') }; });
+    const total = (converted(olds.cloyw55cw) - 1) * 3;
+    const ui = () => page.evaluate(() => { const u = window.__game.scene.getScene('UI'); return { badge: u.points.text, level: u.level.text, exp: u.exp.text.text, box: u.points.getBounds(), lv: u.level.getBounds(), bar: u.exp.text.getBounds() }; });
+    check('쓰지 않은 포인트가 캐릭터 단추에 보인다', (await ui()).badge === `+${total.toLocaleString()}`, (await ui()).badge);
+    check('포인트 표시가 다른 글자와 겹치지 않는다', await page.evaluate(() => { const u = window.__game.scene.getScene('UI'); const a = u.points.getBounds(); return u.children.list.filter((o) => o !== u.points && o.type === 'Text' && o.visible && o.text && o.alpha > 0).every((o) => { const b = o.getBounds(); return a.right <= b.left || b.right <= a.left || a.bottom <= b.top + 1 || b.bottom <= a.top + 1; }); }));
+    await page.keyboard.press('c');
+    await id('sheet-attributes').click();
+    const s0 = await state();
+    await id('add1-str').click();
+    await id('add10-str').click();
+    await id('add10-vit').click();
+    await id('sub1-vit').click();
+    check('더하고 빼면 남은 포인트가 바뀌지만, 확정 전에는 능력치가 그대로다', (await id('points-left').innerText()) === (total - 20).toLocaleString() && (await state()).attack === s0.attack && (await id('next-attack').innerText()).includes('→'));
+    await id('plan-cancel').click();
+    check('취소하면 고른 것이 사라진다', (await id('points-left').innerText()) === total.toLocaleString() && await id('plan-ok').isDisabled());
+    await id('max-kill').click();
+    check('최대를 누르면 남은 포인트가 모두 들어가고 더 넣을 수 없다', (await id('points-left').innerText()) === '0' && await id('add1-str').isDisabled());
+    await id('plan-cancel').click();
+    await id('plan-auto').click();
+    await page.screenshot({ path: `${OUT}/b1-attributes-pc.png` });
+    check('설명과 효율이 칸 밖으로 나가지 않는다', await page.evaluate(() => [...document.querySelectorAll('#menu .attr')].every((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('small, b, span, button')].every((x) => { const q = x.getBoundingClientRect(); return q.left >= r.left && q.right <= r.right; }); })));
+    await id('plan-ok').click();
+    await id('ok').click();
+    const s1 = await state();
+    check('추천 배분을 확정하면 공격력과 최대 HP가 오르고 포인트를 모두 쓴다', s1.left === 0 && s1.attack > s0.attack * 1.3 && s1.maxHp > s0.maxHp * 1.2, JSON.stringify([s0.attack, s1.attack, s0.maxHp, s1.maxHp].map(Math.round)));
+    check('다 쓰면 알림이 사라진다', await page.waitForFunction(() => window.__game.scene.getScene('UI').points.text === '', null, { timeout: 5000 }).then(() => true, () => false));
+    const saved = JSON.parse(await raw('chosun-rpg-char-cloyw55cw'));
+    check('확정한 투자는 곧바로 저장된다', saved.version === 5 && JSON.stringify(saved.attributes) === JSON.stringify(s1.attributes));
+    await page.reload();
+    await enterGame(page);
+    check('새로고침해도 투자가 그대로다', JSON.stringify((await state()).attributes) === JSON.stringify(s1.attributes));
+    // 초기화 아이템
+    await calm(page);
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.player.gold = 50000; });
+    await page.keyboard.press('p');
+    await id('shop-goods').click();
+    await id('offer-f:resetPill').click();
+    await id('buy').click();
+    if (await id('ok').count()) await id('ok').click();
+    await page.keyboard.press('i');
+    if (!(await id('item-resetPill').count())) await id('bag-consumable').click();
+    await id('item-resetPill').click();
+    await id('use').click();
+    await page.screenshot({ path: `${OUT}/b2-reset.png` });
+    await id('ok').click();
+    const s2 = await state();
+    check('상점에서 산 환골탈태단을 쓰면 포인트를 모두 돌려받는다', s2.left === (s2.level - 1) * 3 && s2.pills === 0 && Math.abs(s2.attack - s0.attack) < s0.attack * 0.05, JSON.stringify(s2));
+    await page.keyboard.press('Escape');
+    // 최고 레벨
+    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 999; player.exp = 0; player.gainExp(1e9); });
+    await page.waitForTimeout(500);
+    const top = await ui();
+    check('1,000레벨에서 경험치 막대가 최고 레벨로 바뀌고 글자가 넘치지 않는다', top.level === 'Lv.1000' && top.exp.includes('최고 레벨') && top.lv.x >= 0 && top.lv.width < 100, JSON.stringify([top.level, top.exp, top.lv.x, top.lv.width]));
+    await page.screenshot({ path: `${OUT}/b3-max-level.png` });
+    // 원본으로 되돌리기
+    await toSelect(page);
+    await page.locator('#select [data-id="char-cloyw55cw"]').click();
+    await sel(page, 'revert').click();
+    await page.screenshot({ path: `${OUT}/b4-revert.png` });
+    await page.locator('#select .dialog input').fill('되돌리기');
+    await page.locator('#select .dialog button').last().click();
+    await page.waitForTimeout(300);
+    const back = JSON.parse(await raw('chosun-rpg-char-cloyw55cw'));
+    check('원본에서 되돌리면 변환한 직후의 레벨과 골드로 돌아온다', back.level === converted(olds.cloyw55cw) && back.gold === olds.cloyw55cw.gold && (await raw('chosun-rpg-original-cloyw55cw')) === v080['chosun-rpg-char-cloyw55cw'], `Lv.${back.level}, ${back.gold}냥`);
+
+    // 저장 공간이 모자란 기기: 원본을 건드리지 않고 알린다
+    const full = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, async (p) => {
+      await all(p);
+      await p.addInitScript(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith('chosun-rpg-original-')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; });
+    }, null);
+    await full.waitForSelector('#select .stage', { timeout: 20000 });
+    check('원본을 보관할 수 없으면 옮기지 않고 알리며, 기록은 글자 그대로다', (await sel(full, 'convert-failed').isVisible()) && (await full.evaluate(() => localStorage.getItem('chosun-rpg-char-legacy'))) === v080['chosun-rpg-char-legacy']);
+
+    // 휴대폰 크기에서 투자 화면
+    const phone = await open(PROD_URL, { viewport: { width: 780, height: 360 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, all, null);
+    await phone.waitForSelector('#select .stage', { timeout: 20000 });
+    await phone.screenshot({ path: `${OUT}/b5-select-phone.png` });
+    await sel(phone, 'start').tap();
+    await inGame(phone);
+    await calm(phone);
+    await phone.evaluate(() => window.__game.scene.getScene('UI').menu.open('character'));
+    const pid = (name) => phone.locator(`#menu [data-id="${name}"]`);
+    await pid('sheet-attributes').tap();
+    await pid('add10-agi').tap();
+    await phone.screenshot({ path: `${OUT}/b6-attributes-phone.png` });
+    const sizes = await phone.evaluate(() => { const b = [...document.querySelectorAll('#menu .attr button')].map((x) => x.getBoundingClientRect()); const m = document.querySelector('#menu .list'); return { min: Math.min(...b.map((r) => Math.min(r.width, r.height))), over: m.scrollWidth - m.clientWidth }; });
+    await pid('plan-ok').scrollIntoViewIfNeeded();
+    await pid('plan-ok').tap();
+    await pid('ok').tap();
+    check('휴대폰 크기에서도 눌러 투자할 수 있고 가로로 넘치지 않는다', sizes.over <= 1 && sizes.min >= 24 && await phone.evaluate(() => window.__game.scene.getScene('Game').world.player.attributes.agi === 10), JSON.stringify(sizes));
+  }
   if (part === 'characters') {
     // --- 0.7.1 기록 이전, 만들기, 전환, 분리, 삭제 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, seed('chosun-rpg-save', fixture071), null);
     await page.waitForSelector('#select .stage', { timeout: 20000 });
     const old = JSON.parse(fixture071);
     check('0.7.1의 기록이 첫 번째 캐릭터로 저절로 등록된다', (await sel(page, 'imported').count()) === 1 && (await page.locator('#select [data-id^="char-"]').count()) === 1 && (await sel(page, 'picked-name').textContent()) === '궁수');
-    check('선택 화면에 직업, 레벨, 능력치가 보인다', ['Lv.67', '궁수', '공격력', '최대 HP', '7,654,321'].every((t) => true) && /Lv\.67/.test(await page.locator('#select .card').innerText()) && /7,654,321/.test(await page.locator('#select .card').innerText()));
+    check('선택 화면에 직업, 레벨, 능력치가 보인다', ['Lv.662', '궁수', '공격력', '최대 HP', '7,654,321'].every((t) => true) && /Lv\.662/.test(await page.locator('#select .card').innerText()) && /7,654,321/.test(await page.locator('#select .card').innerText()));
     await page.screenshot({ path: `${OUT}/a0-select.png` });
     await sel(page, 'start').click();
     await inGame(page);
@@ -1569,7 +1694,7 @@ try {
     const count = (list) => list.reduce((n, i) => ({ ...n, [i.itemId]: (n[i.itemId] ?? 0) + i.count }), {});
     const all = (o, worn) => Object.entries(worn).reduce((n, [, id]) => ({ ...n, [id]: (n[id] ?? 0) + 1 }), { ...o });
     const sorted = (o) => JSON.stringify(Object.entries(o).sort());
-    check('레벨, 경험치, 골드, 사냥터, 무공, 숙련도가 그대로다', archer.level === old.level && archer.exp === old.exp && archer.gold === old.gold && archer.zone === old.zone && Object.entries(old.skills).every(([k, v]) => !v.isLearned || archer.skills[k] === v.mastery) && JSON.stringify(archer.slots) === JSON.stringify(old.slots) && archer.radius === old.auto.huntingRadius);
+    check('레벨은 새 기준으로 바뀌고 골드, 사냥터, 무공, 숙련도는 그대로다', archer.level === converted(old) && archer.exp > 0 && archer.gold === old.gold && archer.zone === old.zone && Object.entries(old.skills).every(([k, v]) => !v.isLearned || archer.skills[k] === v.mastery) && JSON.stringify(archer.slots) === JSON.stringify(old.slots) && archer.radius === old.auto.huntingRadius);
     check('장비와 가방의 물건이 하나도 줄지 않았다', sorted(all(archer.items, archer.worn)) === sorted(all(count(old.inventory), Object.fromEntries(Object.entries(old.equipped).filter(([, i]) => i).map(([k, i]) => [k, i.itemId])))));
     check('원래 기록은 한 글자도 바뀌지 않았다', await page.evaluate((t) => localStorage.getItem('chosun-rpg-save') === t, fixture071));
 
@@ -1637,7 +1762,7 @@ try {
     check('확인하면 그 캐릭터만 지워지고 자리가 난다', (await page.locator('#select [data-id^="char-"]').count()) === 4 && await sel(page, 'new').isEnabled() && !(await page.locator('#select .list').innerText()).includes('여벌2'));
     await page.reload();
     await page.waitForSelector('#select .stage', { timeout: 20000 });
-    check('지운 결과가 재접속 뒤에도 유지되고 나머지는 남는다', (await page.locator('#select [data-id^="char-"]').count()) === 4 && /Lv\.67/.test(await page.locator('#select .list').innerText()));
+    check('지운 결과가 재접속 뒤에도 유지되고 나머지는 남는다', (await page.locator('#select [data-id^="char-"]').count()) === 4 && /Lv\.662/.test(await page.locator('#select .list').innerText()));
     await page.context().close();
   }
   if (part === 'swordsman') {
@@ -1662,7 +1787,7 @@ try {
     await page.evaluate(() => {
       const { world: w } = window.__game.scene.getScene('Game');
       const p = w.player;
-      p.level = 40; p.refreshStats(); p.hp = p.maxHp; p.mp = p.stats.maxMp;
+      p.level = 391; p.refreshStats(); p.hp = p.maxHp; p.mp = p.stats.maxMp;
       ['flash', 'chainBlade', 'crescent'].forEach((id, i) => { p.skills.learn(id); p.skills.equip(id, i); });
     });
     for (const k of ['1', '2', '3', '4']) { await page.keyboard.press(k, { delay: 60 }); await page.waitForTimeout(900); }
@@ -1672,7 +1797,7 @@ try {
     const looks = await page.evaluate(async () => {
       const g = window.__game.scene.getScene('Game');
       const p = g.world.player;
-      p.level = 100; p.refreshStats();
+      p.level = 991; p.refreshStats();
       const out = [];
       for (const id of ['longsword1', 't3_sword_rare', 't5_sword_hero', 'tigerFangSword', 'whiteTigerSword']) { if (p.inventory.add(id)) out.push(id); }
       return out;
