@@ -1,6 +1,6 @@
-/** 맵 데이터에서 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
+/** 맵 데이터에서 사냥터의 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
 import { GROUND_CHUNK as K, groundChunkKey } from '/src/assets/manifest/environment.ts';
-import { createForestMap } from '/src/data/forestMap.ts';
+import { createZoneMap } from '/src/data/gameMap.ts';
 import { ellipse, lerp, mix3, poly, rng, smooth, stroke, vol, sin, cos, PI, abs, max, min } from './paint.js';
 
 const W = K.width * K.columns, H = K.height * K.rows;
@@ -13,13 +13,26 @@ function noise(x, y) {
 }
 const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1 + 5) * 0.3 + noise(x * 4.3 + 3, y * 4.3 + 17) * 0.15;
 
-export async function build() {
-  const map = createForestMap(), S = map.size;
+/**
+ * 사냥터별 색. grass는 어두운 풀과 밝은 풀, dry는 마른 풀, shadow는 그늘진 풀, path는 길의 어두운 색과 밝은 색,
+ * water는 얕은 물과 깊은 물, blade는 풀잎의 색, leaf는 바닥에 흩어진 잎이나 재의 색과 수다.
+ * paving이면 길을 돌로 깔고, light는 전체 밝기다.
+ */
+const PALETTES = {
+  forest: { grass: [[52, 72, 34], [98, 112, 46]], dry: [128, 116, 60], shadow: [32, 50, 30], path: [[98, 76, 48], [158, 128, 84]], water: [[74, 96, 78], [22, 58, 70]], blade: [[44, 62, 26], [150, 160, 74]], leaf: null, light: 1 },
+  village: { grass: [[78, 74, 40], [124, 114, 58]], dry: [150, 126, 78], shadow: [52, 50, 34], path: [[108, 84, 58], [172, 142, 102]], water: [[74, 96, 78], [22, 58, 70]], blade: [[76, 70, 34], [176, 158, 88]], leaf: [['#4c4640', '#6e655a', '#8a7a62'], 2600], light: 0.97 },
+  valley: { grass: [[36, 74, 56], [78, 118, 76]], dry: [112, 128, 92], shadow: [22, 46, 44], path: [[92, 88, 66], [150, 146, 112]], water: [[70, 116, 104], [14, 66, 82]], blade: [[30, 66, 46], [128, 172, 112]], leaf: null, light: 0.98 },
+  blackwood: { grass: [[34, 42, 38], [62, 74, 56]], dry: [84, 80, 66], shadow: [18, 24, 28], path: [[62, 52, 48], [112, 98, 82]], water: [[50, 72, 78], [12, 34, 48]], blade: [[28, 38, 34], [104, 118, 86]], leaf: [['#2c2830', '#4a3a3c', '#5d4a3a'], 5200], light: 0.9 },
+  temple: { grass: [[72, 66, 44], [112, 100, 58]], dry: [138, 112, 74], shadow: [46, 40, 36], path: [[112, 106, 98], [168, 160, 146]], water: [[74, 96, 78], [22, 58, 70]], blade: [[66, 58, 32], [158, 138, 78]], leaf: [['#2a2422', '#5a4a40', '#8c4a2a'], 3600], light: 0.96, paving: true },
+};
+
+export async function build(zone) {
+  const map = createZoneMap(zone), S = map.size, T = PALETTES[zone];
   const mask = (types) => { const m = Float32Array.from(map.ground, (t) => (types.includes(t) ? 1 : 0)); return (x, y) => { // 타일 중심 사이를 보간해 매끈한 경계를 만든다
     x = max(0, min(S - 1.001, x - 0.5)); y = max(0, min(S - 1.001, y - 0.5)); const i = x | 0, j = y | 0, fx = x - i, fy = y - j;
     return lerp(lerp(m[j * S + i], m[j * S + i + 1], fx), lerp(m[(j + 1) * S + i], m[(j + 1) * S + i + 1], fx), fy); }; };
   // 물은 다리 아래로도 흐르고, 길은 다리에서 끊기지 않는다
-  const water = mask(['water', 'bridge']), path = mask(['path', 'bridge']);
+  const water = mask(['water', 'bridge', 'ford']), path = mask(['path', 'bridge', 'ford']);
   const big = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = big.getContext('2d');
   const img = g.createImageData(W, H), px = img.data;
   const build3 = map.props.filter((p) => p.type === 'pavilion' || p.type === 'ruin');
@@ -30,20 +43,23 @@ export async function build() {
     px[o + 3] = 255;
     if (out > 3.5) { px[o] = 9; px[o + 1] = 15; px[o + 2] = 13; continue; }
     const n1 = fbm(gx * 0.32, gy * 0.32), n2 = fbm(gx * 1.4 + 40, gy * 1.4), fine = noise(i * 0.42, j * 0.8), wob = (n2 - 0.5) * 0.75;
-    let c = mix3([52, 72, 34], [98, 112, 46], sstep(0.3, 0.7, n1)); c = mix3(c, [128, 116, 60], sstep(0.56, 0.78, n2) * 0.5); c = mix3(c, [32, 50, 30], sstep(0.5, 0.25, fbm(gx * 0.7 + 90, gy * 0.7)) * 0.65);
+    let c = mix3(T.grass[0], T.grass[1], sstep(0.3, 0.7, n1)); c = mix3(c, T.dry, sstep(0.56, 0.78, n2) * 0.5); c = mix3(c, T.shadow, sstep(0.5, 0.25, fbm(gx * 0.7 + 90, gy * 0.7)) * 0.65);
     let shade = 0.84 + fine * 0.32;
     const w = water(gx + wob, gy + wob * 0.6), p = path(gx + wob * 0.9, gy - wob * 0.7);
     for (const b of build3) { const d = max(abs(gx - b.tx - 0.5), abs(gy - b.ty - 0.5)); c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
-    if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3([98, 76, 48], [158, 128, 84], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); c = mix3(c, [66, 56, 34], sstep(0.16, 0.36, p) * (1 - e) * 0.6); if (p > 0.6) shade *= 1 - 0.1 * abs(sin(gx * 9 + n1 * 14)); }
+    if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3(T.path[0], T.path[1], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); if (T.paving && p > 0.5) { // 어긋나게 깐 네모난 박석
+      const v = gy * 1.25, row = Math.floor(v), u = gx * 1.25 + (row & 1) * 0.5, col = Math.floor(u), jx = min(u - col, 1 - u + col), jy = min(v - row, 1 - v + row), gap = min(jx, jy), tone = noise(col * 7.3 + 11, row * 5.1 + 3), lost = noise(col * 3.7 + 50, row * 4.9 + 70);
+      if (lost > 0.24) { c = mix3(c, T.path[1], 0.25 + tone * 0.35); shade *= 0.84 + tone * 0.3; if (gap < 0.05) { c = mix3(c, [52, 48, 36], 0.75); } else if (gap < 0.09) shade *= 1.1; } else c = mix3(c, T.grass[0], 0.55);
+    } c = mix3(c, [66, 56, 34], sstep(0.16, 0.36, p) * (1 - e) * 0.6); if (p > 0.6 && !T.paving) shade *= 1 - 0.1 * abs(sin(gx * 9 + n1 * 14)); }
     if (w > 0.1) {
       c = mix3(c, [70, 58, 40], sstep(0.14, 0.42, w));
       if (w > 0.46) {
         const d = sstep(0.46, 0.98, w), rip = noise(i * 0.045 + n2 * 3, j * 0.17 + n1 * 5);
-        c = mix3([74, 96, 78], [22, 58, 70], d); c = mix3(c, [134, 186, 186], sstep(0.68, 0.84, rip) * 0.42); c = mix3(c, [210, 226, 212], sstep(0.535, 0.47, w) * sstep(0.35, 0.65, noise(i * 0.12, j * 0.2)) * 0.75);
+        c = mix3(T.water[0], T.water[1], d); c = mix3(c, [134, 186, 186], sstep(0.68, 0.84, rip) * 0.42); c = mix3(c, [210, 226, 212], sstep(0.535, 0.47, w) * sstep(0.35, 0.65, noise(i * 0.12, j * 0.2)) * 0.75);
         shade = 0.92 + fine * 0.14;
       }
     }
-    const f = sstep(3.3, -0.6, out) * shade * (0.86 + n1 * 0.3);
+    const f = sstep(3.3, -0.6, out) * shade * (0.86 + n1 * 0.3) * T.light;
     px[o] = c[0] * f + 9 * (1 - f); px[o + 1] = c[1] * f + 15 * (1 - f); px[o + 2] = c[2] * f + 13 * (1 - f);
   }
   g.putImageData(img, 0, 0);
@@ -54,24 +70,27 @@ export async function build() {
   // 물체 아래 깔리는 부드러운 그늘
   for (const p of map.props) {
     if (p.type === 'rail') continue;
-    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220 }[p.type] ?? 36;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, pagoda: 84, well: 62, tomb: 66 }[p.type] ?? 36;
     g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
   }
   // 풀잎
-  for (let i = 0; i < 90000; i++) {
+  for (let i = 0; i < 290000; i++) {
     const x = r() * S, y = r() * S; if (water(x, y) > 0.2 || path(x, y) > 0.34) continue;
-    const [sx, sy] = I(x, y), base = dab(x, y), k = base / 100, t = r(), c = mix3([44, 62, 26], [150, 160, 74], t * t).map((v) => v * (0.45 + k * 0.6));
+    const [sx, sy] = I(x, y), base = dab(x, y), k = base / 100, t = r(), c = mix3(T.blade[0], T.blade[1], t * t).map((v) => v * (0.45 + k * 0.6));
     const l = 3 + r() * 6; g.strokeStyle = `rgba(${c.map((v) => v | 0)},.75)`; g.lineWidth = 0.8 + r() * 0.7; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(sx + 1, sy - l * 0.6, sx + (r() - 0.3) * 4, sy - l); g.stroke();
   }
   // 낙엽
   for (const p of map.props) if (p.type === 'maple') for (let i = 0; i < 46; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 2, x = p.tx + 0.5 + cos(a) * d, y = p.ty + 0.5 + sin(a) * d; if (water(x, y) > 0.4) continue; const [sx, sy] = I(x, y); g.fillStyle = ['#b9552a', '#d98a3c', '#8c3320'][(r() * 3) | 0]; g.fill(ellipse(sx, sy, 2.4, 1.2, r() * 3)); }
+  // 바람에 흩어진 재와 마른 잎
+  if (T.leaf) for (let i = 0; i < T.leaf[1]; i++) { const x = r() * S, y = r() * S; if (water(x, y) > 0.2) continue; const [sx, sy] = I(x, y); g.fillStyle = T.leaf[0][(r() * 3) | 0]; g.globalAlpha = 0.8; g.fill(ellipse(sx, sy, 1.6 + r() * 1.6, 1 + r() * 0.5, r() * 3)); g.globalAlpha = 1; }
   // 길의 자갈과 물가의 돌
   const pebble = (x, y, s) => { const [sx, sy] = I(x, y); g.fillStyle = 'rgba(20,16,12,.45)'; g.fill(ellipse(sx + s * 0.2, sy + s * 0.3, s, s * 0.55)); const v = 96 + r() * 66; vol(g, ellipse(sx, sy, s, s * 0.62, r() - 0.5), `rgb(${v | 0},${(v * 0.95) | 0},${(v * 0.84) | 0})`, s * 0.6, { line: 'rgba(16,12,12,.45)' }); };
-  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, w = water(x, y), p = path(x, y); if (w > 0.26 && w < 0.56 && p < 0.3) pebble(x, y, 2 + r() * r() * 8); else if (p > 0.3 && w < 0.1 && r() < 0.42) pebble(x, y, 1 + r() * r() * 3.4); }
+  for (let i = 0; i < 30000; i++) { const x = r() * S, y = r() * S, w = water(x, y), p = path(x, y); if (w > 0.26 && w < 0.56 && p < 0.3) pebble(x, y, 2 + r() * r() * 8); else if (!T.paving && p > 0.3 && w < 0.1 && r() < 0.42) pebble(x, y, 1 + r() * r() * 3.4); }
   // 징검다리
-  for (let y = 0; y < S; y++) for (const x of [9, 10]) if (map.ground[y * S + x] === 'bridge') for (const [dx, dy, s] of [[0.32, 0.3, 19], [0.72, 0.72, 17]]) { const [sx, sy] = I(x + dx, y + dy); g.fillStyle = 'rgba(8,24,30,.6)'; g.fill(ellipse(sx + 2, sy + 5, s * 1.1, s * 0.6)); vol(g, smooth(Array.from({ length: 9 }, (_, i) => { const a = i * 0.698, k = s * (0.85 + r() * 0.25); return [sx + cos(a) * k, sy + sin(a) * k * 0.55]; })), '#8c8a7e', 7, { shade: 'rgba(16,24,34,.7)' }); }
-  // 나무다리 상판
-  const cells = []; for (let i = 0; i < map.ground.length; i++) if (map.ground[i] === 'bridge' && i % S > 12) cells.push([i % S, (i / S) | 0]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (map.ground[y * S + x] === 'ford') for (const [dx, dy, s] of [[0.32, 0.3, 19], [0.72, 0.72, 17]]) { const [sx, sy] = I(x + dx, y + dy); g.fillStyle = 'rgba(8,24,30,.6)'; g.fill(ellipse(sx + 2, sy + 5, s * 1.1, s * 0.6)); vol(g, smooth(Array.from({ length: 9 }, (_, i) => { const a = i * 0.698, k = s * (0.85 + r() * 0.25); return [sx + cos(a) * k, sy + sin(a) * k * 0.55]; })), '#8c8a7e', 7, { shade: 'rgba(16,24,34,.7)' }); }
+  // 나무다리 상판. 이어진 칸끼리 다리 하나로 묶는다
+  const bridges = []; for (let i = 0; i < map.ground.length; i++) if (map.ground[i] === 'bridge') { const c = [i % S, (i / S) | 0], b = bridges.find((l) => l.some((o) => abs(o[0] - c[0]) + abs(o[1] - c[1]) === 1)); if (b) b.push(c); else bridges.push([c]); }
+  for (const cells of bridges) {
   const x0 = min(...cells.map((c) => c[0])) - 0.02, x1 = max(...cells.map((c) => c[0])) + 1.02, y0 = min(...cells.map((c) => c[1])) - 0.5, y1 = max(...cells.map((c) => c[1])) + 1.5;
   g.fillStyle = 'rgba(4,12,16,.55)'; g.fill(poly([I(x0 + 0.25, y0 + 0.25), I(x1 + 0.35, y0 + 0.35), I(x1 + 0.35, y1 + 0.2), I(x0 + 0.25, y1 + 0.2)]));
   for (const x of [x0 + 0.05, x1 - 0.05]) { const a = I(x, y0), b = I(x, y1); stroke(g, poly([[a[0], a[1] + 8], [b[0], b[1] + 8]], false), '#2e1c12', 12, 'butt'); }
@@ -80,10 +99,11 @@ export async function build() {
     const a = lerp(y0, y1, i / n), b = lerp(y0, y1, (i + 0.93) / n), e = (r() - 0.5) * 0.12, q = [I(x0 + e, a), I(x1 + e, a), I(x1 + e, b), I(x0 + e, b)], v = 0.78 + r() * 0.35;
     vol(g, poly(q), `rgb(${(152 * v) | 0},${(108 * v) | 0},${(68 * v) | 0})`, 3, { line: 'rgba(24,12,8,.8)', detail: (c) => { for (let k = 0; k < 5; k++) { const t = r(), u = r() * 0.5; stroke(c, poly([mix3(mix3(q[0], q[1], u), mix3(q[3], q[2], u), t), mix3(mix3(q[0], q[1], u + 0.4), mix3(q[3], q[2], u + 0.4), t)], false), 'rgba(40,20,10,.35)', 0.8); } for (const u of [0.04, 0.96]) { const m = mix3(mix3(q[0], q[1], u), mix3(q[3], q[2], u), 0.5); c.fillStyle = '#241812'; c.fill(ellipse(m[0], m[1], 1.4, 1.1)); } } });
   }
+  }
   const out = {};
   for (let row = 0; row < K.rows; row++) for (let col = 0; col < K.columns; col++) {
-    const c = Object.assign(document.createElement('canvas'), { width: K.width, height: K.height, quality: 0.86 }); c.getContext('2d').drawImage(big, -col * K.width, -row * K.height); out[groundChunkKey(col, row)] = c;
+    const c = Object.assign(document.createElement('canvas'), { width: K.width, height: K.height, quality: 0.8 }); c.getContext('2d').drawImage(big, -col * K.width, -row * K.height); out[`${col}_${row}`] = c;
   }
-  const sm = Object.assign(document.createElement('canvas'), { width: W / 3, height: H / 3 }); sm.getContext('2d').drawImage(big, 0, 0, W / 3, H / 3); window.groundPreview = sm;
+  const sm = Object.assign(document.createElement('canvas'), { width: W / 4, height: H / 4 }); sm.getContext('2d').drawImage(big, 0, 0, W / 4, H / 4); window.groundPreview = sm;
   return out;
 }

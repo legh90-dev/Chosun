@@ -1,5 +1,4 @@
-import { toScreen } from '../systems/iso';
-import type { Vec2 } from '../systems/math';
+import type { ZoneId } from '../data/zones';
 import atlas from './atlas.json';
 import { GROUND_CHUNK, groundChunkKey, groundChunkUrl } from './manifest/environment';
 
@@ -8,27 +7,23 @@ export interface GroundChunk {
   url: string;
   x: number;
   y: number;
-  /** 게임을 시작할 때 화면에 걸리는 조각인지 */
-  essential: boolean;
+}
+const CHUNKS = atlas.ground as Record<ZoneId, string[]>;
+
+/** 사냥터의 지면 조각. 배경색뿐인 조각은 파일이 없으므로 빠져 있다. 새 사냥터에 그림이 없으면 비어 있다. */
+export function groundChunks(zone: ZoneId): GroundChunk[] {
+  const { x, y, width, height } = GROUND_CHUNK;
+  return (CHUNKS[zone] ?? []).map((name) => {
+    const [col, row] = name.split('_').map(Number);
+    return { key: groundChunkKey(zone, name), url: groundChunkUrl(zone, name), x: x + col * width, y: y + row * height };
+  });
 }
 
-/** 시작 화면에 보일 수 있는 범위(주인공에서 가로세로 거리, 가장 넓은 화면 비율 기준) */
-const VIEW = { x: 900, y: 520 };
+/** 가장 넓은 화면에서 주인공으로부터 화면 끝까지의 거리 */
+export const VIEW_REACH = { x: 960, y: 560 };
 
-/** 지면 조각 전체를 주인공에게 가까운 순서로 돌려준다. */
-export function groundChunks(start: Vec2): GroundChunk[] {
-  const { x: left, y: top, width, height, columns, rows } = GROUND_CHUNK;
-  const p = toScreen(start);
-  const list: (GroundChunk & { distance: number })[] = [];
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < columns; col++) {
-      if (!atlas.ground.includes(`${col}_${row}`)) continue; // 배경색뿐인 조각
-      const x = left + col * width;
-      const y = top + row * height;
-      const dx = Math.max(x - p.x, 0, p.x - x - width);
-      const dy = Math.max(y - p.y, 0, p.y - y - height);
-      list.push({ key: groundChunkKey(col, row), url: groundChunkUrl(col, row), x, y, essential: dx < VIEW.x && dy < VIEW.y, distance: Math.hypot(dx, dy) });
-    }
-  }
-  return list.sort((a, b) => a.distance - b.distance);
+/** 중심에서 가로세로로 reach 안에 걸치는 조각인지 */
+export function chunkNear(c: GroundChunk, at: { x: number; y: number }, reach: { x: number; y: number }): boolean {
+  const { width, height } = GROUND_CHUNK;
+  return Math.max(c.x - at.x, at.x - c.x - width) < reach.x && Math.max(c.y - at.y, at.y - c.y - height) < reach.y;
 }

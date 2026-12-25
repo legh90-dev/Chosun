@@ -286,7 +286,43 @@ const lantern = (g) => {
 const stump = (g) => { const r = rng(3); roots(g, 17, '#6a4a34'); bark(g, r, [[0, 0, 18], [0, -18, 16]], '#6a4a34'); vol(g, ellipse(0, -22, 17, 9.5), '#c69a66', 3); for (const k of [0.75, 0.5, 0.25]) stroke(g, ellipse(1, -22, 17 * k, 9.5 * k), 'rgba(96,56,30,.6)', 1); for (const x of [-14, -8, 13]) { vol(g, ellipse(x, -7 - abs(x) * 0.3, 5, 2.6), '#c4793c', 2); } };
 const dead = (g) => { const r = rng(21), c = '#6b5d54'; roots(g, 10, c); const B = [[[2, -60, 6.5], [-34, -108, 3], [-50, -142, 1]], [[0, -82, 5.4], [32, -118, 2.6], [56, -132, 0.9]], [[-24, -96, 3], [-54, -100, 1]], [[26, -112, 2.6], [30, -148, 0.8]], [[1, -104, 4], [6, -138, 2], [-4, -160, 0.8]]]; bark(g, r, [[0, 0, 11], [5, -36, 8.6], [-1, -74, 6.4], [2, -110, 4]], c); B.forEach((b) => bark(g, r, b, c)); for (const [x, y] of [[-34, -106], [30, -116]]) { stroke(g, poly([[x, y], [x + 2, y + 24]], false), '#b9343a', 2.4); stroke(g, poly([[x + 3, y], [x + 8, y + 20]], false), '#e6dcc2', 2.2); } };
 
+/** 버려진 마을의 우물 */
+const well = (g) => {
+  const r = rng(31), o = { shade: 'rgba(14,16,30,.72)' };
+  g.fillStyle = 'rgba(8,14,10,.42)'; g.fill(ellipse(0, 6, 50, 20));
+  for (const s of [-1, 1]) vol(g, capsule([s * 40, 0], [s * 38, -80], 4, 3.4), '#5a4030', 3);
+  vol(g, capsule([-46, -82], [46, -82], 4, 4), '#6a4a34', 3); stroke(g, poly([[4, -80], [4, -34]], false), '#c9ab74', 1.8);
+  vol(g, smooth([[-40, -26], [40, -26], [42, 2], [24, 15], [-24, 15], [-42, 2]]), '#77736a', 7, o);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) { const x = -34 + i * 13.6 + (row % 2) * 5, y = -14 + row * 10 + (1 - (x / 40) ** 2) * 6; if (abs(x) < 40) vol(g, ellipse(x, y, 7.4, 5), rgb(mix3([98, 96, 90], [142, 134, 118], r())), 3, o); }
+  vol(g, ellipse(0, -26, 41, 16), '#8d877a', 5, o); g.fillStyle = '#0a1216'; g.fill(ellipse(0, -25, 30, 10.5)); g.fillStyle = 'rgba(90,140,150,.35)'; g.fill(ellipse(-6, -22, 16, 4));
+  vol(g, capsule([4, -36], [4, -24], 7, 6), '#7d5434', 3);
+};
+/** 풀이 무성한 봉분. slab이 있으면 비석도 세운다 */
+const tomb = (seed, w, h, slab) => (g) => {
+  const r = rng(seed); g.fillStyle = 'rgba(8,14,10,.42)'; g.fill(ellipse(4, 4, w * 1.1, 15));
+  vol(g, smooth([[-w, 4], [-w * 0.82, -h * 0.55], [-w * 0.3, -h], [w * 0.34, -h * 0.98], [w * 0.84, -h * 0.5], [w, 4], [0, 12]]), '#5e6a34', 14, { shade: 'rgba(14,20,24,.7)', detail: (k) => { for (let i = 0; i < 260; i++) { const x = (r() * 2 - 1) * w, y = 8 - r() * h * 1.05, l = 3 + r() * 5; stroke(k, poly([[x, y], [x + r() * 3 - 1, y - l]], false), rgb(mix3([58, 70, 30], [160, 156, 84], r()), 0.8), 0.9); } } });
+  if (slab) { vol(g, quad([w * 0.3, 8], [w * 0.78, 4], [w * 0.74, -34], [w * 0.28, -31]), '#8b8980', 4); for (const y of [-24, -16, -8]) stroke(g, poly([[w * 0.4, y], [w * 0.64, y - 2]], false), 'rgba(30,30,40,.55)', 1.3); }
+};
+/** 불탄 절의 기둥. 그을음과 벗겨진 단청이 남아 있다 */
+const column = (h, broken) => (g) => {
+  const r = rng(h), G = '#8b887c';
+  g.fillStyle = 'rgba(8,10,12,.45)'; g.fill(ellipse(4, 4, 30, 11)); vol(g, ellipse(0, 0, 24, 11), G, 5); vol(g, ellipse(0, -7, 18, 8), G, 4);
+  vol(g, poly([[-11, -8], [11, -8], [10, -h], [4, -h - (broken ? 9 : 0)], [-3, -h + (broken ? 6 : 0)], [-10, -h - (broken ? 4 : 0)]]), '#8c3226', 8, { shade: 'rgba(10,6,12,.75)', detail: (k) => { const q = k.createLinearGradient(0, -h - 8, 0, 0); q.addColorStop(0, 'rgba(14,12,14,.92)'); q.addColorStop(0.55, 'rgba(24,16,16,.4)'); q.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = q; k.fillRect(-14, -h - 12, 28, h + 12); for (let i = 0; i < 26; i++) { const x = (r() * 2 - 1) * 10, y = -8 - r() * h; stroke(k, poly([[x, y], [x + r() * 2 - 1, y - 6 - r() * 10]], false), r() < 0.5 ? 'rgba(20,8,8,.6)' : 'rgba(220,150,110,.3)', 1); } } });
+  if (!broken) { vol(g, quad([-16, -h + 4], [16, -h + 4], [19, -h - 6], [-19, -h - 6]), '#2f6b5c', 4); stroke(g, poly([[-17, -h - 1], [17, -h - 1]], false), '#c9973e', 1.8); }
+  else for (const [x, y] of [[-24, 8], [22, 10]]) vol(g, ellipse(x, y, 9, 5), G, 3);
+};
+/** 이끼 낀 삼층석탑 */
+const pagoda = (g) => {
+  const o = { shade: 'rgba(14,16,30,.72)' }, r = rng(77);
+  g.fillStyle = 'rgba(8,14,10,.45)'; g.fill(ellipse(4, 6, 58, 20));
+  const box = (w, y, h, c) => { vol(g, quad([-w, y], [0, y + w * 0.5], [0, y + w * 0.5 - h], [-w, y - h]), c, 6, o); vol(g, quad([0, y + w * 0.5], [w, y], [w, y - h], [0, y + w * 0.5 - h]), c, 6, { ...o, light: 'rgba(255,255,255,.12)' }); vol(g, quad([-w, y - h], [0, y + w * 0.5 - h], [w, y - h], [0, y - w * 0.5 - h]), '#a8a496', 4, o); };
+  box(50, -4, 14, '#8a877b'); let y = -20, w = 34;
+  for (let i = 0; i < 3; i++) { box(w * 0.74, y, 26 - i * 4, '#837f74'); y -= 26 - i * 4; box(w, y, 6, '#97937f'); y -= 8; for (let k = 0; k < 9; k++) { g.fillStyle = 'rgba(92,112,58,.55)'; g.fill(ellipse((r() * 2 - 1) * w * 0.8, y + 6 + r() * 8, 5, 2.4)); } w *= 0.78; }
+  vol(g, capsule([0, y], [0, y - 26], 4, 2), '#837f74', 3, o); for (const k of [6, 14]) vol(g, ellipse(0, y - k, 8 - k * 0.2, 3.4), '#97937f', 2, o);
+};
+
 const DRAW = {
+  well0: well, tomb0: tomb(81, 50, 44, false), tomb1: tomb(82, 40, 52, true), pillar0: column(140, false), pillar1: column(62, true), pagoda0: pagoda,
   pine0: pine(11, 200, [[-46, -118, 38], [48, -134, 40], [-14, -160, 46], [16, -192, 38], [-2, -212, 24]], 9.5),
   pine1: pine(12, 240, [[-40, -128, 32], [42, -152, 34], [-34, -184, 38], [26, -204, 40], [0, -228, 32], [6, -243, 18]], 9),
   pine2: pine(13, 150, [[-36, -80, 32], [38, -92, 32], [-6, -122, 42], [8, -150, 28]], 8),

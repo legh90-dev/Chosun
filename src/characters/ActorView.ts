@@ -16,16 +16,19 @@ export interface ActorViewOptions {
   nameplate?: string;
   /** 본체 위에 차례로 겹칠 장비 */
   gear?: GearKey[];
+  /** 몸 뒤에서 일렁이는 빛의 색. 준보스와 보스에게만 있으며, 체력은 화면 위쪽의 전용 막대에 보인다 */
+  glow?: number;
 }
 
 /** Actor 상태를 읽어 화면에 그리기만 한다. 게임 규칙은 바꾸지 않는다. */
 export class ActorView {
   readonly sprite: Phaser.GameObjects.Sprite;
-  private readonly gear: { key: GearKey; image: Phaser.GameObjects.Image }[];
+  private gear: { key: GearKey; image: Phaser.GameObjects.Image }[] = [];
   /** 본체와 장비. 색과 표시 여부를 함께 바꾼다 */
-  private readonly body: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[];
+  private body: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[];
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly shadowScale: number;
+  private readonly glow: Phaser.GameObjects.Image | null = null;
   /** 체력 바: 테두리, 바탕, 채움 */
   private readonly bar: Phaser.GameObjects.Image[] = [];
   private barShown = false;
@@ -52,11 +55,9 @@ export class ActorView {
     this.shadowScale = this.shadow.scale * scale;
     this.shadow.setScale(this.shadowScale);
     this.sprite = scene.add.sprite(0, 0, ...sheetRef(sheet, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale);
-    // 본체가 임시 그래픽이면 장비까지 이미 그려져 있으므로 겹치지 않는다.
-    this.gear = (isPlaceholder(sheet) ? [] : (options.gear ?? [])).map((key) => ({
-      key, image: scene.add.image(0, 0, ...sheetRef(key, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale),
-    }));
-    this.body = [this.sprite, ...this.gear.map((g) => g.image)];
+    this.body = [this.sprite];
+    this.setGear(options.gear ?? []);
+    if (options.glow !== undefined) this.glow = addImage(scene, 'glow').setTint(options.glow).setBlendMode(Phaser.BlendModes.ADD);
     if (options.nameplate) {
       this.name = scene.add.image(0, 0, GLYPHS, options.nameplate).setScale(0.5).setDepth(OVERLAY_DEPTH + 1);
       this.bar = [
@@ -68,6 +69,19 @@ export class ActorView {
     }
     this.lastHit = actor.hitSerial;
     this.update(null);
+  }
+
+  /** 겹쳐 입은 장비를 바꾼다. 방향과 동작은 본체를 그대로 따라간다. */
+  setGear(keys: readonly GearKey[]): void {
+    const { scene, sprite } = this;
+    for (const g of this.gear) g.image.destroy();
+    // 본체가 임시 그래픽이면 장비까지 이미 그려져 있으므로 겹치지 않는다.
+    this.gear = (isPlaceholder(this.sheet) ? [] : keys).map((key, i) => ({
+      key,
+      image: scene.add.image(sprite.x, sprite.y, ...sheetRef(key, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(sprite.scale).setDepth(sprite.depth + 0.1 * (i + 1)).setVisible(this.visible),
+    }));
+    this.body = [sprite, ...this.gear.map((g) => g.image)];
+    this.lastFrame = null;
   }
 
   /** 애니메이션이 새로 시작됐으면 그 이름을 돌려준다. view 밖에서는 그리지 않는다. */
@@ -84,6 +98,8 @@ export class ActorView {
     sprite.setPosition(x, y);
     if (moved) sprite.setDepth(y);
     this.shadow.setPosition(x, y);
+    const beat = Math.sin(this.scene.time.now / 240);
+    this.glow?.setPosition(x, y - this.headY * 0.42).setDepth(y - 1).setScale(this.headY * (0.026 + beat * 0.0015)).setAlpha(actor.hp > 0 ? 0.42 + beat * 0.08 : 0);
 
     const started = this.playAnimation();
     const index = sprite.frame === this.lastFrame ? null : sprite.frame.name.slice(this.sheet.length + 1);
@@ -130,6 +146,7 @@ export class ActorView {
     this.visible = visible;
     for (const o of [this.shadow, ...this.body]) o.setVisible(visible);
     this.name?.setVisible(visible);
+    this.glow?.setVisible(visible);
     this.showBar(false);
     this.lastHp = -1;
     // 보이지 않는 동안에는 애니메이션 갱신도 멈춘다.
@@ -150,7 +167,7 @@ export class ActorView {
     if (actor.hp === this.lastHp) return;
     this.lastHp = actor.hp;
     bar[2].setDisplaySize(Math.max(0.01, BAR_W * (actor.hp / actor.maxHp)), 5);
-    this.showBar(actor.hp > 0 && actor.hp < actor.maxHp);
+    this.showBar(actor.hp > 0 && actor.hp < actor.maxHp && !this.glow);
   }
 
   private showBar(shown: boolean): void {
@@ -172,6 +189,6 @@ export class ActorView {
 
   destroy(): void {
     this.scene.tweens.killTweensOf([this.sprite, this.shadow]);
-    for (const o of [this.shadow, ...this.body, ...this.bar, this.name]) o?.destroy();
+    for (const o of [this.shadow, this.glow, ...this.body, ...this.bar, this.name]) o?.destroy();
   }
 }

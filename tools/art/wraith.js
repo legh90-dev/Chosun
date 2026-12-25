@@ -1,6 +1,11 @@
 import { capsule, column, ellipse, fur, glow, joint, lerp, limb, mix3, poly, smooth, stroke, surfLine, vol, sin, cos, PI, abs } from './paint.js';
 
-const C = { robe: '#cfd9e4', robe2: '#aebccd', hair: '#0f0e15', skin: '#c3cfd8', blood: '#8c1d2b' };
+const WRAITH = {
+  robe: '#cfd9e4', robe2: '#aebccd', hair: '#0f0e15', skin: '#c3cfd8', shade: 'rgba(30,48,88,.72)', fold: 'rgba(50,70,115,.5)', light: 'rgba(255,255,255,.6)', band: '#76859f', collar: '#8493ab', eye: '#ff4453',
+  /** 손끝의 불, 몸을 두른 기운, 떠다니는 불티의 색 */
+  fire: '70,170,255', fire2: '90,190,255', haze: '70,140,255', wisp: '130,210,255', blood: true,
+};
+let C = WRAITH;
 const add = (a, b) => a.map((v, i) => v + b[i]);
 
 function poseOf({ name, i, t, phase }) {
@@ -27,26 +32,27 @@ function pose(rig, info) {
     { c: nk, wr: 5, wf: 5 }, { c: [L * 0.9, 0, 86 + h], wr: 14, wf: 7.5 }, { c: [L * 0.5, 0, 66 + h], wr: 10.5, wf: 8 },
     { c: [-p.trail * 0.3, wave(1), 40 + h], wr: 14.5, wf: 11 }, { c: [-p.trail, wave(0) * 4, 12 + h], wr: 14 + wave(2), wf: 11 },
   ], C.robe, 7, {
-    shade: 'rgba(30,48,88,.72)', light: 'rgba(255,255,255,.6)', line: 'rgba(24,34,60,.6)',
+    shade: C.shade, light: C.light, line: 'rgba(24,34,60,.6)',
     detail: (g, surf) => {
       for (let a = -PI; a < PI; a += PI / 8) {
         const w = wave(a * 3) * 0.12;
         const l = [surf(2, a), surf(3, a + w), surf(4, a + w * 2.4)];
-        surfLine(g, l, 'rgba(50,70,115,.5)', 2.2);
+        surfLine(g, l, C.fold, 2.2);
         surfLine(g, l.map((q) => Object.assign([q[0] - 1.6, q[1]], { vis: q.vis })), 'rgba(255,255,255,.4)', 1);
       }
-      surfLine(g, [surf(0, 0.8), surf(1, 0.35), surf(2, -0.5)], '#8493ab', 2.4);
-      surfLine(g, [surf(0, -0.8), surf(1, -0.25), surf(2, 0.05)], '#8493ab', 2.2);
-      const s = surf(2, 0.1); if (s.vis) { g.fillStyle = 'rgba(120,16,34,.75)'; for (const [x, y, r] of [[0, -9, 4], [2, -4, 3], [-1, 2, 2.4], [1, 8, 1.6], [0, 14, 1.1]]) g.fill(ellipse(s[0] + x, s[1] + y, r, r * 1.3)); }
+      surfLine(g, [surf(0, 0.8), surf(1, 0.35), surf(2, -0.5)], C.collar, 2.4);
+      surfLine(g, [surf(0, -0.8), surf(1, -0.25), surf(2, 0.05)], C.collar, 2.2);
+      if (C.trim) { const hem = []; for (let a = -PI; a <= PI; a += 0.2) hem.push(surf(4, a)); for (const o of [-22, -16]) surfLine(g, hem.map((q) => Object.assign([q[0], q[1] + o], { vis: q.vis })), C.trim, 1.6); }
+      const s = surf(2, 0.1); if (C.blood && s.vis) { g.fillStyle = 'rgba(120,16,34,.75)'; for (const [x, y, r] of [[0, -9, 4], [2, -4, 3], [-1, 2, 2.4], [1, 8, 1.6], [0, 14, 1.1]]) g.fill(ellipse(s[0] + x, s[1] + y, r, r * 1.3)); }
       const ring = []; for (let a = -PI; a < PI; a += 0.3) ring.push(surf(2, a));
-      surfLine(g, ring, '#76859f', 2);
+      surfLine(g, ring, C.band, C.trim ? 4 : 2);
     },
   });
   // 너풀거리는 소매와 앙상한 손
   for (const [side, hand] of [[-1, p.L], [1, p.R]]) {
     const sh = [L * 0.95, side * 12, 87 + h];
     const [el, hd] = joint(sh, add(hand, [0, 0, h]), 19, 20, [-0.3, side * 0.7, -0.7]);
-    limb(rig, sh, el, 5.6, 6.4, C.robe, { bias: 2, shade: 'rgba(30,48,88,.7)' });
+    limb(rig, sh, el, 5.6, 6.4, C.robe, { bias: 2, shade: C.shade });
     const E = rig.P(el), H = rig.P(hd), D = rig.P(add(mix3(el, hd, 0.75), [-p.trail * 0.4, 0, -21 - wave(side) * 3])), D0 = rig.P(add(el, [-p.trail * 0.2, 0, -12]));
     rig.add((E[2] + H[2]) / 2 + 3, (g) => {
       vol(g, smooth([[E[0], E[1] - 5], [H[0], H[1] - 4], [H[0], H[1] + 3], [D[0] + 2, D[1]], [D[0] - 2, D[1] - 5], [D0[0], D0[1]], [E[0] - 1, E[1] + 5]]), C.robe2, 5, { shade: 'rgba(24,38,76,.75)', light: 'rgba(255,255,255,.5)', line: 'rgba(24,34,60,.6)' });
@@ -58,8 +64,8 @@ function pose(rig, info) {
       const a = Math.atan2(F[1] - H[1], F[0] - H[0]);
       for (const k of [-0.7, -0.25, 0.2, 0.65]) { const e = [H[0] + cos(a + k) * 8, H[1] + sin(a + k) * 8]; stroke(g, poly([H, e], false), '#26324a', 1.9); stroke(g, poly([H, e], false), C.skin, 1.1); }
     });
-    if (p.fire) rig.lights.push((g) => { glow(g, H[0], H[1] - 4, 15 * p.fire, 'rgba(70,170,255,.75)'); glow(g, H[0], H[1] - 4, 6 * p.fire, 'rgba(235,252,255,1)'); });
-    if (p.burst) rig.lights.push((g) => { glow(g, F[0], F[1], 19, 'rgba(90,190,255,.8)'); glow(g, F[0], F[1], 8, 'rgba(240,253,255,1)'); });
+    if (p.fire) rig.lights.push((g) => { glow(g, H[0], H[1] - 4, 15 * p.fire, `rgba(${C.fire},.75)`); glow(g, H[0], H[1] - 4, 6 * p.fire, 'rgba(235,252,255,1)'); });
+    if (p.burst) rig.lights.push((g) => { glow(g, F[0], F[1], 19, `rgba(${C.fire2},.8)`); glow(g, F[0], F[1], 8, 'rgba(240,253,255,1)'); });
   }
   // 머리와 산발한 긴 머리카락
   const hd = add([L * 1.2 + 2, 0, 103 + h], p.head);
@@ -83,7 +89,7 @@ function pose(rig, info) {
           if (rig.facing([1, s * 0.5, 0]) < 0.1) continue;
           const e = pt(6.6, s * 3.2, -0.2);
           k.fillStyle = '#0a0a12'; k.fill(ellipse(e[0], e[1], 2.5, 2.9));
-          k.fillStyle = '#ff4453'; k.fill(ellipse(e[0], e[1] + 0.2, 0.95, 0.95));
+          k.fillStyle = C.eye; k.fill(ellipse(e[0], e[1] + 0.2, 0.95, 0.95));
           stroke(k, poly([[e[0], e[1] + 2], [e[0] - 0.3, e[1] + 7]], false), 'rgba(140,20,36,.8)', 0.9);
         }
         const m = pt(7.2, 0, -5.6); k.fillStyle = '#1a0a12'; k.fill(ellipse(m[0], m[1], 1.9, 0.6 + (p.scream ?? 0) * 2.6));
@@ -91,6 +97,17 @@ function pose(rig, info) {
     });
     const cap = pt(-2.5, 0, 4.4);
     vol(g, ellipse(cap[0], cap[1], 8.4, 6.6), C.hair, 3, { light: 'rgba(130,155,205,.5)' });
+  });
+  if (C.hat) rig.add(H[2] + 13, (g) => {
+    const b = pt(-1, 0, 7), t = pt(-1, 0, 19);
+    if (C.hat === 'gat') {
+      // 검은 갓
+      vol(g, ellipse(b[0], b[1], 18, 7.4), '#14131a', 3, { light: 'rgba(170,180,220,.4)' }); vol(g, capsule(b, t, 7.4, 6.4), '#1a1922', 4, { light: 'rgba(170,180,220,.45)' });
+      return;
+    }
+    // 금관: 나뭇가지처럼 솟은 세움 장식
+    stroke(g, ellipse(b[0], b[1] + 1, 9.4, 4), '#3a220c', 5); stroke(g, ellipse(b[0], b[1] + 1, 9.4, 4), '#e8b84a', 3.6);
+    for (const r of [-8, 0, 8]) { const a = pt(3, r, 8), c = pt(3, r * 1.2, 24 - abs(r) * 0.4); stroke(g, poly([a, c], false), '#3a220c', 3.8); stroke(g, poly([a, c], false), '#f2c95c', 2.4); for (const u of [0.45, 0.8]) { const m = mix3(a, c, u); stroke(g, smooth([[m[0] - 4, m[1] - 4], [m[0], m[1]], [m[0] + 4, m[1] - 4]], false), '#f2c95c', 1.7); } vol(g, ellipse(c[0], c[1], 1.8, 2.2), '#4fd0a0', 1); }
   });
   if (front > -0.3) hair([[-6.6, 1, 36, 3], [-5.6, 3.6, 22, 1.6], [6.6, 1, 38, 3], [5.8, 3.6, 19, 1.6]], H[2] + 11);
   if (front > 0) for (const s of [-1, 1]) if (rig.facing([1, s * 0.5, 0]) >= 0.1) { const e = pt(6.6, s * 3.2, 0); rig.lights.push((g) => glow(g, e[0], e[1], 5, 'rgba(255,60,80,.55)')); }
@@ -104,8 +121,16 @@ function after(g, info, rig) {
   g.fillStyle = q; g.fillRect(-80, -44, 160, 100);
   g.fillStyle = `rgba(0,0,0,${0.08 + rig.fade * 0.75})`; g.fillRect(-90, -140, 180, 200);
   g.globalCompositeOperation = 'destination-over';
-  glow(g, -2, -58, 54, `rgba(70,140,255,${0.3 * (1 - rig.fade)})`);
-  for (let i = 0; i < 4; i++) { const a = i * 1.57 + rig.dir + info.i * 0.8; glow(g, cos(a) * 22, -20 + sin(a) * 9 - ((info.i * 5 + i * 13) % 26), 7, `rgba(130,210,255,${0.6 * (1 - rig.fade * 0.6)})`); }
+  glow(g, -2, -58, 54, `rgba(${C.haze},${0.3 * (1 - rig.fade)})`);
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + rig.dir + info.i * 0.8; glow(g, cos(a) * 22, -20 + sin(a) * 9 - ((info.i * 5 + i * 13) % 26), 7, `rgba(${C.wisp},${0.6 * (1 - rig.fade * 0.6)})`); }
   g.restore();
 }
-export const wraith = { pose, after, rim: 'rgba(150,220,255,.9)' };
+const ghost = (look, more = {}) => {
+  const own = { ...WRAITH, ...look };
+  return { pose: (rig, info) => { C = own; pose(rig, info); }, after, rim: 'rgba(150,220,255,.9)', ...more };
+};
+export const wraith = ghost({});
+export const shade = ghost({ robe: '#3a3a48', robe2: '#2c2c3a', shade: 'rgba(6,6,18,.75)', light: 'rgba(190,190,230,.35)', fold: 'rgba(8,8,20,.6)', band: '#8a2430', collar: '#c9c6d8', skin: '#a9adb8', eye: '#b98cff', fire: '150,90,255', fire2: '170,110,255', haze: '110,80,200', wisp: '180,150,255', blood: false, hat: 'gat' }, { rim: 'rgba(190,170,255,.85)' });
+export const specter = ghost({ robe: '#7a3a30', robe2: '#5a2622', shade: 'rgba(30,6,8,.75)', light: 'rgba(255,190,140,.45)', fold: 'rgba(40,8,8,.6)', band: '#2a1412', collar: '#2a1412', hair: '#241010', skin: '#b8a498', eye: '#ffb13a', fire: '255,120,40', fire2: '255,140,60', haze: '255,90,40', wisp: '255,170,80' }, { rim: 'rgba(255,180,110,.9)' });
+export const wraithElder = ghost({ robe: '#4a5f96', robe2: '#36477a', shade: 'rgba(10,14,50,.72)', light: 'rgba(200,220,255,.5)', fold: 'rgba(14,20,60,.55)', band: '#e2ddd0', collar: '#e2ddd0', hair: '#dfe4ee', skin: '#d3dde6', eye: '#6ff4ff', fire: '60,230,255', fire2: '90,240,255', haze: '60,200,255', wisp: '140,245,255', trim: '#c8d4f0' }, { scale: 0.96, rim: 'rgba(170,240,255,1)' });
+export const wraithLord = ghost({ robe: '#2a1a2e', robe2: '#1f1222', shade: 'rgba(4,0,10,.8)', light: 'rgba(240,170,200,.35)', fold: 'rgba(4,0,8,.65)', band: '#e0ac48', collar: '#a01f34', hair: '#120a14', skin: '#d9ccd2', eye: '#ff3a5a', fire: '255,50,90', fire2: '255,80,120', haze: '230,40,90', wisp: '255,120,150', trim: '#e0ac48', hat: 'crown', blood: false }, { scale: 0.9, rim: 'rgba(255,150,180,.95)' });

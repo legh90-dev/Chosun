@@ -2,6 +2,7 @@ import type { SkillId } from './skills';
 import { SKILLS, SKILL_IDS } from './skills';
 import { withObject } from '../systems/text';
 import type { Stats } from './stats';
+import type { WeaponEffectId } from './weaponEffects';
 
 export type Grade = 'common' | 'uncommon' | 'rare' | 'hero' | 'legend' | 'mythic';
 export const GRADES: Record<Grade, { name: string; color: string }> = {
@@ -14,6 +15,10 @@ export const SLOT_LABEL: Record<EquipSlot, string> = {
   weapon: '무기', quiver: '화살통', helmet: '투구', armor: '갑옷', gloves: '장갑', shoes: '신발', necklace: '목걸이', ring: '반지',
 };
 export const EQUIP_SLOTS = Object.keys(SLOT_LABEL) as EquipSlot[];
+
+/** 장착한 모습. 이름이 같은 시트를 assets/manifest/characters.ts에서 찾는다 */
+export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow';
+const BOW_LOOK: Record<Grade, AppearanceId | null> = { common: null, uncommon: null, rare: 'rareBow', hero: 'heroBow', legend: 'legendBow', mythic: 'legendBow' };
 
 interface BaseItem {
   id: string;
@@ -29,8 +34,12 @@ export interface EquipmentItem extends BaseItem {
   type: 'equipment';
   slot: EquipSlot;
   stats: Partial<Stats>;
-  /** 장착했을 때 바꿔 보여 줄 외형. 아직 그림이 없어 모두 null이다 */
-  appearanceId: string | null;
+  /** 장착했을 때 바꿔 보여 줄 외형. 없으면 그 칸의 기본 모습이다. 지금은 활만 그림이 있다 */
+  appearanceId: AppearanceId | null;
+  /** 무기에 깃든 특수 효과 */
+  weaponEffect: WeaponEffectId | null;
+  /** 이 몬스터만 떨어뜨리는 장비. 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
+  unique: boolean;
   enhancementMaxLevel: number;
   /** 강화 1단계마다 능력치에 더해지는 비율 */
   enhancementBonus: number;
@@ -42,8 +51,9 @@ export type ItemDef = EquipmentItem | BookItem | ConsumableItem | MaterialItem;
 export type ItemType = ItemDef['type'];
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', material: '재료' };
 
-const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string): EquipmentItem => ({
-  id, type: 'equipment', slot, grade, level, price, name, stats, description, appearanceId: null, enhancementMaxLevel: 10, enhancementBonus: 0.05,
+const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
+  id, type: 'equipment', slot, grade, level, price, name, stats, description,
+  appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, enhancementBonus: 0.05, ...more,
 });
 
 const EQUIPMENT: EquipmentItem[] = [
@@ -77,11 +87,51 @@ const EQUIPMENT: EquipmentItem[] = [
   gear('ring1', 'ring', 'common', 1, 55, '구리 가락지', { critChance: 0.01, attack: 1 }, '손때 묻은 구리 가락지.'),
   gear('ring2', 'ring', 'uncommon', 3, 180, '은 가락지', { critChance: 0.03, attack: 2 }, '달빛에 은은히 빛난다.'),
   gear('ring3', 'ring', 'rare', 6, 990, '달무리 가락지', { critChance: 0.05, attack: 4, evasion: 0.02 }, '달무리가 서린 은백색 가락지.'),
+  // 이름난 장비
+  gear('flameBow', 'weapon', 'hero', 24, 26000, '폭염의 장궁', { attack: 38, critChance: 0.05, attackSpeed: 0.06 }, '꺼지지 않는 불씨를 품어 활대가 늘 타오른다.', { appearanceId: 'flameBow', weaponEffect: 'flameBurst' }),
+  // 준보스와 보스의 고유 장비
+  gear('beastTusk', 'necklace', 'rare', 8, 1800, '광폭한 엄니 목걸이', { attack: 6, critChance: 0.03, maxHp: 30 }, '부러진 뒤에도 뜨거운 엄니를 꿰었다.', { unique: true }),
+  gear('lordNecklace', 'necklace', 'legend', 18, 38000, '원혼의 목걸이', { attack: 14, maxMp: 60, mpRegen: 2, critChance: 0.06 }, '원혼의 군주가 목에 걸고 있던 차가운 구슬.', { unique: true }),
+  gear('venomGloves', 'gloves', 'hero', 26, 21000, '독안개 비갑', { attack: 12, attackSpeed: 0.13, critChance: 0.05, defense: 8 }, '산귀의 독이 배어 푸르게 빛난다.', { unique: true }),
+  gear('whiteTigerBow', 'weapon', 'legend', 36, 92000, '백호의 장궁', { attack: 72, critChance: 0.12, attackSpeed: 0.1, accuracy: 0.05 }, '산군이 지키던 흰 범의 뼈로 만든 활.', { unique: true, appearanceId: 'tigerBow', weaponEffect: 'tigerFang' }),
+  gear('rakshasaArmor', 'armor', 'legend', 44, 98000, '나찰의 갑옷', { defense: 48, maxHp: 420, attack: 14 }, '나찰의 붉은 비늘이 스스로 아문다.', { unique: true }),
+  gear('guardianRing', 'ring', 'mythic', 48, 240000, '수호자의 반지', { attack: 34, critChance: 0.12, penetration: 0.12, defense: 20, maxHp: 200 }, '절이 무너진 뒤에도 수호령이 놓지 않은 반지.', { unique: true }),
 ];
+
+/** 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
+const TIERS = [
+  { id: 't2', level: 12, name: '도깨비골', price: 900 }, { id: 't3', level: 22, name: '안개골', price: 3200 },
+  { id: 't4', level: 32, name: '흑림', price: 8500 }, { id: 't5', level: 42, name: '산사', price: 18000 },
+];
+const TIER_GRADES: { grade: Grade; prefix: string; power: number; price: number; delay: number }[] = [
+  { grade: 'common', prefix: '낡은', power: 1, price: 0.3, delay: 0 }, { grade: 'uncommon', prefix: '단단한', power: 1.25, price: 0.6, delay: 1 },
+  { grade: 'rare', prefix: '정교한', power: 1.6, price: 1.7, delay: 2 }, { grade: 'hero', prefix: '명장의', power: 2.1, price: 5, delay: 4 }, { grade: 'legend', prefix: '천하제일', power: 2.7, price: 14, delay: 6 },
+];
+/** level 단계의 일반 등급 능력치 */
+const TIER_SLOTS: Record<EquipSlot, { noun: string; stats: (level: number) => Partial<Stats> }> = {
+  weapon: { noun: '각궁', stats: (l) => ({ attack: 3 + l * 0.55, critChance: 0.02 }) },
+  quiver: { noun: '전통', stats: (l) => ({ attack: 1 + l * 0.12, accuracy: 0.025, attackSpeed: 0.03 }) },
+  helmet: { noun: '투구', stats: (l) => ({ defense: 1 + l * 0.12, maxHp: 6 + l * 1.3 }) },
+  armor: { noun: '찰갑', stats: (l) => ({ defense: 2 + l * 0.22, maxHp: 10 + l * 2.2 }) },
+  gloves: { noun: '비갑', stats: (l) => ({ attackSpeed: 0.04, critChance: 0.015, defense: 1 + l * 0.05 }) },
+  shoes: { noun: '목화', stats: (l) => ({ moveSpeed: 0.035, evasion: 0.015, defense: 1 + l * 0.05 }) },
+  necklace: { noun: '목걸이', stats: (l) => ({ maxMp: 6 + l * 0.8, mpRegen: 0.2 + l * 0.02, attack: l * 0.05 }) },
+  ring: { noun: '가락지', stats: (l) => ({ critChance: 0.025, attack: 1 + l * 0.1, penetration: 0.015 }) },
+};
+const RATE_STATS: ReadonlySet<string> = new Set(['attackSpeed', 'accuracy', 'critChance', 'moveSpeed', 'evasion', 'penetration']);
+const TIER_EQUIPMENT = TIERS.flatMap((tier) => TIER_GRADES.flatMap(({ grade, prefix, power, price, delay }) => EQUIP_SLOTS.map((slot) => {
+  const { noun, stats } = TIER_SLOTS[slot];
+  const level = tier.level + delay;
+  const scaled = Object.fromEntries(Object.entries(stats(tier.level)).map(([k, v]) => [k, RATE_STATS.has(k) ? Math.round(v * power * 1000) / 1000 : Math.max(1, Math.round(v * power))]));
+  if (scaled.mpRegen) scaled.mpRegen = Math.round(stats(tier.level).mpRegen! * power * 10) / 10;
+  const cost = Math.round((tier.price * price * (slot === 'weapon' || slot === 'armor' ? 1.3 : 1)) / 10) * 10;
+  return gear(`${tier.id}_${slot}_${grade}`, slot, grade, level, cost, `${prefix} ${tier.name} ${noun}`, scaled, `${tier.name}에서 쓰이던 ${noun}.`);
+})));
 
 const BOOK: Record<SkillId, { price: number; grade: Grade }> = {
   heavyShot: { price: 90, grade: 'common' }, volley: { price: 130, grade: 'common' }, waterGuard: { price: 160, grade: 'common' }, calmMind: { price: 180, grade: 'common' },
   skyStep: { price: 420, grade: 'uncommon' }, insight: { price: 460, grade: 'uncommon' }, fullMoon: { price: 700, grade: 'rare' }, arhat: { price: 850, grade: 'rare' },
+  swiftHand: { price: 1600, grade: 'rare' }, armorBreak: { price: 2400, grade: 'rare' },
 };
 const BOOKS: BookItem[] = SKILL_IDS.map((skill) => ({
   id: `book_${skill}`, type: 'book', skill, ...BOOK[skill], level: SKILLS[skill].unlockCondition.level,
@@ -94,13 +144,19 @@ const CONSUMABLES: ConsumableItem[] = [
 ];
 const material = (id: string, grade: Grade, price: number, name: string, description: string): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description });
 const MATERIALS: MaterialItem[] = [
-  material('hide', 'common', 12, '승냥이 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
+  material('hide', 'common', 12, '짐승 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
   material('soulBead', 'common', 22, '원혼의 구슬', '차가운 빛이 맴돈다. 상점에 팔 수 있다.'),
   material('horn', 'uncommon', 48, '도깨비 뿔 조각', '두드리면 맑은 소리가 난다. 상점에 팔 수 있다.'),
   material('starIron', 'rare', 380, '운철 조각', '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰인다.'),
+  material('banditTag', 'common', 30, '산적의 호패', '이름이 긁혀 나간 나무패. 상점에 팔 수 있다.'),
+  material('venomSac', 'common', 60, '독주머니', '약재상이 비싸게 쳐준다. 상점에 팔 수 있다.'),
+  material('fiendClaw', 'uncommon', 110, '흉수의 발톱', '쇠도 가르는 발톱. 상점에 팔 수 있다.'),
+  material('templeShard', 'uncommon', 170, '금 간 풍경', '바람이 없어도 울린다. 상점에 팔 수 있다.'),
+  material('beastCore', 'rare', 520, '준보스의 정수', '강한 기운이 엉긴 구슬. 비싸게 팔 수 있다.'),
+  material('lordCore', 'hero', 2600, '주인의 정수', '사냥터의 주인이 남긴 기운. 아주 비싸게 팔 수 있다.'),
 ];
 
-export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...BOOKS, ...CONSUMABLES, ...MATERIALS].map((i) => [i.id, i]));
+export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...BOOKS, ...CONSUMABLES, ...MATERIALS].map((i) => [i.id, i]));
 export function itemDef(id: string): ItemDef {
   const def = ITEMS.get(id);
   if (!def) throw new Error(`없는 아이템: ${id}`);

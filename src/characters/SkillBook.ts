@@ -1,4 +1,5 @@
-import { SKILLS, SKILL_IDS, SKILL_SLOTS, masteryLevel, type SkillId } from '../data/skills';
+import type { Stats } from '../data/stats';
+import { SKILLS, SKILL_IDS, SKILL_SLOTS, atMastery, masteryLevel, type Scale, type SkillId } from '../data/skills';
 
 export interface SkillState {
   isLearned: boolean;
@@ -14,7 +15,9 @@ export class SkillBook {
   readonly states = Object.fromEntries(
     SKILL_IDS.map((id): [SkillId, SkillState] => [id, { isLearned: false, autoUseEnabled: true, mastery: 0, cooldownLeft: 0 }]),
   ) as Record<SkillId, SkillState>;
+  /** 액티브 장착 칸 */
   readonly slots: (SkillId | null)[] = Array(SKILL_SLOTS).fill(null);
+  readonly passiveSlots: (SkillId | null)[] = Array(SKILL_SLOTS).fill(null);
 
   /** 새로 익혔으면 true. 이미 익혔으면 아무것도 바꾸지 않는다. */
   learn(id: SkillId): boolean {
@@ -24,22 +27,44 @@ export class SkillBook {
     return true;
   }
 
+  /** 이 무공이 들어갈 수 있는 칸 */
+  slotsFor(id: SkillId): (SkillId | null)[] {
+    return SKILLS[id].mode === 'passive' ? this.passiveSlots : this.slots;
+  }
+
   isEquipped(id: SkillId): boolean {
-    return this.slots.includes(id);
+    return this.slotsFor(id).includes(id);
   }
 
   /** 칸에 있던 무공은 빠진다. 익히지 않았거나 이미 장착한 무공은 거절한다. */
   equip(id: SkillId, slot: number): boolean {
-    if (!(slot in this.slots) || !this.states[id].isLearned || this.isEquipped(id)) return false;
-    this.slots[slot] = id;
+    const slots = this.slotsFor(id);
+    if (!(slot in slots) || !this.states[id].isLearned || this.isEquipped(id)) return false;
+    slots[slot] = id;
     return true;
   }
 
   unequip(id: SkillId): boolean {
-    const slot = this.slots.indexOf(id);
+    const slots = this.slotsFor(id);
+    const slot = slots.indexOf(id);
     if (slot < 0) return false;
-    this.slots[slot] = null;
+    slots[slot] = null;
     return true;
+  }
+
+  /** 장착한 패시브가 더해 주는 값(add)과 비율(rate) */
+  passiveBonus(): { add: Partial<Stats>; rate: Partial<Stats> } {
+    const bonus: { add: Partial<Stats>; rate: Partial<Stats> } = { add: {}, rate: {} };
+    for (const id of this.passiveSlots) {
+      const effect = id && SKILLS[id].effect;
+      if (!effect || effect.kind !== 'passive') continue;
+      for (const part of ['add', 'rate'] as const) {
+        for (const [key, scale] of Object.entries(effect[part] ?? {}) as [keyof Stats, Scale][]) {
+          bonus[part][key] = (bonus[part][key] ?? 0) + atMastery(scale, this.states[id].mastery);
+        }
+      }
+    }
+    return bonus;
   }
 
   masteryLevel(id: SkillId): number {

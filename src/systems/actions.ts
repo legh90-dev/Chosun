@@ -1,7 +1,8 @@
 import type { Player } from '../characters/Player';
 import { itemDef, type EquipSlot } from '../data/items';
+import type { SkillId } from '../data/skills';
 
-export type UseResult = 'ok' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid';
+export type UseResult = 'ok' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned';
 
 /** 가방의 아이템을 쓴다. 장비는 장착하고, 비법서는 익히고, 약은 마신다. */
 export function useItem(player: Player, uid: number): UseResult {
@@ -36,4 +37,26 @@ export function takeOff(player: Player, slot: EquipSlot): UseResult {
   if (!player.inventory.unequip(slot)) return 'full';
   player.refreshStats();
   return 'ok';
+}
+
+/** 무공을 slot번 칸에 장착한다. 패시브는 장착하는 순간 능력치에 더해진다. */
+export function equipSkill(player: Player, id: SkillId, slot: number): UseResult {
+  if (!player.skills.states[id].isLearned) return 'unlearned';
+  if (!player.skills.equip(id, slot)) return 'invalid';
+  player.refreshStats();
+  return 'ok';
+}
+
+export function unequipSkill(player: Player, id: SkillId): UseResult {
+  if (!player.skills.unequip(id)) return 'invalid';
+  player.refreshStats();
+  return 'ok';
+}
+
+/** 장착했으면 빼고, 아니면 빈 칸에 장착한다. */
+export function toggleSkill(player: Player, id: SkillId): UseResult {
+  if (player.skills.isEquipped(id)) return unequipSkill(player, id);
+  if (!player.skills.states[id].isLearned) return 'unlearned';
+  const slot = player.skills.slotsFor(id).indexOf(null);
+  return slot < 0 ? 'full' : equipSkill(player, id, slot);
 }

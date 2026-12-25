@@ -1,17 +1,17 @@
 import type { ItemStack } from '../characters/Inventory';
-import type { Player } from '../characters/Player';
-import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, STARTER_ITEMS, type EquipmentItem } from '../data/items';
+import { HUNTING_RADII } from '../data/autoHunt';
+import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, STARTER_ITEMS, type EquipmentItem, type Grade } from '../data/items';
 import { expToNext } from '../data/player';
-import { RANDOM_GOODS, type ShopTab } from '../data/shop';
+import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
 import { SKILL_IDS, SKILL_SLOTS, type SkillId } from '../data/skills';
-import type { Shop } from './Shop';
+import { ZONES, isZoneId, zoneDef } from '../data/zones';
 import type { World } from './World';
 
 export const SAVE_KEY = 'chosun-rpg-save';
 /** 읽지 못한 저장 기록을 버리지 않고 옮겨 두는 곳 */
 export const BROKEN_KEY = 'chosun-rpg-save-broken';
 /** 저장 구조를 바꾸면 하나 올리고 MIGRATIONS에 이전 구조를 바꾸는 함수를 더한다 */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const MAX_LEVEL = 200;
 const MAX_GOLD = 1e12;
 
@@ -22,9 +22,17 @@ type SavedStack = Omit<ItemStack, 'uid'>;
 const MIGRATIONS: ((data: Raw) => Raw)[] = [
   // 0: 버전 표시가 없는 기록. 레벨, 경험치, 골드만 있다고 보고 나머지는 기본값으로 채운다.
   (d) => ({ ...d, inventory: d.inventory ?? [], equipped: d.equipped ?? {}, skills: d.skills ?? {}, slots: d.slots ?? [], shop: d.shop ?? {} }),
+  // 1(0.4): 심안과 나한기공이 패시브로 바뀌어 따로 생긴 칸으로 옮긴다. 필요 경험치가 줄었으므로 쌓아 둔 경험치는 레벨로 바꿔 준다.
+  (d) => {
+    const isPassive = (id: unknown) => id === 'insight' || id === 'arhat';
+    const slots = list(d.slots);
+    let [level, exp] = [integer(d.level, 1, MAX_LEVEL, 1), integer(d.exp, 0, MAX_GOLD, 0)];
+    while (level < MAX_LEVEL && exp >= expToNext(level)) exp -= expToNext(level++);
+    return { ...d, level, exp, slots: slots.map((id) => (isPassive(id) ? null : id)), passiveSlots: slots.filter(isPassive), zone: ZONES[0].id };
+  },
 ];
 
-export function snapshot({ player, shop }: Pick<World, 'player' | 'shop'>): Raw {
+export function snapshot({ player, shop, autoHunt, progress, zone, previousZone }: World): Raw {
   const strip = ({ itemId, count, enhancementLevel }: ItemStack): SavedStack => ({ itemId, count, enhancementLevel });
   const { inventory, skills } = player;
   return {
@@ -39,6 +47,11 @@ export function snapshot({ player, shop }: Pick<World, 'player' | 'shop'>): Raw 
       return [id, { isLearned, autoUseEnabled, mastery }];
     })),
     slots: [...skills.slots],
+    passiveSlots: [...skills.passiveSlots],
+    zone: zone?.id ?? ZONES[0].id,
+    previousZone,
+    progress: Object.fromEntries(Object.entries(progress).map(([id, p]) => [id, { ...p }])),
+    auto: { ...autoHunt.config, autoAttack: player.autoAttack },
     shop: { nextRefresh: shop.nextRefresh, random: shop.random.map((r) => ({ ...r })) },
   };
 }
@@ -62,7 +75,8 @@ function readStack(v: unknown): SavedStack | null {
  * 저장 기록을 새 캐릭터에 옮긴다. 빠졌거나 잘못된 항목은 기본값으로 두고 나머지는 살린다.
  * 객체가 아니면 false.
  */
-export function restore({ player, shop }: { player: Player; shop: Shop }, input: unknown): boolean {
+export function restore(world: World, input: unknown): boolean {
+  const { player, shop, autoHunt, progress } = world;
   if (!isObject(input)) return false;
   let data = input;
   for (let v = integer(data.version, 0, SAVE_VERSION, 0); v < SAVE_VERSION; v++) data = MIGRATIONS[v](data);
@@ -93,11 +107,29 @@ export function restore({ player, shop }: { player: Player; shop: Shop }, input:
     skills.states[id].autoUseEnabled = s.autoUseEnabled !== false;
     skills.states[id].mastery = s.isLearned === true ? number(s.mastery, 0, 100, 0) : 0;
   }
-  list(data.slots).slice(0, SKILL_SLOTS).forEach((id, i) => SKILL_IDS.includes(id as SkillId) && skills.equip(id as SkillId, i));
+  for (const [key, slots] of [['slots', skills.slots], ['passiveSlots', skills.passiveSlots]] as const) {
+    list(data[key]).slice(0, SKILL_SLOTS).forEach((v, i) => {
+      const id = v as SkillId;
+      if (SKILL_IDS.includes(id) && skills.slotsFor(id) === slots) skills.equip(id, i);
+    });
+  }
+
+  const auto = isObject(data.auto) ? data.auto : {};
+  const { config } = autoHunt;
+  config.huntingRadius = HUNTING_RADII.find((r) => r === auto.huntingRadius) ?? config.huntingRadius;
+  for (const key of ['returnToAnchor', 'bossPriority', 'bossRetreat'] as const) if (typeof auto[key] === 'boolean') config[key] = auto[key];
+  if (typeof auto.autoAttack === 'boolean') player.autoAttack = auto.autoAttack;
+
+  const savedProgress = isObject(data.progress) ? data.progress : {};
+  for (const { id } of ZONES) {
+    const p = savedProgress[id];
+    if (!isObject(p)) continue;
+    for (const key of ['kills', 'bossKills', 'towardLord'] as const) progress[id][key] = integer(p[key], 0, MAX_GOLD, 0);
+  }
 
   const stall = isObject(data.shop) ? data.shop : {};
   shop.random = list(stall.random).flatMap((r) => {
-    if (!isObject(r) || !(r.tab as string in RANDOM_GOODS.pool) || !ITEMS.has(r.itemId as string)) return [];
+    if (!isObject(r) || !(r.tab as string in RANDOM_GOODS.pool) || !SHOP_GRADES.includes(ITEMS.get(r.itemId as string)?.grade as Grade)) return [];
     const price = integer(r.price, 1, MAX_GOLD, ITEMS.get(r.itemId as string)!.price);
     return [{ tab: r.tab as ShopTab, itemId: r.itemId as string, price, sold: r.sold === true }];
   });
@@ -107,6 +139,11 @@ export function restore({ player, shop }: { player: Player; shop: Shop }, input:
   player.refreshStats();
   player.hp = player.maxHp;
   player.mp = player.stats.maxMp;
+
+  // 들어갈 수 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
+  world.previousZone = isZoneId(data.previousZone) ? data.previousZone : null;
+  const zone = isZoneId(data.zone) && player.level >= zoneDef(data.zone).entryLevel ? data.zone : ZONES[0].id;
+  if (world.zone && world.zone.id !== zone) world.startIn(zone);
   return true;
 }
 
@@ -119,7 +156,7 @@ export class SaveGame {
   private last = '';
 
   constructor(
-    private readonly world: Pick<World, 'player' | 'shop'>,
+    private readonly world: World,
     private readonly storage: SaveStorage | null,
   ) {}
 

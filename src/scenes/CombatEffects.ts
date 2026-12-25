@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { EffectKey } from '../assets/manifest/effects';
 import { addImage, imageRef, imageScale, setImage } from '../assets/textures';
 import { SKILLS, type SkillId } from '../data/skills';
+import type { WeaponEffectId } from '../data/weaponEffects';
+import type { ZoneDef } from '../data/zones';
 import type { ProjectileKind } from '../combat/Projectile';
 import { settings } from '../systems/settings';
 
@@ -10,8 +12,11 @@ const ADD = Phaser.BlendModes.ADD;
 const FRONT = 9e5;
 
 const SKILL_TINT: Record<SkillId, number> = {
-  heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a,
+  heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a, swiftHand: 0x9ff0f0, armorBreak: 0xffb48a,
 };
+const GROUND = -1e6 + 25;
+/** 반지름이 한 칸인 원은 화면에서 가로 약 136px이다 */
+const CIRCLE_W = 136;
 
 interface FlashOptions {
   from?: number;
@@ -36,6 +41,9 @@ export class CombatEffects {
   private readonly dust: Emitter;
   private readonly leaves: Emitter;
   private readonly fireflies: Emitter;
+  private readonly mist: Emitter;
+  private readonly cinders: Emitter;
+  private ambience: ZoneDef['look']['ambient'] = 'leaves';
   private ambientTimer = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
@@ -80,11 +88,29 @@ export class CombatEffects {
       lifespan: 4200, speed: { min: 4, max: 18 }, scale: { start: 0.1, end: 0.14 }, alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.75 },
       tint: 0xf3ffb0, blendMode: ADD, maxAliveParticles: 14,
     });
+    this.mist = make('smoke', {
+      lifespan: 9000, speedX: { min: 10, max: 26 }, speedY: { min: -3, max: 3 }, scale: { min: 4.5, max: 7 },
+      alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.16 }, tint: 0xcfe6e6, maxAliveParticles: 12,
+    });
+    this.cinders = make('glow', {
+      lifespan: { min: 2600, max: 4200 }, speedX: { min: -12, max: 26 }, speedY: { min: -58, max: -24 }, scale: { start: 0.13, end: 0.03 },
+      alpha: { start: 0.95, end: 0 }, tint: [0xff9a4a, 0xff5a2a, 0xffc86a], blendMode: ADD, maxAliveParticles: 22,
+    });
   }
 
   /** 지금 살아 있는 이펙트 수 */
   get activeCount(): number {
     return this.emitters.reduce((n, e) => n + e.getAliveParticleCount(), this.flashes);
+  }
+
+  /** 저사양 모드에서는 입자를 절반만 낸다. */
+  private burst(emitter: Emitter, count: number, x: number, y: number): void {
+    emitter.explode(settings.lowSpec ? Math.ceil(count / 2) : count, x, y);
+  }
+
+  setZone(look: ZoneDef['look']): void {
+    this.ambience = look.ambient;
+    this.leaves.setParticleTint(look.ambient === 'ash' ? 0x9a928a : 0xffffff);
   }
 
   /** 한 번 번쩍이고 사라지는 그림 */
@@ -113,17 +139,17 @@ export class CombatEffects {
       this.flash('glow', mx, my, { from: 0.3, to: 0.95, duration: 130, tint: 0xffe9bd });
     } else if (kind === 'piercingArrow') {
       this.flash('hitBurst', mx, my, { from: 0.5, to: 1.5, duration: 260, rotation: angle });
-      this.flash('shockRing', x, footY, { from: 0.35, to: 1.25, duration: 420, depth: -1e6 + 25 });
+      this.flash('shockRing', x, footY, { from: 0.35, to: 1.25, duration: 420, depth: GROUND });
       this.dust.explode(8, x, footY);
-      this.embers.explode(12, mx, my);
+      this.burst(this.embers, 12, mx, my);
     } else {
-      this.flash('glow', mx, my, { from: 0.4, to: 1.5, duration: 240, tint: 0x66c0ff });
+      this.flash('glow', mx, my, { from: 0.4, to: 1.5, duration: 240, tint: kind === 'venom' ? 0x9be84a : 0x66c0ff });
     }
   }
 
   trail(kind: ProjectileKind, x: number, y: number): void {
     if (kind === 'piercingArrow') this.embers.emitParticleAt(x, y, 2);
-    else if (kind === 'ghostFire') this.wisps.emitParticleAt(x, y, 1);
+    else if (kind === 'ghostFire' && !settings.lowSpec) this.wisps.emitParticleAt(x, y, 1);
   }
 
   hit(x: number, y: number, angle: number, crit: boolean): void {
@@ -131,10 +157,10 @@ export class CombatEffects {
     if (crit) {
       this.flash('critBurst', x, y, { from: 0.35, to: 1.15, duration: 300, rotation });
       this.flash('shockRing', x, y, { from: 0.2, to: 0.85, duration: 280, rotation: angle + Math.PI / 2 });
-      this.sparks.explode(16, x, y);
+      this.burst(this.sparks, 16, x, y);
     } else {
       this.flash('hitBurst', x, y, { from: 0.35, to: 0.9, duration: 190, rotation });
-      this.sparks.explode(7, x, y);
+      this.burst(this.sparks, 7, x, y);
     }
   }
 
@@ -149,50 +175,90 @@ export class CombatEffects {
     this.dust.explode(6, x, y);
   }
 
-  /** 도깨비가 방망이로 땅을 내려친 자리 */
-  slam(x: number, y: number): void {
-    this.flash('crack', x, y, { from: 0.55, to: 0.8, duration: 900, additive: false, depth: -1e6 + 20 });
-    this.flash('shockRing', x, y, { from: 0.25, to: 0.85, duration: 320, depth: -1e6 + 25 });
+  /** 방망이로 땅을 내려친 자리. radius가 있으면 그만큼 넓게 갈라진다 */
+  slam(x: number, y: number, radius = 1.1): void {
+    const size = (radius * CIRCLE_W) / 180;
+    this.flash('crack', x, y, { from: size * 0.7, to: size, duration: 900, additive: false, depth: -1e6 + 20 });
+    this.flash('shockRing', x, y, { from: size * 0.3, to: size, duration: 320, depth: GROUND });
     this.dust.explode(12, x, y);
   }
 
+  /** 무기 특수 효과 */
+  weapon(id: WeaponEffectId, x: number, y: number, radius: number): void {
+    if (id === 'flameBurst') {
+      const size = (radius * CIRCLE_W) / 170;
+      this.flash('explosion', x, y - 30, { from: 0.35, to: size * 0.85, duration: 340, additive: false, rotation: Math.random() * 6 });
+      this.flash('shockRing', x, y, { from: 0.2, to: (radius * CIRCLE_W) / 180, duration: 360, depth: GROUND, tint: 0xff8a4a });
+      this.burst(this.embers, 18, x, y - 30);
+      this.burst(this.sparks, 8, x, y - 30);
+    } else {
+      for (const r of [-0.5, 0, 0.5]) this.flash('spark', x + r * 26, y - 48, { from: 2.4, to: 3.4, duration: 220, rotation: 1 + r * 0.3, tint: 0xc8ecff });
+      this.flash('critBurst', x, y - 48, { from: 0.3, to: 0.9, duration: 240, tint: 0x9fdcff });
+    }
+  }
+
+  /** 준보스가 나타나는 자리 */
+  bossSpawn(x: number, y: number, tint: number): void {
+    this.flash('pillar', x, y - 160, { from: 1.1, to: 1.9, duration: 1500, depth: y - 2, tint });
+    this.flash('crack', x, y, { from: 1, to: 1.5, duration: 2200, additive: false, depth: -1e6 + 20 });
+    for (const delay of [0, 220, 440, 660]) this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.3, to: 2.6, duration: 800, depth: GROUND, tint }));
+    this.souls.setParticleTint(tint);
+    this.souls.explode(20, x, y - 40);
+  }
+
+  /** 준보스를 물리쳤을 때 */
+  bossDeath(x: number, y: number, tint: number): void {
+    this.flash('explosion', x, y - 60, { from: 0.6, to: 2.4, duration: 620, tint });
+    this.flash('pillar', x, y - 150, { from: 1, to: 1.7, duration: 1700, depth: y - 1 });
+    for (const delay of [0, 180, 360]) this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.3, to: 2.4, duration: 700, depth: GROUND }));
+    this.burst(this.embers, 40, x, y - 60);
+    this.burst(this.sparks, 26, x, y - 60);
+    this.burst(this.motes, 26, x, y - 50);
+  }
+
+  /** 귀한 아이템을 주웠을 때 솟는 빛 */
+  rareLoot(x: number, y: number, tint: number, grand: boolean): void {
+    this.flash('pillar', x, y - 120, { from: grand ? 1 : 0.6, to: grand ? 1.5 : 0.9, duration: grand ? 1600 : 900, depth: y + 1, tint });
+    this.flash('shockRing', x, y, { from: 0.25, to: grand ? 1.9 : 1.1, duration: 600, depth: GROUND, tint });
+    if (grand) this.burst(this.embers, 30, x, y - 50);
+  }
+
   expGained(x: number, y: number): void {
-    this.motes.explode(9, x, y - 40);
+    this.burst(this.motes, 9, x, y - 40);
     this.flash('glow', x, y - 40, { from: 0.4, to: 1.5, duration: 260, tint: 0x9dffba });
   }
 
   levelUp(x: number, y: number): void {
     this.flash('pillar', x, y - 112, { from: 0.8, to: 1.12, duration: 1100, depth: y - 1 });
     for (const delay of [0, 160, 320]) {
-      this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.25, to: 1.5, duration: 650, depth: -1e6 + 25 }));
+      this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.25, to: 1.5, duration: 650, depth: GROUND }));
     }
-    this.embers.explode(24, x, y - 40);
+    this.burst(this.embers, 24, x, y - 40);
   }
 
   /** 무공을 쓴 자리. radius는 광역 무공의 반지름(칸) */
   skill(id: SkillId, x: number, y: number, radius: number): void {
-    const ground = -1e6 + 25;
     const tint = SKILL_TINT[id];
     switch (SKILLS[id].skillType) {
       case 'attack':
-        this.flash('shockRing', x, y, { from: 0.35, to: 1.1, duration: 360, depth: ground, tint });
+        this.flash('shockRing', x, y, { from: 0.35, to: 1.1, duration: 360, depth: GROUND, tint });
         break;
       case 'area': {
-        // 충격 고리 그림의 가로 180px이 지름이다. 한 칸은 화면에서 가로로 약 136px 폭의 원이 된다.
-        const size = (radius * 136) / 180;
-        this.flash('shockRing', x, y, { from: 0.2, to: size, duration: 420, depth: ground, tint });
-        this.flash('shockRing', x, y, { from: 0.1, to: size * 0.7, duration: 520, depth: ground, tint });
+        // 충격 고리 그림의 가로 180px이 지름이다.
+        const size = (radius * CIRCLE_W) / 180;
+        this.flash('shockRing', x, y, { from: 0.2, to: size, duration: 420, depth: GROUND, tint });
+        this.flash('shockRing', x, y, { from: 0.1, to: size * 0.7, duration: 520, depth: GROUND, tint });
         this.flash('glow', x, y - 40, { from: 0.8, to: 4.5, duration: 380, tint });
         break;
       }
       case 'move':
         this.dust.explode(14, x, y);
-        this.flash('shockRing', x, y, { from: 0.2, to: 0.8, duration: 260, depth: ground, tint });
+        this.flash('shockRing', x, y, { from: 0.2, to: 0.8, duration: 260, depth: GROUND, tint });
         break;
       default:
         this.flash('pillar', x, y - 112, { from: 0.55, to: 0.8, duration: 700, depth: y + 1, tint });
-        this.flash('shockRing', x, y, { from: 0.25, to: 0.9, duration: 520, depth: ground, tint });
-        this.motes.explode(8, x, y - 40);
+        this.flash('shockRing', x, y, { from: 0.25, to: 0.9, duration: 520, depth: GROUND, tint });
+        this.burst(this.motes, 8, x, y - 40);
     }
   }
 
@@ -200,13 +266,18 @@ export class CombatEffects {
     this.flash('hitBurst', x, y, { from: 0.4, to: 1, duration: 220, tint: SKILL_TINT.waterGuard });
   }
 
-  /** 낙엽, 반딧불, 물비늘. waterSpots는 화면 좌표 목록 */
+  /** 낙엽, 반딧불, 안개, 불티와 물비늘. waterSpots는 화면 좌표 목록 */
   ambient(deltaMs: number, view: Phaser.Geom.Rectangle, waterSpots: readonly { x: number; y: number }[]): void {
     this.ambientTimer -= deltaMs;
-    if (this.ambientTimer > 0 || !settings.ambient) return;
+    if (this.ambientTimer > 0 || !settings.ambient || settings.lowSpec) return;
     this.ambientTimer = 340;
-    this.leaves.emitParticleAt(view.x + Math.random() * view.width * 1.2, view.y + Math.random() * view.height * 0.5, 1);
-    this.fireflies.emitParticleAt(view.x + Math.random() * view.width, view.y + Math.random() * view.height, 1);
+    const at = (emitter: Emitter, w = 1, h = 1) => emitter.emitParticleAt(view.x + Math.random() * view.width * w, view.y + Math.random() * view.height * h, 1);
+    const { ambience } = this;
+    if (ambience === 'leaves' || ambience === 'ash') at(this.leaves, 1.2, 0.5);
+    if (ambience === 'leaves' || ambience === 'fireflies') at(this.fireflies);
+    if (ambience === 'fireflies') at(this.fireflies);
+    if (ambience === 'mist') at(this.mist);
+    if (ambience === 'embers') for (let i = 0; i < 2; i++) at(this.cinders);
     for (let i = 0; i < 6; i++) {
       const spot = waterSpots[Math.floor(Math.random() * waterSpots.length)];
       if (spot && view.contains(spot.x, spot.y)) {

@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
+import { loadSettings } from './systems/settings';
 import { BASE_HEIGHT, BASE_WIDTH, viewport } from './systems/viewport';
 
+loadSettings();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',

@@ -15,6 +15,13 @@ const DRAW = {
     glow(g, 66, 0, 27, 'rgba(255,220,130,.85)'); shaft(g, 20, 76, 2.6);
   },
   ghostFire(g) { glow(g, 0, 0, 30, 'rgba(60,130,255,.7)'); for (const [r, c] of [[15, 'rgba(70,160,255,.8)'], [10, 'rgba(140,220,255,.95)'], [5.5, '#f2feff']]) { g.fillStyle = c; g.fill(smooth([[0, -r * 1.65], [r * 0.7, -r * 0.3], [r * 0.85, r * 0.5], [0, r], [-r * 0.85, r * 0.5], [-r * 0.45, -r * 0.4]])); } g.fillStyle = '#1b2f6b'; for (const s of [-1, 1]) g.fill(ellipse(s * 4, 1, 1.7, 2.4)); },
+  venom(g) { glow(g, 0, 0, 27, 'rgba(120,220,70,.6)'); vol(g, smooth([[0, -13], [10, -7], [13, 3], [6, 12], [-6, 12], [-13, 3], [-10, -7]]), '#6cae34', 6, { light: 'rgba(240,255,180,.9)' }); for (const [x, y, r] of [[-4, -4, 3], [5, 3, 2.4], [-3, 6, 1.8]]) { g.fillStyle = 'rgba(232,255,160,.85)'; g.fill(ellipse(x, y, r, r)); } for (const [x, y, r] of [[-17, 9, 3], [16, -12, 2.6], [15, 13, 2]]) vol(g, ellipse(x, y, r, r), '#8fcf48', 2); },
+  explosion(g) {
+    const r = rng(41); glow(g, 0, 0, 84, 'rgba(255,90,20,.65)');
+    for (const [n, d, s, c] of [[15, 44, 23, 'rgba(196,40,14,.85)'], [13, 32, 22, 'rgba(255,112,24,.9)'], [11, 19, 19, 'rgba(255,190,60,.95)'], [7, 8, 14, 'rgba(255,246,206,1)']]) for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + r() * 0.5, l = d * (0.7 + r() * 0.5), z = s * (0.7 + r() * 0.5); g.save(); g.translate(cos(a) * l, sin(a) * l); g.rotate(a); g.fillStyle = c; g.fill(smooth([[-z * 0.8, 0], [-z * 0.2, -z * 0.62], [z * 0.6, -z * 0.4], [z * 1.25, 0], [z * 0.6, z * 0.4], [-z * 0.2, z * 0.62]])); g.restore(); }
+    star(g, 13, 10, 82, 3.4, 'rgba(255,220,130,.9)', 12); glow(g, 0, 0, 26, 'rgba(255,255,255,1)');
+  },
+  dangerZone(g) { g.fillStyle = grad(g, [[0, 'rgba(255,255,255,.16)'], [0.8, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,.5)']], 0, 0, 0, 0, 90); g.save(); g.scale(1, 0.5); g.fill(ellipse(0, 0, 90, 90)); g.restore(); stroke(g, ellipse(0, 0, 89, 44.5), 'rgba(255,255,255,.95)', 2.6); stroke(g, ellipse(0, 0, 80, 40), 'rgba(255,255,255,.45)', 1.2); },
   coin(g) { vol(g, ellipse(0, 0, 10, 10), '#e0a83a', 4, { shade: 'rgba(90,40,0,.7)', light: 'rgba(255,250,200,.9)' }); stroke(g, ellipse(0, 0, 7.6, 7.6), '#8a5a14', 0.9); g.fillStyle = '#5a3a10'; g.fillRect(-2.8, -2.8, 5.6, 5.6); for (const [x, y] of [[0, -5.3], [0, 5.3], [-5.3, 0], [5.3, 0]]) { g.fillStyle = '#8a5a14'; g.fill(ellipse(x, y, 1.1, 1.1)); } },
   expOrb(g) { glow(g, 0, 0, 15, 'rgba(90,230,140,.75)'); glow(g, 0, 0, 8, 'rgba(200,255,190,1)'); star(g, 4, 0, 12, 1.3, 'rgba(255,255,255,.95)', 2); g.fillStyle = '#fff'; g.fill(ellipse(0, 0, 3, 3)); },
   actorShadow(g) { g.scale(1, 0.5); g.fillStyle = grad(g, [[0, 'rgba(4,8,12,.62)'], [0.5, 'rgba(4,8,12,.4)'], [1, 'rgba(4,8,12,0)']], 0, 0, 0, 0, 32); g.fillRect(-32, -32, 64, 64); },

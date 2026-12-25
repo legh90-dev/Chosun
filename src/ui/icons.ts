@@ -6,17 +6,19 @@ import type { SkillId } from '../data/skills';
 
 export const SKILL_ICON: Record<SkillId, UiKey> = {
   heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
-  fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind',
+  fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind', swiftHand: 'skSwiftHand', armorBreak: 'skArmorBreak',
 };
 export const SLOT_ICON: Record<EquipSlot, UiKey> = {
   weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',
 };
-const ITEM_ICON: Record<string, UiKey> = {
+const ITEM_ICON: Record<string, UiKey | undefined> = {
   hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',
+  banditTag: 'itTag', venomSac: 'itVenomSac', fiendClaw: 'itClaw', templeShard: 'itShard', beastCore: 'itBeastCore', lordCore: 'itLordCore',
+  flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };
 export function itemIcon(def: ItemDef): UiKey {
-  if (def.type === 'equipment') return SLOT_ICON[def.slot];
-  return def.type === 'book' ? 'itBook' : ITEM_ICON[def.id];
+  if (def.type === 'equipment') return ITEM_ICON[def.id] ?? SLOT_ICON[def.slot];
+  return def.type === 'book' ? 'itBook' : (ITEM_ICON[def.id] ?? 'itStarIron');
 }
 
 const urls = new Map<UiKey, string>();

@@ -21,7 +21,7 @@ function animSpecs(sheet: ActorSheetKey): Record<ActorAnim, AnimSpec> {
     idle: { ...SLOTS.idle, fps: 4, loop: true },
     walk: { ...SLOTS.walk, fps: monster ? 7 + monster.speed * 2 : 15, loop: true },
     // 몬스터의 준비 동작은 실제 예비 시간에 맞춰 재생해, 타격 시점을 눈으로 읽을 수 있게 한다.
-    windup: { from: SLOTS.attack.from, count: half, fps: monster ? half / monster.windup : 10 },
+    windup: { from: SLOTS.attack.from, count: half, fps: monster ? half / monster.basic.windup : 10 },
     strike: { from: SLOTS.attack.from + half, count: half, fps: 14 },
     shoot: { ...SLOTS.attack, fps: 20 },
     skill: { ...SLOTS.skill, fps: 20 },
@@ -32,7 +32,7 @@ function animSpecs(sheet: ActorSheetKey): Record<ActorAnim, AnimSpec> {
 
 export const animKey = (sheet: ActorSheetKey, anim: ActorAnim, dir: Dir8): string => `${sheet}-${anim}-${dir}`;
 /** 시트의 index번째 칸 이름 */
-export const frameName = (sheet: ActorSheetKey | GearKey, index: number | string): string => `${sheet}/${index}`;
+export const frameName = (sheet: SheetKey, index: number | string): string => `${sheet}/${index}`;
 
 const FRAMES = DIRS * SLOTS_PER_DIR;
 /** 그림이 들어 있는 텍스처와 그 안의 칸 */
@@ -40,30 +40,101 @@ type Ref = [texture: string, frame?: string];
 const refs = new Map<string, Ref>();
 /** 파일을 쓰지 못해 임시 그래픽으로 대신한 항목 */
 const placeholders = new Set<string>();
-export const isPlaceholder = (key: ActorSheetKey | GearKey | ImageKey): boolean => placeholders.has(key);
+export const isPlaceholder = (key: SheetKey | ImageKey): boolean => placeholders.has(key);
 
-/** 게임을 시작하는 데 꼭 필요한 그림을 불러온다. */
+/** 본체와 활처럼 한 장을 함께 쓰는 시트가 있어도 한 번만 읽는다 */
+const pages = new Map<string, Promise<boolean>>();
+
+/** 묶음 한 장과, 그 안의 낱장 그림을 등록한다. */
+function loadPage(scene: Phaser.Scene, page: string): Promise<boolean> {
+  let job = pages.get(page);
+  if (!job) pages.set(page, (job = readPage(scene, page)));
+  return job;
+}
+
+async function readPage(scene: Phaser.Scene, page: string): Promise<boolean> {
+  const key = `atlas-${page}`;
+  if (!(await loadTexture(scene, key, `assets/${page}.webp`))) return false;
+  const frames = (atlas.pages as unknown as Record<string, Record<string, number[]>>)[page];
+  const texture = scene.textures.get(key);
+  for (const [name, [x, y, w, h, trimX, trimY, W, H]] of Object.entries(frames)) {
+    texture.add(name, 0, x, y, w, h)!.setTrim(W, H, trimX, trimY, w, h);
+    refs.set(name, [key, name]);
+  }
+  return true;
+}
+
+/** 어느 사냥터에서나 쓰는 그림을 불러온다. */
 export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: number) => void): Promise<void> {
-  const jobs = Object.entries(atlas.pages).map(([page, info]) => async () => {
-    const key = `atlas-${page}`;
-    if (!(await loadTexture(scene, key, `assets/${page}.webp`))) return;
-    const texture = scene.textures.get(key);
-    for (const [name, [x, y, w, h, trimX, trimY, W, H]] of Object.entries(info.frames as Record<string, number[]>)) {
-      texture.add(name, 0, x, y, w, h)!.setTrim(W, H, trimX, trimY, w, h);
-      refs.set(name, [key, name]);
-    }
-  });
   // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.
-  const overrides = [...Object.entries(SHEETS), ...Object.entries(IMAGES)].flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
+  const overrides = Object.entries(IMAGES).flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
   let done = 0;
-  const run = (list: (() => Promise<unknown>)[]) =>
-    Promise.all(list.map((job) => job().then(() => onProgress(++done / (jobs.length + overrides.length)))));
-  await run(jobs);
-  await run(overrides.map(({ key, url }) => async () => {
-    if (!(await loadTexture(scene, `file-${key}`, url))) return;
-    if (!(key in SHEETS)) refs.set(key, [`file-${key}`]);
-    else if (!addSheetFrames(scene.textures.get(`file-${key}`), key)) scene.textures.remove(`file-${key}`);
+  const step = () => onProgress(++done / (3 + overrides.length));
+  await Promise.all([loadPage(scene, 'world').then(step), ...(['archer', 'hornBow'] as const).map((k) => loadSheet(scene, k).then(step))]);
+  await Promise.all(overrides.map(async ({ key, url }) => {
+    if (await loadTexture(scene, `file-${key}`, url)) refs.set(key, [`file-${key}`]);
+    step();
   }));
+}
+
+export type SheetKey = ActorSheetKey | GearKey;
+interface SheetInfo { page: string; frames: number[] }
+const SHEET_INFO = atlas.sheets as unknown as Record<string, SheetInfo | undefined>;
+const loading = new Map<SheetKey, Promise<void>>();
+const ready = new Set<SheetKey>();
+/** 시트를 화면에 쓸 수 있는지. 몬스터와 희귀 활은 필요할 때 불러온다 */
+export const sheetReady = (key: SheetKey): boolean => ready.has(key);
+
+/** 시트를 불러와 칸과 애니메이션을 등록한다. 여러 번 불러도 한 번만 읽는다. 파일이 없으면 임시 그래픽을 쓴다. */
+export function loadSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
+  let job = loading.get(key);
+  if (!job) {
+    job = readSheet(scene, key).then(() => {
+      if (key in ACTOR_SHEETS) createAnims(scene, key as ActorSheetKey);
+      ready.add(key);
+    });
+    loading.set(key, job);
+  }
+  return job;
+}
+
+async function readSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
+  const { url, draw } = SHEETS[key];
+  if (url && (await loadTexture(scene, `file-${key}`, url))) {
+    if (addSheetFrames(scene.textures.get(`file-${key}`), key)) return;
+    scene.textures.remove(`file-${key}`);
+  }
+  const info = SHEET_INFO[key];
+  if (info && (await loadPage(scene, info.page))) {
+    const name = `atlas-${info.page}`;
+    const texture = scene.textures.get(name);
+    for (let i = 0; i < FRAMES; i++) {
+      const [x, y, w, h, trimX, trimY] = info.frames.slice(i * 6, i * 6 + 6);
+      const frame = frameName(key, i);
+      texture.add(frame, 0, x, y, w, h)!.setTrim(FRAME, FRAME, trimX, trimY, w, h);
+      refs.set(frame, [name, frame]);
+    }
+    return;
+  }
+  placeholders.add(key);
+  const texture = scene.textures.createCanvas(key, SHEET_COLUMNS * FRAME, (FRAMES / SHEET_COLUMNS) * FRAME)!;
+  draw(texture.getContext());
+  texture.refresh();
+  addSheetFrames(texture, key);
+}
+
+/** 더 쓰지 않는 시트를 메모리에서 내린다. 이 시트를 쓰는 그림을 모두 없앤 뒤에 불러야 한다. */
+export function unloadSheet(scene: Phaser.Scene, key: SheetKey): void {
+  if (!ready.has(key)) return;
+  const [texture] = refs.get(frameName(key, 0))!;
+  if (key in ACTOR_SHEETS) for (const name of Object.keys(animSpecs(key as ActorSheetKey))) for (let dir = 0; dir < DIRS; dir++) scene.anims.remove(animKey(key as ActorSheetKey, name as ActorAnim, dir as Dir8));
+  for (let i = 0; i < FRAMES; i++) refs.delete(frameName(key, i));
+  ready.delete(key);
+  loading.delete(key);
+  const page = SHEET_INFO[key]?.page;
+  if (page) pages.delete(page);
+  placeholders.delete(key);
+  scene.textures.remove(texture);
 }
 
 /** 낱장 시트를 칸으로 나눈다. 크기가 규격과 다르면 false. */
@@ -77,30 +148,19 @@ function addSheetFrames(texture: Phaser.Textures.Texture, key: string): boolean 
   return true;
 }
 
-/** 불러오지 못한 항목을 임시 그래픽으로 채우고 애니메이션을 등록한다. */
-export function prepareTextures(scene: Phaser.Scene): void {
-  for (const [key, asset] of Object.entries(SHEETS)) {
-    if (refs.has(`${key}/0`)) continue;
-    placeholders.add(key);
-    const texture = scene.textures.createCanvas(key, SHEET_COLUMNS * FRAME, (FRAMES / SHEET_COLUMNS) * FRAME)!;
-    asset.draw(texture.getContext());
-    texture.refresh();
-    addSheetFrames(texture, key);
-  }
-  for (const key of Object.keys(ACTOR_SHEETS) as ActorSheetKey[]) {
-    for (const [name, a] of Object.entries(animSpecs(key))) {
-      for (let dir = 0; dir < DIRS; dir++) {
-        const start = dir * SLOTS_PER_DIR + a.from;
-        scene.anims.create({
-          key: animKey(key, name as ActorAnim, dir as Dir8),
-          frames: Array.from({ length: a.count }, (_, i) => {
-            const [texture, frame] = refs.get(frameName(key, start + i))!;
-            return { key: texture, frame };
-          }),
-          frameRate: a.fps,
-          repeat: a.loop ? -1 : 0,
-        });
-      }
+function createAnims(scene: Phaser.Scene, key: ActorSheetKey): void {
+  for (const [name, a] of Object.entries(animSpecs(key))) {
+    for (let dir = 0; dir < DIRS; dir++) {
+      const start = dir * SLOTS_PER_DIR + a.from;
+      scene.anims.create({
+        key: animKey(key, name as ActorAnim, dir as Dir8),
+        frames: Array.from({ length: a.count }, (_, i) => {
+          const [texture, frame] = refs.get(frameName(key, start + i))!;
+          return { key: texture, frame };
+        }),
+        frameRate: a.fps,
+        repeat: a.loop ? -1 : 0,
+      });
     }
   }
 }
@@ -120,7 +180,7 @@ export function imageRef(scene: Phaser.Scene, key: ImageKey): Ref {
   return ref;
 }
 
-export const sheetRef = (sheet: ActorSheetKey | GearKey, index: number): Ref => refs.get(frameName(sheet, index))!;
+export const sheetRef = (sheet: SheetKey, index: number): Ref => refs.get(frameName(sheet, index))!;
 
 /** 파일 해상도와 상관없이 manifest에 적힌 크기로 보이게 하는 배율 */
 export function imageScale(scene: Phaser.Scene, key: ImageKey): number {

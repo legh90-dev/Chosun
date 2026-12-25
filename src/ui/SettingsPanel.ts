@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { addImage } from '../assets/textures';
 import { HUNTING_RADII } from '../data/autoHunt';
-import { settings, type SettingKey } from '../systems/settings';
+import { setSetting, settings, type SettingKey } from '../systems/settings';
 import type { World } from '../systems/World';
 import { QUALITIES, setQuality, viewport, type Quality } from '../systems/viewport';
 import type { PerfMonitor } from './PerfMonitor';
@@ -26,7 +26,7 @@ export class SettingsPanel extends Panel {
     const toggle = (label: string, get: () => boolean, set: (v: boolean) => void): Row => ({
       label, active: get, value: () => (get() ? '켜짐' : '꺼짐'), next: () => set(!get()),
     });
-    const setting = (key: SettingKey, label: string) => toggle(label, () => settings[key], (v) => (settings[key] = v));
+    const setting = (key: SettingKey, label: string) => toggle(label, () => settings[key], (v) => setSetting(key, v));
     const tabs: [string, Row[]][] = [
       ['자동사냥', [
         {
@@ -39,21 +39,27 @@ export class SettingsPanel extends Panel {
         toggle('범위를 벗어나면 기준점으로 복귀', () => config.returnToAnchor, (v) => (config.returnToAnchor = v)),
         toggle('직접 이동할 때 자동 공격', () => player.autoAttack, (v) => (player.autoAttack = v)),
       ]],
-      ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 반딧불)')]],
+      ['보스', [
+        toggle('준보스가 나타나면 먼저 공격', () => config.bossPriority, (v) => (config.bossPriority = v)),
+        toggle('위험하면 물러나 일반 사냥으로', () => config.bossRetreat, (v) => (config.bossRetreat = v)),
+      ]],
+      ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 안개)')]],
+      ['소리', [setting('sound', '효과음')]],
       ['성능', [
         {
           label: '화질', active: () => true, value: () => QUALITY_LABEL[viewport.quality],
           next: () => setQuality(scene.game, QUALITIES[(QUALITIES.indexOf(viewport.quality) + 1) % QUALITIES.length]),
         },
+        setting('lowSpec', '저사양 모드(효과와 장식 줄이기)'),
         toggle('성능 모니터 (개발자용)', () => monitor.shown, () => monitor.toggle()),
       ]],
     ];
 
     const pages = tabs.map(([, rows]) => scene.add.container(0, 0, rows.flatMap((row, i) => this.createRow(row, -50 + i * 56))));
     const heads = tabs.map(([title], i) => {
-      const x = (i - 1) * 136;
-      const back = scene.add.rectangle(x, -108, 132, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
-      return { back, text: this.text(x, -108, title, 20, '#ffffff').setOrigin(0.5) };
+      const x = (i - 2) * 82;
+      const back = scene.add.rectangle(x, -108, 79, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
+      return { back, text: this.text(x, -108, title, 17, '#ffffff').setOrigin(0.5) };
     });
     const select = (index: number) => {
       pages.forEach((p, i) => p.setVisible(i === index));

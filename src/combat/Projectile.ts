@@ -1,8 +1,9 @@
 import type { Cast } from './SkillSystem';
+import type { Poison } from '../data/monsters';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { segmentDistance, type Vec2 } from '../systems/math';
 
-export type ProjectileKind = 'arrow' | 'piercingArrow' | 'ghostFire';
+export type ProjectileKind = 'arrow' | 'piercingArrow' | 'ghostFire' | 'venom';
 
 export interface ProjectileInit {
   kind: ProjectileKind;
@@ -17,6 +18,8 @@ export interface ProjectileInit {
   maxTargets?: number;
   /** 무공으로 쏜 화살이면 그 기록 */
   cast?: Cast;
+  /** 맞으면 걸리는 독 */
+  poison?: Poison;
 }
 
 interface Target {
@@ -32,6 +35,7 @@ export class Projectile {
   readonly attack: number;
   readonly pierce: boolean;
   readonly cast?: Cast;
+  readonly poison?: Poison;
   alive = true;
   private readonly maxTargets: number;
   private readonly speed: number;
@@ -51,6 +55,7 @@ export class Projectile {
     this.pierce = init.pierce;
     this.maxTargets = init.pierce ? (init.maxTargets ?? Infinity) : 1;
     this.cast = init.cast;
+    this.poison = init.poison;
   }
 
   /**

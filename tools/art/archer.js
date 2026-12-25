@@ -202,9 +202,13 @@ function pose(rig, info) {
   drawHead(rig, head, p, fl);
 }
 
+/** 활의 모습. wrap은 감은 끈, line은 활등을 따라 난 밝은 선, tip은 고자(활 끝)의 장식 */
+const HORN_BOW = { wood: C.wood, line: '#e0a765', wrap: C.sash, tip: C.gold, half: 27, width: 1 };
+let B = HORN_BOW, FRAME_NO = 0;
+
 /** 각궁: 끝이 앞으로 되휘는 짧은 활 */
 function bow(rig, G, RH, p) {
-  const n = 12, half = 27, pts = [];
+  const n = 12, half = B.half, pts = [];
   for (let i = -n; i <= n; i++) {
     const s = i / n, a = abs(s);
     const bend = -(p.pull ? 15 : 9) * a * a + (a > 0.72 ? (a - 0.72) * 26 : 0) + (p.vib ?? 0) * sin(a * 6);
@@ -218,16 +222,31 @@ function bow(rig, G, RH, p) {
     const t = rig.P(G.map((v, k) => v + p.bowFwd[k] * 12));
     rig.lights.push((g) => { glow(g, t[0], t[1], 20 * p.power, 'rgba(255,180,70,.6)'); glow(g, t[0], t[1], 7, 'rgba(255,248,215,.95)'); });
   }
+  if (B.glow) rig.lights.push((g) => { for (const k of [2, 7, 12, 17, 22]) glow(g, pts[k][0], pts[k][1], B.glowSize ?? 8, `rgba(${B.glow},.3)`); });
+  if (B.flame) rig.lights.push((g) => {
+    // 활대를 타고 오르는 불꽃
+    for (let i = 0; i < 11; i++) {
+      const k = 1 + i * 2.2, a = pts[Math.min(n * 2, Math.round(k))], t = ((FRAME_NO * 0.37 + i * 0.61) % 1), x = a[0] + sin(i * 9 + FRAME_NO) * 2, y = a[1] - t * 15;
+      glow(g, x, y, 5.6 * (1 - t) + 2, `rgba(255,${(190 - t * 130) | 0},40,${0.75 * (1 - t)})`); glow(g, x, y, 2.2 * (1 - t) + 0.6, 'rgba(255,244,190,.8)');
+    }
+  });
   rig.add(depth, (g) => {
     const string = p.pull ? [tips[0], hand, tips[1]] : [tips[0], tips[1]];
     stroke(g, poly(string, false), 'rgba(245,236,210,.95)', 0.8);
     const path = smooth(pts, false);
-    stroke(g, path, '#1c0f08', 4.6);
-    stroke(g, path, C.wood, 3.2);
-    stroke(g, smooth(pts.map((q) => [q[0] - 0.7, q[1] - 0.5]), false), '#e0a765', 0.9);
-    for (const k of [4, 8, 16, 20]) stroke(g, poly([pts[k], pts[k + 1]], false), C.sash, 3.8, 'butt');
+    stroke(g, path, '#1c0f08', 4.6 * B.width);
+    stroke(g, path, B.wood, 3.2 * B.width);
+    stroke(g, smooth(pts.map((q) => [q[0] - 0.7, q[1] - 0.5]), false), B.line, 0.9 * B.width);
+    for (const k of [4, 8, 16, 20]) stroke(g, poly([pts[k], pts[k + 1]], false), B.wrap, 3.8 * B.width, 'butt');
+    if (B.stripe) for (const k of [2, 5, 6, 10, 14, 18, 19, 22]) { const [a, b] = [pts[k], pts[k + 1]], m = mix3(a, b, 0.5), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; stroke(g, poly([[m[0] - ((b[1] - a[1]) / l) * 2.2, m[1] + ((b[0] - a[0]) / l) * 2.2], [m[0] + ((b[1] - a[1]) / l) * 1.2, m[1] - ((b[0] - a[0]) / l) * 1.2]], false), B.stripe, 1.3); }
+    if (B.wing) for (const [k, d] of [[3, -1], [21, 1]]) {
+      // 활등에서 뻗은 깃 모양 장식
+      const q = pts[k], f = rig.P(G.map((v, i) => v + p.bowUp[i] * (d * half * 0.98) + p.bowFwd[i] * B.wing)), c = pts[k - d * 3];
+      vol(g, poly([q, f, c]), B.tip, 1.6, { light: 'rgba(255,255,255,.7)' });
+    }
     stroke(g, smooth(pts.slice(n - 2, n + 3), false), '#231712', 4.4);
-    for (const t of [pts[0], pts[n * 2]]) { g.fillStyle = C.gold; g.fill(ellipse(t[0], t[1], 1.6, 1.6)); }
+    for (const t of [pts[0], pts[n * 2]]) { g.fillStyle = B.tip; g.fill(ellipse(t[0], t[1], 1.6 * B.width, 1.6 * B.width)); }
+    if (B.gem) { const m = rig.P(G.map((v, i) => v + p.bowFwd[i] * 3)); vol(g, ellipse(m[0], m[1], 2.2, 2.2), B.gem, 1.2, { light: 'rgba(255,255,255,.95)' }); }
     if (p.arrow) {
       const F = p.bowFwd, tip = rig.P(G.map((v, k) => v + F[k] * 12 + (k === 2 ? 1 : 0)));
       stroke(g, poly([hand, tip], false), '#1c0f08', 2.2);
@@ -313,4 +332,13 @@ function drawHead(rig, hd, p, fl) {
   });
 }
 
-export const archer = { pose, hasSkill: true, scale: 0.95, gear: true };
+const archerWith = (look = {}) => {
+  const own = { ...HORN_BOW, ...look };
+  return { pose: (rig, info) => { B = own; FRAME_NO = info.i; pose(rig, info); }, hasSkill: true, scale: 0.95, gear: true };
+};
+export const archer = archerWith();
+export const rareBow = archerWith({ wood: '#1f4f86', line: '#9fd2ff', wrap: '#e8edf4', tip: '#dfe8f2', half: 29, width: 1.15, gem: '#6fd0ff' });
+export const heroBow = archerWith({ wood: '#4b2478', line: '#d9a8ff', wrap: '#e0b04a', tip: '#f0c860', half: 31, width: 1.25, wing: 9, gem: '#e06aff', glow: '180,90,255', glowSize: 7 });
+export const legendBow = archerWith({ wood: '#c8912c', line: '#fff0b0', wrap: '#1f8a6a', tip: '#fff2c0', half: 33, width: 1.4, wing: 13, gem: '#58f0b8', glow: '255,200,80', glowSize: 11 });
+export const flameBow = archerWith({ wood: '#3a1512', line: '#ff8a3a', wrap: '#c8371e', tip: '#ffb347', half: 32, width: 1.3, wing: 10, gem: '#ffd84a', glow: '255,110,30', glowSize: 10, flame: true });
+export const tigerBow = archerWith({ wood: '#e9e6da', line: '#ffffff', wrap: '#23242e', tip: '#bfe6ff', half: 33, width: 1.4, stripe: '#1c1d28', wing: 11, gem: '#6fe8ff', glow: '140,210,255', glowSize: 11 });

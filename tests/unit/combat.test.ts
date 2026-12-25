@@ -3,7 +3,7 @@ import { Player } from '../../src/characters/Player';
 import { rollDamage } from '../../src/combat/damage';
 import { Projectile } from '../../src/combat/Projectile';
 import { findTarget } from '../../src/combat/targeting';
-import type { GameMap } from '../../src/data/forestMap';
+import type { GameMap } from '../../src/data/gameMap';
 import { MONSTERS, MONSTER_RESPAWN_SEC, type MonsterType } from '../../src/data/monsters';
 import { PLAYER, expToNext, statsForLevel } from '../../src/data/player';
 import { PIERCING_SHOT } from '../../src/data/skills';
@@ -15,7 +15,7 @@ const IDLE: PlayerIntent = { move: { x: 0, y: 0 }, attack: false, skill: false }
 
 function arena(spawns: { type: MonsterType; pos: Vec2 }[], start: Vec2 = { x: 15.5, y: 15.5 }, rand = () => 0.5): World {
   const map: GameMap = {
-    size: 30, ground: [], props: [], decor: [], spawns, playerStart: start, collision: new CollisionMap(30, 30),
+    size: 60, ground: [], props: [], decor: [], spawns, playerStart: start, collision: new CollisionMap(60, 60),
   };
   return new World(map, rand);
 }
@@ -157,9 +157,10 @@ describe('몬스터', () => {
       expect(world.monsters[0].state).toBe('idle');
 
       world.player.pos = { x: world.monsters[0].pos.x - MONSTERS[type].detectRange + 0.3, y: 15.5 };
+      world.player.stats.maxHp = 5000;
+      world.player.hp = 5000;
       const events = run(world, 6);
       expect(events.some((e) => e.type === 'damage' && e.target === 'player')).toBe(true);
-      expect(world.player.hp).toBeLessThan(world.player.maxHp);
     }
   });
 

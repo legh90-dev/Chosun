@@ -3,7 +3,7 @@
  *   node tools/art/pack.mjs
  * 투명한 여백을 잘라 public/assets/에 이미지를, src/assets/atlas.json에 위치표를 만든다.
  */
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -16,11 +16,17 @@ const dataUrl = (path) => `data:image/webp;base64,${readFileSync(path).toString(
 const inDir = (dir, skip = () => false) =>
   readdirSync(`art/${dir}`).filter((f) => f.endsWith('.webp') && !skip(f)).map((f) => ({ name: f.slice(0, -5), src: dataUrl(`art/${dir}/${f}`) }));
 
+const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWith('.webp') && keep(f)).map((f) => {
+  const name = f.slice(0, -5);
+  return { file: name, images: [], sheets: [{ name, src: dataUrl(`art/${dir}/${f}`) }] };
+});
+
 /** 자주 함께 그려지는 것끼리 한 장에 묶어 텍스처 전환을 줄인다. */
 const PAGES = [
-  { file: 'world', images: [...inDir('environment', (f) => f.startsWith('ground_')), ...inDir('effects'), ...inDir('ui')], sheets: [] },
+  { file: 'world', images: [...inDir('environment'), ...inDir('effects'), ...inDir('ui')], sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
-  ...['dhole', 'wraith', 'dokkaebi'].map((name) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/monsters/${name}.webp`) }] })),
+  // 몬스터와 희귀 활은 쓰일 때만 불러오도록 한 장씩 따로 둔다
+  ...sheetsIn('monsters', () => true), ...sheetsIn('characters', (f) => !f.startsWith('archer_')),
 ];
 
 /** 브라우저 안에서 실행된다. */
@@ -123,7 +129,7 @@ async function packPage({ images, sheets, FRAME, FRAMES, COLUMNS }) {
   return { image: out.toDataURL('image/webp', 0.92), frames, width: best.width, height: best.height };
 }
 
-/** 숲 바깥만 담긴 조각은 배경색(#090f0d)과 거의 같으므로 파일로 두지 않는다. */
+/** 사냥터 바깥만 담긴 조각은 배경색(#090f0d)과 거의 같으므로 파일로 두지 않는다. */
 async function isPlain(src) {
   const i = new Image();
   i.src = src;
@@ -140,25 +146,39 @@ const browser = await chromium.launch();
 try {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(`${OUT}/ground`, { recursive: true });
-  const results = await Promise.all(PAGES.map(async (p) => {
+  const atlas = { pages: {}, sheets: {}, ground: {} };
+  const queue = [...PAGES];
+  await Promise.all(Array.from({ length: 4 }, async () => {
     const page = await browser.newPage();
-    return packPageResult(p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, FRAMES, COLUMNS }));
+    while (queue.length) {
+      const p = queue.shift();
+      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, FRAMES, COLUMNS }));
+    }
   }));
   const page = await browser.newPage();
-  const ground = [];
-  for (const f of readdirSync('art/environment').filter((n) => n.startsWith('ground_')).sort()) {
-    if (await page.evaluate(isPlain, dataUrl(`art/environment/${f}`))) { console.log(`${f} 배경색뿐이라 제외`); continue; }
-    writeFileSync(`${OUT}/ground/${f.slice(7)}`, readFileSync(`art/environment/${f}`));
-    ground.push(f.slice(7, -5));
+  for (const zone of readdirSync('art/ground')) {
+    mkdirSync(`${OUT}/ground/${zone}`, { recursive: true });
+    atlas.ground[zone] = [];
+    for (const f of readdirSync(`art/ground/${zone}`).sort()) {
+      if (await page.evaluate(isPlain, dataUrl(`art/ground/${zone}/${f}`))) continue;
+      copyFileSync(`art/ground/${zone}/${f}`, `${OUT}/ground/${zone}/${f}`);
+      atlas.ground[zone].push(f.slice(0, -5));
+    }
+    console.log(`지면 ${zone}  ${atlas.ground[zone].length}조각`);
   }
-  writeFileSync('src/assets/atlas.json', JSON.stringify({ pages: Object.fromEntries(results), ground }));
+  // 그리는 순서와 상관없이 늘 같은 파일이 나오게 이름순으로 적는다
+  const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+  writeFileSync('src/assets/atlas.json', JSON.stringify({ pages: sorted(atlas.pages), sheets: sorted(atlas.sheets), ground: atlas.ground }));
 } finally {
   await browser.close();
 }
 
-function packPageResult({ file }, { image, frames, width, height }) {
+function record(atlas, { file, sheets }, { image, frames, width, height }) {
   const buf = Buffer.from(image.split(',')[1], 'base64');
   writeFileSync(`${OUT}/${file}.webp`, buf);
-  console.log(`${file}  ${width}x${height}  ${(buf.length / 1024) | 0}KB  ${((width * height * 4) / 1048576).toFixed(1)}MB  ${Object.keys(frames).length}칸`);
-  return [file, { width, height, frames }];
+  console.log(`${file}  ${width}x${height}  ${(buf.length / 1024) | 0}KB  ${((width * height * 4) / 1048576).toFixed(1)}MB`);
+  atlas.pages[file] = {};
+  for (const [name, frame] of Object.entries(frames)) if (!name.includes('/')) atlas.pages[file][name] = frame;
+  // 시트의 칸은 크기가 모두 같으므로 [x, y, 폭, 높이, 잘린 왼쪽, 잘린 위]를 순서대로 이어 적는다
+  for (const { name } of sheets) atlas.sheets[name] = { page: file, frames: Array.from({ length: FRAMES }, (_, i) => frames[`${name}/${i}`].slice(0, 6)).flat() };
 }

@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createForestMap } from '../../src/data/forestMap';
 import { CollisionMap } from '../../src/systems/CollisionMap';
-import { FlowField } from '../../src/systems/FlowField';
 import { groundToDir8, screenInputToGround8, toGround, toScreen } from '../../src/systems/iso';
 
 describe('쿼터뷰 좌표', () => {
@@ -55,50 +53,5 @@ describe('충돌', () => {
     const b = { x: 5.5, y: 1.5 };
     expect(map.lineClear(a, b, 'walk')).toBe(false);
     expect(map.lineClear(a, b, 'shot')).toBe(true);
-  });
-});
-
-describe('숲 사냥터', () => {
-  const map = createForestMap();
-
-  it('항상 같은 맵이 만들어진다', () => {
-    expect(createForestMap().props).toEqual(map.props);
-    expect(createForestMap().spawns).toEqual(map.spawns);
-  });
-
-  it('몬스터 3종이 모두 걸어서 닿는 곳에 배치된다', () => {
-    const flow = new FlowField(map.collision);
-    flow.update(map.playerStart);
-    expect(new Set(map.spawns.map((s) => s.type)).size).toBe(3);
-    expect(map.spawns).toHaveLength(23);
-    for (const s of map.spawns) {
-      expect(flow.distanceAt(Math.floor(s.pos.x), Math.floor(s.pos.y))).toBeLessThan(Infinity);
-    }
-  });
-
-  it('건물은 3x3 타일을 막고, 난간은 길을 막지 않는다', () => {
-    for (const type of ['pavilion', 'ruin'] as const) {
-      const b = map.props.find((p) => p.type === type)!;
-      for (let y = b.ty - 1; y <= b.ty + 1; y++) for (let x = b.tx - 1; x <= b.tx + 1; x++) expect(map.collision.isOpen(x, y)).toBe(false);
-      expect(map.props.filter((p) => Math.abs(p.tx - b.tx) <= 1 && Math.abs(p.ty - b.ty) <= 1)).toHaveLength(1);
-    }
-    const rails = map.props.filter((p) => p.type === 'rail');
-    expect(rails.length).toBeGreaterThan(3);
-    for (const r of rails) expect(map.collision.isOpen(r.tx, r.ty)).toBe(true);
-  });
-
-  it('장식은 물이나 길 위에 놓이지 않는다', () => {
-    expect(map.decor.length).toBeGreaterThan(300);
-    for (const d of map.decor) expect(map.ground[Math.floor(d.pos.y) * map.size + Math.floor(d.pos.x)]).toMatch(/^grass/);
-  });
-
-  it('개울 남북이 다리로 이어진다', () => {
-    const flow = new FlowField(map.collision);
-    flow.update(map.playerStart);
-    let south = 0;
-    for (let x = 2; x < 42; x++) if (flow.distanceAt(x, 38) < Infinity) south++;
-    expect(south).toBeGreaterThan(20);
-    expect(map.ground).toContain('water');
-    expect(map.ground).toContain('bridge');
   });
 });

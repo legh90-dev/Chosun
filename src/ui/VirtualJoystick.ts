@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { addImage } from '../assets/textures';
 import type { Vec2 } from '../systems/math';
-import { viewport, viewSize } from '../systems/viewport';
+import { uiZoom, viewSize } from '../systems/viewport';
 
 const RANGE = 74;
 const DEAD_ZONE = 14;
@@ -14,16 +14,17 @@ export class VirtualJoystick {
   private home: Vec2 = { x: 0, y: 0 };
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     private readonly output: Vec2,
   ) {
     this.base = addImage(scene, 'uiStick').setAlpha(0.65);
     this.knob = addImage(scene, 'uiKnob').setAlpha(0.85);
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
-      const x = p.x / viewport.scale;
+      const zoom = uiZoom(scene);
+      const x = p.x / zoom;
       if (this.pointer || over.length > 0 || x > viewSize(scene).width * 0.5) return;
       this.pointer = p;
-      this.base.setPosition(x, p.y / viewport.scale).setAlpha(1);
+      this.base.setPosition(x, p.y / zoom).setAlpha(1);
     });
   }
 
@@ -40,8 +41,9 @@ export class VirtualJoystick {
       this.release();
       return;
     }
-    const dx = p.x / viewport.scale - this.base.x;
-    const dy = p.y / viewport.scale - this.base.y;
+    const zoom = uiZoom(this.scene);
+    const dx = p.x / zoom - this.base.x;
+    const dy = p.y / zoom - this.base.y;
     const len = Math.hypot(dx, dy);
     const k = len > RANGE ? RANGE / len : 1;
     this.knob.setPosition(this.base.x + dx * k, this.base.y + dy * k);

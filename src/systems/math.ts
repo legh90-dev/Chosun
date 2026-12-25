@@ -36,3 +36,9 @@ export function seededRandom(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** roll(0~1)이 가리키는 항목을 비중대로 고른다. list는 비어 있지 않아야 한다. */
+export function pickWeighted<T extends { weight: number }>(list: readonly T[], roll: number): T {
+  let left = roll * list.reduce((n, i) => n + i.weight, 0);
+  return list.find((i) => (left -= i.weight) < 0) ?? list[list.length - 1];
+}

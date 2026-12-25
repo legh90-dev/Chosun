@@ -1,8 +1,9 @@
 /**
  * 게임 이미지를 그려 art/에 저장한다. 그린 뒤 node tools/art/pack.mjs로 묶어야 게임에 반영된다. playwright와 Chromium이 필요하다.
  *   node tools/art/build.mjs                  전체
- *   node tools/art/build.mjs archer ground    일부만
+ *   node tools/art/build.mjs archer ground    일부만. 지면은 ground:temple처럼 하나만 고를 수 있다
  *   node tools/art/build.mjs --preview archer out.png "0,1,2" "0,12"   방향과 칸을 골라 미리보기
+ *   node tools/art/build.mjs --preview ground:temple out.png            사냥터 지면 미리보기
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,9 +13,17 @@ import { createServer } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SHEETS = {
   archer: [['body', 'characters/archer_body'], ['gear', 'characters/archer_bow']],
-  dhole: [['body', 'monsters/dhole']], wraith: [['body', 'monsters/wraith']], dokkaebi: [['body', 'monsters/dokkaebi']],
+  // 활은 몸 위에 겹치는 층만 그린다
+  ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'].map((n) => [n, [['gear', `characters/${n}`]]])),
+  ...Object.fromEntries([
+    'boar', 'dhole', 'bandit', 'wraith', 'dokkaebi', 'banditChief', 'centipede', 'mountainGhost', 'shade', 'fiend', 'demon', 'tigerling', 'specter', 'rakshasa', 'guardian',
+    'madBeast', 'wraithElder', 'miasmaGhost', 'sangun', 'rakshasaKing', 'wraithLord', 'ruinGuardian',
+  ].map((n) => [n, [['body', `monsters/${n}`]]])),
 };
-const GROUPS = ['ground', 'props', 'effects', 'ui'];
+const ZONES = ['forest', 'village', 'valley', 'blackwood', 'temple'];
+/** 지면은 ground 전체 또는 ground:temple처럼 사냥터 하나 */
+const GROUNDS = ZONES.map((z) => `ground:${z}`);
+const GROUPS = [...GROUNDS, 'props', 'effects', 'ui'];
 
 const args = process.argv.slice(2);
 const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
@@ -39,8 +48,9 @@ async function make(name) {
   if (SHEETS[name]) {
     for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate(([n, l]) => window.art.sheet(n, l), [name, layer]));
   } else {
-    const images = await page.evaluate((n) => window.art.images(n), name);
-    for (const [key, data] of Object.entries(images)) save(`art/${name === 'effects' || name === 'ui' ? name : 'environment'}/${key}.webp`, data);
+    const [group, zone] = name.split(':'), dir = zone ? `ground/${zone}` : group === 'props' ? 'environment' : group;
+    const images = await page.evaluate((a) => window.art.images(...a), [group, zone]);
+    for (const [key, data] of Object.entries(images)) save(`art/${dir}/${key}.webp`, data);
   }
   await page.close();
 }
@@ -50,10 +60,10 @@ try {
     const page = await newPage();
     await page.setViewportSize({ width: 1540, height: 1000 });
     await page.evaluate(async (n) => {
-      const images = await window.art.images(n);
+      const images = await window.art.images(...n.split(':'));
       document.body.style.cssText = 'margin:0;background:#4f6a3a';
-      const list = window.groundPreview && n === 'ground' ? [window.groundPreview.toDataURL()] : Object.values(images);
-      await Promise.all(list.map((src) => { const i = new Image(); i.src = src; i.style.zoom = n === 'ground' ? 1 : n === 'props' ? 0.6 : 0.9; document.body.append(i); return i.decode(); }));
+      const list = window.groundPreview ? [window.groundPreview.toDataURL()] : Object.values(images);
+      await Promise.all(list.map((src) => { const i = new Image(); i.src = src; i.style.zoom = window.groundPreview ? 1 : n === 'props' ? 0.6 : 0.9; document.body.append(i); return i.decode(); }));
     }, args[1]);
     await page.screenshot({ path: args[2], fullPage: true });
   } else if (args[0] === '--preview') {
@@ -62,7 +72,7 @@ try {
     const page = await newPage();
     save(out, await page.evaluate((a) => window.art.sheet(...a), [name, 'both', list(dirs), list(slots), list(slots).length, 'image/png']));
   } else {
-    const names = args.length ? args : [...Object.keys(SHEETS), ...GROUPS];
+    const names = args.length ? args.flatMap((a) => (a === 'ground' ? GROUNDS : a)) : [...Object.keys(SHEETS), ...GROUPS];
     for (const n of names) if (!SHEETS[n] && !GROUPS.includes(n)) throw new Error(`알 수 없는 항목: ${n}`);
     // 서로 독립적이므로 네 개씩 동시에 그린다.
     const queue = [...names];

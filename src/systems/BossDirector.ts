@@ -1,0 +1,113 @@
+import { MONSTERS, type MonsterType } from '../data/monsters';
+import type { ZoneDef } from '../data/zones';
+import { Monster } from '../monsters/Monster';
+import type { CollisionMap } from './CollisionMap';
+import type { FlowField } from './FlowField';
+import { dist, type Vec2 } from './math';
+
+/** 사냥터마다 저장하는 진행도 */
+export interface ZoneProgress {
+  /** 지금까지 잡은 몬스터 */
+  kills: number;
+  /** 지금까지 잡은 준보스와 보스 */
+  bossKills: number;
+  /** 사냥터의 주인이 나타날 때까지 쌓인 준보스 처치 수 */
+  towardLord: number;
+}
+export const newProgress = (): ZoneProgress => ({ kills: 0, bossKills: 0, towardLord: 0 });
+
+/** 나타나는 자리: 주인공에게서 걸어서 이만큼 떨어진 곳(칸) */
+const SPAWN_PATH: [number, number] = [8, 13];
+/** 싸우지 않은 채 이 시간이 지나면 모습을 감춘다(초) */
+const LEAVE_AFTER = 90;
+/** 주인공이 보스보다 이보다 더 낮은 레벨이면 나타나지 않는다. 막 들어온 사냥터에서 이길 수 없는 적을 만나지 않게 한다 */
+const LEVEL_GAP = 3;
+/** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */
+const WINS_TO_LEAVE = 2;
+
+/**
+ * 준보스와 보스의 출현을 정한다. 시간이 아니라 사냥한 수로만 굴리므로 가만히 있으면 나타나지 않는다.
+ * 한 사냥터에는 한 번에 한 마리만 있다.
+ */
+export class BossDirector {
+  active: Monster | null = null;
+  /** 마지막 출현 뒤 잡은 수 */
+  private kills = 0;
+  private cooldown = 0;
+  private quietTime = 0;
+  private lastHit = 0;
+  private wins = 0;
+
+  constructor(
+    private readonly zone: ZoneDef,
+    private readonly progress: ZoneProgress,
+    private readonly rand: () => number,
+  ) {}
+
+  /** 몬스터가 죽을 때마다 부른다. 이번에 새로 나타날 보스의 종류를 돌려준다. */
+  onKill(m: Monster, playerLevel: number): MonsterType | null {
+    const { midBoss, lord } = this.zone;
+    if (m.def.rank !== 'normal') {
+      this.progress.bossKills++;
+      if (m.def.rank === 'boss') this.progress.towardLord = 0;
+      else this.progress.towardLord++;
+      if (m === this.active) this.leave();
+      return null;
+    }
+    this.progress.kills++;
+    if (this.active || this.cooldown > 0) return null;
+    this.kills++;
+    if (this.kills < midBoss.minKills || this.rand() >= midBoss.chance) return null;
+    const type = lord && this.progress.towardLord >= lord.midBossKills && playerLevel >= MONSTERS[lord.type].level - LEVEL_GAP ? lord.type : midBoss.type;
+    return playerLevel >= MONSTERS[type].level - LEVEL_GAP ? type : null;
+  }
+
+  /** 주인공이 걸어서 닿는 빈자리에 세운다. 자리가 없으면 null이고 다음 처치 때 다시 굴린다. */
+  summon(type: MonsterType, map: CollisionMap, reach: FlowField): Monster | null {
+    const spots: Vec2[] = [];
+    for (let ty = 2; ty < map.height - 2; ty++) {
+      for (let tx = 2; tx < map.width - 2; tx++) {
+        const d = reach.distanceAt(tx, ty);
+        if (d >= SPAWN_PATH[0] && d <= SPAWN_PATH[1] && [[1, 0], [0, 1], [-1, 0], [0, -1]].every(([dx, dy]) => map.isOpen(tx + dx, ty + dy))) spots.push({ x: tx + 0.5, y: ty + 0.5 });
+      }
+    }
+    if (spots.length === 0) return null;
+    this.active = new Monster(type, spots[Math.floor(this.rand() * spots.length)]);
+    this.kills = 0;
+    this.quietTime = 0;
+    this.lastHit = 0;
+    this.wins = 0;
+    return this.active;
+  }
+
+  omen(type: MonsterType): string {
+    const { midBoss, lord } = this.zone;
+    return lord?.type === type ? lord.omen : midBoss.omen;
+  }
+
+  /** 오래 싸우지 않아 떠나야 하는 보스를 돌려준다. */
+  update(dt: number, player: Vec2): Monster | null {
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    const { active } = this;
+    if (!active) return null;
+    const fighting = active.hitSerial !== this.lastHit || (!active.resting && dist(active.pos, player) < active.def.detectRange);
+    this.lastHit = active.hitSerial;
+    this.quietTime = fighting ? 0 : this.quietTime + dt;
+    if (this.quietTime < LEAVE_AFTER) return null;
+    this.leave();
+    return active;
+  }
+
+  /** 주인공이 쓰러졌을 때 부른다. 보스가 이번에 떠나면 그 보스를 돌려준다. */
+  onPlayerDeath(player: Vec2): Monster | null {
+    const { active } = this;
+    if (!active || dist(active.pos, player) > active.def.detectRange || ++this.wins < WINS_TO_LEAVE) return null;
+    this.leave();
+    return active;
+  }
+
+  private leave(): void {
+    this.active = null;
+    this.cooldown = this.zone.midBoss.cooldownSec;
+  }
+}

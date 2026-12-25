@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { GLYPHS } from '../characters/ActorView';
-import { MONSTERS, type MonsterType } from '../data/monsters';
+import { MONSTERS, type MonsterRank, type MonsterType } from '../data/monsters';
 import { FONT } from '../ui/theme';
 
 export const nameFrame = (type: MonsterType): string => `name-${type}`;
 
-export type NumberStyle = 'normal' | 'crit' | 'hurt';
+export type NumberStyle = 'normal' | 'crit' | 'hurt' | 'poison';
+const NAME_COLOR: Record<MonsterRank, string> = { normal: '#ffd9c4', midboss: '#ffb35c', boss: '#ff7a6a' };
+const [NAME_W, NAME_H] = [168, 42];
 
 const DIGITS = '0123456789';
 const CELL_W = 34;
@@ -14,11 +16,12 @@ const STYLES: Record<NumberStyle, { colors: [string, string]; size: number }> = 
   normal: { colors: ['#fffbe8', '#f2c667'], size: 0.52 },
   crit: { colors: ['#fff0a8', '#ff5a24'], size: 0.86 },
   hurt: { colors: ['#ffc2b0', '#e0342c'], size: 0.62 },
+  poison: { colors: ['#eaffb8', '#5fae2c'], size: 0.5 },
 };
 
 /** 숫자와 몬스터 이름을 텍스처 한 장에 한 번만 그려 둔다. 맞을 때마다 글자를 새로 그리지 않는다. */
 export function createGlyphs(scene: Phaser.Scene): void {
-  const tex = scene.textures.createCanvas(GLYPHS, 512, 256)!;
+  const tex = scene.textures.createCanvas(GLYPHS, 512, 568)!;
   const c = tex.getContext();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -44,15 +47,15 @@ export function createGlyphs(scene: Phaser.Scene): void {
     scene.cache.bitmapFont.add(`num-${name}`, Phaser.GameObjects.RetroFont.Parse(scene, config));
   });
   (Object.keys(MONSTERS) as MonsterType[]).forEach((type, i) => {
-    const x = i * 164;
-    const y = CELL_H * 3 + 8;
-    c.font = `bold 28px ${FONT}`;
+    const x = (i % 3) * (NAME_W + 2);
+    const y = CELL_H * 4 + 4 + Math.floor(i / 3) * (NAME_H + 2);
+    c.font = `bold 27px ${FONT}`;
     c.lineWidth = 7;
     c.strokeStyle = '#120d0c';
-    c.strokeText(MONSTERS[type].name, x + 80, y + 22);
-    c.fillStyle = '#ffd9c4';
-    c.fillText(MONSTERS[type].name, x + 80, y + 22);
-    tex.add(nameFrame(type), 0, x, y, 160, 44);
+    c.strokeText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2);
+    c.fillStyle = NAME_COLOR[MONSTERS[type].rank];
+    c.fillText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2);
+    tex.add(nameFrame(type), 0, x, y, NAME_W, NAME_H);
   });
   tex.refresh();
 }

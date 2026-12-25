@@ -1,12 +1,12 @@
 import type { Player } from '../characters/Player';
-import { AUTO_HUNT_DEFAULTS, type AutoHuntConfig } from '../data/autoHunt';
+import { AUTO_HUNT_DEFAULTS, RETREAT, type AutoHuntConfig } from '../data/autoHunt';
 import { PLAYER } from '../data/player';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { FlowField } from '../systems/FlowField';
 import { dirTo, dist, type Vec2 } from '../systems/math';
 
-export type AutoHuntState = 'off' | 'search' | 'chase' | 'attack' | 'patrol' | 'return';
+export type AutoHuntState = 'off' | 'search' | 'chase' | 'attack' | 'patrol' | 'return' | 'retreat';
 
 const STOP: Vec2 = { x: 0, y: 0 };
 /** 기준점에 이만큼 가까워지면 복귀가 끝난 것으로 본다 */
@@ -31,7 +31,12 @@ export class AutoHunt {
   target: Monster | null = null;
 
   private patrolGoal: Vec2 | null = null;
-  private readonly path: FlowField;
+  private path: FlowField;
+  /** 물러나고 있는 보스 */
+  private danger: Monster | null = null;
+  private dangerTime = 0;
+  /** 보스마다 물러난 횟수. 자동사냥을 껐다 켜도 기억한다 */
+  private readonly retreats = new WeakMap<Monster, number>();
   private stuckTime = 0;
   private stuckFrom: Vec2 = { ...STOP };
   /** 대상을 쏘기 시작했거나 마지막으로 맞힌 뒤 지난 시간 */
@@ -41,12 +46,22 @@ export class AutoHunt {
   private readonly skipped = new Map<Monster, number>();
 
   constructor(
-    private readonly map: CollisionMap,
+    private map: CollisionMap,
     /** 주인공에게서 잰 거리장. 걸어갈 수 있는 곳인지 판단한다 */
-    private readonly reach: FlowField,
+    private reach: FlowField,
     private readonly rand: () => number,
   ) {
     this.path = new FlowField(map);
+  }
+
+  /** 사냥터를 옮긴다. 켜져 있었다면 도착한 자리를 새 기준점으로 삼아 이어 간다. */
+  changeField(map: CollisionMap, reach: FlowField, at: Vec2): void {
+    const wasOn = this.enabled;
+    this.stop();
+    this.map = map;
+    this.reach = reach;
+    this.path = new FlowField(map);
+    if (wasOn) this.start(at);
   }
 
   get enabled(): boolean {
@@ -62,6 +77,7 @@ export class AutoHunt {
     this.anchor = null;
     this.target = null;
     this.state = 'off';
+    this.danger = null;
     this.skipped.clear();
   }
 
@@ -72,6 +88,11 @@ export class AutoHunt {
     for (const [m, left] of this.skipped) {
       if (left > dt) this.skipped.set(m, left - dt);
       else this.skipped.delete(m);
+    }
+
+    if (this.checkDanger(dt, player, monsters)) {
+      this.target = null;
+      return manualMove ? STOP : this.runAway(dt, pos);
     }
 
     if (this.config.returnToAnchor && dist(pos, this.anchor) > this.config.huntingRadius) {
@@ -114,6 +135,73 @@ export class AutoHunt {
     return this.patrolGoal ? this.walkTo(this.patrolGoal, pos) : STOP;
   }
 
+  /** 보스와 싸우다 HP가 바닥나면 물러난다. 충분히 회복했거나, 보스가 사라졌거나, 너무 오래 걸리면 끝낸다. */
+  private checkDanger(dt: number, player: Player, monsters: readonly Monster[]): boolean {
+    const hp = player.hp / player.maxHp;
+    if (this.danger) {
+      this.dangerTime += dt;
+      const over = !this.danger.alive || !monsters.includes(this.danger) || hp >= RETREAT.until || this.dangerTime > RETREAT.maxSec || !this.config.bossRetreat;
+      if (!over) return true;
+      this.danger = null;
+      this.enter('search', player.pos);
+      return false;
+    }
+    if (!this.config.bossRetreat || hp >= RETREAT.below) return false;
+    const boss = monsters.find((m) => m.alive && m.def.rank !== 'normal' && dist(m.pos, player.pos) <= RETREAT.within);
+    // 이미 여러 번 물러난 보스가 쫓아오면 계속 도망만 다니지 않고 맞선다.
+    if (!boss || (this.retreats.get(boss) ?? 0) >= RETREAT.giveUpAfter) return false;
+    this.danger = boss;
+    this.dangerTime = 0;
+    this.retreats.set(boss, (this.retreats.get(boss) ?? 0) + 1);
+    this.enter('retreat', player.pos);
+    return true;
+  }
+
+  /** 보스에게서 멀어지는 열린 자리를 골라 달린다. */
+  private runAway(dt: number, pos: Vec2): Vec2 {
+    const threat = this.danger!.pos;
+    if (!this.patrolGoal || dist(pos, this.patrolGoal) <= ARRIVE || this.isStuck(dt, pos)) {
+      this.resetStuck(pos);
+      let best = -Infinity;
+      this.patrolGoal = null;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        for (const r of [3, 6]) {
+          const goal = { x: Math.floor(pos.x + Math.cos(a) * r) + 0.5, y: Math.floor(pos.y + Math.sin(a) * r) + 0.5 };
+          if (this.outOfRange(goal)) continue;
+          if (!this.map.isOpen(Math.floor(goal.x), Math.floor(goal.y)) || !this.corridorClear(pos, goal, PLAYER.radius, 'walk')) continue;
+          // 다음에 갈 길이 막힌 구석은 피한다.
+          const exits = [[2, 0], [-2, 0], [0, 2], [0, -2]].filter(([dx, dy]) => this.map.isOpen(Math.floor(goal.x) + dx, Math.floor(goal.y) + dy)).length;
+          const score = dist(goal, threat) + exits * 0.6;
+          if (score > best) {
+            best = score;
+            this.patrolGoal = goal;
+          }
+        }
+      }
+    }
+    return this.patrolGoal ? dirTo(pos, this.patrolGoal) : STOP;
+  }
+
+  /** 물러날 때도 사냥 범위는 벗어나지 않는다 */
+  private outOfRange(p: Vec2): boolean {
+    return this.config.returnToAnchor && this.anchor !== null && dist(p, this.anchor) > this.config.huntingRadius - 1;
+  }
+
+  /** 먼저 노릴 보스. 여러 번 물러난 보스는 피한다 */
+  private isPriority(m: Monster): boolean {
+    return this.config.bossPriority && m.def.rank !== 'normal' && !this.givenUp(m);
+  }
+
+  /** 이 보스는 더 노리지 않는다. */
+  giveUp(m: Monster): void {
+    this.retreats.set(m, RETREAT.giveUpAfter);
+  }
+
+  private givenUp(m: Monster): boolean {
+    return this.config.bossRetreat && (this.retreats.get(m) ?? 0) >= RETREAT.giveUpAfter;
+  }
+
   canShoot(from: Vec2, m: Monster): boolean {
     return dist(from, m.pos) <= PLAYER.attackRange && this.corridorClear(from, m.pos, SHOT_MARGIN, 'shot');
   }
@@ -129,7 +217,11 @@ export class AutoHunt {
   private pickTarget(from: Vec2, monsters: readonly Monster[]): Monster | null {
     let best: Monster | null = null;
     let bestDist = Infinity;
+    const boss = monsters.find((m) => this.isPriority(m) && this.isCandidate(from, m));
+    if (boss) return boss;
     for (const m of monsters) {
+      // 포기한 보스는 코앞까지 쫓아왔을 때만 상대한다.
+      if (this.givenUp(m) && dist(from, m.pos) > PLAYER.attackRange) continue;
       const d = dist(from, m.pos);
       if (d < bestDist && this.isCandidate(from, m)) {
         best = m;

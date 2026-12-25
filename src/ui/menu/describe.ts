@@ -18,11 +18,10 @@ export function skillLines(id: SkillId, mastery: number): [label: string, value:
     }
     case 'nova':
       return [damage(), ['범위', `${digit(atMastery(e.radius, mastery))}칸`], ['최대 대상', `${Math.round(atMastery(e.targets, mastery))}명`]];
-    case 'buff':
+    case 'passive':
       return [
         ...Object.entries(e.add ?? {}).map(([k, v]): [string, string] => [STAT_LABEL[k as keyof Stats], `+${digit(atMastery(v, mastery) * 100)}%p`]),
         ...Object.entries(e.rate ?? {}).map(([k, v]): [string, string] => [STAT_LABEL[k as keyof Stats], `+${percent(atMastery(v, mastery))}`]),
-        ['지속', `${e.duration}초`],
       ];
     case 'shield':
       return [['흡수량', `최대 HP의 ${percent(atMastery(e.absorb, mastery))}`], ['지속', `${e.duration}초`]];

@@ -1,19 +1,11 @@
 import { PLAYER, expToNext, statsForLevel } from '../data/player';
-import type { SkillId } from '../data/skills';
-import { MAX_EVASION, STAT_KEYS, type Stats } from '../data/stats';
+import type { Poison } from '../data/monsters';
+import { MAX_EVASION, MAX_PENETRATION, STAT_KEYS, type Stats } from '../data/stats';
 import type { CollisionMap } from '../systems/CollisionMap';
 import type { Vec2 } from '../systems/math';
 import type { Actor, ActorAnim } from './Actor';
 import { Inventory } from './Inventory';
 import { SkillBook } from './SkillBook';
-
-/** 능력치를 잠시 올리는 효과. add는 더하고 rate는 비율로 올린다 */
-export interface Buff {
-  id: SkillId;
-  left: number;
-  add: Partial<Stats>;
-  rate: Partial<Stats>;
-}
 
 const DASH_TIME = 0.18;
 
@@ -26,10 +18,11 @@ export class Player implements Actor {
   gold = 0;
   readonly inventory = new Inventory();
   readonly skills = new SkillBook();
-  buffs: Buff[] = [];
+  /** 걸린 독. 초마다 damage만큼 깎인다 */
+  poison: { damage: number; left: number; tick: number } | null = null;
   /** 피해를 대신 받는 기운 */
   shield: { amount: number; left: number } | null = null;
-  /** 기본 + 장비 + 버프를 합한 최종 능력치. 바뀔 일이 생기면 refreshStats로 다시 계산한다 */
+  /** 기본 + 장비 + 패시브 무공을 합한 최종 능력치. 바뀔 일이 생기면 refreshStats로 다시 계산한다 */
   stats: Stats = statsForLevel(1);
   hp = this.stats.maxHp;
   mp = this.stats.maxMp;
@@ -75,26 +68,41 @@ export class Player implements Actor {
     return statsForLevel(this.level);
   }
 
-  /** 레벨, 장비, 버프가 바뀐 뒤 최종 능력치를 다시 계산한다. */
+  /** 레벨, 장비, 패시브 무공이 바뀐 뒤 최종 능력치를 다시 계산한다. */
   refreshStats(): void {
     const base = this.baseStats;
     const bonus = this.inventory.bonus();
+    const { add, rate } = this.skills.passiveBonus();
     for (const k of STAT_KEYS) {
-      let value = base[k] + (bonus[k] ?? 0);
-      for (const b of this.buffs) value += b.add[k] ?? 0;
-      for (const b of this.buffs) value *= 1 + (b.rate[k] ?? 0);
-      base[k] = value;
+      base[k] = (base[k] + (bonus[k] ?? 0) + (add[k] ?? 0)) * (1 + (rate[k] ?? 0));
     }
+    base.penetration = Math.min(MAX_PENETRATION, base.penetration);
     base.evasion = Math.min(MAX_EVASION, base.evasion);
     this.stats = base;
     this.hp = Math.min(this.hp, base.maxHp);
     this.mp = Math.min(this.mp, base.maxMp);
   }
 
-  /** 같은 무공의 버프는 겹치지 않고 새로 바뀐다. */
-  addBuff(buff: Buff): void {
-    this.buffs = [...this.buffs.filter((b) => b.id !== buff.id), buff];
-    this.refreshStats();
+  /** 독은 겹치지 않고 더 센 쪽으로 새로 걸린다. */
+  addPoison(attack: number, { rate, sec }: Poison): void {
+    this.poison = { damage: Math.max(attack * rate, this.poison?.damage ?? 0), left: sec, tick: this.poison?.tick ?? 1 };
+  }
+
+  /** 독이 도는 순간이면 이번에 깎인 양, 아니면 0. 독만으로도 쓰러질 수 있다. */
+  updatePoison(dt: number): number {
+    const { poison } = this;
+    if (!poison || !this.alive) return 0;
+    poison.left -= dt;
+    poison.tick -= dt;
+    let amount = 0;
+    if (poison.tick <= 0) {
+      poison.tick += 1;
+      amount = Math.max(1, Math.round(poison.damage));
+      this.hp = Math.max(0, this.hp - amount);
+      this.sinceHit = 0;
+    }
+    if (poison.left <= 0) this.poison = null;
+    return amount;
   }
 
   /** 최대치의 rate만큼 채우고 실제로 찬 양을 돌려준다. */
@@ -103,6 +111,16 @@ export class Player implements Actor {
     const amount = Math.min(max - this[stat], max * rate);
     this[stat] += amount;
     return Math.round(amount);
+  }
+
+  /** 다른 사냥터로 옮겨 선다. 도착한 직후에는 잠시 맞지 않는다. */
+  moveTo(at: Vec2, facing: Vec2): void {
+    this.pos = { ...at };
+    this.facing = { ...facing };
+    this.dash = null;
+    this.poison = null;
+    this.moving = false;
+    this.invulnerable = Math.max(this.invulnerable, 2);
   }
 
   /** evade초 동안 맞지 않으면서 dir로 distance만큼 빠르게 움직인다. */
@@ -115,11 +133,6 @@ export class Player implements Actor {
 
   private updateEffects(dt: number): void {
     if (this.shield && (this.shield.left -= dt) <= 0) this.shield = null;
-    if (this.buffs.length === 0) return;
-    for (const b of this.buffs) b.left -= dt;
-    if (this.buffs.every((b) => b.left > 0)) return;
-    this.buffs = this.buffs.filter((b) => b.left > 0);
-    this.refreshStats();
   }
 
   /** move는 지면 기준 단위 벡터(또는 0) */
@@ -216,7 +229,7 @@ export class Player implements Actor {
   }
 
   revive(at: Vec2): void {
-    this.buffs = [];
+    this.poison = null;
     this.shield = null;
     this.dash = null;
     this.castLock = 0;

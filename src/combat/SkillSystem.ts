@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { PLAYER } from '../data/player';
-import { AUTO_SKILL, SKILLS, atMastery, masteryLevel, type MartialArt, type SkillId, type SkillType } from '../data/skills';
+import { AUTO_SKILL, SKILLS, atMastery, masteryLevel, type MartialArt, type PracticeTrigger, type SkillId, type SkillType } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { dirTo, dist, type Vec2 } from '../systems/math';
@@ -23,7 +23,7 @@ export type SkillEvent =
 
 export interface SkillContext {
   player: Player;
-  map: CollisionMap;
+  map: () => CollisionMap;
   monsters: () => readonly Monster[];
   shoot: (shot: Projectile) => void;
   strike: (m: Monster, attack: number, dir: Vec2, cast: Cast) => void;
@@ -38,11 +38,20 @@ export class SkillSystem {
   /** 이어서 나갈 화살 */
   private volley: { cast: Cast; target: Monster | null; left: number; timer: number } | null = null;
 
+  /** 패시브마다 다음 숙련까지 남은 시간 */
+  private readonly practiceLeft = new Map<SkillId, number>();
+
   constructor(private readonly ctx: SkillContext) {}
+
+  /** 사냥터를 옮길 때 이어 쏘던 화살을 거둔다. */
+  reset(): void {
+    this.volley = null;
+  }
 
   update(dt: number): void {
     const { player } = this.ctx;
     player.skills.update(dt);
+    for (const [id, left] of this.practiceLeft) this.practiceLeft.set(id, left - dt);
     const { volley } = this;
     if (!volley) return;
     if (!player.alive) {
@@ -91,7 +100,7 @@ export class SkillSystem {
 
     switch (effect.kind) {
       case 'shot': {
-        const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map);
+        const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map());
         player.attackCooldown = Math.max(player.attackCooldown, PLAYER.attackAnimTime);
         this.volley = null;
         this.fire(cast, target);
@@ -107,12 +116,8 @@ export class SkillSystem {
         }
         break;
       }
-      case 'buff': {
-        const value = (table: Partial<Record<string, readonly [number, number]>> = {}) =>
-          Object.fromEntries(Object.entries(table).map(([k, s]) => [k, atMastery(s!, mastery)]));
-        player.addBuff({ id, left: effect.duration, add: value(effect.add), rate: value(effect.rate) });
-        break;
-      }
+      case 'passive':
+        return 'empty';
       case 'shield':
         player.shield = { amount: Math.round(player.maxHp * atMastery(effect.absorb, mastery)), left: effect.duration };
         break;
@@ -140,6 +145,19 @@ export class SkillSystem {
     else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, extra);
   }
 
+  /** 전투 중 trigger가 일어났을 때 장착한 패시브의 숙련도를 올린다. 오른 만큼 능력치도 바로 바뀐다. */
+  practice(trigger: PracticeTrigger): void {
+    const { skills } = this.ctx.player;
+    for (const id of skills.passiveSlots) {
+      const rule = id && SKILLS[id].practice;
+      if (!rule || rule.trigger !== trigger || (this.practiceLeft.get(id) ?? 0) > 0) continue;
+      this.practiceLeft.set(id, rule.interval);
+      const before = skills.states[id].mastery;
+      this.train(id, rule.gain);
+      if (skills.states[id].mastery > before) this.ctx.player.refreshStats();
+    }
+  }
+
   private train(id: SkillId, amount: number): void {
     const { skills } = this.ctx.player;
     const before = skills.states[id].mastery;
@@ -158,7 +176,7 @@ export class SkillSystem {
     const skill = SKILLS[cast.id];
     if (skill.effect.kind !== 'shot') return;
     const { mastery } = player.skills.states[cast.id];
-    const live = target?.alive ? target : findTarget(player.pos, monsters(), skill.range, map);
+    const live = target?.alive ? target : findTarget(player.pos, monsters(), skill.range, map());
     const dir = aim(player, live);
     const targets = Math.round(atMastery(skill.effect.targets, mastery));
     player.beginShoot(dir, true);
@@ -173,7 +191,7 @@ export class SkillSystem {
   private around(radius: number): Monster[] {
     const { player, map, monsters } = this.ctx;
     return monsters()
-      .filter((m) => m.alive && dist(player.pos, m.pos) <= radius + m.radius && map.lineClear(player.pos, m.pos, 'shot'))
+      .filter((m) => m.alive && dist(player.pos, m.pos) <= radius + m.radius && map().lineClear(player.pos, m.pos, 'shot'))
       .sort((a, b) => dist(player.pos, a.pos) - dist(player.pos, b.pos));
   }
 
@@ -196,7 +214,7 @@ export class SkillSystem {
     const back = Math.atan2(-toward.y, -toward.x);
     const angle = [0, 0.5, -0.5, 1, -1, 1.5, -1.5]
       .map((a) => back + a)
-      .find((a) => map.lineClear(player.pos, { x: player.pos.x + Math.cos(a) * distance, y: player.pos.y + Math.sin(a) * distance }, 'walk')) ?? back;
+      .find((a) => map().lineClear(player.pos, { x: player.pos.x + Math.cos(a) * distance, y: player.pos.y + Math.sin(a) * distance }, 'walk')) ?? back;
     player.beginDash({ x: Math.cos(angle), y: Math.sin(angle) }, distance, evade, { ...toward });
   }
 
@@ -223,8 +241,8 @@ export class SkillSystem {
       case 'nova':
         return this.around(atMastery(skill.effect.radius, player.skills.states[skill.skillId].mastery)).length >= AUTO_SKILL.areaTargets
           || this.around(AUTO_SKILL.areaClose).length > 0;
-      case 'buff':
-        return attacking && !player.buffs.some((b) => b.id === skill.skillId);
+      case 'passive':
+        return false;
       case 'shield':
         return !player.shield && enemyWithin(player.hp < player.maxHp * AUTO_SKILL.guardHp ? AUTO_SKILL.combatRange : AUTO_SKILL.guardClose);
       case 'dash':

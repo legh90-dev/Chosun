@@ -2,6 +2,7 @@
 export function render(assets, draw) {
   const RES = 1.5, SS = 2, out = {};
   for (const [key, a] of Object.entries(assets)) {
+    if (!draw[key]) continue; // 흰색 조각과 가장자리 띠는 pack.mjs가 만든다
     const big = Object.assign(document.createElement('canvas'), { width: a.width * RES * SS, height: a.height * RES * SS }), g = big.getContext('2d');
     g.setTransform(RES * SS, 0, 0, RES * SS, (a.width / 2) * RES * SS, (a.height / 2) * RES * SS);
     draw[key](g, a.width, a.height);

@@ -1,27 +1,31 @@
 import Phaser from 'phaser';
-import { addImage, setImage } from '../assets/textures';
-import type { ImageKey } from '../assets/manifest';
+import type { GearKey, ImageKey } from '../assets/manifest';
+import { MONSTER_SHEETS } from '../assets/manifest/monsters';
+import { addImage, loadSheet, setImage, sheetReady, unloadSheet } from '../assets/textures';
+import { loadBosses, loadZone, unloadZone } from '../assets/zoneAssets';
 import { ActorView } from '../characters/ActorView';
 import type { Projectile } from '../combat/Projectile';
-import { createForestMap } from '../data/forestMap';
-import { GRADES, itemDef } from '../data/items';
+import { createZoneMap } from '../data/gameMap';
+import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
-import type { MonsterType } from '../data/monsters';
+import { zoneDef, type ZoneId } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
+import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
-import { SaveGame, browserStorage } from '../systems/save';
+import type { SaveGame } from '../systems/save';
 import { settings } from '../systems/settings';
+import { play, unlockSound } from '../systems/sound';
+import { withSubject } from '../systems/text';
 import { autoQuality, viewport } from '../systems/viewport';
-import { withObject } from '../systems/text';
-import { World, type WorldEvent } from '../systems/World';
+import type { TravelResult, World, WorldEvent } from '../systems/World';
+import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
-import { ForestView } from './ForestView';
-import { itemIcon } from '../ui/icons';
 import type { UIScene, UISceneData } from './UIScene';
+import { ZoneView } from './ZoneView';
 
 /** 화살이 지면에서 떠 있는 높이(픽셀) */
 const SHOT_HEIGHT = 52;
@@ -32,19 +36,31 @@ const CAMERA_FOLLOW_RATE = 7.5;
 const SAVE_INTERVAL = 5000;
 /** 숙련도가 오른 양을 모아 한 번에 보여 주는 간격(ms) */
 const MASTERY_TEXT_INTERVAL = 1200;
+/** 화면에서 이만큼(px) 안에 든 몬스터만 그림을 만들고, 더 멀어지면 없앤다 */
+const VIEW_NEAR = 220;
+const VIEW_FAR = 460;
 
 const SKILL_FAIL = {
   mp: '기력이 부족합니다', cooldown: '아직 사용할 수 없습니다', useless: '이미 HP와 MP가 가득합니다', empty: '장착한 무공이 없습니다',
 } as const;
 
-const SOUL_TINT: Record<MonsterType, number> = { dhole: 0xffb47a, wraith: 0x8cc8ff, dokkaebi: 0x8ff0d0 };
+export interface GameSceneData {
+  world: World;
+  saveGame: SaveGame;
+  loaded: 'loaded' | 'new' | 'broken';
+}
 
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
 export class GameScene extends Phaser.Scene {
   world!: World;
   controls!: Controls;
-  private forest!: ForestView;
+  private saveGame!: SaveGame;
+  private loaded!: GameSceneData['loaded'];
+  private zoneView!: ZoneView;
   private playerView!: ActorView;
+  /** 지금 손에 든 활의 모습 */
+  private bow: GearKey = 'hornBow';
+  private bowWanted: GearKey = 'hornBow';
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private ring!: Phaser.GameObjects.Image;
@@ -52,16 +68,20 @@ export class GameScene extends Phaser.Scene {
   private anchorMark!: Phaser.GameObjects.Image;
   /** 수벽이 남아 있는 동안 몸을 감싸는 빛 */
   private aura!: Phaser.GameObjects.Image;
-  private saveGame!: SaveGame;
+  /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽 */
+  private danger!: Phaser.GameObjects.Image[];
   private saveWarned = false;
   private saveTimer = 0;
   private masteryTimer = 0;
   private readonly masteryGains = new Map<SkillId, number>();
-  private waterSpots: { x: number; y: number }[] = [];
+  private waterSpots: Vec2[] = [];
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
+  /** 사냥터를 옮기는 중 */
+  private traveling = false;
   private readonly shots: Projectile[] = [];
   private readonly spareImages: Phaser.GameObjects.Image[] = [];
+  private readonly nearMonsters: Monster[] = [];
   private readonly monsterViews = new Map<Monster, ActorView>();
   private readonly shotViews = new Map<Projectile, Phaser.GameObjects.Image>();
   private readonly dropViews = new Map<Drop, Phaser.GameObjects.Image>();
@@ -70,38 +90,93 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  init(data: GameSceneData): void {
+    Object.assign(this, data);
+  }
+
   create(): void {
     createGlyphs(this);
-    this.world = new World(createForestMap());
-    this.saveGame = new SaveGame(this.world, browserStorage());
-    const loaded = this.saveGame.load();
     this.controls = new Controls(this, () => this.world.toggleAutoHunt());
-    this.forest = new ForestView(this, this.world.map);
     this.playerView = new ActorView(this, this.world.player, 'archer', { gear: ['hornBow'] });
     this.ring = addImage(this, 'playerRing').setDepth(-1e6 + 15).setAlpha(0.8);
     this.anchorMark = addImage(this, 'playerRing').setDepth(-1e6 + 14).setTint(0x6fffc0);
     this.aura = addImage(this, 'glow').setTint(0x6fc8ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setVisible(false);
+    this.danger = [0, 1].map((i) => addImage(this, 'dangerZone').setDepth(-1e6 + 16 + i).setTint(0xff4a36).setVisible(false));
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
-    const { ground, size } = this.world.map;
-    ground.forEach((g, i) => {
-      if (g === 'water') this.waterSpots.push(toScreen({ x: (i % size) + 0.5, y: Math.floor(i / size) + 0.5 }));
-    });
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
     this.cameras.main.setZoom(viewport.scale);
     this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
+    this.showZone();
 
     const data: UISceneData = { world: this.world, controls: this.controls };
     this.scene.launch('UI', data);
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
-      if (loaded === 'broken') (this.scene.get('UI') as UIScene).toast('저장 기록을 읽지 못해 새로 시작합니다', '#ffb4a0');
+      if (this.loaded === 'broken') this.ui.toast('저장 기록을 읽지 못해 새로 시작합니다', '#ffb4a0');
+      else this.ui.showZoneName(this.world.zone!);
       this.persist();
     });
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
     window.addEventListener('pagehide', () => this.persist());
     document.addEventListener('visibilitychange', () => document.hidden && this.persist());
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
+  }
+
+  private get ui(): UIScene {
+    return this.scene.get('UI') as UIScene;
+  }
+
+  /** 지금 사냥터의 지형을 새로 만들고, 준보스의 그림을 뒤에서 불러온다. */
+  private showZone(): void {
+    const { map } = this.world;
+    this.zoneView = new ZoneView(this, map);
+    this.effects.setZone(map.zone!.look);
+    this.waterSpots = map.ground.flatMap((g, i) => (g === 'water' ? [toScreen({ x: (i % map.size) + 0.5, y: Math.floor(i / map.size) + 0.5 })] : []));
+    const { id } = map.zone!;
+    void loadBosses(this, id).then(() => {
+      // 불러오는 사이에 다른 사냥터로 떠났으면 바로 내린다.
+      const now = this.world.zone!.id;
+      if (now !== id && !this.traveling) unloadZone(this, id, now);
+    });
+  }
+
+  /** 사냥터를 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
+  async travel(to: ZoneId): Promise<TravelResult> {
+    const { world, ui } = this;
+    const result = world.canTravel(to);
+    if (this.traveling || result !== 'ok') return result;
+    const from = world.zone!.id;
+    this.traveling = true;
+    ui.beginTravel(zoneDef(to));
+    play('travel');
+    const start = performance.now();
+    const { playerStart } = createZoneMap(to);
+    await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
+    world.travel(to);
+    world.drainEvents();
+    this.clearViews();
+    this.zoneView.destroy();
+    unloadZone(this, from, to);
+    this.showZone();
+    this.playerView.update(null);
+    const { x, y } = this.playerView.sprite;
+    this.cameras.main.centerOn(x, y - 46);
+    loadTimes.zone = performance.now() - start;
+    this.traveling = false;
+    ui.endTravel(zoneDef(to));
+    this.persist();
+    return 'ok';
+  }
+
+  private clearViews(): void {
+    for (const v of this.monsterViews.values()) v.destroy();
+    for (const views of [this.shotViews, this.dropViews]) {
+      for (const img of views.values()) this.returnImage(img);
+      views.clear();
+    }
+    this.monsterViews.clear();
   }
 
   /** 저장하고, 저장할 수 없는 환경이면 한 번만 알린다. */
@@ -109,7 +184,7 @@ export class GameScene extends Phaser.Scene {
     this.world.shop.refresh();
     if (this.saveGame.save() || this.saveWarned) return;
     this.saveWarned = true;
-    (this.scene.get('UI') as UIScene).toast('이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
+    this.ui.toast('이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
   }
 
   update(_time: number, deltaMs: number): void {
@@ -119,7 +194,7 @@ export class GameScene extends Phaser.Scene {
       this.saveTimer = 0;
       this.persist();
     }
-    if (this.paused) return;
+    if (this.paused || this.traveling) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
 
@@ -127,6 +202,7 @@ export class GameScene extends Phaser.Scene {
     const lerp = 1 - Math.exp((-CAMERA_FOLLOW_RATE * Math.min(deltaMs, 250)) / 1000);
     this.cameras.main.setLerp(lerp, lerp);
 
+    this.updateBow();
     this.playerView.update(null);
     const { sprite } = this.playerView;
     this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
@@ -137,14 +213,30 @@ export class GameScene extends Phaser.Scene {
     this.anchorMark.setVisible(anchor !== null);
     if (anchor) this.anchorMark.setPosition(toScreen(anchor).x, toScreen(anchor).y);
     this.syncMonsters();
+    this.showDanger();
     this.syncShots();
     this.syncDrops();
-    this.forest.update(this.world.player.pos);
+    this.zoneView.update(this.world.player.pos);
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
   }
 
+  /** 장착한 무기의 외형을 따른다. 그림을 받는 동안에는 이전 활을 그대로 든다. */
+  private updateBow(): void {
+    const weapon = this.world.player.inventory.equipped.weapon;
+    const wanted: GearKey = (weapon && (itemDef(weapon.itemId) as EquipmentItem).appearanceId) ?? 'hornBow';
+    if (wanted !== this.bowWanted) {
+      this.bowWanted = wanted;
+      void loadSheet(this, wanted);
+    }
+    if (this.bow === wanted || !sheetReady(wanted)) return;
+    const old = this.bow;
+    this.bow = wanted;
+    this.playerView.setGear([wanted]);
+    if (old !== 'hornBow') unloadSheet(this, old);
+  }
+
   private onWorldEvent(e: WorldEvent): void {
-    const ui = this.scene.get('UI') as UIScene;
+    const { ui } = this;
     const player = toScreen(this.world.player.pos);
     switch (e.type) {
       case 'damage': {
@@ -166,6 +258,9 @@ export class GameScene extends Phaser.Scene {
         this.effects.absorbed(player.x, player.y - SHOT_HEIGHT);
         if (settings.damageNumbers) this.floating.show(player.x, player.y - 112, `흡수 ${e.amount}`, '#8fd8ff');
         break;
+      case 'poisonTick':
+        if (settings.damageNumbers) this.floating.showNumber(player.x, player.y - 84, e.amount, 'poison');
+        break;
       case 'bagFull':
         ui.toast('가방이 가득 찼습니다', '#ffb4a0');
         break;
@@ -175,6 +270,19 @@ export class GameScene extends Phaser.Scene {
         if (e.restored) this.floating.show(s.x, s.y - 112, `+${e.restored.amount} ${e.restored.stat.toUpperCase()}`, e.restored.stat === 'hp' ? '#ffa79a' : '#9fd0ff');
         break;
       }
+      case 'weaponEffect': {
+        const s = toScreen(e.pos);
+        this.effects.weapon(e.id, s.x, s.y, e.radius);
+        play(e.id === 'flameBurst' ? 'explosion' : 'fang');
+        break;
+      }
+      case 'areaStrike': {
+        const s = toScreen(e.pos);
+        this.effects.slam(s.x, s.y, e.radius);
+        this.shake(220, 0.006);
+        play('slam');
+        break;
+      }
       case 'mastery':
         this.masteryGains.set(e.id, (this.masteryGains.get(e.id) ?? 0) + e.gain);
         if (e.level === undefined) break;
@@ -182,18 +290,7 @@ export class GameScene extends Phaser.Scene {
         ui.toast(`${SKILLS[e.id].skillName} ${MASTERY_LEVELS[e.level].name}의 경지에 올랐습니다!`, '#ffd97c');
         break;
       case 'pickup':
-        if (e.kind === 'item') {
-          const def = itemDef(e.itemId);
-          this.floating.show(player.x, player.y - 128, `+${def.name}`, GRADES[def.grade].color);
-          if (def.type === 'book' || !['common', 'uncommon'].includes(def.grade)) ui.toast(`${withObject(def.name)} 얻었습니다!`, GRADES[def.grade].color);
-          break;
-        }
-        if (e.kind === 'exp') this.effects.expGained(player.x, player.y);
-        this.floating.show(
-          player.x + (e.kind === 'gold' ? 44 : -44), player.y - 104,
-          e.kind === 'gold' ? `+${e.amount}냥` : `+${e.amount} 경험치`,
-          e.kind === 'gold' ? '#ffd34d' : '#a6f28a',
-        );
+        this.onPickup(e, player);
         break;
       case 'levelUp':
         this.effects.levelUp(player.x, player.y);
@@ -205,13 +302,59 @@ export class GameScene extends Phaser.Scene {
       case 'playerDeath':
         ui.showDeath();
         break;
+      case 'bossSpawn': {
+        const s = toScreen(e.monster.pos);
+        this.effects.bossSpawn(s.x, s.y, MONSTER_SHEETS[e.monster.type].glow ?? 0xffffff);
+        ui.bossAlert(`${withSubject(e.monster.def.name)} 출현했습니다!`, e.omen);
+        this.shake(700, 0.004);
+        play('bossSpawn');
+        break;
+      }
+      case 'bossLeave':
+        ui.toast(`${withSubject(e.monster.def.name)} 자취를 감췄습니다`, '#c9d6e8');
+        break;
       case 'monsterDeath': {
         // 쓰러지는 동작은 ActorView가 상태를 보고 재생한다.
         const s = toScreen(e.monster.pos);
-        this.effects.monsterDeath(s.x, s.y, SOUL_TINT[e.monster.type]);
+        const { soul, glow } = MONSTER_SHEETS[e.monster.type];
+        this.effects.monsterDeath(s.x, s.y, soul);
+        if (glow === undefined) break;
+        this.effects.bossDeath(s.x, s.y, glow);
+        ui.bossAlert(`${e.monster.def.name} 처치!`, `경험치 ${e.monster.def.exp.toLocaleString()}과 전리품을 얻습니다.`, false);
+        this.shake(500, 0.007);
+        play('bossDeath');
         break;
       }
+      case 'portal':
+        if (this.world.canTravel(e.to) === 'level') ui.toast(`${zoneDef(e.to).name}에는 레벨 ${zoneDef(e.to).entryLevel}부터 들어갈 수 있습니다`, '#ffb4a0');
+        else void this.travel(e.to);
+        break;
     }
+  }
+
+  private onPickup(e: Extract<WorldEvent, { type: 'pickup' }>, player: Vec2): void {
+    if (e.kind === 'item') {
+      const def = itemDef(e.itemId);
+      const { color } = GRADES[def.grade];
+      this.floating.show(player.x, player.y - 128, `+${def.name}`, color);
+      const rank = Object.keys(GRADES).indexOf(def.grade);
+      if (rank < 2 && def.type !== 'book') return;
+      this.ui.lootAlert(def, e.from);
+      const grand = rank >= 3;
+      this.effects.rareLoot(player.x, player.y, Phaser.Display.Color.HexStringToColor(color).color, grand);
+      if (def.grade === 'mythic') {
+        this.cameras.main.flash(500, 255, 120, 90);
+        this.effects.levelUp(player.x, player.y);
+      }
+      play(grand ? 'greatLoot' : 'loot');
+      return;
+    }
+    if (e.kind === 'exp') this.effects.expGained(player.x, player.y);
+    this.floating.show(
+      player.x + (e.kind === 'gold' ? 44 : -44), player.y - 104,
+      e.kind === 'gold' ? `+${e.amount}냥` : `+${e.amount} 경험치`,
+      e.kind === 'gold' ? '#ffd34d' : '#a6f28a',
+    );
   }
 
   /** 맞힐 때마다 글자를 띄우면 어지러우므로 잠시 모았다가 보여 준다. */
@@ -233,9 +376,16 @@ export class GameScene extends Phaser.Scene {
 
   private syncMonsters(): void {
     const view = this.cameras.main.worldView;
+    const { nearMonsters, monsterViews } = this;
+    nearMonsters.length = 0;
+    for (const m of this.world.monsters) {
+      const { x, y } = toScreen(m.pos);
+      const margin = monsterViews.has(m) ? VIEW_FAR : VIEW_NEAR;
+      if (x > view.x - margin && x < view.right + margin && y > view.y - margin && y < view.bottom + margin && sheetReady(m.type)) nearMonsters.push(m);
+    }
     syncViews(
-      this.world.monsters, this.monsterViews,
-      (m) => new ActorView(this, m, m.type, { nameplate: nameFrame(m.type) }),
+      nearMonsters, monsterViews,
+      (m) => new ActorView(this, m, m.type, { nameplate: nameFrame(m.type), glow: MONSTER_SHEETS[m.type].glow }),
       (v, m) => {
         if (v.update(view) !== 'strike' || m.type !== 'dokkaebi') return;
         const at = toScreen({ x: m.pos.x + m.facing.x * 0.9, y: m.pos.y + m.facing.y * 0.9 });
@@ -244,6 +394,19 @@ export class GameScene extends Phaser.Scene {
       },
       (v) => v.destroy(),
     );
+  }
+
+  /** 준보스가 범위 공격을 준비하는 동안 맞을 자리를 바닥에 보여 준다. */
+  private showDanger(): void {
+    const boss = this.world.bosses?.active;
+    const shown = boss && boss.move.kind === 'area' && boss.windupProgress > 0 ? boss.move.radius : 0;
+    this.danger.forEach((image, i) => {
+      image.setVisible(shown > 0);
+      if (!boss || shown === 0) return;
+      const { x, y } = toScreen(boss.pos);
+      image.setPosition(x, y).setDisplaySize(shown * 142, shown * 71).setAlpha(i === 0 ? 0.55 : 0.75);
+      if (i === 1) image.setScale(image.scaleX * boss.windupProgress, image.scaleY * boss.windupProgress);
+    });
   }
 
   private syncShots(): void {
@@ -256,7 +419,7 @@ export class GameScene extends Phaser.Scene {
         const img = this.takeImage(shot.kind);
         const d = toScreen(shot.dir);
         const angle = Math.atan2(d.y, d.x);
-        if (shot.kind !== 'ghostFire') img.setRotation(angle);
+        if (shot.kind === 'arrow' || shot.kind === 'piercingArrow') img.setRotation(angle);
         const from = toScreen(shot.pos);
         this.effects.release(shot.kind, from.x, from.y - SHOT_HEIGHT, angle, from.y);
         return img;
@@ -293,6 +456,8 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
+const present = new Set<unknown>();
+
 /** 모델 목록에 맞춰 View를 만들고, 갱신하고, 사라진 것은 제거한다. */
 function syncViews<M, V>(
   models: readonly M[],
@@ -301,10 +466,14 @@ function syncViews<M, V>(
   update: (view: V, model: M) => void,
   remove: (view: V) => void,
 ): void {
-  for (const [model, view] of views) {
-    if (models.includes(model)) continue;
-    remove(view);
-    views.delete(model);
+  if (views.size > 0) {
+    present.clear();
+    for (const m of models) present.add(m);
+    for (const [model, view] of views) {
+      if (present.has(model)) continue;
+      remove(view);
+      views.delete(model);
+    }
   }
   for (const model of models) {
     let view = views.get(model);

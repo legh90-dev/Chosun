@@ -9,6 +9,10 @@ export const EFFECTS = {
   arrow: fx(96, 20, draw.arrow),
   piercingArrow: fx(190, 56, draw.piercingArrow),
   ghostFire: fx(60, 60, draw.ghostFire),
+  venom: fx(56, 56, draw.ghostFire),
+  explosion: fx(170, 170, draw.burst),
+  /** 범위 공격이 떨어질 자리. 지름 180px */
+  dangerZone: fx(188, 94, draw.ring),
   coin: fx(24, 24, draw.coin),
   expOrb: fx(30, 30, draw.expOrb),
   actorShadow: fx(64, 32, draw.actorShadow),

@@ -1,7 +1,7 @@
 import type { Actor, ActorAnim } from '../characters/Actor';
 import type { Player } from '../characters/Player';
 import { Projectile } from '../combat/Projectile';
-import { MONSTERS, type MonsterDef, type MonsterType } from '../data/monsters';
+import { MONSTERS, type AttackMove, type MonsterDef, type MonsterType, type Poison } from '../data/monsters';
 import type { CollisionMap } from '../systems/CollisionMap';
 import type { FlowField } from '../systems/FlowField';
 import { dirTo, dist, type Vec2 } from '../systems/math';
@@ -14,7 +14,9 @@ export interface MonsterContext {
   map: CollisionMap;
   flow: FlowField;
   rand: () => number;
-  hitPlayer(attack: number): void;
+  hitPlayer(attack: number, by: Monster, poison?: Poison): void;
+  /** 범위 공격이 떨어진 순간 */
+  areaStrike(m: Monster, radius: number): void;
   spawnProjectile(p: Projectile): void;
 }
 
@@ -32,6 +34,9 @@ export class Monster implements Actor {
   hitSerial = 0;
 
   private moving = false;
+  /** 지금 준비 중이거나 다음에 할 공격 */
+  move: AttackMove;
+  private attacks = 0;
   private windupTimer = 0;
   private strikeTimer = 0;
   private cooldown = 0;
@@ -46,6 +51,7 @@ export class Monster implements Actor {
     home: Vec2,
   ) {
     this.def = MONSTERS[type];
+    this.move = this.def.basic;
     this.radius = this.def.radius;
     this.hp = this.def.maxHp;
     this.home = { ...home };
@@ -66,6 +72,16 @@ export class Monster implements Actor {
   /** 사망 애니메이션까지 끝나 제거해도 되는 상태 */
   get finished(): boolean {
     return this.state === 'dead' && this.deathTimer >= DEATH_ANIM_TIME;
+  }
+
+  /** 주인공이 멀리 있는 동안 멈춰 두어도 되는 상태 */
+  get resting(): boolean {
+    return this.state === 'idle';
+  }
+
+  /** 예비 동작이 끝난 정도(0~1). 준비 중이 아니면 0 */
+  get windupProgress(): number {
+    return this.state === 'windup' ? 1 - Math.max(0, this.windupTimer) / this.move.windup : 0;
   }
 
   get anim(): ActorAnim {
@@ -130,7 +146,7 @@ export class Monster implements Actor {
       this.face(player.pos);
       if (this.cooldown <= 0 && this.strikeTimer <= 0) {
         this.state = 'windup';
-        this.windupTimer = this.def.windup;
+        this.windupTimer = this.move.windup;
         this.animSerial++;
       }
       return;
@@ -148,24 +164,33 @@ export class Monster implements Actor {
     this.cooldown = this.def.attackCooldown;
     this.strikeTimer = 0.22;
     this.animSerial++;
+    this.launch(ctx);
+    this.attacks++;
+    const { basic, special } = this.def;
+    this.move = special && this.attacks % special.every === special.every - 1 ? special.move : basic;
+  }
+
+  private launch(ctx: MonsterContext): void {
     const { player } = ctx;
+    const { move } = this;
+    const attack = this.def.attack * move.rate;
+    if (move.kind === 'area') {
+      ctx.areaStrike(this, move.radius);
+      if (player.alive && dist(this.pos, player.pos) <= move.radius) ctx.hitPlayer(attack, this, move.poison);
+      return;
+    }
     if (!player.alive) return;
-    if (this.def.projectileSpeed) {
-      this.face(player.pos);
-      ctx.spawnProjectile(
-        new Projectile({
-          kind: 'ghostFire',
-          pos: this.pos,
-          dir: this.facing,
-          speed: this.def.projectileSpeed,
-          range: this.def.attackRange + 2.5,
-          radius: 0.18,
-          attack: this.def.attack,
-          pierce: false,
-        }),
-      );
-    } else if (this.inAttackRange(ctx, 1.2)) {
-      ctx.hitPlayer(this.def.attack);
+    if (move.kind === 'melee') {
+      if (this.inAttackRange(ctx, 1.2)) ctx.hitPlayer(attack, this, move.poison);
+      return;
+    }
+    this.face(player.pos);
+    const angle = Math.atan2(this.facing.y, this.facing.x);
+    for (let i = 0; i < move.count; i++) {
+      const a = angle + (i - (move.count - 1) / 2) * move.spread;
+      ctx.spawnProjectile(new Projectile({
+        kind: move.look, pos: this.pos, dir: { x: Math.cos(a), y: Math.sin(a) }, speed: move.speed, range: move.range + 2.5, radius: 0.18, attack, pierce: false, poison: move.poison,
+      }));
     }
   }
 
@@ -183,7 +208,7 @@ export class Monster implements Actor {
   }
 
   private inAttackRange(ctx: MonsterContext, slack: number): boolean {
-    const reach = this.def.attackRange * slack;
+    const reach = this.move.range * slack;
     return (
       dist(this.pos, ctx.player.pos) <= reach &&
       ctx.map.lineClear(this.pos, ctx.player.pos, 'shot')
@@ -199,8 +224,9 @@ export class Monster implements Actor {
     if (this.stagger > 0 || (dir.x === 0 && dir.y === 0)) return;
     this.moving = true;
     this.facing = dir;
-    this.pos.x += dir.x * this.def.speed * speedRate * dt;
-    this.pos.y += dir.y * this.def.speed * speedRate * dt;
+    const speed = this.def.speed * speedRate;
+    this.pos.x += dir.x * speed * dt;
+    this.pos.y += dir.y * speed * dt;
     map.resolve(this.pos, this.radius);
   }
 
@@ -213,7 +239,9 @@ export class Monster implements Actor {
       this.state = 'dead';
       return true;
     }
-    this.stagger = 0.14;
+    // 준보스 이상은 맞아도 움찔하지 않고, 맞은 자리를 새 기준점으로 삼아 싸우는 동안에는 돌아가지 않는다.
+    if (this.def.rank === 'normal') this.stagger = 0.14;
+    else Object.assign(this.home, this.pos);
     this.pos.x += from.x * this.def.knockback;
     this.pos.y += from.y * this.def.knockback;
     map.resolve(this.pos, this.radius);

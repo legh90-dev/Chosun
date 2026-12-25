@@ -1,3 +1,4 @@
+import type { MonsterType } from '../data/monsters';
 import { dirTo, dist, type Vec2 } from './math';
 
 export type DropKind = 'exp' | 'gold' | 'item';
@@ -19,6 +20,8 @@ export class Drop {
     private readonly scatter: Vec2,
     /** kind가 item일 때의 아이템 */
     readonly itemId = '',
+    /** 떨어뜨린 몬스터 */
+    readonly source: MonsterType | null = null,
   ) {
     this.pos = { ...from };
   }

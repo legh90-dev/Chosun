@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 
-/** 시작 과정에서 잰 시간(ms). 재지 못한 값은 null로 둔다 */
-export const loadTimes: { assets: number | null; textures: number | null; ready: number | null } = { assets: null, textures: null, ready: null };
+/** 시작할 때와 마지막으로 사냥터를 옮길 때 걸린 시간(ms). 재지 못한 값은 null로 둔다 */
+export const loadTimes: { assets: number | null; ready: number | null; zone: number | null } = { assets: null, ready: null, zone: null };
 
 /** 올라가 있는 텍스처의 크기 추정치(MB). 압축하지 않은 RGBA 기준 */
 export function textureMegabytes(game: Phaser.Game): number {

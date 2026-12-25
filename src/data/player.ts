@@ -26,11 +26,13 @@ export function statsForLevel(level: number): Stats {
   const n = level - 1;
   return {
     maxHp: 100 + 18 * n, maxMp: 40 + 5 * n, attack: 14 + 3 * n, defense: 2 + n,
-    attackSpeed: 0, accuracy: 1, critChance: PLAYER.critChance, moveSpeed: 0, mpRegen: PLAYER.mpRegenPerSec, evasion: 0,
+    attackSpeed: 0, accuracy: 1, critChance: PLAYER.critChance, moveSpeed: 0, mpRegen: PLAYER.mpRegenPerSec, evasion: 0, penetration: 0,
   };
 }
 
+/** 이 레벨까지는 가파르게, 그 뒤로는 완만하게 필요 경험치가 는다 */
+const STEEP_LEVELS = 12;
 /** 현재 레벨에서 다음 레벨까지 필요한 경험치 */
 export function expToNext(level: number): number {
-  return Math.round(40 * Math.pow(1.35, level - 1));
+  return Math.round(40 * Math.pow(1.35, Math.min(level, STEEP_LEVELS) - 1) * Math.pow(1.13, Math.max(0, level - STEEP_LEVELS)));
 }

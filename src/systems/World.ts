@@ -4,15 +4,20 @@ import { rollDamage } from '../combat/damage';
 import { tryBasicAttack, trySkill } from '../combat/PlayerCombat';
 import { SkillSystem, type Cast, type CastResult, type SkillEvent } from '../combat/SkillSystem';
 import type { Projectile } from '../combat/Projectile';
+import { WeaponEffects, type WeaponEffectEvent } from '../combat/WeaponEffects';
 import { PLAYER } from '../data/player';
-import { GROUND_ITEM_SEC, LOOT } from '../data/loot';
-import type { GameMap } from '../data/forestMap';
+import { createZoneMap, type GameMap } from '../data/gameMap';
+import { itemDef, type EquipmentItem } from '../data/items';
+import { GROUND_ITEM_SEC, rollLoot } from '../data/loot';
+import { AWAKE_DISTANCE, type MonsterType, type Poison } from '../data/monsters';
+import { ZONES, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
+import { BossDirector, newProgress, type ZoneProgress } from './BossDirector';
 import { Drop, type DropKind } from './Drop';
 import { Shop } from './Shop';
 import { FlowField } from './FlowField';
-import type { Vec2 } from './math';
+import { dist, type Vec2 } from './math';
 
 /** 한 스텝 동안의 조작. move는 지면 기준 방향. */
 export interface PlayerIntent {
@@ -29,12 +34,26 @@ export type WorldEvent =
   | { type: 'monsterDeath'; monster: Monster }
   | { type: 'miss'; target: 'monster' | 'player'; pos: Vec2 }
   | { type: 'absorb'; amount: number }
-  | { type: 'pickup'; kind: DropKind; amount: number; itemId: string }
+  /** from은 떨어뜨린 몬스터 */
+  | { type: 'pickup'; kind: DropKind; amount: number; itemId: string; from: MonsterType | null }
   | { type: 'bagFull' }
   | { type: 'levelUp'; level: number }
   | { type: 'skillFailed'; reason: Exclude<CastResult, 'ok'> }
   | SkillEvent
+  | WeaponEffectEvent
+  | { type: 'areaStrike'; pos: Vec2; radius: number }
+  | { type: 'poisonTick'; amount: number }
+  | { type: 'bossSpawn'; monster: Monster; omen: string }
+  | { type: 'bossLeave'; monster: Monster }
+  /** 사냥터의 끝에 서 있다. 옮길지는 화면 쪽에서 정한다 */
+  | { type: 'portal'; to: ZoneId }
+  | { type: 'zoneChanged'; from: ZoneId | null; to: ZoneId }
   | { type: 'playerDeath' };
+
+export type TravelResult = 'ok' | 'same' | 'level' | 'dead';
+/** 이웃 사냥터로 넘어가려면 이 거리 안에 이 시간 동안 서 있어야 한다 */
+const PORTAL_RADIUS = 1.2;
+const PORTAL_SEC = 0.6;
 
 const MAX_STEP = 1 / 30;
 const MAX_FRAME = 0.25;
@@ -45,6 +64,12 @@ export class World {
   readonly autoHunt: AutoHunt;
   readonly skills: SkillSystem;
   readonly shop: Shop;
+  map: GameMap;
+  /** 지금 사냥터의 준보스를 맡는다. 사냥터 정보가 없는 맵에는 없다 */
+  bosses: BossDirector | null = null;
+  readonly progress = Object.fromEntries(ZONES.map((z) => [z.id, newProgress()])) as Record<ZoneId, ZoneProgress>;
+  /** 바로 전에 있던 사냥터 */
+  previousZone: ZoneId | null = null;
   monsters: Monster[];
   playerShots: Projectile[] = [];
   monsterShots: Projectile[] = [];
@@ -52,37 +77,106 @@ export class World {
   private events: WorldEvent[] = [];
   /** 가방이 가득 찼다는 알림은 자리가 날 때까지 한 번만 보낸다 */
   private bagWarned = false;
-  private readonly spawner: MonsterSpawner;
-  private readonly flow: FlowField;
+  private spawner!: MonsterSpawner;
+  private flow!: FlowField;
+  private readonly weaponEffects: WeaponEffects;
+  private portalTime = 0;
   private readonly monsterContext: MonsterContext;
 
   constructor(
-    readonly map: GameMap,
+    map: GameMap,
     private readonly rand: () => number = Math.random,
     now: () => number = Date.now,
   ) {
+    this.map = map;
     this.player = new Player(map.playerStart);
-    this.spawner = new MonsterSpawner(map.spawns);
-    this.monsters = this.spawner.initial();
-    this.flow = new FlowField(map.collision);
+    this.monsters = this.setField(map);
     this.autoHunt = new AutoHunt(map.collision, this.flow, rand);
     this.shop = new Shop(this.player, rand, now);
+    const emit = (e: WorldEvent) => this.events.push(e);
     this.skills = new SkillSystem({
       player: this.player,
-      map: map.collision,
+      map: () => this.map.collision,
       monsters: () => this.monsters,
       shoot: (shot) => this.playerShots.push(shot),
-      strike: (m, attack, dir, cast) => this.damageMonster(m, attack, dir, cast),
-      emit: (e) => this.events.push(e),
+      strike: (m, attack, dir, cast) => this.damageMonster(m, attack, dir, 'skill', cast),
+      emit,
     });
+    this.weaponEffects = new WeaponEffects({
+      equipped: () => {
+        const weapon = this.player.inventory.equipped.weapon;
+        return weapon && (itemDef(weapon.itemId) as EquipmentItem).weaponEffect;
+      },
+      attack: () => this.player.stats.attack,
+      map: () => this.map.collision,
+      monsters: () => this.monsters,
+      rand,
+      strike: (m, attack, dir) => this.damageMonster(m, attack, dir, 'effect'),
+      emit,
+    });
+    const world = this;
     this.monsterContext = {
       player: this.player,
-      map: map.collision,
-      flow: this.flow,
+      get map() { return world.map.collision; },
+      get flow() { return world.flow; },
       rand,
-      hitPlayer: (attack) => this.damagePlayer(attack),
+      hitPlayer: (attack, _by, poison) => this.damagePlayer(attack, poison),
+      areaStrike: (m, radius) => emit({ type: 'areaStrike', pos: { ...m.pos }, radius }),
       spawnProjectile: (p) => this.monsterShots.push(p),
     };
+  }
+
+  get zone(): ZoneDef | null {
+    return this.map.zone ?? null;
+  }
+
+  /** 맵에 딸린 것을 새로 만들고 처음 몬스터를 돌려준다. */
+  private setField(map: GameMap): Monster[] {
+    this.map = map;
+    this.flow = new FlowField(map.collision);
+    this.spawner = new MonsterSpawner(map.spawns, this.rand, map.zone?.spawn.respawnSec);
+    this.bosses = map.zone ? new BossDirector(map.zone, this.progress[map.zone.id], this.rand) : null;
+    this.portalTime = 0;
+    return this.spawner.initial();
+  }
+
+  canTravel(to: ZoneId): TravelResult {
+    if (!this.player.alive) return 'dead';
+    if (this.zone?.id === to) return 'same';
+    return this.player.level < zoneDef(to).entryLevel ? 'level' : 'ok';
+  }
+
+  /** 사냥터를 옮긴다. 성장과 소지품은 그대로 두고 몬스터, 화살, 바닥의 아이템만 바뀐다. */
+  travel(to: ZoneId): TravelResult {
+    const result = this.canTravel(to);
+    if (result !== 'ok') return result;
+    // 바닥에 남은 전리품은 잃지 않도록 챙겨 간다.
+    for (const drop of this.drops) if (drop.kind !== 'item' || this.player.inventory.canAdd(drop.itemId)) this.collect(drop);
+    const from = this.zone?.id ?? null;
+    const map = createZoneMap(to);
+    // 걸어서 되돌아온 것처럼, 다음 사냥터에서 오면 출구 쪽에 선다.
+    const back = from !== null && ZONES.findIndex((z) => z.id === from) === ZONES.findIndex((z) => z.id === to) + 1;
+    const at = back ? map.exitStart! : map.playerStart;
+    this.previousZone = from;
+    this.enter(map, at, back ? { x: 0, y: 1 } : { x: 0, y: -1 });
+    this.events.push({ type: 'zoneChanged', from, to });
+    return 'ok';
+  }
+
+  /** 저장된 사냥터의 입구에서 시작한다. */
+  startIn(zone: ZoneId): void {
+    const map = createZoneMap(zone);
+    this.enter(map, map.playerStart, { x: 0, y: -1 });
+  }
+
+  private enter(map: GameMap, at: Vec2, facing: Vec2): void {
+    this.monsters = this.setField(map);
+    this.drops = [];
+    this.playerShots = [];
+    this.monsterShots = [];
+    this.skills.reset();
+    this.player.moveTo(at, facing);
+    this.autoHunt.changeField(map.collision, this.flow, at);
   }
 
   /** 프레임 시간을 작은 스텝으로 나눠 진행해, 저사양 기기에서도 판정이 같게 한다. */
@@ -126,15 +220,69 @@ export class World {
     player.update(dt, manualMove ? intent.move : huntMove, collision);
     this.flow.update(player.pos);
     this.skills.update(dt);
+    this.weaponEffects.update(dt);
     this.handlePlayerAttack(intent, manualMove);
 
-    for (const m of this.monsters) m.update(dt, this.monsterContext);
-    this.separateMonsters();
+    // 멀리서 쉬고 있는 몬스터는 움직이지 않으므로 계산하지 않는다.
+    const awake = this.monsters.filter((m) => !m.resting || dist(m.pos, player.pos) < AWAKE_DISTANCE);
+    for (const m of awake) m.update(dt, this.monsterContext);
+    this.separateMonsters(awake);
     this.monsters = this.monsters.filter((m) => !m.finished);
     this.monsters.push(...this.spawner.update(dt, player.pos));
+    this.updateBoss(dt);
+    this.updatePoison(dt);
+    this.updatePortals(dt);
 
     this.updateShots(dt);
     this.updateDrops(dt);
+  }
+
+  private updateBoss(dt: number): void {
+    this.removeBoss(this.bosses?.update(dt, this.player.pos));
+  }
+
+  private removeBoss(gone: Monster | null | undefined): void {
+    if (!gone) return;
+    this.monsters = this.monsters.filter((m) => m !== gone);
+    this.events.push({ type: 'bossLeave', monster: gone });
+  }
+
+  /** 준보스를 불러낸다. 이미 있거나 설 자리가 없으면 아무 일도 없다. */
+  summonBoss(type: MonsterType): void {
+    const { bosses } = this;
+    if (!bosses || bosses.active) return;
+    const monster = bosses.summon(type, this.map.collision, this.flow);
+    if (!monster) return;
+    this.monsters.push(monster);
+    this.events.push({ type: 'bossSpawn', monster, omen: bosses.omen(type) });
+  }
+
+  private updatePoison(dt: number): void {
+    const amount = this.player.updatePoison(dt);
+    if (amount <= 0) return;
+    this.events.push({ type: 'poisonTick', amount });
+    if (!this.player.alive) this.onPlayerDeath();
+  }
+
+  private updatePortals(dt: number): void {
+    const { player, map } = this;
+    const portal = map.portals?.find((p) => dist(p.pos, player.pos) < PORTAL_RADIUS);
+    // 자동사냥이 우연히 밟아 넘어가지 않게 직접 움직일 때만 센다.
+    if (!portal || !player.alive || this.autoHunt.enabled) {
+      this.portalTime = 0;
+      return;
+    }
+    const before = this.portalTime;
+    this.portalTime += dt;
+    if (before < PORTAL_SEC && this.portalTime >= PORTAL_SEC) this.events.push({ type: 'portal', to: portal.to });
+  }
+
+  private onPlayerDeath(): void {
+    const boss = this.bosses?.active;
+    if (boss && dist(boss.pos, this.player.pos) < boss.def.detectRange) this.autoHunt.giveUp(boss);
+    this.removeBoss(this.bosses?.onPlayerDeath(this.player.pos));
+    this.autoHunt.stop();
+    this.events.push({ type: 'playerDeath' });
   }
 
   private handlePlayerAttack(intent: PlayerIntent, manualMove: boolean): void {
@@ -162,34 +310,48 @@ export class World {
   private updateShots(dt: number): void {
     const { collision } = this.map;
     for (const shot of this.playerShots) {
-      for (const m of shot.update(dt, collision, this.monsters)) this.damageMonster(m, shot.attack, shot.dir, shot.cast);
+      for (const m of shot.update(dt, collision, this.monsters)) this.damageMonster(m, shot.attack, shot.dir, shot.cast || shot.kind !== 'arrow' ? 'skill' : 'basic', shot.cast);
     }
     for (const shot of this.monsterShots) {
-      if (shot.update(dt, collision, [this.player]).length > 0) this.damagePlayer(shot.attack);
+      if (shot.update(dt, collision, [this.player]).length > 0) this.damagePlayer(shot.attack, shot.poison);
     }
     this.playerShots = this.playerShots.filter((s) => s.alive);
     this.monsterShots = this.monsterShots.filter((s) => s.alive);
   }
 
-  private damageMonster(m: Monster, attack: number, dir: Vec2, cast?: Cast): void {
-    const { accuracy, critChance } = this.player.stats;
-    if (this.misses(accuracy - m.def.evasion)) {
+  /** source가 basic일 때만 무기의 특수 효과가 일어난다. 효과가 준 피해는 빗나가지 않고 다른 효과를 부르지 않는다. */
+  private damageMonster(m: Monster, attack: number, dir: Vec2, source: 'basic' | 'skill' | 'effect', cast?: Cast): void {
+    if (!m.alive) return;
+    const { accuracy, critChance, penetration } = this.player.stats;
+    if (source !== 'effect' && this.misses(accuracy - m.def.evasion)) {
       this.events.push({ type: 'miss', target: 'monster', pos: { ...m.pos } });
       return;
     }
-    const crit = this.rand() < critChance;
-    const amount = rollDamage(attack * (crit ? PLAYER.critRate : 1), m.def.defense, this.rand);
+    const crit = source !== 'effect' && this.rand() < critChance;
+    const amount = rollDamage(attack * (crit ? PLAYER.critRate : 1), m.def.defense * (1 - penetration), this.rand);
     const died = m.takeDamage(amount, dir, this.map.collision);
     this.events.push({ type: 'damage', target: 'monster', pos: { ...m.pos }, amount, crit, dir });
+    if (source !== 'effect') {
+      this.skills.practice('hit');
+      if (crit) this.skills.practice('crit');
+      if (m.def.defense > 0) this.skills.practice('pierce');
+    }
     if (cast) this.skills.onHit(cast, m);
-    if (!died) return;
+    if (died) this.onMonsterDeath(m);
+    if (source === 'basic') this.weaponEffects.onBasicHit(m, crit, dir);
+  }
+
+  private onMonsterDeath(m: Monster): void {
     this.events.push({ type: 'monsterDeath', monster: m });
     const [min, max] = m.def.gold;
     const gold = min + Math.floor(this.rand() * (max - min + 1));
-    this.drops.push(this.makeDrop('exp', m.def.exp, m.pos), this.makeDrop('gold', gold, m.pos));
-    for (const { item, chance } of LOOT[m.type]) {
-      if (this.rand() < chance) this.drops.push(this.makeDrop('item', 1, m.pos, item));
-    }
+    // 보스의 골드는 여러 닢으로 나눠 쏟아진다. 합은 같다.
+    const coins = m.def.rank === 'normal' ? 1 : 8;
+    this.drops.push(this.makeDrop('exp', m.def.exp, m));
+    for (let i = 0; i < coins; i++) this.drops.push(this.makeDrop('gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0), m));
+    for (const item of rollLoot(m.type, this.rand)) this.drops.push(this.makeDrop('item', 1, m, item));
+    const next = this.bosses?.onKill(m, this.player.level);
+    if (next) this.summonBoss(next);
   }
 
   /** 맞을 확률이 100% 이상이면 굴리지 않는다. */
@@ -197,12 +359,13 @@ export class World {
     return hitChance < 1 && this.rand() >= hitChance;
   }
 
-  private makeDrop(kind: DropKind, amount: number, from: Vec2, itemId?: string): Drop {
+  private makeDrop(kind: DropKind, amount: number, m: Monster, itemId?: string): Drop {
     const angle = this.rand() * Math.PI * 2;
-    return new Drop(kind, amount, from, { x: Math.cos(angle) * 0.6, y: Math.sin(angle) * 0.6 }, itemId);
+    const far = m.def.rank === 'normal' ? 0.6 : 0.8 + this.rand();
+    return new Drop(kind, amount, m.pos, { x: Math.cos(angle) * far, y: Math.sin(angle) * far }, itemId, m.type);
   }
 
-  private damagePlayer(attack: number): void {
+  private damagePlayer(attack: number, poison?: Poison): void {
     const { player } = this;
     if (!player.vulnerable) return;
     if (this.misses(1 - player.stats.evasion)) {
@@ -215,9 +378,9 @@ export class World {
     const amount = full - absorbed;
     if (amount <= 0 || !player.takeDamage(amount)) return;
     this.events.push({ type: 'damage', target: 'player', pos: { ...player.pos }, amount, crit: false, dir: { x: 0, y: 0 } });
-    if (player.alive) return;
-    this.autoHunt.stop();
-    this.events.push({ type: 'playerDeath' });
+    this.skills.practice('hurt');
+    if (player.alive && poison) player.addPoison(attack, poison);
+    if (!player.alive) this.onPlayerDeath();
   }
 
   private updateDrops(dt: number): void {
@@ -232,19 +395,23 @@ export class World {
         }
         continue;
       }
-      this.events.push({ type: 'pickup', kind: drop.kind, amount: drop.amount, itemId: drop.itemId });
-      if (drop.kind === 'item') {
-        player.inventory.add(drop.itemId, drop.amount);
-        this.bagWarned = false;
-      } else if (drop.kind === 'gold') player.gold += drop.amount;
-      else if (player.gainExp(drop.amount) > 0) this.events.push({ type: 'levelUp', level: player.level });
+      this.collect(drop);
     }
     this.drops = this.drops.filter((d) => !d.collected && (d.kind !== 'item' || d.age < GROUND_ITEM_SEC));
   }
 
+  private collect(drop: Drop): void {
+    const { player } = this;
+    this.events.push({ type: 'pickup', kind: drop.kind, amount: drop.amount, itemId: drop.itemId, from: drop.source });
+    if (drop.kind === 'item') {
+      player.inventory.add(drop.itemId, drop.amount);
+      this.bagWarned = false;
+    } else if (drop.kind === 'gold') player.gold += drop.amount;
+    else if (player.gainExp(drop.amount) > 0) this.events.push({ type: 'levelUp', level: player.level });
+  }
+
   /** 몬스터끼리 한 점에 겹치지 않도록 서로 밀어낸다. */
-  private separateMonsters(): void {
-    const list = this.monsters;
+  private separateMonsters(list: readonly Monster[]): void {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];

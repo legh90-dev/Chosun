@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { GameMap } from '../../src/data/forestMap';
+import { createZoneMap, type GameMap } from '../../src/data/gameMap';
 import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, itemDef, sellPrice, type EquipmentItem } from '../../src/data/items';
-import { LOOT } from '../../src/data/loot';
+import { DROPS } from '../../src/data/loot';
 import type { MonsterType } from '../../src/data/monsters';
 import { statsForLevel } from '../../src/data/player';
 import { FIXED_GOODS, RANDOM_GOODS, type ShopTab } from '../../src/data/shop';
 import { MASTERY_LEVELS, SKILLS, SKILL_IDS, masteryLevel, type SkillId } from '../../src/data/skills';
 import { combatPower } from '../../src/data/stats';
 import { equipmentStats } from '../../src/characters/Inventory';
-import { takeOff, useItem } from '../../src/systems/actions';
+import { takeOff, toggleSkill, useItem } from '../../src/systems/actions';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { dist, seededRandom, type Vec2 } from '../../src/systems/math';
 import { BROKEN_KEY, SAVE_KEY, SAVE_VERSION, SaveGame, restore, snapshot, type SaveStorage } from '../../src/systems/save';
@@ -53,18 +53,18 @@ const uidOf = (w: World, itemId: string) => w.player.inventory.items.find((i) =>
 const freeze = (w: World) => w.monsters.forEach((m) => { m.hp = 1e6; m.update = () => undefined; });
 
 describe('데이터', () => {
-  it('무공 8종, 장비 칸 8개가 있고 모든 표가 실제 아이템을 가리킨다', () => {
-    expect(SKILL_IDS.map((id) => SKILLS[id].skillName)).toEqual(['이격필살', '연환격', '심안', '수벽', '만월경', '나한기공', '비천보', '도심경']);
+  it('액티브 6종과 패시브 4종, 장비 칸 8개가 있고 모든 표가 실제 아이템을 가리킨다', () => {
+    expect(SKILL_IDS.map((id) => SKILLS[id].skillName)).toEqual(['이격필살', '연환격', '수벽', '만월경', '비천보', '도심경', '심안', '나한기공', '속사결', '파갑공']);
     expect(EQUIP_SLOTS).toHaveLength(8);
     const used = [
-      ...Object.values(FIXED_GOODS).flat(), ...Object.values(RANDOM_GOODS.pool).flat().map((p) => p.item), ...Object.values(LOOT).flat().map((l) => l.item),
+      ...Object.values(FIXED_GOODS).flat(), ...Object.values(RANDOM_GOODS.pool).flat().map((p) => p.item), ...Object.values(DROPS).flatMap((d) => d.items.map((l) => l.item)),
     ];
     for (const id of used) expect(ITEMS.has(id), id).toBe(true);
     for (const slot of EQUIP_SLOTS) expect([...ITEMS.values()].some((i) => i.type === 'equipment' && i.slot === slot)).toBe(true);
   });
 
   it('모든 비법서를 상점이나 몬스터에게서 얻을 수 있고, 되팔아 이득을 볼 수 없다', () => {
-    const sources = [...FIXED_GOODS.book, ...RANDOM_GOODS.pool.book.map((p) => p.item), ...Object.values(LOOT).flat().map((l) => l.item)];
+    const sources = [...FIXED_GOODS.book, ...RANDOM_GOODS.pool.book.map((p) => p.item), ...Object.values(DROPS).flatMap((d) => d.items.map((l) => l.item))];
     for (const id of SKILL_IDS) expect(sources).toContain(`book_${id}`);
     for (const def of ITEMS.values()) expect(sellPrice(def)).toBeLessThan(def.price * RANDOM_GOODS.priceRate[0]);
   });
@@ -98,14 +98,18 @@ describe('무공 습득과 장착', () => {
     for (const id of SKILL_IDS) skills.learn(id);
     expect(skills.equip('volley', 0)).toBe(true);
     expect(skills.equip('volley', 1)).toBe(false);
-    expect(skills.equip('insight', 1)).toBe(true);
-    expect(skills.equip('arhat', 2)).toBe(true);
+    expect(skills.equip('fullMoon', 1)).toBe(true);
+    expect(skills.equip('skyStep', 2)).toBe(true);
     expect(skills.equip('calmMind', 3)).toBe(false);
     expect(skills.equip('calmMind', 1)).toBe(true);
-    expect(skills.slots).toEqual(['volley', 'calmMind', 'arhat']);
+    // 패시브는 액티브 칸을 차지하지 않는다.
+    for (const [i, id] of (['insight', 'arhat', 'swiftHand'] as const).entries()) expect(skills.equip(id, i)).toBe(true);
+    expect(skills.equip('insight', 2)).toBe(false);
+    expect(skills.slots).toEqual(['volley', 'calmMind', 'skyStep']);
+    expect(skills.passiveSlots).toEqual(['insight', 'arhat', 'swiftHand']);
     expect(skills.unequip('volley')).toBe(true);
     expect(skills.unequip('volley')).toBe(false);
-    expect(skills.slots).toEqual([null, 'calmMind', 'arhat']);
+    expect(skills.slots).toEqual([null, 'calmMind', 'skyStep']);
   });
 });
 
@@ -184,22 +188,46 @@ describe('무공 사용', () => {
     expect(use([['dokkaebi', 4, 0]], 100)).toBe(1);
   });
 
-  it('심안과 나한기공은 능력치를 올렸다가 끝나면 정확히 되돌린다', () => {
-    for (const [id, keys] of [['insight', ['accuracy', 'critChance']], ['arhat', ['attack', 'defense']]] as const) {
+  it('패시브는 장착한 동안만 능력치를 올리고, 빼면 정확히 되돌리며, 숙련도에 따라 커진다', () => {
+    const rules = [['insight', ['accuracy', 'critChance']], ['arhat', ['attack', 'defense']], ['swiftHand', ['attackSpeed']], ['armorBreak', ['penetration']]] as const;
+    for (const [id, keys] of rules) {
       const w = make();
-      give(w, id);
+      w.player.level = 10;
+      w.player.refreshStats();
       const before = { ...w.player.stats };
-      press(w);
+      w.player.skills.learn(id);
+      expect(toggleSkill(w.player, id)).toBe('ok');
       for (const k of keys) expect(w.player.stats[k]).toBeGreaterThan(before[k]);
+      expect(press(w)).toEqual([expect.objectContaining({ type: 'skillFailed' })]);
       const weak = w.player.stats[keys[0]];
-      run(w, 21);
-      expect(w.player.stats).toEqual(before);
+      run(w, 30);
+      expect(w.player.stats[keys[0]]).toBe(weak);
       w.player.skills.states[id].mastery = 100;
-      w.player.skills.states[id].cooldownLeft = 0;
-      w.player.mp = 40;
-      press(w);
+      w.player.refreshStats();
       expect(w.player.stats[keys[0]]).toBeGreaterThan(weak);
+      expect(toggleSkill(w.player, id)).toBe('ok');
+      expect(w.player.stats).toEqual(before);
+      for (let i = 0; i < 20; i++) toggleSkill(w.player, id);
+      expect(w.player.stats).toEqual(before);
     }
+  });
+
+  it('패시브의 숙련은 장착한 채 조건이 일어날 때만, 정해진 간격으로 오른다', () => {
+    const w = make([['dokkaebi', 3, 0]], () => 0.01);
+    freeze(w);
+    for (const id of ['insight', 'swiftHand', 'armorBreak', 'arhat'] as const) w.player.skills.learn(id);
+    w.player.level = 20;
+    w.player.refreshStats();
+    run(w, 5, { ...IDLE, attack: true });
+    for (const id of SKILL_IDS) expect(w.player.skills.states[id].mastery).toBe(0);
+    for (const id of ['insight', 'swiftHand', 'arhat'] as const) toggleSkill(w.player, id);
+    run(w, 10, { ...IDLE, attack: true });
+    const { states } = w.player.skills;
+    expect(states.insight.mastery).toBeGreaterThan(0.08 * 3);
+    expect(states.insight.mastery).toBeLessThanOrEqual(0.08 * 7);
+    expect(states.swiftHand.mastery).toBeGreaterThan(0);
+    expect(states.arhat.mastery).toBe(0);
+    expect(states.armorBreak.mastery).toBe(0);
   });
 
   it('심안은 회피하는 적에게 빗나가지 않게 한다', () => {
@@ -208,8 +236,9 @@ describe('무공 사용', () => {
     w.player.stats = { ...w.player.stats, critChance: 0 };
     expect(run(w, 1, { ...IDLE, attack: true }).some((e) => e.type === 'miss')).toBe(true);
     expect(w.monsters[0].hitSerial).toBe(0);
-    give(w, 'insight', 0, 100);
-    press(w);
+    w.player.skills.learn('insight');
+    w.player.skills.states.insight.mastery = 100;
+    toggleSkill(w.player, 'insight');
     run(w, 1, { ...IDLE, attack: true });
     expect(w.monsters[0].hitSerial).toBeGreaterThan(0);
   });
@@ -305,11 +334,12 @@ describe('숙련도', () => {
 
   it('100%를 넘지 않고, 단계 이름과 단계 상승 사건이 맞다', () => {
     const w = make();
-    give(w, 'insight', 0, 99.5);
+    give(w, 'calmMind', 0, 99.5);
+    w.player.hp = 10;
     const up = press(w).find((e) => e.type === 'mastery');
     expect(up).toMatchObject({ gain: 0.5, level: 5 });
-    expect(w.player.skills.states.insight.mastery).toBe(100);
-    w.player.skills.states.insight.cooldownLeft = 0;
+    expect(w.player.skills.states.calmMind.mastery).toBe(100);
+    w.player.skills.states.calmMind.cooldownLeft = 0;
     w.player.mp = 40;
     run(w, 0.5);
     expect(press(w).some((e) => e.type === 'mastery')).toBe(false);
@@ -348,20 +378,6 @@ describe('자동 무공', () => {
     w.player.mp = 0;
     expect(used(run(w, 3))).toEqual([]);
     expect(w.monsters[0].hitSerial).toBeGreaterThan(3);
-  });
-
-  it('버프는 끝난 뒤에만 다시 쓰고, 적이 없으면 쓰지 않는다', () => {
-    const w = hunting(['insight']);
-    const times: number[] = [];
-    for (let t = 0; t < 60; t += 1 / 60) {
-      w.player.skills.states.insight.cooldownLeft = 0;
-      w.player.mp = 40;
-      w.update(1 / 60, IDLE);
-      if (used(w.drainEvents()).length) times.push(t);
-    }
-    expect(times.length).toBeGreaterThan(2);
-    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThan(14.9);
-    expect(used(run(hunting(['insight', 'fullMoon'], []), 5))).toEqual([]);
   });
 
   it('회복은 모자랄 때, 광역은 적이 둘 이상이거나 바로 앞에 있을 때, 이동은 적이 붙었을 때, 방어는 다쳤거나 적이 다가왔을 때 쓴다', () => {
@@ -550,12 +566,12 @@ describe('상점', () => {
     const { shop, player } = w;
     expect(shop.refresh()).toBe(true);
     const first = JSON.stringify(shop.random);
-    expect(shop.random).toHaveLength(5);
-    expect(new Set(shop.random.map((r) => r.itemId)).size).toBe(5);
+    expect(shop.random).toHaveLength(6);
+    expect(new Set(shop.random.map((r) => r.itemId)).size).toBe(6);
     for (let i = 0; i < 20; i++) expect(shop.refresh()).toBe(false);
     expect(JSON.stringify(shop.random)).toBe(first);
 
-    player.level = 20;
+    player.level = 60;
     player.gold = 1e6;
     const [o] = shop.offers('equipment').random;
     expect(shop.buy({ ...o, price: 1 })).toBe('invalid');
@@ -594,21 +610,39 @@ describe('상점', () => {
   });
 });
 
+/** 0.4.0이 남긴 기록과 같은 모양 */
+const V04_SAVE = {
+  version: 1, level: 15, exp: 1200, gold: 4321,
+  inventory: [{ itemId: 'hide', count: 99, enhancementLevel: 0 }, { itemId: 'bow6', count: 1, enhancementLevel: 0 }],
+  equipped: { weapon: { itemId: 'bow4', count: 1, enhancementLevel: 2 } },
+  skills: {
+    heavyShot: { isLearned: true, autoUseEnabled: true, mastery: 61 }, insight: { isLearned: true, autoUseEnabled: false, mastery: 33.3 },
+    arhat: { isLearned: true, autoUseEnabled: true, mastery: 5 },
+  },
+  slots: ['heavyShot', 'insight', 'arhat'],
+  shop: { nextRefresh: 1_100_000, random: [{ tab: 'equipment', itemId: 'bow3', price: 900, sold: false }, { tab: 'equipment', itemId: 'bow5', price: 9000, sold: false }] },
+};
+
 describe('저장', () => {
   const memory = (init: Record<string, string> = {}): SaveStorage & { data: Record<string, string> } => ({
     data: init, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = v; },
   });
 
   function grown(): World {
-    const w = make([], seededRandom(5));
-    const { player, shop } = w;
-    player.level = 7;
+    const w = new World(createZoneMap('forest'), seededRandom(5), () => clock);
+    const { player, shop, autoHunt, progress } = w;
+    player.level = 9;
     player.exp = 12;
     player.gold = 345;
     for (const [id, n] of [['bow3', 1], ['ring1', 1], ['hide', 120], ['hpPotion', 4]] as const) player.inventory.add(id, n);
     useItem(player, uidOf(w, 'bow3'));
     for (const id of ['volley', 'insight'] as const) player.skills.learn(id);
-    player.skills.equip('insight', 2);
+    player.skills.equip('volley', 1);
+    toggleSkill(player, 'insight');
+    expect(w.travel('village')).toBe('ok');
+    progress.forest = { kills: 812, bossKills: 4, towardLord: 4 };
+    Object.assign(autoHunt.config, { huntingRadius: 100, bossPriority: false, bossRetreat: false });
+    player.autoAttack = false;
     player.skills.states.insight.autoUseEnabled = false;
     player.skills.states.volley.mastery = 42.35;
     shop.refresh();
@@ -620,12 +654,41 @@ describe('저장', () => {
     const storage = memory();
     const a = grown();
     expect(new SaveGame(a, storage).save()).toBe(true);
-    const b = make();
+    const b = new World(createZoneMap('forest'), seededRandom(9), () => clock);
     expect(new SaveGame(b, storage).load()).toBe('loaded');
+    expect(b.zone?.id).toBe('village');
     expect(snapshot(b)).toEqual(snapshot(a));
     expect(b.player.stats).toEqual(a.player.stats);
     expect(b.shop.refresh()).toBe(false);
     expect(new Set(b.player.inventory.items.map((i) => i.uid)).size).toBe(b.player.inventory.items.length);
+  });
+
+  it('0.4.0의 기록을 잃는 것 없이 옮기고, 심안과 나한기공은 패시브 칸으로 옮긴다', () => {
+    const w = new World(createZoneMap('forest'), seededRandom(1), () => clock);
+    expect(restore(w, structuredClone(V04_SAVE))).toBe(true);
+    const { player, shop } = w;
+    expect(player).toMatchObject({ level: 15, exp: 1200, gold: 4321 });
+    expect(player.inventory.items.map((i) => [i.itemId, i.count])).toEqual([['hide', 99], ['bow6', 1]]);
+    expect(player.inventory.equipped.weapon).toMatchObject({ itemId: 'bow4', enhancementLevel: 2 });
+    expect(player.skills.slots).toEqual(['heavyShot', null, null]);
+    expect(player.skills.passiveSlots).toEqual(['insight', 'arhat', null]);
+    expect(player.skills.states.insight).toMatchObject({ mastery: 33.3, autoUseEnabled: false });
+    expect(player.skills.states.heavyShot.mastery).toBe(61);
+    expect(w.zone?.id).toBe('forest');
+    // 상점에서 빠진 등급은 목록에서 사라지고 나머지는 남는다.
+    expect(shop.random.map((r) => r.itemId)).toEqual(['bow3']);
+    const again = snapshot(w);
+    const second = new World(createZoneMap('forest'), seededRandom(2), () => clock);
+    restore(second, JSON.parse(JSON.stringify(again)));
+    expect(snapshot(second)).toEqual(again);
+  });
+
+  it('들어갈 수 없는 사냥터가 적힌 기록은 처음 사냥터에서 시작한다', () => {
+    for (const zone of ['temple', '없음', 3]) {
+      const w = new World(createZoneMap('forest'), seededRandom(1), () => clock);
+      restore(w, { version: SAVE_VERSION, level: 5, zone });
+      expect(w.zone?.id).toBe('forest');
+    }
   });
 
   it('기록이 없으면 시작 아이템을 한 번만 준다', () => {
@@ -666,6 +729,7 @@ describe('저장', () => {
     expect(player.inventory.equipped.weapon).toBeNull();
     expect(player.inventory.equipped.armor?.itemId).toBe('armor1');
     expect(player.skills.slots).toEqual(['volley', null, null]);
+    expect(player.skills.passiveSlots).toEqual([null, null, null]);
     expect(player.skills.states.volley.mastery).toBe(100);
     expect(player.skills.states.insight.mastery).toBe(0);
     expect(shop.random).toEqual([{ tab: 'book', itemId: 'book_arhat', price: 1, sold: false }]);

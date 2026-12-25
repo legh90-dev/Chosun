@@ -1,12 +1,9 @@
 import type Phaser from 'phaser';
 import { addImage } from '../assets/textures';
-import type { GroundType } from '../data/forestMap';
 import type { Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
 
-const COLORS: Record<GroundType, string> = {
-  grass0: '#7f9a55', grass1: '#86a15a', grass2: '#8ba65f', path: '#dcc08a', water: '#4fb0d4', bridge: '#a8703f',
-};
+const KEY = 'minimap';
 const HALF_W = 92;
 const HALF_H = 52;
 
@@ -23,23 +20,35 @@ export class MiniMap {
     private readonly scene: Phaser.Scene,
     private readonly world: World,
   ) {
-    const { map } = world;
-    const tex = scene.textures.createCanvas('minimap', HALF_W * 4, HALF_H * 4)!;
+    const frame = addImage(scene, 'uiMapFrame');
+    scene.textures.createCanvas(KEY, HALF_W * 4, HALF_H * 4);
+    this.parts = [frame, scene.add.image(0, 0, KEY).setScale(0.5).setAlpha(0.85)];
+    this.redraw();
+  }
+
+  /** 사냥터가 바뀌면 같은 텍스처에 다시 그린다. */
+  redraw(): void {
+    const { map } = this.world;
+    const [land, path, water, tree] = map.zone!.look.map;
+    const tex = this.scene.textures.get(KEY) as Phaser.Textures.CanvasTexture;
     const c = tex.getContext();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, tex.width, tex.height);
     c.setTransform((HALF_W * 2) / map.size, (HALF_H * 2) / map.size, (-HALF_W * 2) / map.size, (HALF_H * 2) / map.size, HALF_W * 2, 0);
     map.ground.forEach((g, i) => {
-      c.fillStyle = COLORS[g];
+      c.fillStyle = g === 'water' ? water : g === 'path' ? path : g === 'bridge' || g === 'ford' ? '#a8703f' : land;
       c.fillRect(i % map.size, Math.floor(i / map.size), 1.05, 1.05);
     });
     for (const p of map.props) {
       const building = p.type === 'pavilion' || p.type === 'ruin';
-      c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : '#4d6b38';
+      c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : tree;
       if (p.type !== 'rail') c.fillRect(p.tx - (building ? 1 : 0), p.ty - (building ? 1 : 0), building ? 3 : 1, building ? 3 : 1);
     }
+    for (const { pos } of map.portals ?? []) {
+      c.fillStyle = '#8fe8ff';
+      c.fillRect(pos.x - 1.5, pos.y - 1.5, 3, 3);
+    }
     tex.refresh();
-    const frame = addImage(scene, 'uiMapFrame');
-    const image = scene.add.image(0, 0, 'minimap').setScale(0.5).setAlpha(0.85);
-    this.parts = [frame, image];
   }
 
   setPosition(x: number, y: number): void {
@@ -53,7 +62,7 @@ export class MiniMap {
     if (this.frame++ % 6 !== 0) return;
     const { player, monsters, autoHunt } = this.world;
     this.used = 0;
-    for (const m of monsters) if (m.alive) this.dot(m.pos, 2, 0xff5a48);
+    for (const m of monsters) if (m.alive) this.dot(m.pos, m.def.rank === 'normal' ? 2 : 4.4, m.def.rank === 'normal' ? 0xff5a48 : 0xd07aff);
     if (autoHunt.anchor) this.dot(autoHunt.anchor, 3, 0x6fffc0);
     this.dot(player.pos, 5, 0x101010);
     this.dot(player.pos, 3.6, 0xffe08a);

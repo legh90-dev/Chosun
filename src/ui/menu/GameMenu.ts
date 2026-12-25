@@ -5,32 +5,39 @@ import {
   BAG_SIZE, EQUIP_SLOTS, GRADES, ITEM_TYPE_LABEL, SLOT_LABEL, isPrecious, itemDef, sellPrice,
   type EquipSlot, type ItemDef, type ItemType,
 } from '../../data/items';
+import { notableDrops } from '../../data/loot';
+import { MONSTERS, RANK_LABEL, type MonsterType } from '../../data/monsters';
 import { expToNext } from '../../data/player';
 import type { ShopTab } from '../../data/shop';
-import { MASTERY_LEVELS, SKILLS, SKILL_IDS, SKILL_TYPE_LABEL, masteryLevel, type SkillId } from '../../data/skills';
+import {
+  MASTERY_LEVELS, PRACTICE_LABEL, SKILLS, SKILL_IDS, SKILL_MODE_LABEL, SKILL_SLOTS, SKILL_TYPE_LABEL, masteryLevel, type SkillId, type SkillMode,
+} from '../../data/skills';
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
-import { takeOff, useItem, type UseResult } from '../../systems/actions';
+import { WEAPON_EFFECTS } from '../../data/weaponEffects';
+import { ZONES, levelGap, recommendedZone, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
+import { equipSkill, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import type { BuyResult, Offer } from '../../systems/Shop';
-import { withObject } from '../../systems/text';
+import { withDirection, withObject } from '../../systems/text';
 import type { World } from '../../systems/World';
 import { SKILL_ICON, SLOT_ICON, iconUrl, itemIcon } from '../icons';
 import { gearLines, skillLines } from './describe';
 import { h } from './dom';
 import './menu.css';
 
-export type MenuTab = 'character' | 'skill' | 'bag' | 'shop';
-const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점']];
+export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone';
+const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터']];
+const SKILL_TABS = Object.entries(SKILL_MODE_LABEL) as [SkillMode, string][];
 const BAG_TABS: ItemType[] = ['equipment', 'book', 'consumable', 'material'];
 const SHOP_TABS: [ShopTab | 'sell', string][] = [['equipment', '장비'], ['book', '무공비법서'], ['goods', '잡화'], ['sell', '판매']];
 const WIDTH = 640;
 
 const FAIL: Record<Exclude<UseResult | BuyResult, 'ok'>, string> = {
   level: '레벨이 모자랍니다', learned: '이미 익힌 무공입니다', useless: '이미 가득 차 있습니다', full: '가방에 빈칸이 없습니다',
-  dead: '쓰러져 있어 쓸 수 없습니다', invalid: '지금은 할 수 없습니다', gold: '골드가 모자랍니다', sold: '이미 팔린 상품입니다',
+  dead: '쓰러져 있어 쓸 수 없습니다', invalid: '지금은 할 수 없습니다', gold: '골드가 모자랍니다', sold: '이미 팔린 상품입니다', unlearned: '아직 익히지 않은 무공입니다',
 };
 
-/** 캐릭터, 무공, 인벤토리, 상점 창. 화면 오른쪽에 붙으며 열려 있는 동안에도 게임은 계속된다. */
+/** 캐릭터, 무공, 인벤토리, 상점, 사냥터 창. 화면 오른쪽에 붙으며 열려 있는 동안에도 게임은 계속된다. */
 export class GameMenu {
   private readonly root = h('div');
   private readonly note = h('div', { class: 'note' });
@@ -38,7 +45,10 @@ export class GameMenu {
   private bagTab: ItemType = 'equipment';
   private shopTab: ShopTab | 'sell' = 'equipment';
   private slot: EquipSlot = 'weapon';
-  private skill: SkillId = 'heavyShot';
+  private skillTabId: SkillMode = 'active';
+  /** 탭마다 고른 무공 */
+  private readonly skill: Record<SkillMode, SkillId> = { active: 'heavyShot', passive: 'insight' };
+  private zone: ZoneId | null = null;
   private uid = 0;
   private offer = '';
   private dialog: HTMLElement | null = null;
@@ -54,6 +64,7 @@ export class GameMenu {
     private readonly world: World,
     /** 아이템이나 골드가 바뀐 직후 */
     private readonly onChange: () => void,
+    private readonly onTravel: (to: ZoneId) => void,
   ) {
     this.root.id = 'menu';
     const parent = document.getElementById('game')!;
@@ -78,6 +89,7 @@ export class GameMenu {
   open(tab: MenuTab): void {
     this.tab = tab;
     this.dialog = null;
+    this.zone = null;
     this.openedFrame = this.scene.game.loop.frame;
     this.root.classList.add('open');
     this.layout();
@@ -111,7 +123,7 @@ export class GameMenu {
   }
 
   private state(): string {
-    return JSON.stringify([snapshot(this.world), this.world.player.stats, this.minutesLeft]);
+    return JSON.stringify([snapshot(this.world), this.world.player.stats, this.minutesLeft, this.world.player.alive, this.world.bosses?.active?.type]);
   }
 
   private get minutesLeft(): number {
@@ -122,8 +134,8 @@ export class GameMenu {
     const { player } = this.world;
     const scroll = [...this.root.querySelectorAll('.list, .info')].map((e) => e.scrollTop);
     const key = this.root.dataset.view;
-    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab].join();
-    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView() }[this.tab]();
+    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId].join();
+    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab() }[this.tab]();
     this.root.replaceChildren(
       h('header', {}, ...TABS.map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.dialog = null; this.render(); } }, label)),
         h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
@@ -185,7 +197,7 @@ export class GameMenu {
         h('div', { class: 'line' }, h('span', {}, '궁수'), h('span', { class: 'dim' }, `경험치 ${player.exp} / ${expToNext(player.level)}`)),
         h('h3', {}, '장비'), h('div', { class: 'grid' }, ...cells),
         h('h3', {}, '능력치'),
-        h('table', {}, h('tr', {}, ...['', '기본', '장비', '버프', '최종'].map((t) => h('th', {}, t))), ...rows)),
+        h('table', {}, h('tr', {}, ...['', '기본', '장비', '무공', '최종'].map((t) => h('th', {}, t))), ...rows)),
       h('div', { class: 'info' }, ...(stack
         ? [...this.itemHead(itemDef(stack.itemId)), ...this.gearInfo(stack, null), h('div', { class: 'actions' }, h('button', { id: 'takeoff', onClick: () => this.done(takeOff(player, this.slot), '장비를 해제했습니다') }, '해제'))]
         : [h('h3', {}, SLOT_LABEL[this.slot]), h('p', { class: 'dim' }, '장착한 장비가 없습니다.'), h('div', { class: 'actions' }, h('button', { id: 'go-bag', onClick: () => { this.tab = 'bag'; this.bagTab = 'equipment'; this.render(); } }, '인벤토리에서 고르기'))]))),
@@ -196,16 +208,26 @@ export class GameMenu {
 
   private skillTab(): HTMLElement[] {
     const { skills } = this.world.player;
-    const slots = skills.slots.map((id, i) => h('button', { id: `equipped-${i}`, onClick: () => { if (id) this.skill = id; this.render(); } },
+    const mode = this.skillTabId;
+    const equipped = mode === 'passive' ? skills.passiveSlots : skills.slots;
+    const pick = (id: SkillId) => {
+      this.skill[mode] = id;
+      this.render();
+    };
+    const slots = equipped.map((id, i) => h('button', { id: `equipped-${i}`, onClick: () => id && pick(id) },
       this.img(id ? SKILL_ICON[id] : 'skEmpty'), h('span', {}, id ? SKILLS[id].skillName : `${i + 1}번 칸`)));
-    const entries = SKILL_IDS.map((id) => {
+    const entries = SKILL_IDS.filter((id) => SKILLS[id].mode === mode).map((id) => {
       const s = skills.states[id];
       const mark = skills.isEquipped(id) ? '장착' : s.isLearned ? '습득' : '미습득';
-      return h('button', { id: `skill-${id}`, class: `entry${id === this.skill ? ' on' : ''}${s.isLearned ? '' : ' off'}`, onClick: () => { this.skill = id; this.render(); } },
+      return h('button', { id: `skill-${id}`, class: `entry${id === this.skill[mode] ? ' on' : ''}${s.isLearned ? '' : ' off'}`, onClick: () => pick(id) },
         this.img(SKILL_ICON[id]), h('span', {}, SKILLS[id].skillName, h('small', {}, s.isLearned ? `${MASTERY_LEVELS[skills.masteryLevel(id)].name} ${s.mastery.toFixed(1)}%` : SKILL_TYPE_LABEL[SKILLS[id].skillType])),
         h('small', {}, mark));
     });
-    return [h('div', { class: 'body' }, h('div', { class: 'list' }, h('div', { class: 'slots' }, ...slots), ...entries), this.skillInfo(this.skill))];
+    const count = (m: SkillMode) => (m === 'passive' ? skills.passiveSlots : skills.slots).filter(Boolean).length;
+    return [
+      this.tabs('mode', SKILL_TABS.map(([id, label]) => [id, `${label} ${count(id)}/${SKILL_SLOTS}`] as const), mode, (id) => (this.skillTabId = id)),
+      h('div', { class: `body mode-${mode}` }, h('div', { class: 'list' }, h('div', { class: 'slots' }, ...slots), ...entries), this.skillInfo(this.skill[mode])),
+    ];
   }
 
   private skillInfo(id: SkillId): HTMLElement {
@@ -214,9 +236,10 @@ export class GameMenu {
     const s = skills.states[id];
     const def = SKILLS[id];
     const head = [
-      h('h3', {}, `${def.skillName} `, h('span', { class: 'dim' }, SKILL_TYPE_LABEL[def.skillType])),
+      h('h3', {}, `${def.skillName} `, h('span', { class: `badge ${def.mode}` }, SKILL_MODE_LABEL[def.mode])),
+      h('p', { style: `font-size:15px;color:${GRADES[def.grade].color}` }, `${GRADES[def.grade].name} ${SKILL_TYPE_LABEL[def.skillType]} 무공`),
       h('p', { class: 'dim' }, def.description),
-      h('div', { class: 'line' }, h('span', {}, `MP ${def.mpCost}`), h('span', {}, `재사용 ${def.cooldown}초`)),
+      def.mode === 'active' ? h('div', { class: 'line' }, h('span', {}, `MP ${def.mpCost}`), h('span', {}, `재사용 ${def.cooldown}초`)) : h('p', { class: 'dim' }, '장착한 동안 늘 적용됩니다.'),
     ];
     const now = skillLines(id, s.mastery);
     const master = skillLines(id, 100);
@@ -237,11 +260,12 @@ export class GameMenu {
       h('div', { class: 'line' }, h('span', { id: 'mastery' }, `숙련도 ${s.mastery.toFixed(2)}%`), h('b', { style: 'color:#ffd97c' }, MASTERY_LEVELS[level].name)),
       h('div', { class: 'gauge' }, h('i', { style: `width:${s.mastery}%` })),
       h('p', { class: 'dim' }, next ? `${next.name}까지 ${(next.from - s.mastery).toFixed(2)}% 남음` : '더 오를 곳이 없는 경지입니다'),
-      ...lines, h('div', { class: 'actions' }, h('button', { id: 'auto', onClick: toggleAuto }, `자동 사용  ${s.autoUseEnabled ? '켜짐' : '꺼짐'}`),
+      def.practice && h('p', { class: 'dim' }, `장착하고 ${PRACTICE_LABEL[def.practice.trigger]} 숙련도가 오릅니다`),
+      ...lines, h('div', { class: 'actions' }, def.mode === 'active' && h('button', { id: 'auto', onClick: toggleAuto }, `자동 사용  ${s.autoUseEnabled ? '켜짐' : '꺼짐'}`),
       skills.isEquipped(id)
-        ? h('button', { id: 'unequip', onClick: () => { skills.unequip(id); this.done('ok', `${withObject(def.skillName)} 해제했습니다`); } }, '장착 해제')
-        : h('div', { class: 'row' }, ...skills.slots.map((old, i) => h('button', {
-          id: `equip-${i}`, class: 'main', onClick: () => { skills.equip(id, i); this.done('ok', `${withObject(def.skillName)} ${i + 1}번 칸에 장착했습니다`); },
+        ? h('button', { id: 'unequip', onClick: () => this.done(unequipSkill(player, id), `${withObject(def.skillName)} 해제했습니다`) }, '장착 해제')
+        : h('div', { class: 'row' }, ...skills.slotsFor(id).map((old, i) => h('button', {
+          id: `equip-${i}`, class: 'main', onClick: () => this.done(equipSkill(player, id, i), `${withObject(def.skillName)} ${i + 1}번 칸에 장착했습니다`),
         }, old ? `${i + 1}번 교체` : `${i + 1}번 장착`)))));
   }
 
@@ -259,8 +283,12 @@ export class GameMenu {
 
   private gearInfo(stack: ItemStack, current: ItemStack | null): HTMLElement[] {
     const compare = stack !== current && current !== null;
-    return gearLines(stack, current).map((l) => h('div', { class: 'line' }, h('span', { class: 'dim' }, l.label),
+    const def = itemDef(stack.itemId);
+    const effect = def.type === 'equipment' && def.weaponEffect ? WEAPON_EFFECTS[def.weaponEffect] : null;
+    const lines = gearLines(stack, current).map((l) => h('div', { class: 'line' }, h('span', { class: 'dim' }, l.label),
       h('span', {}, l.value, compare && Math.abs(l.diff) > 1e-6 && h('span', { class: l.diff > 0 ? 'up' : 'down' }, ` (${l.diffText})`))));
+    if (effect) lines.push(h('div', { id: 'effect', class: 'effect' }, h('b', {}, `특수 효과: ${effect.name}`), h('span', {}, effect.description)));
+    return lines;
   }
 
   /** 지금 낀 장비와 비교한 능력치 */
@@ -331,6 +359,57 @@ export class GameMenu {
       h('div', { class: 'list' }, h('h3', {}, `오늘의 귀한 물건 (${this.minutesLeft}분 뒤 바뀜)`), ...random.map(entry), h('h3', {}, '늘 있는 물건'), ...fixed.map(entry)),
       h('div', { class: 'info' }, ...this.itemHead(def), ...this.details(def, preview), h('div', { class: 'actions' }, h('p', { class: 'dim' }, `가진 수량 ${player.inventory.countOf(def.id)}개`), status !== 'ok' && h('p', { class: 'warn' }, FAIL[status]),
         h('button', { id: 'buy', class: 'main', disabled: status !== 'ok', onClick: () => this.confirmBuy(picked) }, `${picked.price.toLocaleString()}냥에 구매`))))];
+  }
+
+  // --- 사냥터 ---
+
+  private zoneTab(): HTMLElement[] {
+    const { world } = this;
+    const { level } = world.player;
+    const best = recommendedZone(level);
+    const picked = zoneDef(this.zone ?? world.zone!.id);
+    const entries = ZONES.map((z) => {
+      const here = z === world.zone;
+      const locked = level < z.entryLevel;
+      return h('button', { id: `zone-${z.id}`, class: `entry zone${z === picked ? ' on' : ''}${locked ? ' off' : ''}`, style: `--zone:${z.look.map[0]}`, onClick: () => { this.zone = z.id; this.render(); } },
+        h('i', { class: 'swatch' }), h('span', {}, z.name, h('small', {}, `추천 레벨 ${z.level[0]}~${z.level[1]}`)),
+        h('span', { class: 'marks' }, here && h('small', { class: 'mark here' }, '현재'), z === best && h('small', { class: 'mark best' }, '추천'), locked && h('small', { class: 'mark' }, `${z.entryLevel}레벨부터`)));
+    });
+    return [h('div', { class: 'body' }, h('div', { class: 'list' }, ...entries), this.zoneInfo(picked))];
+  }
+
+  private zoneInfo(z: ZoneDef): HTMLElement {
+    const { world } = this;
+    const { level } = world.player;
+    const gap = levelGap(z, level);
+    const status = world.canTravel(z.id);
+    const types = z.monsters.map((m) => m.type);
+    const defs = types.map((t) => MONSTERS[t]);
+    const span = (values: number[]) => `${Math.min(...values).toLocaleString()}~${Math.max(...values).toLocaleString()}`;
+    const bosses: MonsterType[] = z.lord ? [z.midBoss.type, z.lord.type] : [z.midBoss.type];
+    const active = z === world.zone ? world.bosses?.active : null;
+    const row = (label: string, value: string, tone = '') => h('div', { class: 'line' }, h('span', { class: 'dim' }, label), h('span', { class: tone }, value));
+    const progress = world.progress[z.id];
+    const back = world.previousZone && world.previousZone !== world.zone?.id ? zoneDef(world.previousZone) : null;
+    return h('div', { class: 'info' },
+      h('h3', {}, z.name), h('p', { class: 'dim' }, z.description),
+      row('추천 레벨', `${z.level[0]}~${z.level[1]}`),
+      row('내 레벨과의 차이', gap === 0 ? '알맞음' : gap < 0 ? `${-gap} 모자람` : `${gap} 넘음`, gap === 0 ? 'up' : gap < 0 ? 'down' : ''),
+      row('입장', level >= z.entryLevel ? '가능' : `레벨 ${z.entryLevel}부터`, level >= z.entryLevel ? 'up' : 'down'),
+      row('한 마리의 경험치', span(defs.map((d) => d.exp))), row('한 마리의 골드', `${span(defs.flatMap((d) => d.gold))}냥`),
+      h('h3', {}, '주요 보상'),
+      h('div', { class: 'drops' }, ...notableDrops([...bosses, ...types], 6).map((id) => {
+        const def = itemDef(id);
+        return h('span', { style: `color:${GRADES[def.grade].color}` }, this.img(itemIcon(def)), def.name);
+      })),
+      h('h3', {}, '몬스터'), ...defs.map((d) => row(d.name, `Lv.${d.level}`)),
+      h('h3', {}, '준보스와 주인'),
+      ...bosses.map((t) => h('div', { class: 'line' }, h('span', { class: 'boss' }, `${RANK_LABEL[MONSTERS[t].rank]} ${MONSTERS[t].name}`), h('span', { class: active?.type === t ? 'down' : 'dim' }, active?.type === t ? '출현 중' : `Lv.${MONSTERS[t].level}`))),
+      h('p', { class: 'dim' }, `사냥하다 보면 준보스가 나타납니다.${z.lord ? ` 준보스를 ${z.lord.midBossKills}번 물리치면 주인이 나타납니다 (${Math.min(progress.towardLord, z.lord.midBossKills)}/${z.lord.midBossKills}).` : ''}`),
+      row('지금까지 처치', `${progress.kills.toLocaleString()}마리, 준보스 ${progress.bossKills}번`),
+      h('div', { class: 'actions' },
+        h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', level: `레벨 ${z.entryLevel}부터 입장`, dead: '쓰러져 있습니다' }[status]),
+        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전 사냥터로 돌아가기 (${back.name})`)));
   }
 
   private confirmBuy(offer: Offer): void {

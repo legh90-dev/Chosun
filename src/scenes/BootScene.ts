@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
-import { groundChunks } from '../assets/ground';
-import { loadTexture } from '../assets/loader';
-import { loadEssentials, prepareTextures } from '../assets/textures';
-import { START } from '../data/forestMap';
+import { loadEssentials } from '../assets/textures';
+import { loadZone } from '../assets/zoneAssets';
+import { createZoneMap } from '../data/gameMap';
+import { ZONES } from '../data/zones';
 import { loadTimes } from '../systems/perf';
+import { SaveGame, browserStorage } from '../systems/save';
+import { World } from '../systems/World';
 import { FONT } from '../ui/theme';
+import type { GameSceneData } from './GameScene';
 
-/** 시작에 필요한 그림만 불러오며 진행률을 보여 준다. 먼 지면은 ForestView가 나중에 불러온다. */
+/** 시작에 필요한 그림만 불러오며 진행률을 보여 준다. 먼 지면은 ZoneView가 나중에 불러온다. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -34,25 +37,24 @@ export class BootScene extends Phaser.Scene {
 
   private async loadAll(show: (ratio: number) => void): Promise<void> {
     const start = performance.now();
-    const ground = groundChunks(START).filter((c) => c.essential);
-    const done = { images: 0, ground: 0 };
-    const update = () => show(done.images * 0.7 + (done.ground / ground.length) * 0.3);
+    // 어느 사냥터의 그림이 필요한지 알아야 하므로 저장 기록부터 읽는다.
+    const world = new World(createZoneMap(ZONES[0].id));
+    const saveGame = new SaveGame(world, browserStorage());
+    const loaded = saveGame.load();
+    const done = { images: 0, zone: 0 };
+    const update = () => show(done.images * 0.4 + done.zone * 0.6);
     await Promise.all([
       loadEssentials(this, (r) => {
         done.images = r;
         update();
       }),
-      ...ground.map((c) =>
-        loadTexture(this, c.key, c.url).then(() => {
-          done.ground++;
-          update();
-        }),
-      ),
+      loadZone(this, world.zone!.id, world.map.playerStart, (r) => {
+        done.zone = r;
+        update();
+      }),
     ]);
-    const loaded = performance.now();
-    prepareTextures(this);
-    loadTimes.assets = loaded - start;
-    loadTimes.textures = performance.now() - loaded;
-    this.scene.start('Game');
+    loadTimes.assets = performance.now() - start;
+    const data: GameSceneData = { world, saveGame, loaded };
+    this.scene.start('Game', data);
   }
 }
