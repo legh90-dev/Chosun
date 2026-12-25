@@ -113,6 +113,7 @@ export class GameMenu {
     this.root.style.width = `${Math.min(WIDTH, (w / k) * 0.97)}px`;
     this.root.style.height = `${height / k}px`;
     this.root.style.transform = `scale(${k})`;
+    this.root.classList.toggle('short', height / k < 600);
   }
 
   /** 매 프레임 호출한다. 내용이 바뀌었을 때만 다시 그린다. */
@@ -409,7 +410,7 @@ export class GameMenu {
       row('지금까지 처치', `${progress.kills.toLocaleString()}마리, 준보스 ${progress.bossKills}번`),
       h('div', { class: 'actions' },
         h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', level: `레벨 ${z.entryLevel}부터 입장`, dead: '쓰러져 있습니다' }[status]),
-        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전 사냥터로 돌아가기 (${back.name})`)));
+        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`)));
   }
 
   private confirmBuy(offer: Offer): void {

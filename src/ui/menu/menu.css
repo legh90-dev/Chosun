@@ -100,3 +100,6 @@
   border-radius: 20px; pointer-events: none; opacity: 0; transition: opacity .25s;
 }
 #menu .note.show { opacity: 1; }
+/* 낮은 화면에서는 단추를 한 줄로 모아 설명이 보일 자리를 남긴다 */
+#menu.short .info .actions { flex-direction: row; gap: 6px; padding: 8px 12px 10px; }
+#menu.short .info .actions > * { flex: 1; padding: 6px 4px; }

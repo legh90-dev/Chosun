@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withDirection, withObject, withSubject } from '../../src/systems/text';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { groundToDir8, screenInputToGround8, toGround, toScreen } from '../../src/systems/iso';
 
@@ -53,5 +54,12 @@ describe('충돌', () => {
     const b = { x: 5.5, y: 1.5 };
     expect(map.lineClear(a, b, 'walk')).toBe(false);
     expect(map.lineClear(a, b, 'shot')).toBe(true);
+  });
+});
+
+describe('조사', () => {
+  it('받침에 맞춰 붙이고, ㄹ 받침 뒤에는 로를 쓴다', () => {
+    expect([withObject('활'), withObject('투구'), withSubject('산군'), withSubject('우두머리')]).toEqual(['활을', '투구를', '산군이', '우두머리가']);
+    expect([withDirection('초보자의 숲'), withDirection('안개 계곡'), withDirection('마을'), withDirection('폐가')]).toEqual(['초보자의 숲으로', '안개 계곡으로', '마을로', '폐가로']);
   });
 });
