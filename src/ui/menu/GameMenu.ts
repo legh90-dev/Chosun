@@ -6,7 +6,7 @@ import {
   type EquipSlot, type Grade, type ItemDef, type ItemType, type ScrollItem,
 } from '../../data/items';
 import { notableDrops, scrollChance } from '../../data/loot';
-import { MONSTERS, RANK_LABEL, dangerOf, type MonsterType } from '../../data/monsters';
+import { MONSTERS, RANK_LABEL, dangerOf, levelFactor, type MonsterType } from '../../data/monsters';
 import { expToNext } from '../../data/player';
 import type { ShopTab } from '../../data/shop';
 import {
@@ -14,7 +14,7 @@ import {
 } from '../../data/skills';
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
-import { ZONES, levelGap, recommendedZone, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
+import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
 import { equipSkill, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
@@ -335,13 +335,14 @@ export class GameMenu {
     const low = this.world.player.level < def.level;
     return [
       h('h3', { style: `color:${color}` }, def.name), h('p', { style: `color:${color};font-size:15px` }, `${name} ${kind}`),
-      h('p', { class: 'dim' }, def.description), h('p', { id: 'need-level', class: low ? 'warn' : 'dim' }, `${def.type === 'equipment' ? '착용' : '사용'} 가능 레벨 ${def.level}${low ? ` (지금 ${this.world.player.level})` : ''}`),
+      h('p', { class: 'dim' }, def.description), h('p', { id: 'need-level', class: low ? 'warn' : 'dim' }, `${def.type === 'scroll' ? '추천' : def.type === 'equipment' ? '착용 가능' : '사용 가능'} 레벨 ${def.level}${low ? ` (지금 ${this.world.player.level})` : ''}`),
     ];
   }
 
   /** 레벨이 모자라 아직 쓸 수 없는 아이템의 안내 */
   private levelNote(def: ItemDef): HTMLElement | null {
     const short = def.level - this.world.player.level;
+    if (def.type === 'scroll') return null;
     return short > 0 ? h('p', { id: 'level-note', class: 'warn' }, `${short}레벨을 더 올리면 ${def.type === 'equipment' ? '착용' : '사용'}할 수 있습니다`) : null;
   }
 
@@ -375,7 +376,7 @@ export class GameMenu {
       row('scroll-boss', '나타나는 보스', `${boss.name} Lv.${boss.level}`, 'boss'),
       row('scroll-danger', '위험도', danger.label, danger.deadly ? 'down' : ''),
       row('scroll-zone', '쓸 수 있는 곳', zoneDef(def.zone).name, status === 'zone' ? 'down' : 'up'),
-      ...(status !== 'ok' && status !== 'level' ? [h('p', { id: 'scroll-block', class: 'warn' }, FAIL[status])] : []),
+      ...(status !== 'ok' ? [h('p', { id: 'scroll-block', class: 'warn' }, FAIL[status])] : []),
     ];
   }
 
@@ -531,10 +532,10 @@ export class GameMenu {
     const picked = zoneDef(this.zone ?? world.zone!.id);
     const entries = ZONES.map((z) => {
       const here = z === world.zone;
-      const locked = !world.unlocked.has(z.id);
-      return h('button', { id: `zone-${z.id}`, class: `entry zone${z === picked ? ' on' : ''}${locked ? ' off' : ''}`, style: `--zone:${z.look.map[0]}`, onClick: () => { this.zone = z.id; this.render(); } },
+      const hard = levelGap(z, level) < 0;
+      return h('button', { id: `zone-${z.id}`, class: `entry zone${z === picked ? ' on' : ''}${hard ? ' hard' : ''}`, style: `--zone:${z.look.map[0]}`, onClick: () => { this.zone = z.id; this.render(); } },
         h('i', { class: 'swatch' }), h('span', {}, z.name, h('small', {}, `추천 레벨 ${z.level[0]}~${z.level[1]}`)),
-        h('span', { class: 'marks' }, here && h('small', { class: 'mark here' }, '현재'), z === best && h('small', { class: 'mark best' }, '추천'), locked && h('small', { class: 'mark' }, `${z.entryLevel}레벨부터`)));
+        h('span', { class: 'marks' }, here && h('small', { class: 'mark here' }, '현재'), z === best && h('small', { class: 'mark best' }, '추천'), hard && !here && h('small', { class: 'mark danger' }, `${levelGap(z, level)}`)));
     });
     return [h('div', { class: 'body' }, h('div', { class: 'list' }, ...entries), this.zoneInfo(picked))];
   }
@@ -548,18 +549,19 @@ export class GameMenu {
     const defs = types.map((t) => MONSTERS[t]);
     const span = (values: number[]) => `${Math.min(...values).toLocaleString()}~${Math.max(...values).toLocaleString()}`;
     const bosses: MonsterType[] = [z.midBoss.type, z.lord.type];
-    const open = world.unlocked.has(z.id);
+    const advice = zoneAdvice(z, level);
+    const share = Math.min(...types.map((t) => levelFactor(level, MONSTERS[t].level).exp));
     const active = z === world.zone ? world.bosses?.active : null;
     const row = (label: string, value: string, tone = '') => h('div', { class: 'line' }, h('span', { class: 'dim' }, label), h('span', { class: tone }, value));
     const progress = world.progress[z.id];
     const back = world.previousZone && world.previousZone !== world.zone?.id ? zoneDef(world.previousZone) : null;
     return h('div', { class: 'info' },
       h('h3', {}, z.name), h('p', { class: 'dim' }, z.description),
-      row('추천 레벨', `${z.level[0]}~${z.level[1]}`),
+      row('현재 레벨', `${level}`), row('추천 레벨', `${z.level[0]}~${z.level[1]}`),
       row('내 레벨과의 차이', gap === 0 ? '알맞음' : gap < 0 ? `${-gap} 모자람` : `${gap} 넘음`, gap === 0 ? 'up' : gap < 0 ? 'down' : ''),
-      row('입장', open ? '가능' : `레벨 ${z.entryLevel}부터`, open ? 'up' : 'down'),
-      row('한 마리의 경험치', span(defs.map((d) => d.exp))), row('한 마리의 골드', `${span(defs.flatMap((d) => d.gold))}냥`),
-      h('h3', {}, '주요 보상'),
+      advice && h('p', { id: 'zone-advice', class: advice.danger ? 'advice danger' : 'advice' }, advice.text),
+      row('한 마리의 경험치', span(defs.map((d) => d.exp))), share < 1 && row('레벨 차이로 줄어든 경험치', `최소 ${Math.round(share * 100)}%`, 'down'), row('한 마리의 골드', `${span(defs.flatMap((d) => d.gold))}냥`),
+      h('h3', {}, '얻을 수 있는 아이템'),
       h('div', { class: 'drops' }, ...notableDrops([...bosses, ...types], 6).map((id) => {
         const def = itemDef(id);
         return h('span', { style: `color:${GRADES[def.grade].color}` }, this.img(itemIcon(def)), def.name);
@@ -571,7 +573,7 @@ export class GameMenu {
       row('보스소환주문서', `준보스가 ${formatRate(scrollChance(z))} 확률로 떨어뜨림`),
       row('지금까지 처치', `${progress.kills.toLocaleString()}마리, 준보스 ${progress.bossKills}번`),
       h('div', { class: 'actions' },
-        h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', level: `레벨 ${z.entryLevel}부터 입장`, dead: '쓰러져 있습니다' }[status]),
+        h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
         back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`)));
   }
 

@@ -154,9 +154,9 @@ export function restore(world: World, input: unknown): boolean {
   player.hp = player.maxHp;
   player.mp = player.stats.maxMp;
 
-  // 들어갈 수 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
+  // 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
   world.previousZone = isZoneId(data.previousZone) ? data.previousZone : null;
-  const zone = isZoneId(data.zone) && world.unlocked.has(data.zone) ? data.zone : ZONES[0].id;
+  const zone = isZoneId(data.zone) ? data.zone : ZONES[0].id;
   if (world.zone && world.zone.id !== zone) world.startIn(zone);
   return true;
 }

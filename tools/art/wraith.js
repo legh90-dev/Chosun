@@ -133,7 +133,6 @@ const ghost = (look, more = {}) => {
   const own = { ...WRAITH, ...look };
   return { pose: (rig, info) => { C = own; pose(rig, info); }, after, rim: 'rgba(150,220,255,.9)', ...more };
 };
-export const wraith = ghost({});
 const DARK = { shade: 'rgba(4,2,12,.78)', light: 'rgba(190,180,230,.3)', fold: 'rgba(6,4,16,.6)', blood: false };
 export const eggGhost = ghost({ robe: '#d8d0c0', robe2: '#b8ae9c', shade: 'rgba(50,40,50,.7)', fold: 'rgba(90,76,80,.5)', band: '#8a3a44', collar: '#8a3a44', skin: '#f2e8da', hair: '#e4d8c6', blank: true, short: true, fire: '255,240,210', fire2: '255,240,210', haze: '200,190,170', wisp: '240,230,210', blood: false }, { rim: 'rgba(255,245,225,.9)' });
 export const maidenGhost = ghost({ robe: '#f0f0f4', robe2: '#a82a3a', band: '#a82a3a', collar: '#a82a3a', trim: '#c84a5a', skin: '#e0e6ea', pin: '#d8b84a', fire: '255,110,150', fire2: '255,130,170', haze: '220,90,140', wisp: '255,170,200' }, { rim: 'rgba(255,200,225,.95)' });

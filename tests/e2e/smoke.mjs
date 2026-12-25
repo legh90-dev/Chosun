@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin', 'scroll', 'dev', 'newzones', 'density'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch', 'zones', 'boss', 'gear', 'save', 'sell', 'admin', 'scroll', 'dev', 'newzones', 'density', 'exp', 'entry'];
 const part = process.argv[2];
 
 if (!part) {
@@ -407,7 +407,7 @@ try {
       await page.waitForTimeout(150);
     };
     const enter = async (code) => {
-      await page.mouse.click(800, 366);
+      await page.mouse.click(800, 346);
       await page.locator('#code-dialog input').fill('');
       await page.locator('#code-dialog input').pressSequentially(code);
       await page.locator('#code-dialog button[type="submit"]').click();
@@ -425,7 +425,7 @@ try {
     await page.waitForFunction(() => !document.getElementById('code-dialog'), null, { timeout: 5000 });
     check('관리자 코드를 넣으면 관리자 설정이 나타난다', (await rates()) === 4);
     check('코드를 치는 동안 단축키가 눌리지 않는다', !(await page.locator('#menu').isVisible()) && !(await state(page)).auto);
-    await page.mouse.click(690, 442);
+    await page.mouse.click(626 + 2 * 62, 392);
     await page.waitForTimeout(150);
     await page.screenshot({ path: `${OUT}/65-account-admin.png` });
     check('10배를 고르면 바로 바뀐다', (await page.evaluate(() => window.__game.scene.getScene('Game').world.admin.expRate)) === 10);
@@ -448,7 +448,7 @@ try {
     });
     const g = await gain();
     check('그 뒤로 얻는 경험치가 10배가 된다', g.base > 0 && g.got === g.base * 10, `${g.base} -> ${g.got}`);
-    check('화면에 지금 배율이 보인다', await page.evaluate(() => window.__game.scene.getScene('UI').buffs.text.includes('경험치 10배')));
+    check('화면에 지금 배율이 보인다', await page.evaluate(() => window.__game.scene.getScene('UI').expRate.text === 'EXP ×10.0'));
     await page.screenshot({ path: `${OUT}/66-exp-rate.png` });
     await page.reload();
     await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
@@ -699,6 +699,166 @@ try {
     player.level = lv; player.refreshStats(); player.hp = player.maxHp; player.mp = player.stats.maxMp;
   }, level);
   const arrived = (page, zone) => page.waitForFunction((z) => { const g = window.__game.scene.getScene('Game'); return !g.traveling && g.world.zone.id === z; }, zone, { timeout: 15000 }).then(() => true, () => false);
+  const expText = (page) => page.evaluate(() => { const t = window.__game.scene.getScene('UI').expRate; return t.visible && t.alpha === 1 ? t.text : ''; });
+  const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  if (part === 'exp') {
+    // --- 경험치 배율: 늘 보이는 표시, 이벤트, 개발자 배율, 권한 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, testAccounts);
+    await calm(page);
+    check('1배여도 화면에 늘 표시된다', (await expText(page)) === 'EXP ×1.0');
+    await page.screenshot({ path: `${OUT}/90-exp-hud.png` });
+    /** 준보스와 보스까지 하나씩 쓰러뜨려 실제로 얻은 경험치를 잰다 */
+    const gains = () => page.evaluate(async () => {
+      const { world } = window.__game.scene.getScene('Game');
+      const { player } = world;
+      const out = [];
+      for (const type of ['rabbit', world.zone.midBoss.type, world.zone.lord.type]) {
+        world.monsters = [];
+        world.drops = [];
+        world.bosses.active = null;
+        player.level = 50; player.exp = 0; player.hp = player.maxHp;
+        const m = world.spawner.initial()[0];
+        const boss = type === 'rabbit' ? m : (world.summonBoss(type), world.bosses.active);
+        boss.pos = { x: player.pos.x + 1, y: player.pos.y };
+        world.monsters = [boss];
+        boss.takeDamage(1e9, { x: 0, y: 0 }, world.map.collision);
+        world.onMonsterDeath(boss);
+        world.monsters = [];
+        const base = world.drops.find((d) => d.kind === 'exp').amount;
+        for (let i = 0; i < 120 && player.exp === 0; i++) await new Promise((r) => setTimeout(r, 40));
+        out.push([base, player.exp]);
+      }
+      return out;
+    });
+    const times = (list, n) => list.every(([base, got]) => base > 0 && got === base * n);
+    const list = (v) => v.map((g) => g.join('→')).join(', ');
+    const g1 = await gains();
+    check('일반 계정은 일반, 준보스, 보스 모두 1배로 얻는다', times(g1, 1), list(g1));
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.expRates.events = [{ name: '시험 이벤트', rate: 2 }]; });
+    await frame(page);
+    const g2 = await gains();
+    check('이벤트 2배가 열리면 모두에게 2배이고 표시도 바뀐다', times(g2, 2) && (await expText(page)) === 'EXP ×2.0', list(g2));
+
+    const at = (name) => page.evaluate((n) => {
+      const ui = window.__game.scene.getScene('UI');
+      const o = ui.settings.accountPage.list.find((c) => c.name === n);
+      if (!o) return null;
+      const m = o.getWorldTransformMatrix(), v = ui.cameras.main.worldView, c = document.querySelector('canvas').getBoundingClientRect();
+      return { x: c.x + (m.tx / v.width) * c.width, y: c.y + (m.ty / v.height) * c.height };
+    }, name);
+    const press = async (name) => { const q = await at(name); await page.mouse.click(q.x, q.y); await frame(page); };
+    const names = () => page.evaluate(() => window.__game.scene.getScene('UI').settings.accountPage.list.map((o) => o.name).filter((n) => /Rate\d/.test(n)));
+    const enter = async (code, y) => {
+      await page.mouse.click(800, y);
+      await page.locator('#code-dialog input').fill(code);
+      await page.locator('#code-dialog button[type="submit"]').click();
+      await page.waitForFunction(() => !document.getElementById('code-dialog'), null, { timeout: 8000 });
+    };
+    await page.mouse.click(792, 674);
+    await page.waitForTimeout(200);
+    await page.mouse.click(640 + 2.5 * 69, 252);
+    await page.waitForTimeout(150);
+    check('일반 계정의 설정에는 배율 단추가 하나도 없고, 코드로 직접 바꾸려 해도 거절된다', (await names()).length === 0 && await page.evaluate(() => { const { expRates, admin } = window.__game.scene.getScene('Game').world; return !expRates.setDev(100) && !expRates.setEvent(5) && !admin.setExpRate(100) && expRates.final === 2; }));
+    await enter(CODES.developer, 346);
+    check('개발자로 인증하면 개발자 배율 1, 5, 10, 100만 나온다', (await names()).join() === 'devRate1,devRate5,devRate10,devRate100');
+    await press('devRate10');
+    await page.screenshot({ path: `${OUT}/91-exp-dev.png` });
+    check('개발자 10배와 이벤트 2배는 20배로 표시된다', (await expText(page)) === 'EXP ×20.0', await expText(page));
+    await page.mouse.click(640, 502);
+    const g20 = await gains();
+    check('일반, 준보스, 보스 모두 정확히 20배를 한 번만 얻는다', times(g20, 20), list(g20));
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.expRates.events = []; });
+    await frame(page);
+    const g10 = await gains();
+    check('이벤트가 끝나면 개발자 배율 10배만 남는다', times(g10, 10) && (await expText(page)) === 'EXP ×10.0', list(g10));
+    check('재는 동안 레벨이 오르지 않아 값이 정확하다', await page.evaluate(() => window.__game.scene.getScene('Game').world.player.level === 50));
+    await page.reload();
+    await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+    await frame(page);
+    check('새로고침해도 개발자 배율이 남고 이벤트 배율과 섞이지 않는다', (await expText(page)) === 'EXP ×10.0' && await page.evaluate(() => localStorage.getItem('chosun-rpg-dev-exp') === '{"rate":10}' && localStorage.getItem('chosun-rpg-exp-event') === null));
+    await calm(page);
+    await page.mouse.click(792, 674);
+    await page.waitForTimeout(200);
+    await page.mouse.click(640 + 2.5 * 69, 252);
+    await page.waitForTimeout(150);
+    await enter(CODES.admin, 346);
+    check('관리자까지 인증하면 기본, 이벤트, 개발자 배율이 따로 나온다', (await names()).length === 12);
+    await press('expRate5');
+    await press('eventRate3');
+    check('개발자 배율을 쓰는 동안 기본 배율은 겹쳐 곱하지 않는다', (await expText(page)) === 'EXP ×30.0', await expText(page));
+    await page.screenshot({ path: `${OUT}/92-exp-all.png` });
+    await press('devRate1');
+    check('개발자 배율을 끄면 관리자의 기본 배율에 이벤트가 곱해진다', (await expText(page)) === 'EXP ×15.0', await expText(page));
+    await press('signOut');
+    check('로그아웃하면 곧바로 1배로 돌아가고 단추도 사라진다', (await expText(page)) === 'EXP ×1.0' && (await names()).length === 0);
+
+    // 휴대폰과 태블릿에서 다른 표시를 가리지 않는지 본다
+    for (const [name, viewport] of [['휴대폰', { width: 844, height: 390 }], ['작은 휴대폰', { width: 667, height: 375 }], ['태블릿', { width: 1024, height: 768 }], ['큰 태블릿', { width: 1366, height: 1024 }]]) {
+      const m = await open(PROD_URL, { viewport, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+      const seen = await m.evaluate(() => {
+        const ui = window.__game.scene.getScene('UI');
+        const v = ui.cameras.main.worldView, b = ui.expRate.getBounds();
+        const hit = (o) => o.visible && o.alpha > 0 && overlaps(o.getBounds(), b);
+        function overlaps(p, q) { return p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height; }
+        const others = [ui.zoneName, ui.gold, ui.status, ui.level, ui.buffs, ...[ui.attackButton, ui.skillButton, ui.autoButton, ...ui.slotButtons, ...ui.menuButtons, ...ui.topButtons].map((o) => o.image ?? o.back ?? o.icon).filter(Boolean)];
+        const scale = document.querySelector('canvas').getBoundingClientRect().width / v.width;
+        return { text: ui.expRate.text, inside: b.x >= v.x && b.right <= v.right && b.y >= v.y && b.bottom <= v.bottom, hits: others.filter(hit).map((o) => o.text || o.name || o.type), checked: others.length, px: Math.round(ui.expRate.height * 0.5 * scale), right: b.x > v.x + v.width / 2 };
+      });
+      await m.screenshot({ path: `${OUT}/93-exp-${viewport.width}.png` });
+      check(`${name}: 배율이 화면 오른쪽 위에 보이고 다른 표시와 겹치지 않는다`, seen.text === 'EXP ×1.0' && seen.inside && seen.right && seen.hits.length === 0 && seen.checked > 10, JSON.stringify(seen));
+      await m.context().close();
+    }
+  }
+  if (part === 'entry') {
+    // --- 입장 제한 없음: 낮은 레벨로 높은 사냥터, 높은 레벨로 낮은 사냥터 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`);
+    const go = async (level, zone, shot) => {
+      await page.evaluate((l) => {
+        const { world } = window.__game.scene.getScene('Game');
+        const { player } = world;
+        if (!player.alive) world.revivePlayer();
+        window.__game.scene.getScene('UI').death.hide();
+        player.level = l; player.exp = 0; player.refreshStats(); player.hp = player.maxHp;
+        if (world.autoHunt.enabled) world.toggleAutoHunt();
+      }, level);
+      await page.keyboard.press('m');
+      await id(`zone-${zone}`).click();
+      const text = await page.locator('#menu .info').innerText();
+      const enabled = await id('travel').isEnabled();
+      if (shot) await page.screenshot({ path: `${OUT}/${shot}` });
+      await id('travel').click();
+      const ok = await page.waitForFunction((z) => { const g = window.__game.scene.getScene('Game'); return g.world.zone.id === z && !g.traveling; }, zone, { timeout: 20000 }).then(() => true, () => false);
+      return { text, enabled, ok };
+    };
+    const a = await go(1, 'hellgate', '95-entry-lv1.png');
+    check('레벨 1이 91~100 사냥터에 들어간다', a.enabled && a.ok && /현재 레벨\s*1/.test(a.text) && a.text.includes('91~100') && a.text.includes('크게 낮은'));
+    const b = await go(25, 'blackwood', '96-entry-lv25.png');
+    check('레벨 25가 31~40 사냥터에 안내를 보고 들어간다', b.enabled && b.ok && b.text.includes('6 모자람') && b.text.includes('높은 전투 난이도에 주의'));
+    const danger = await page.evaluate(() => {
+      const { world } = window.__game.scene.getScene('Game');
+      world.toggleAutoHunt();
+      return world.autoHunt.enabled;
+    });
+    const hunted = await page.waitForFunction(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.player.alive) { world.revivePlayer(); window.__game.scene.getScene('UI').death.hide(); } if (!world.autoHunt.enabled) world.toggleAutoHunt(); return world.progress.blackwood.kills >= 3; }, null, { timeout: 50000 }).then(() => true, () => false);
+    await page.screenshot({ path: `${OUT}/97-entry-hunt.png` });
+    check('들어간 뒤 자동사냥으로 그곳의 몬스터를 잡는다', danger && hunted);
+    const c = await go(80, 'forest', '98-entry-high.png');
+    check('높은 레벨도 낮은 사냥터에 들어가고 경험치가 준다고 알려 준다', c.ok && c.text.includes('70 넘음') && c.text.includes('줄어든 경험치'));
+    await page.evaluate(() => window.__game.scene.getScene('Game').world.toggleAutoHunt());
+    check('그곳에서도 자동사냥이 이어진다', await page.waitForFunction(() => window.__game.scene.getScene('Game').world.progress.forest.kills >= 3, null, { timeout: 30000 }).then(() => true, () => false));
+
+    // 걸어서 넘어가는 출구도 레벨을 묻지 않는다
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (world.autoHunt.enabled) world.toggleAutoHunt(); world.player.level = 1; world.player.refreshStats(); world.monsters = []; world.player.autoAttack = false; world.player.pos = { ...world.map.portals.find((q) => q.to === 'field').pos }; });
+    check('레벨 1도 출구로 걸어 다음 사냥터에 간다', await page.waitForFunction(() => window.__game.scene.getScene('Game').world.zone.id === 'field', null, { timeout: 15000 }).then(() => true, () => false));
+
+    // 0.7.0에서 실제로 저장한 기록을 이어 받는다
+    const text = readFileSync(fileURLToPath(new URL('../fixtures/save-0.7.0.json', import.meta.url)), 'utf8');
+    const kept = await open(PROD_URL, { viewport: { width: 1280, height: 720 } }, (q) => q.addInitScript((t) => { if (!localStorage.getItem('seen')) { localStorage.setItem('chosun-rpg-save', t); localStorage.setItem('seen', '1'); } }, text));
+    const old = JSON.parse(text);
+    const now = await kept.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); const { player } = world; return { level: player.level, gold: player.gold, items: player.inventory.items.length, weapon: player.inventory.equipped.weapon?.itemId, zone: world.zone.id, rate: world.expRates.final, slots: [...player.skills.slots] }; });
+    check('0.7.0의 기록이 레벨, 골드, 장비, 무공, 사냥터까지 이어진다', now.level === old.level && now.gold === old.gold && now.items === old.inventory.length && now.weapon === old.equipped.weapon.itemId && now.zone === old.zone && now.rate === 1 && JSON.stringify(now.slots) === JSON.stringify(old.slots), JSON.stringify(now));
+  }
   if (part === 'zones') {
     // --- 사냥터: 선택 창과 이정표로 이동하고, 성장과 소지품이 그대로인지 본다 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
@@ -712,8 +872,8 @@ try {
     check('레벨에 맞는 사냥터에 추천 표시가 붙는다', /추천/.test(await id('zone-forest').innerText()) && /현재/.test(await id('zone-forest').innerText()));
     await click('zone-stronghold');
     const text = await info();
-    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['41~50', '40 모자람', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '주요 보상'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
-    check('들어갈 수 없는 사냥터는 이동 단추가 잠긴다', await id('travel').isDisabled());
+    check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['41~50', '현재 레벨', '40 모자람', '주의하세요', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '얻을 수 있는 아이템'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
+    check('레벨이 모자라도 안내만 하고 이동 단추는 열려 있다', (await id('zone-advice').isVisible()) && await id('travel').isEnabled());
     await page.screenshot({ path: `${OUT}/40-zones.png` });
 
     await setLevel(page, 40);
@@ -827,7 +987,7 @@ try {
     await click('item-scroll_field');
     check('다른 사냥터의 주문서는 쓸 수 없고 이유를 알려 준다', (await id('use').isDisabled()) && (await id('scroll-block').isVisible()));
     await click('item-scroll_hellgate');
-    check('레벨이 모자란 주문서도 쓸 수 없다', await id('use').isDisabled());
+    check('지옥문의 주문서도 다른 사냥터에서는 쓸 수 없다', await id('use').isDisabled());
     await click('item-scroll_forest');
     check('쓰기 전에 보스 이름과 위험도를 보여 준다', (await id('scroll-boss').innerText()).includes('흑염소') && (await id('scroll-danger').innerText()).includes('낮음'));
     await click('use');

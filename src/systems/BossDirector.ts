@@ -1,4 +1,5 @@
-import { MONSTERS, type MonsterType } from '../data/monsters';
+import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
+import type { Stats } from '../data/stats';
 import type { ZoneDef } from '../data/zones';
 import { Monster } from '../monsters/Monster';
 import type { CollisionMap } from './CollisionMap';
@@ -27,6 +28,17 @@ const SUMMONED = { leaveAfter: 240, winsToLeave: 3 };
  * 레벨이 높을수록 한 레벨의 차이가 작고 오르는 데 오래 걸리므로 더 넓게 허락한다.
  */
 const levelGapFor = (bossLevel: number): number => Math.max(3, Math.floor(bossLevel * 0.08));
+/**
+ * 레벨이 모자라도 장비와 무공으로 맞설 만하면 나타난다. 기본 공격만으로 버틸 수 있는지를 어림한다.
+ * 이 시간(초) 안에 쓰러뜨릴 수 있고, 이만큼 맞고도 서 있을 수 있어야 한다.
+ */
+const WORTHY = { killSec: 150, hits: 7 };
+function worthy(level: number, stats: Readonly<Stats>, type: MonsterType): boolean {
+  const boss = MONSTERS[type], { dealt, taken } = levelFactor(level, boss.level);
+  const perSec = Math.max(stats.attack * 0.1, stats.attack - boss.defense * (1 - stats.penetration)) * dealt * 1.6 * (1 + stats.attackSpeed) * (1 + stats.critChance * 0.6);
+  const hurt = Math.max(1, boss.attack - stats.defense) * taken;
+  return boss.maxHp / perSec <= WORTHY.killSec && stats.maxHp / hurt >= WORTHY.hits;
+}
 /** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */
 const WINS_TO_LEAVE = 2;
 
@@ -52,7 +64,7 @@ export class BossDirector {
   ) {}
 
   /** 몬스터가 죽을 때마다 부른다. 이번에 새로 나타날 보스의 종류를 돌려준다. */
-  onKill(m: Monster, playerLevel: number): MonsterType | null {
+  onKill(m: Monster, playerLevel: number, stats?: Readonly<Stats>): MonsterType | null {
     const { midBoss, lord } = this.zone;
     if (m.def.rank !== 'normal') {
       this.progress.bossKills++;
@@ -65,7 +77,7 @@ export class BossDirector {
     if (this.active || this.cooldown > 0) return null;
     this.kills++;
     if (this.kills < midBoss.minKills || this.rand() >= midBoss.chance) return null;
-    const meets = (t: MonsterType) => playerLevel >= MONSTERS[t].level - levelGapFor(MONSTERS[t].level);
+    const meets = (t: MonsterType) => playerLevel >= MONSTERS[t].level - levelGapFor(MONSTERS[t].level) || (stats !== undefined && worthy(playerLevel, stats, t));
     const type = this.progress.towardLord >= lord.midBossKills && meets(lord.type) ? lord.type : midBoss.type;
     return meets(type) ? type : null;
   }

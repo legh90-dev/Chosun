@@ -181,7 +181,7 @@ describe('보스소환주문서', () => {
     }
   });
 
-  it('다른 사냥터, 모자란 레벨, 쓰러진 상태, 이미 준보스가 있을 때에는 쓸 수 없고 주문서도 그대로다', () => {
+  it('다른 사냥터, 쓰러진 상태, 이미 준보스가 있을 때에는 쓸 수 없고 주문서도 그대로다', () => {
     const w = worldIn('field', 60);
     run(w, 0.1);
     w.player.inventory.add(scrollId('forest'));
@@ -191,9 +191,6 @@ describe('보스소환주문서', () => {
     expect(w.useScroll(uidOf(w, 'hide'))).toBe('invalid');
     expect(w.useScroll(99999)).toBe('invalid');
     const uid = uidOf(w, scrollId('field'));
-    w.player.level = 7;
-    expect(w.useScroll(uid)).toBe('level');
-    w.player.level = 60;
     w.summonBoss('madBeast');
     expect(w.useScroll(uid)).toBe('busy');
     expect(bossMarks(w.monsters)).toHaveLength(1);
@@ -446,8 +443,8 @@ describe('새 공격 방식', () => {
   });
 });
 
-describe('사냥터 해금과 저장', () => {
-  it('레벨이 오르면 사냥터가 열리고 알림이 한 번 온다', () => {
+describe('알맞은 사냥터 알림과 저장', () => {
+  it('추천 레벨에 이르면 알맞은 사냥터라는 알림이 한 번 온다', () => {
     const w = worldIn('forest', 7);
     expect([...w.unlocked]).toEqual(['forest']);
     w.player.exp = 0;

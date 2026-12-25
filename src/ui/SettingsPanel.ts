@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { addImage } from '../assets/textures';
 import { HUNTING_RADII } from '../data/autoHunt';
+import { EVENT_RATES } from '../data/events';
 import { EXP_RATES } from '../systems/AdminTools';
 import { ROLE_LABEL, type Account } from '../systems/authority';
 import { setSetting, settings, type SettingKey } from '../systems/settings';
@@ -18,6 +19,8 @@ interface Row {
   next: () => void;
 }
 
+/** 계정 탭 첫 줄의 높이. 권한이 둘 다 있어도 단추가 모두 들어가도록 위에서부터 채운다 */
+const ACCOUNT_Y = -60;
 const QUALITY_LABEL: Record<Quality, string> = { auto: '자동', high: '높음', medium: '보통', low: '낮음' };
 
 /** 자동사냥, 화면, 성능 설정. 줄을 누를 때마다 다음 값으로 바뀐다. */
@@ -83,39 +86,50 @@ export class SettingsPanel extends Panel {
     this.box.add([...heads.flatMap((h) => [h.back, h.text]), ...pages, button, this.text(0, 142, '계속하기', 23, '#fff0cc').setOrigin(0.5)]);
   }
 
-  /** 일반 계정에는 관리자 설정을 아예 만들지 않는다. */
+  /** 일반 계정에는 배율 설정을 아예 만들지 않는다. 관리자와 개발자의 설정은 저마다의 권한이 있을 때만 나온다. */
   private fillAccount(): void {
     const { account, world, scene } = this;
     const { roles } = account;
-    const { admin } = world;
-    const parts = [
-      ...this.createRow({ label: '지금 계정', active: () => roles.length > 0, value: () => (roles.length ? roles.map((r) => ROLE_LABEL[r]).join(', ') : '일반'), next: () => undefined }, -50),
-      ...this.createRow(roles.length === 2
-        ? { label: '로그아웃', active: () => true, value: () => '누르기', next: () => account.signOut() }
-        : { label: '인증 코드', active: () => true, value: () => '입력', next: () => askCode(account) }, 6),
-    ];
-    if (roles.length === 1) {
-      const out = scene.add.rectangle(20, 6, 116, 40, 0xffffff, 0.1).setInteractive({ useHandCursor: true }).on('pointerdown', () => account.signOut());
-      parts.push(out, this.text(20, 6, '로그아웃', 17, '#efe3c8').setOrigin(0.5));
+    const { admin, expRates } = world;
+    const parts: Phaser.GameObjects.GameObject[] = this.createRow({ label: roles.length ? '계정' : '지금 계정', active: () => roles.length > 0, value: () => (roles.length ? roles.map((r) => ROLE_LABEL[r]).join(', ') : '일반'), next: () => undefined }, ACCOUNT_Y);
+    if (roles.length) {
+      const out = scene.add.rectangle(-70, ACCOUNT_Y, 108, 40, 0xffffff, 0.1).setName('signOut').setInteractive({ useHandCursor: true }).on('pointerdown', () => account.signOut());
+      parts.push(out, this.text(-70, ACCOUNT_Y, '로그아웃', 17, '#efe3c8').setOrigin(0.5));
     }
-    if (admin.available) {
-      parts.push(this.text(-188, 47, '관리자 설정: 경험치 배율', 17, '#ffd97c').setOrigin(0, 0.5));
-      const buttons = EXP_RATES.map((rate, i) => {
-        const x = -150 + i * 100;
-        const back = scene.add.rectangle(x, 82, 94, 44).setName(`expRate${rate}`).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-          admin.setExpRate(rate);
-          paint();
+    let y = ACCOUNT_Y + 46;
+    if (roles.length < 2) {
+      parts.push(...this.createRow({ label: '인증 코드', active: () => true, value: () => '입력', next: () => askCode(account) }, y));
+      y += 46;
+    }
+    const total = this.text(0, 0, '', 15.5, '#ffd97c').setOrigin(0.5).setName('expFinal');
+    const paints: (() => void)[] = [() => total.setText(`지금 적용되는 경험치: ${expRates.dev > 1 ? `개발자 ${expRates.dev}` : `기본 ${expRates.base}`} × 이벤트 ${expRates.event} = ${expRates.final}배`)];
+    const rates = (label: string, name: string, list: readonly number[], get: () => number, set: (rate: number) => void) => {
+      const at = y;
+      parts.push(this.text(-198, at, label, 16.5, '#ffd97c').setOrigin(0, 0.5));
+      for (const [i, rate] of list.entries()) {
+        const x = -14 + i * 62;
+        const back = scene.add.rectangle(x, at, 58, 39).setName(`${name}${rate}`).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+          set(rate);
+          for (const paint of paints) paint();
         });
-        return { rate, back, text: this.text(x, 82, `${rate}배`, 19, '#ffffff').setOrigin(0.5) };
-      });
-      const paint = () => buttons.forEach(({ rate, back, text }) => {
-        const on = rate === admin.expRate;
-        back.setFillStyle(on ? 0x8a2f2b : 0xffffff, on ? 0.9 : 0.08);
-        text.setColor(on ? '#ffe9b8' : '#c9bfae');
-      });
-      paint();
-      parts.push(...buttons.flatMap((b) => [b.back, b.text]));
-    }
+        const text = this.text(x, at, `${rate}배`, 17.5, '#ffffff').setOrigin(0.5);
+        paints.push(() => {
+          const on = rate === get();
+          back.setFillStyle(on ? 0x8a2f2b : 0xffffff, on ? 0.9 : 0.08);
+          text.setColor(on ? '#ffe9b8' : '#c9bfae');
+        });
+        parts.push(back, text);
+      }
+      y += 42;
+    };
+    if (admin.available) rates('관리자 기본 배율', 'expRate', EXP_RATES, () => admin.expRate, (r) => admin.setExpRate(r));
+    if (expRates.canSetEvent) rates('이벤트 배율', 'eventRate', EVENT_RATES, () => expRates.eventChoice, (r) => expRates.setEvent(r));
+    if (expRates.canTest) rates('개발자 테스트 배율', 'devRate', EXP_RATES, () => expRates.dev, (r) => expRates.setDev(r));
+    if (roles.length) {
+      total.setY(y - 15);
+      parts.push(total);
+    } else total.destroy();
+    for (const paint of roles.length ? paints : []) paint();
     this.accountPage.removeAll(true);
     this.accountPage.add(parts);
   }

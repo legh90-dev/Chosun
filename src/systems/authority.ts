@@ -4,8 +4,8 @@ import type { SaveStorage } from './save';
 /** 관리자와 개발자는 서로 다른 계정이다. 한쪽 권한으로 다른 쪽 기능을 쓸 수 없다 */
 export type Role = 'admin' | 'developer';
 export const ROLE_LABEL: Record<Role, string> = { admin: '관리자', developer: '개발자' };
-export type Permission = 'expMultiplier' | 'devShop';
-const REQUIRED: Record<Permission, Role> = { expMultiplier: 'admin', devShop: 'developer' };
+export type Permission = 'expMultiplier' | 'expEvent' | 'devShop' | 'testExp';
+const REQUIRED: Record<Permission, Role> = { expMultiplier: 'admin', expEvent: 'admin', devShop: 'developer', testExp: 'developer' };
 
 /** 게임 규칙이 아는 것은 이 한 가지다. 누가 어떻게 확인했는지는 모른다 */
 export interface Authority {

@@ -201,7 +201,7 @@ const MATERIALS: MaterialItem[] = [
 /** 사냥터마다 한 가지씩, 그곳의 보스와 이어진 주문서 */
 export const scrollId = (zone: ZoneId): string => `scroll_${zone}`;
 const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
-  id: scrollId(z.id), type: 'scroll', grade: 'hero', level: z.entryLevel, price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
+  id: scrollId(z.id), type: 'scroll', grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
   name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
 }));
 

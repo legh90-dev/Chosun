@@ -116,9 +116,8 @@ describe('사냥터', () => {
     }
   });
 
-  it('추천 사냥터는 레벨에 따라 정해지고, 추천 레벨과 입장 조건은 다르다', () => {
+  it('추천 사냥터는 레벨에 따라 정해지고, 추천 레벨에서 벗어난 만큼을 안다', () => {
     expect([1, 10, 11, 20, 21, 35, 41, 99].map((l) => recommendedZone(l).id)).toEqual(['forest', 'forest', 'field', 'field', 'valley', 'blackwood', 'stronghold', 'hellgate']);
-    for (const z of ZONES.slice(1)) expect(z.entryLevel).toBeLessThan(z.level[0]);
     expect(levelGap(ZONES[1], 9)).toBeLessThan(0);
     expect(levelGap(ZONES[1], 15)).toBe(0);
     expect(levelGap(ZONES[0], 15)).toBeGreaterThan(0);
@@ -126,14 +125,13 @@ describe('사냥터', () => {
     expect(neighborZone('forest', -1)).toBeNull();
   });
 
-  it('조건이 되면 옮겨 가고, 성장과 소지품은 그대로이며 몬스터가 바뀐다', () => {
+  it('레벨과 상관없이 옮겨 가고, 성장과 소지품은 그대로이며 몬스터가 바뀐다', () => {
     const w = worldIn('forest', 7);
     const { player } = w;
     player.gold = 500;
     player.inventory.add('hide', 3);
     player.skills.learn('volley');
     player.skills.states.volley.mastery = 12;
-    expect(w.travel('field')).toBe('level');
     expect(w.travel('forest')).toBe('same');
     player.level = 8;
     w.toggleAutoHunt();

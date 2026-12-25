@@ -60,6 +60,9 @@ export class UIScene extends Phaser.Scene {
   /** 준보스 출현과 사냥터 이름처럼 크게 알리는 두 줄 */
   private banner!: Phaser.GameObjects.Text[];
   private zoneName!: Phaser.GameObjects.Text;
+  /** 지금 적용되는 경험치 배율. 1배여도 늘 보인다 */
+  private expRate!: Phaser.GameObjects.Text;
+  private shownRate = 0;
   /** 사냥터를 옮기는 동안 화면을 덮는 막 */
   private curtain!: Phaser.GameObjects.Image;
   private joystick!: VirtualJoystick;
@@ -104,6 +107,7 @@ export class UIScene extends Phaser.Scene {
     this.level = this.label(68, 114, 19, '#ffe6a6').setOrigin(0.5);
     this.miniMap = new MiniMap(this, this.world);
     this.zoneName = this.label(0, 0, 15, '#e8dcc0').setOrigin(0.5);
+    this.expRate = this.label(0, 0, 17, '#cfc4ae').setOrigin(0.5).setName('expRate');
     this.bossBar = new BossBar(this);
     this.loot = new LootFeed(this);
 
@@ -194,6 +198,11 @@ export class UIScene extends Phaser.Scene {
     this.mp.update(player.mp, player.stats.maxMp);
     this.exp.update(player.exp, expToNext(player.level));
     setText(this.zoneName, this.world.zone!.name);
+    const rate = this.world.expRates.final;
+    if (rate !== this.shownRate) {
+      this.shownRate = rate;
+      this.expRate.setText(`EXP ×${rate.toFixed(1)}`).setColor(rate > 1 ? '#ffd34d' : '#cfc4ae');
+    }
     setText(this.level, `Lv.${player.level}`);
     setText(this.gold, `${player.gold.toLocaleString()} 냥`);
     setText(this.status, `공격 ${Math.round(player.stats.attack)}  방어 ${Math.round(player.stats.defense)}`);
@@ -213,7 +222,6 @@ export class UIScene extends Phaser.Scene {
       b.setDimmed(id !== null && player.mp < SKILLS[id].mpCost);
     });
     const active: string[] = [];
-    if (this.world.admin.expRate > 1) active.push(`경험치 ${this.world.admin.expRate}배`);
     if (player.shield) active.push(`${SKILLS.waterGuard.skillName} ${Math.ceil(player.shield.amount)}`);
     if (player.slow) active.push(`둔화 ${Math.ceil(player.slow.left)}초`);
     if (player.curse) active.push(`저주 ${Math.ceil(player.curse.left)}초`);
@@ -232,7 +240,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   zoneUnlocked(zone: ZoneDef): void {
-    this.loot.add(`새 사냥터: ${zone.name}`, `추천 레벨 ${zone.level[0]}~${zone.level[1]}`, '#8fe8ff');
+    this.loot.add(`알맞은 사냥터: ${zone.name}`, `추천 레벨 ${zone.level[0]}~${zone.level[1]}`, '#8fe8ff');
   }
 
   toast(message: string, color: string): void {
@@ -247,8 +255,9 @@ export class UIScene extends Phaser.Scene {
   }
 
   showZoneName(zone: ZoneDef): void {
-    const gap = levelGap(zone, this.world.player.level);
-    this.showBanner(zone.name, `추천 레벨 ${zone.level[0]}~${zone.level[1]}${gap < 0 ? '  아직 버거운 곳입니다' : ''}`, '#ffe9b8', 1700);
+    const { level } = this.world.player;
+    const gap = levelGap(zone, level);
+    this.showBanner(zone.name, `추천 레벨 ${zone.level[0]}~${zone.level[1]}${gap < 0 ? `  현재 ${level}, 전투 난이도에 주의하세요` : ''}`, '#ffe9b8', gap < 0 ? 2600 : 1700);
   }
 
   /** 지금 보이는 알림보다 덜 귀한 전리품은 덮어쓰지 않는다 */
@@ -329,6 +338,7 @@ export class UIScene extends Phaser.Scene {
     this.status.setPosition(cx + 28, barY);
     this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
     this.zoneName.setPosition(width - 116, 138);
+    this.expRate.setPosition(width - 116, 163);
     this.bossBar.setPosition(cx, 152);
     this.message.setPosition(cx, Math.max(218, height * 0.32));
     this.banner[0].setPosition(cx, Math.max(214, height * 0.3));

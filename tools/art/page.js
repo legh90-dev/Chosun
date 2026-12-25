@@ -1,12 +1,15 @@
 /** 그림 파일과 그 안의 배우들 */
 const RIGS = {
   archer: ['archer', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'],
-  dhole: ['rabbit', 'rat', 'pig', 'goat', 'blackGoat', 'dhole', 'boar', 'ram', 'horse', 'bull', 'madBeast', 'bullKing', 'fox', 'wildcat', 'lynx', 'leopard', 'leopardLord', 'wolf', 'panther', 'bear', 'tigerling', 'whiteTiger', 'alphaWolf', 'sangun', 'gumiho', 'elderFox', 'fiend'],
+  beasts: ['rabbit', 'boar', 'tigerling'],
+  folk: ['bandit'],
+  ghosts: ['wraith'],
+  dhole: ['rat', 'pig', 'goat', 'blackGoat', 'dhole', 'ram', 'horse', 'bull', 'madBeast', 'bullKing', 'fox', 'wildcat', 'lynx', 'leopard', 'leopardLord', 'wolf', 'panther', 'bear', 'whiteTiger', 'alphaWolf', 'sangun', 'gumiho', 'elderFox', 'fiend'],
   bird: ['hen', 'fightingCock', 'eagle', 'eagleKing'],
   imugi: ['imugi'],
-  wraith: ['wraith', 'eggGhost', 'maidenGhost', 'shade', 'tigerSlave', 'geuseundae', 'darkling', 'specter', 'reaper', 'wraithElder', 'wraithLord'],
+  wraith: ['eggGhost', 'maidenGhost', 'shade', 'tigerSlave', 'geuseundae', 'darkling', 'specter', 'reaper', 'wraithElder', 'wraithLord'],
   dokkaebi: [
-    'dokkaebi', 'bandit', 'thief', 'banditArcher', 'thiefAssassin', 'campGuard', 'banditChief', 'banditKing', 'wakoSoldier', 'wakoArcher', 'ninja', 'armedAssassin', 'wakoMonk', 'samurai', 'wakoCaptain', 'wakoWarlord',
+    'dokkaebi', 'thief', 'banditArcher', 'thiefAssassin', 'campGuard', 'banditChief', 'banditKing', 'wakoSoldier', 'wakoArcher', 'ninja', 'armedAssassin', 'wakoMonk', 'samurai', 'wakoCaptain', 'wakoWarlord',
     'nightThief', 'tombGuard', 'mountainGhost', 'demon', 'dueoksini', 'dokkaebiKing', 'rakshasa', 'guardian', 'miasmaGhost', 'rakshasaKing', 'ruinGuardian',
   ],
   centipede: ['centipede'],

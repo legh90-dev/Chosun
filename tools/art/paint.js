@@ -272,6 +272,15 @@ export function renderFrame(actor, dir, slot, layer) {
   const c = canvas(S, S), g = c.getContext('2d');
   const info = slotInfo(slot);
   if (info.name === 'skill' && !actor.hasSkill) return c;
+  if (actor.render) {
+    const { canvas: o, body } = actor.render(actor, dir, info), h = o.getContext('2d'), q = SS * (actor.scale ?? 1);
+    finish(o, actor);
+    h.setTransform(q, 0, 0, q, FOOT[0] * SS, FOOT[1] * SS);
+    actor.before?.(h, info, body);
+    for (const l of body.lights) l(h);
+    actor.after?.(h, info, body);
+    return o;
+  }
   const k = SS * (actor.scale ?? 1); // 무기가 큰 캐릭터는 작게 그리고 게임에서 키운다
   g.setTransform(k, 0, 0, k, FOOT[0] * SS, FOOT[1] * SS);
   const rig = new Rig(dir);

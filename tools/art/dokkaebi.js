@@ -299,7 +299,6 @@ const brute = (look, more = {}) => {
 const HUMAN = { skin: '#c99a74', skinD: '#2b2422', nose: '#d3a27c', eye: '#f7f0e4', eyeGlow: 'rgba(0,0,0,0)', fangs: false, tattoo: null, bead: null, lineDark: 'rgba(60,30,20,.6)' };
 const WILD = { tattoo: null, bead: null, pattern: false, topknot: false };
 export const dokkaebi = brute({});
-export const bandit = brute({ ...HUMAN, torso: '#4a4438', arm: '#4a4438', fore: '#6a4a30', leg: '#3a352e', tiger: '#5a4a38', cloth: '#7d2a26', pattern: false, hem: '#3a2c20', build: 0.78, weapon: 'blade', iron: '#aeb6c0', topknot: false, hat: 'straw' }, { scale: 0.84 });
 const PERSON = { ...HUMAN, pattern: false, beard: false, build: 0.72, topknot: false };
 export const thief = brute({ ...PERSON, torso: '#2f3a34', arm: '#2f3a34', fore: '#4a3a2a', leg: '#262c2a', tiger: '#3a3428', cloth: '#5a6a3a', hem: '#22261e', weapon: 'blade', bladeWidth: 3.4, bladeLen: 38, iron: '#b8c0c8', hat: 'band', mask: '#5a4a34' }, { scale: 0.84 });
 export const banditArcher = brute({ ...PERSON, torso: '#6a5636', arm: '#5a4a32', fore: '#7a4a2a', leg: '#3a3228', tiger: '#4a3a26', cloth: '#8c5a24', hem: '#2e2418', weapon: 'bow', wood: '#7a4a24', iron: '#c0c4c8', hat: 'straw' }, { scale: 0.84 });

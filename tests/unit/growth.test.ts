@@ -683,8 +683,8 @@ describe('저장', () => {
     expect(snapshot(second)).toEqual(again);
   });
 
-  it('들어갈 수 없는 사냥터가 적힌 기록은 처음 사냥터에서 시작한다', () => {
-    for (const zone of ['stronghold', '없음', 3]) {
+  it('없는 사냥터가 적힌 기록은 처음 사냥터에서 시작한다', () => {
+    for (const zone of ['temple', '없음', 3]) {
       const w = new World(createZoneMap('forest'), seededRandom(1), () => clock);
       restore(w, { version: SAVE_VERSION, level: 5, zone });
       expect(w.zone?.id).toBe('forest');

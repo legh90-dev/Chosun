@@ -10,11 +10,13 @@ import { createZoneMap, type GameMap } from '../data/gameMap';
 import { itemDef, scrollId, type EquipmentItem } from '../data/items';
 import { GROUND_ITEM_SEC, rollLoot, scrollChance } from '../data/loot';
 import { AWAKE_DISTANCE, levelFactor, type Ailments, type MonsterType } from '../data/monsters';
-import { ZONES, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
+import { ZONES, openZones, type ZoneDef, type ZoneId } from '../data/zones';
+import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
 import { AdminTools } from './AdminTools';
 import { DevShop } from './DevShop';
+import { ExpRates } from './ExpRates';
 import { GUEST, type Authority } from './authority';
 import { BossDirector, newProgress, type ZoneProgress } from './BossDirector';
 import { Drop, type DropKind } from './Drop';
@@ -58,12 +60,15 @@ export type WorldEvent =
   | { type: 'zoneChanged'; from: ZoneId | null; to: ZoneId }
   | { type: 'playerDeath' };
 
-/** 주문서를 쓸 수 없는 까닭: 다른 사냥터의 것, 이미 보스가 있음, 레벨 부족, 보스가 설 자리가 없음 */
-export type ScrollResult = 'ok' | 'zone' | 'busy' | 'level' | 'noRoom' | 'dead' | 'invalid';
-export type TravelResult = 'ok' | 'same' | 'level' | 'dead';
+/** 주문서를 쓸 수 없는 까닭: 다른 사냥터의 것, 이미 보스가 있음, 보스가 설 자리가 없음 */
+export type ScrollResult = 'ok' | 'zone' | 'busy' | 'noRoom' | 'dead' | 'invalid';
+export type TravelResult = 'ok' | 'same' | 'dead';
 /** 이웃 사냥터로 넘어가려면 이 거리 안에 이 시간 동안 서 있어야 한다 */
 const PORTAL_RADIUS = 1.2;
 const PORTAL_SEC = 0.6;
+
+/** 방어력과 상관없이 몬스터에게 들어가는 공격력의 비율 */
+const MIN_DAMAGE_SHARE = 0.1;
 
 const MAX_STEP = 1 / 30;
 const MAX_FRAME = 0.25;
@@ -76,7 +81,8 @@ export class World {
   readonly shop: Shop;
   readonly admin: AdminTools;
   readonly devShop: DevShop;
-  /** 들어갈 수 있게 된 사냥터. 한 번 열리면 닫히지 않는다 */
+  readonly expRates: ExpRates;
+  /** 추천 레벨에 이르렀거나 가 본 사냥터. 알림을 한 번만 보내려고 기억하며, 입장과는 상관없다 */
   readonly unlocked = new Set<ZoneId>();
   map: GameMap;
   /** 지금 사냥터의 준보스를 맡는다. 사냥터 정보가 없는 맵에는 없다 */
@@ -101,7 +107,7 @@ export class World {
     map: GameMap,
     private readonly rand: () => number = Math.random,
     now: () => number = Date.now,
-    { authority = GUEST, storage = null }: { authority?: Authority; storage?: SaveStorage | null } = {},
+    { authority = GUEST, storage = null, expEvents }: { authority?: Authority; storage?: SaveStorage | null; expEvents?: readonly ExpEvent[] } = {},
   ) {
     this.map = map;
     this.player = new Player(map.playerStart);
@@ -110,6 +116,7 @@ export class World {
     this.shop = new Shop(this.player, rand, now);
     this.admin = new AdminTools(authority, storage);
     this.devShop = new DevShop(authority, this.player);
+    this.expRates = new ExpRates(authority, storage, this.admin, now, expEvents);
     this.unlockZones();
     const emit = (e: WorldEvent) => this.events.push(e);
     this.skills = new SkillSystem({
@@ -159,13 +166,14 @@ export class World {
     return this.spawner.initial();
   }
 
+  /** 모든 사냥터는 레벨과 상관없이 들어갈 수 있다 */
   canTravel(to: ZoneId): TravelResult {
     if (!this.player.alive) return 'dead';
     if (this.zone?.id === to) return 'same';
-    return this.unlocked.has(to) || this.player.level >= zoneDef(to).entryLevel ? 'ok' : 'level';
+    return 'ok';
   }
 
-  /** 레벨에 맞춰 사냥터를 연다. 새로 열린 것만 돌려준다. */
+  /** 레벨에 알맞게 된 사냥터를 적어 둔다. 이번에 새로 알맞아진 것만 돌려준다. */
   unlockZones(): ZoneId[] {
     const fresh = openZones(this.player.level).map((z) => z.id).filter((id) => !this.unlocked.has(id));
     for (const id of fresh) this.unlocked.add(id);
@@ -184,6 +192,7 @@ export class World {
     const back = from !== null && ZONES.findIndex((z) => z.id === from) === ZONES.findIndex((z) => z.id === to) + 1;
     const at = back ? map.exitStart! : map.playerStart;
     this.previousZone = from;
+    this.unlocked.add(to);
     this.enter(map, at, back ? { x: 0, y: 1 } : { x: 0, y: -1 });
     this.events.push({ type: 'zoneChanged', from, to });
     return 'ok';
@@ -293,7 +302,6 @@ export class World {
     if (def?.type !== 'scroll') return 'invalid';
     if (!player.alive) return 'dead';
     if (this.zone?.id !== def.zone) return 'zone';
-    if (player.level < def.level) return 'level';
     return this.bosses?.active ? 'busy' : 'ok';
   }
 
@@ -379,7 +387,9 @@ export class World {
     const crit = source !== 'effect' && this.rand() < critChance;
     // 저주에 걸렸거나 상대가 훨씬 강하면 피해가 준다.
     const weaken = (1 - (this.player.curse?.rate ?? 0)) * levelFactor(this.player.level, m.def.level).dealt;
-    const amount = Math.max(1, Math.round(rollDamage(attack * (crit ? PLAYER.critRate : 1), m.def.defense * (1 - penetration), this.rand) * weaken));
+    const power = attack * (crit ? PLAYER.critRate : 1);
+    // 방어가 아무리 두꺼워도 공격력의 일부는 들어간다. 레벨이 모자란다고 전혀 싸울 수 없는 적은 없다
+    const amount = Math.max(1, Math.round(Math.max(power * MIN_DAMAGE_SHARE, rollDamage(power, m.def.defense * (1 - penetration), this.rand)) * weaken));
     const died = m.takeDamage(amount, dir, this.map.collision);
     this.events.push({ type: 'damage', target: 'monster', pos: { ...m.pos }, amount, crit, dir });
     if (source !== 'effect') {
@@ -402,7 +412,7 @@ export class World {
     for (let i = 0; i < coins; i++) this.drops.push(this.makeDrop('gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0), m));
     for (const item of rollLoot(m.type, this.rand)) this.drops.push(this.makeDrop('item', 1, m, item));
     if (m.def.rank === 'midboss' && this.zone && this.rand() < scrollChance(this.zone)) this.drops.push(this.makeDrop('item', 1, m, scrollId(this.zone.id)));
-    const next = this.bosses?.onKill(m, this.player.level);
+    const next = this.bosses?.onKill(m, this.player.level, this.player.stats);
     if (next) this.summonBoss(next);
   }
 
@@ -455,7 +465,7 @@ export class World {
   private collect(drop: Drop): void {
     const { player } = this;
     // 모든 전투 경험치는 여기로 들어오므로 배율도 여기서 한 번만 곱한다.
-    const amount = drop.kind === 'exp' ? drop.amount * this.admin.expRate : drop.amount;
+    const amount = drop.kind === 'exp' ? drop.amount * this.expRates.final : drop.amount;
     this.events.push({ type: 'pickup', kind: drop.kind, amount, itemId: drop.itemId, from: drop.source });
     if (drop.kind === 'item') {
       player.inventory.add(drop.itemId, drop.amount);

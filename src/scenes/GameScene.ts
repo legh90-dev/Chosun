@@ -351,8 +351,7 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'portal':
-        if (this.world.canTravel(e.to) === 'level') ui.toast(`${zoneDef(e.to).name}에는 레벨 ${zoneDef(e.to).entryLevel}부터 들어갈 수 있습니다`, '#ffb4a0');
-        else void this.travel(e.to);
+        void this.travel(e.to);
         break;
     }
   }
