@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
-const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto'];
+const PARTS = ['screens', 'controls', 'hunt', 'death', 'mobile', 'art', 'auto', 'growth', 'touch'];
 const part = process.argv[2];
 
 if (!part) {
@@ -353,6 +353,195 @@ try {
     await pc.waitForTimeout(150);
     check('Q로 끈다', (await hunt()).state === 'off');
   }
+  const reload = async (page) => {
+    await page.reload();
+    await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+    await page.waitForTimeout(400);
+  };
+  /** 저장되는 값 전체. 새로고침 전후를 비교한다 */
+  const progress = (page) => page.evaluate(() => {
+    const { player, shop } = window.__game.scene.getScene('Game').world;
+    const strip = (i) => i && [i.itemId, i.count, i.enhancementLevel];
+    const { inventory, skills } = player;
+    return {
+      level: player.level, exp: player.exp, gold: player.gold, items: inventory.items.map(strip),
+      equipped: Object.fromEntries(Object.entries(inventory.equipped).map(([k, v]) => [k, strip(v)])), slots: skills.slots,
+      skills: Object.fromEntries(Object.entries(skills.states).map(([k, v]) => [k, [v.isLearned, v.autoUseEnabled, v.mastery]])),
+      shop: shop.random, nextRefresh: shop.nextRefresh, attack: player.stats.attack,
+    };
+  });
+  if (part === 'growth') {
+    // --- 성장 순환: 비법서 사용, 장착, 자동 무공, 구매, 장비, 판매, 새로고침. 조작은 모두 실제 클릭이다 ---
+    const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
+    const id = (name) => page.locator(`#menu [data-id="${name}"]`);
+    const click = (name) => id(name).click({ timeout: 5000 });
+    await calm(page);
+    await page.mouse.click(932, 44);
+    await page.waitForTimeout(250);
+    check('인벤토리 단추로 창이 열린다', await page.locator('#menu').isVisible());
+    await click('bag-book');
+    await click('item-book_heavyShot');
+    await page.screenshot({ path: `${OUT}/20-bag.png` });
+    await click('use');
+    await click('tab-skill');
+    check('비법서를 쓰면 무공을 익힌다', (await progress(page)).skills.heavyShot[0]);
+    await click('skill-volley');
+    check('익히지 않은 무공에는 장착 단추가 없다', (await id('equip-0').count()) === 0);
+    await click('skill-heavyShot');
+    await click('equip-0');
+    await page.screenshot({ path: `${OUT}/21-skill.png` });
+    check('무공을 1번 칸에 장착한다', (await progress(page)).slots[0] === 'heavyShot');
+
+    await page.waitForTimeout(200);
+    check('메뉴를 눌러도 뒤에 가려진 단추는 눌리지 않는다', await page.evaluate(() => {
+      const ui = window.__game.scene.getScene('UI');
+      return ui.world.player.animSerial === 0 && !ui.settings.isOpen && !ui.controls.touch.attack && !ui.world.autoHunt.enabled;
+    }));
+
+    // 상점: 돈이 없으면 살 수 없고, 있으면 값만큼 줄어든다
+    await click('tab-shop');
+    await click('offer-f:bow1');
+    check('골드가 모자라면 구매 단추가 잠긴다', await id('buy').isDisabled());
+    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.gold = 500; player.level = 3; player.refreshStats(); });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}/22-shop.png` });
+    const p0 = await progress(page);
+    await click('buy');
+    check('사기 전에 확인을 받는다', (await progress(page)).gold === 500 && await id('dialog').isVisible());
+    await id('ok').dblclick();
+    await page.waitForTimeout(100);
+    let p1 = await progress(page);
+    check('확인을 연달아 눌러도 한 번만 사진다', p1.gold === 430 && p1.items.filter(([i]) => i === 'bow1').length === 1);
+    await click('shop-goods');
+    await click('offer-f:hpPotion');
+    await click('buy');
+    await click('plus');
+    await click('plus');
+    await click('ok');
+    p1 = await progress(page);
+    check('소모품은 수량을 골라 산다', p1.gold === 430 - 36 && p1.items.find(([i]) => i === 'hpPotion')[1] === 6, `골드 ${p1.gold}`);
+
+    // 장비
+    await click('tab-bag');
+    await click('bag-equipment');
+    await click('item-bow1');
+    await click('use');
+    p1 = await progress(page);
+    check('무기를 끼면 공격력이 바로 오른다', p1.attack === p0.attack + 3 && p1.equipped.weapon[0] === 'bow1' && !p1.items.some(([i]) => i === 'bow1'));
+    await click('tab-shop');
+    await click('shop-sell');
+    check('장착한 장비는 판매 목록에 없다', (await id('item-bow1').count()) === 0);
+    await click('tab-character');
+    await page.screenshot({ path: `${OUT}/23-character.png` });
+    await click('takeoff');
+    p1 = await progress(page);
+    check('해제하면 능력치와 가방이 되돌아온다', p1.attack === p0.attack && p1.items.some(([i]) => i === 'bow1'));
+
+    // 판매
+    await click('tab-shop');
+    await click('shop-sell');
+    await click('item-hpPotion');
+    await click('sell');
+    await click('max');
+    await page.screenshot({ path: `${OUT}/24-sell.png` });
+    await click('ok');
+    const p2 = await progress(page);
+    check('판매하면 수량이 줄고 골드가 는다', p2.gold === p1.gold + 18 && !p2.items.some(([i]) => i === 'hpPotion'));
+    await click('tab-bag');
+    await click('item-bow1');
+    await click('use');
+    await click('close');
+    check('닫기 단추로 닫힌다', !(await page.locator('#menu').isVisible()));
+
+    // 수동 사용
+    await page.keyboard.press('2', { delay: 40 });
+    await page.waitForTimeout(150);
+    const cast = await page.evaluate(() => ({ ...window.__game.scene.getScene('Game').world.player.skills.states.heavyShot }));
+    check('숫자 키로 무공을 쓰면 쿨타임이 돌고 숙련도가 오른다', cast.cooldownLeft > 4 && cast.mastery > 0, `숙련도 ${cast.mastery}%`);
+    await page.waitForTimeout(400);
+
+    // 새로고침
+    await reload(page);
+    const a = await page.evaluate(() => JSON.parse(localStorage.getItem('chosun-rpg-save')));
+    const p3 = await progress(page);
+    const same = (k) => JSON.stringify(p3[k]) === JSON.stringify(p2[k]);
+    check('새로고침해도 골드, 가방, 무공 칸, 상점 상품과 갱신 시각이 그대로다', ['level', 'gold', 'slots', 'shop', 'nextRefresh'].every(same) && a.version === 1, JSON.stringify(['level', 'gold', 'slots', 'shop', 'nextRefresh'].filter((k) => !same(k))));
+    check('새로고침해도 장비와 숙련도가 그대로다', p3.equipped.weapon[0] === 'bow1' && p3.attack === p0.attack + 3 && p3.skills.heavyShot[2] === cast.mastery);
+
+    // 자동사냥이 무공을 쓰고 기본 공격으로 돌아온다
+    await page.evaluate(() => {
+      const { world } = window.__game.scene.getScene('Game');
+      window.used = [];
+      const { emit } = world.skills.ctx;
+      world.skills.ctx.emit = (e) => { if (e.type === 'skillUsed') window.used.push([e.id, world.autoHunt.state, world.player.animSerial]); emit(e); };
+    });
+    await page.keyboard.press('q');
+    const auto = await page.waitForFunction(() => window.used.length >= 2, null, { timeout: 40000 }).then(() => true, () => false);
+    await page.screenshot({ path: `${OUT}/25-auto-skill.png` });
+    const used = await page.evaluate(() => window.used);
+    check('자동사냥이 무공을 쓰고 사이사이 기본 공격을 한다', auto && used[1][2] - used[0][2] > 2, JSON.stringify(used));
+
+    // 망가진 기록과 옛 기록
+    const boot = async (text) => {
+      await page.goto('about:blank');
+      const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      await context.addInitScript((t) => { if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('chosun-rpg-save', t); } }, text);
+      const other = await context.newPage();
+      other.on('pageerror', (e) => errors.push(String(e)));
+      await other.goto(PROD_URL);
+      await other.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 20000 });
+      const out = await progress(other);
+      await context.close();
+      return out;
+    };
+    const old = await boot('{"level":4,"exp":3,"gold":88}');
+    check('버전이 없는 옛 기록도 이어서 불러온다', old.level === 4 && old.gold === 88);
+    check('망가진 기록이면 새로 시작한다', (await boot('{"level":')).level === 1);
+  }
+  if (part === 'touch') {
+    // --- 태블릿과 휴대폰 크기에서 손가락으로 메뉴를 조작한다(실제 기기가 아닌 브라우저 흉내) ---
+    for (const [name, viewport, deviceScaleFactor] of [['휴대폰', { width: 844, height: 390 }, 2], ['태블릿', { width: 1152, height: 720 }, 2]]) {
+      const page = await open(PROD_URL, { viewport, deviceScaleFactor, hasTouch: true, isMobile: true });
+      const id = (n) => page.locator(`#menu [data-id="${n}"]`);
+      const tap = (n) => id(n).tap({ timeout: 5000 });
+      const fit = await page.evaluate(() => {
+        const k = document.querySelector('canvas').getBoundingClientRect().height / (window.__game.scale.height / window.__game.scene.getScene('UI').cameras.main.zoom);
+        return { k, gw: innerWidth / k, gh: innerHeight / k };
+      });
+      const tapGame = (x, y) => page.touchscreen.tap(x * fit.k, y * fit.k);
+      await calm(page);
+      await tapGame(fit.gw - 348, 44);
+      await page.waitForTimeout(250);
+      check(`${name}: 무공, 가방, 상점 단추 가운데 가방이 눌린다`, await page.locator('#menu').isVisible());
+      await tap('bag-book');
+      await tap('item-book_heavyShot');
+      await tap('use');
+      await tap('tab-skill');
+      await tap('skill-heavyShot');
+      await tap('equip-1');
+      check(`${name}: 메뉴를 눌러도 뒤에 가려진 단추는 눌리지 않는다`, (await state(page)).serial === 0);
+      const sizes = await page.evaluate(() => [...document.querySelectorAll('#menu button')].map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+      check(`${name}: 모든 단추가 40px 이상이다`, Math.min(...sizes) >= 39.9, `가장 작은 단추 ${Math.min(...sizes).toFixed(0)}px`);
+      const box = await page.locator('#menu').boundingBox();
+      check(`${name}: 창이 화면 안에 들어오고 왼쪽 전투 화면을 남긴다`, box.x > viewport.width * 0.3 && box.x + box.width <= viewport.width + 1 && box.height <= viewport.height + 1, `가로 ${(box.width / viewport.width * 100) | 0}%`);
+      await page.screenshot({ path: `${OUT}/${name === '휴대폰' ? 30 : 31}-touch-skill.png` });
+      for (const tab of ['shop', 'character', 'bag']) {
+        await tap(`tab-${tab}`);
+        await page.screenshot({ path: `${OUT}/${name === '휴대폰' ? 30 : 31}-touch-${tab}.png` });
+      }
+      check(`${name}: 가로로 넘치는 부분이 없다`, await page.evaluate(() => [...document.querySelectorAll('#menu, #menu .list, #menu .info')].every((e) => e.scrollWidth <= e.clientWidth + 1)));
+      await tapGame(200, 500);
+      await page.waitForTimeout(150);
+      check(`${name}: 게임 화면을 누르면 닫힌다`, !(await page.locator('#menu').isVisible()));
+      await tapGame(fit.gw - 240, fit.gh - 204);
+      await page.waitForTimeout(150);
+      check(`${name}: 무공 단추를 누르면 나간다`, await page.evaluate(() => window.__game.scene.getScene('Game').world.player.skills.states.heavyShot.cooldownLeft > 3));
+      await tapGame(fit.gw - 334, fit.gh - 160);
+      await page.waitForTimeout(200);
+      check(`${name}: 빈 칸을 누르면 무공 창이 열린다`, await id('tab-skill').isVisible());
+      await page.context().close();
+    }
+  }
   if (part === 'art') {
     const size = { viewport: { width: 1280, height: 720 } };
     const inspect = (page) => page.evaluate(() => {
@@ -385,11 +574,11 @@ try {
     await page.mouse.click(712, 674);
     await page.waitForTimeout(250);
     const isOpen = (name) => page.evaluate((n) => window.__game.scene.getScene('UI')[n].isOpen, name);
-    check('캐릭터 창이 열린다', await isOpen('character'));
+    check('캐릭터 창이 열린다', await isOpen('menu'));
     await page.screenshot({ path: `${OUT}/08-character-panel.png` });
     await page.mouse.click(20, 360);
     await page.waitForTimeout(150);
-    check('바깥을 누르면 창이 닫힌다', !(await isOpen('character')));
+    check('바깥을 누르면 창이 닫힌다', !(await isOpen('menu')));
     await page.mouse.click(792, 674);
     await page.waitForTimeout(250);
     const mp = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.mp);

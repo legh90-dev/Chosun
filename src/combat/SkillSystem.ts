@@ -221,11 +221,12 @@ export class SkillSystem {
       case 'shot':
         return attacking && dist(player.pos, hunt.target!.pos) <= skill.range;
       case 'nova':
-        return this.around(atMastery(skill.effect.radius, player.skills.states[skill.skillId].mastery)).length >= AUTO_SKILL.areaTargets;
+        return this.around(atMastery(skill.effect.radius, player.skills.states[skill.skillId].mastery)).length >= AUTO_SKILL.areaTargets
+          || this.around(AUTO_SKILL.areaClose).length > 0;
       case 'buff':
         return attacking && !player.buffs.some((b) => b.id === skill.skillId);
       case 'shield':
-        return !player.shield && player.hp < player.maxHp * AUTO_SKILL.guardHp && enemyWithin(AUTO_SKILL.combatRange);
+        return !player.shield && enemyWithin(player.hp < player.maxHp * AUTO_SKILL.guardHp ? AUTO_SKILL.combatRange : AUTO_SKILL.guardClose);
       case 'dash':
         return !manualMove && enemyWithin(AUTO_SKILL.dashWithin);
       case 'heal':

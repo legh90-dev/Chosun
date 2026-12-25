@@ -364,13 +364,16 @@ describe('자동 무공', () => {
     expect(used(run(hunting(['insight', 'fullMoon'], []), 5))).toEqual([]);
   });
 
-  it('회복은 모자랄 때, 광역은 적이 둘 이상일 때, 이동은 적이 붙었을 때, 방어는 다쳤을 때 쓴다', () => {
+  it('회복은 모자랄 때, 광역은 적이 둘 이상이거나 바로 앞에 있을 때, 이동은 적이 붙었을 때, 방어는 다쳤거나 적이 다가왔을 때 쓴다', () => {
     const calm = hunting(['calmMind', 'fullMoon', 'skyStep']);
     expect(used(run(calm, 2))).toEqual([]);
     calm.player.hp = 30;
     expect(used(run(calm, 0.5))).toEqual(['calmMind']);
     expect(used(run(hunting(['fullMoon'], [['dokkaebi', 2, 0], ['dokkaebi', 0, 2]]), 0.5))).toEqual(['fullMoon']);
+    expect(used(run(hunting(['fullMoon'], [['dokkaebi', 2.8, 0]]), 0.5))).toEqual([]);
+    expect(used(run(hunting(['fullMoon'], [['dokkaebi', 1.5, 0]]), 0.5))).toEqual(['fullMoon']);
     expect(used(run(hunting(['skyStep'], [['dokkaebi', 1, 0]]), 0.5))).toEqual(['skyStep']);
+    expect(used(run(hunting(['waterGuard'], [['dokkaebi', 2, 0]]), 0.5))).toEqual(['waterGuard']);
     const guard = hunting(['waterGuard']);
     expect(used(run(guard, 0.5))).toEqual([]);
     guard.player.hp = 60;

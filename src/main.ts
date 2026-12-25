@@ -13,6 +13,8 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.EXPAND,
     width: BASE_WIDTH * viewport.scale,
     height: BASE_HEIGHT * viewport.scale,
+    // 전체화면에서도 HTML로 만든 메뉴가 함께 보이게 한다.
+    fullscreenTarget: 'game',
   },
   input: { activePointers: 4 },
   render: {

@@ -1,0 +1,82 @@
+/* 옻칠한 나무와 금테. 그림 파일 없이 색과 선으로만 그린다. */
+#menu {
+  position: absolute; right: 0; top: 0; z-index: 4; box-sizing: border-box; display: none; flex-direction: column;
+  transform-origin: top right; color: #f0e4ca; font: 600 17px/1.45 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  background: linear-gradient(#2b1d15, #1b120d); border-left: 3px double #b98d4b; box-shadow: -10px 0 26px rgba(0, 0, 0, .5);
+  animation: menu-in .16s ease-out;
+}
+#menu.open { display: flex; }
+@keyframes menu-in { from { opacity: 0; margin-right: -40px; } }
+@media (prefers-reduced-motion: reduce) { #menu { animation: none; } }
+#menu * { box-sizing: border-box; min-width: 0; }
+#menu button {
+  font: inherit; color: inherit; border: 1px solid #6d5130; background: #3a281b; border-radius: 4px; min-height: 50px; padding: 6px 12px; cursor: pointer;
+  touch-action: manipulation;
+}
+#menu button:active { filter: brightness(1.3); }
+#menu button:focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
+#menu button[disabled] { opacity: .45; cursor: default; }
+#menu button.main { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
+#menu header { display: flex; gap: 4px; padding: 8px 8px 0; border-bottom: 2px solid #b98d4b; background: #23160f; }
+#menu header button { flex: 1; min-height: 54px; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; border-color: transparent; color: #b7a386; font-size: 19px; }
+#menu header button.on { background: #7b2724; border-color: #b98d4b; color: #ffe9b8; }
+#menu header button.close { flex: 0 0 56px; font-size: 24px; color: #f3d9a0; }
+#menu .purse { display: flex; justify-content: space-between; align-items: center; padding: 7px 16px; color: #cdb991; background: #20140e; }
+#menu .purse b { color: #ffd97c; font-size: 19px; }
+#menu .tabs { display: flex; gap: 6px; padding: 8px 12px 0; }
+#menu .tabs button { flex: 1; padding: 4px; color: #c2ae8d; }
+#menu .tabs button.on { background: #5d4024; color: #ffe9b8; border-color: #d9ad63; }
+#menu .body { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px; }
+#menu .list { flex: 1 1 52%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #7d5d35 transparent; }
+#menu .info {
+  flex: 1 1 48%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 12px; background: #150d09; border: 1px solid #5c4327; border-radius: 4px;
+  display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: #7d5d35 transparent;
+}
+#menu .info h3, #menu .list h3 { margin: 0; font-size: 20px; line-height: 1.3; }
+#menu .list h3 { font-size: 16px; color: #d9b878; margin: 12px 0 6px; font-weight: 600; }
+#menu .list h3:first-child { margin-top: 0; }
+#menu p { margin: 0; }
+#menu .dim { color: #a8967a; font-size: 15px; }
+#menu .warn { color: #ff9c86; font-size: 15px; }
+#menu .up { color: #8fe39a; }
+#menu .down { color: #ff9c86; }
+/* 내용이 길어 스크롤해도 단추는 늘 아래에 보인다 */
+#menu .actions { position: sticky; bottom: -12px; margin: auto -12px -12px; padding: 10px 12px 12px; background: #150d09; display: flex; flex-direction: column; gap: 8px; }
+#menu .row { display: flex; gap: 8px; align-items: center; }
+#menu .row > button { flex: 1; }
+#menu .line { display: flex; justify-content: space-between; gap: 8px; }
+#menu .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+#menu button.cell {
+  position: relative; aspect-ratio: 1; padding: 0; min-height: 0; background: #150d09; border: 2px solid var(--grade, #4b3825); display: grid; place-items: center;
+}
+#menu button.cell.on { background: #59401f; box-shadow: 0 0 0 2px #ffdf94; }
+#menu .cell img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+#menu .cell i { position: absolute; right: 5px; bottom: 1px; font-style: normal; font-size: 15px; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+#menu .cell.empty img { opacity: .22; filter: grayscale(1); }
+#menu .void { aspect-ratio: 1; background: rgba(0, 0, 0, .22); border: 1px solid #38291b; border-radius: 4px; }
+#menu button.entry { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; margin-bottom: 6px; padding: 6px 10px; min-height: 64px; background: #2a1b12; }
+#menu button.entry.on { background: #59401f; border-color: #ffdf94; }
+#menu button.entry.off { color: #978670; }
+#menu button.entry.off img { opacity: .4; filter: grayscale(.8); }
+#menu .entry img { width: 48px; height: 48px; object-fit: contain; flex: none; }
+#menu .entry > span { flex: 1; line-height: 1.3; }
+#menu .entry small { display: block; font-size: 14px; color: #a8967a; }
+#menu .entry b { color: #ffd97c; white-space: nowrap; }
+#menu .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+#menu .slots button { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; font-size: 15px; background: #20140e; }
+#menu .slots img { width: 52px; height: 52px; }
+#menu .gauge { height: 12px; background: #0b0705; border: 1px solid #6d5130; border-radius: 6px; overflow: hidden; }
+#menu .gauge i { display: block; height: 100%; background: linear-gradient(90deg, #a8622a, #ffd97c); }
+#menu table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+#menu th { color: #a8967a; font-weight: 600; }
+#menu th, #menu td { padding: 4px 2px; text-align: right; border-bottom: 1px solid #33241a; }
+#menu th:first-child, #menu td:first-child { text-align: left; }
+#menu td:last-child { color: #ffe9b8; font-size: 17px; }
+#menu .dialog { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(8, 5, 3, .72); padding: 20px; }
+#menu .dialog > div { width: min(400px, 100%); padding: 20px; background: linear-gradient(#35241a, #20150f); border: 3px double #b98d4b; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+#menu .count { font-size: 24px; min-width: 64px; text-align: center; }
+#menu .note {
+  position: absolute; left: 50%; top: 66px; transform: translateX(-50%); z-index: 3; width: max-content; max-width: 94%; padding: 9px 18px; background: #100906; border: 1px solid #b98d4b;
+  border-radius: 20px; pointer-events: none; opacity: 0; transition: opacity .25s;
+}
+#menu .note.show { opacity: 1; }

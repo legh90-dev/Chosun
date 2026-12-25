@@ -50,6 +50,7 @@ export class ActionButton {
 
   setImage(key: UiKey, label: string): void {
     setImage(this.image, key);
+    // setImage는 원래 크기로 되돌리므로 눌린 크기는 update가 다시 맞춘다.
     if (this.label.text !== label) this.label.setText(label);
   }
 

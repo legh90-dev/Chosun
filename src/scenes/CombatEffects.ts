@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
 import type { EffectKey } from '../assets/manifest/effects';
 import { addImage, imageRef, imageScale, setImage } from '../assets/textures';
+import { SKILLS, type SkillId } from '../data/skills';
 import type { ProjectileKind } from '../combat/Projectile';
 import { settings } from '../systems/settings';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const ADD = Phaser.BlendModes.ADD;
 const FRONT = 9e5;
+
+const SKILL_TINT: Record<SkillId, number> = {
+  heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a,
+};
 
 interface FlashOptions {
   from?: number;
@@ -162,6 +167,37 @@ export class CombatEffects {
       this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.25, to: 1.5, duration: 650, depth: -1e6 + 25 }));
     }
     this.embers.explode(24, x, y - 40);
+  }
+
+  /** 무공을 쓴 자리. radius는 광역 무공의 반지름(칸) */
+  skill(id: SkillId, x: number, y: number, radius: number): void {
+    const ground = -1e6 + 25;
+    const tint = SKILL_TINT[id];
+    switch (SKILLS[id].skillType) {
+      case 'attack':
+        this.flash('shockRing', x, y, { from: 0.35, to: 1.1, duration: 360, depth: ground, tint });
+        break;
+      case 'area': {
+        // 충격 고리 그림의 가로 180px이 지름이다. 한 칸은 화면에서 가로로 약 136px 폭의 원이 된다.
+        const size = (radius * 136) / 180;
+        this.flash('shockRing', x, y, { from: 0.2, to: size, duration: 420, depth: ground, tint });
+        this.flash('shockRing', x, y, { from: 0.1, to: size * 0.7, duration: 520, depth: ground, tint });
+        this.flash('glow', x, y - 40, { from: 0.8, to: 4.5, duration: 380, tint });
+        break;
+      }
+      case 'move':
+        this.dust.explode(14, x, y);
+        this.flash('shockRing', x, y, { from: 0.2, to: 0.8, duration: 260, depth: ground, tint });
+        break;
+      default:
+        this.flash('pillar', x, y - 112, { from: 0.55, to: 0.8, duration: 700, depth: y + 1, tint });
+        this.flash('shockRing', x, y, { from: 0.25, to: 0.9, duration: 520, depth: ground, tint });
+        this.motes.explode(8, x, y - 40);
+    }
+  }
+
+  absorbed(x: number, y: number): void {
+    this.flash('hitBurst', x, y, { from: 0.4, to: 1, duration: 220, tint: SKILL_TINT.waterGuard });
   }
 
   /** 낙엽, 반딧불, 물비늘. waterSpots는 화면 좌표 목록 */

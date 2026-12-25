@@ -48,7 +48,7 @@ export class PerfMonitor {
       'position:fixed;left:8px;top:20%;z-index:5;padding:8px 10px;pointer-events:none;white-space:pre;border-radius:4px;' +
       'background:rgba(8,10,14,.82);color:#d9f7e4;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace';
     this.box.textContent = '측정 중...';
-    document.body.append(this.box);
+    document.getElementById('game')!.append(this.box);
     this.last = 0;
     this.total = { time: 0, frames: 0, min: Infinity };
     this.resetSum();

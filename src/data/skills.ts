@@ -142,10 +142,14 @@ export const AUTO_SKILL = {
   healMp: 0.25,
   /** 광역 무공을 쓰는 최소 적의 수 */
   areaTargets: 2,
+  /** 적이 하나뿐이어도 이만큼 가까우면 광역 무공을 쓴다 */
+  areaClose: 2.2,
   /** 적이 이 거리 안으로 들어오면 물러난다 */
   dashWithin: 1.7,
   /** 적이 이 거리 안에 있을 때만 버프와 방어 무공을 쓴다 */
   combatRange: 6.5,
   /** 방어 무공은 HP가 이 비율보다 낮을 때 쓴다 */
   guardHp: 0.9,
+  /** HP가 넉넉해도 적이 이만큼 다가오면 방어 무공을 미리 쓴다 */
+  guardClose: 2.5,
 };

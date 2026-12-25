@@ -15,6 +15,7 @@ type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space
 export class Controls {
   readonly touch: TouchState = { stick: { x: 0, y: 0 }, attack: false };
   private skillQueued = false;
+  private slotQueued: number | null = null;
   private readonly keys: Record<KeyName, Phaser.Input.Keyboard.Key> | null;
 
   constructor(scene: Phaser.Scene, onToggleAuto: () => void) {
@@ -26,11 +27,16 @@ export class Controls {
         }) as Record<KeyName, Phaser.Input.Keyboard.Key>)
       : null;
     for (const key of ['K', 'ONE']) kb?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && this.pressSkill());
+    ['TWO', 'THREE', 'FOUR'].forEach((key, i) => kb?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && this.pressSlot(i)));
     kb?.on('keydown-Q', (e: KeyboardEvent) => !e.repeat && onToggleAuto());
   }
 
   pressSkill(): void {
     this.skillQueued = true;
+  }
+
+  pressSlot(slot: number): void {
+    this.slotQueued = slot;
   }
 
   /** 이번 프레임의 조작을 읽는다. 스킬 입력은 한 번만 전달된다. */
@@ -45,7 +51,9 @@ export class Controls {
       attack = attack || k.space.isDown || k.j.isDown;
     }
     const skill = this.skillQueued;
+    const slot = this.slotQueued;
     this.skillQueued = false;
-    return { move: screenInputToGround8(input), attack, skill };
+    this.slotQueued = null;
+    return { move: screenInputToGround8(input), attack, skill, slot };
   }
 }

@@ -1,0 +1,36 @@
+import type Phaser from 'phaser';
+import type { UiKey } from '../assets/manifest/ui';
+import { imageRef } from '../assets/textures';
+import type { EquipSlot, ItemDef } from '../data/items';
+import type { SkillId } from '../data/skills';
+
+export const SKILL_ICON: Record<SkillId, UiKey> = {
+  heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
+  fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind',
+};
+export const SLOT_ICON: Record<EquipSlot, UiKey> = {
+  weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',
+};
+const ITEM_ICON: Record<string, UiKey> = {
+  hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',
+};
+export function itemIcon(def: ItemDef): UiKey {
+  if (def.type === 'equipment') return SLOT_ICON[def.slot];
+  return def.type === 'book' ? 'itBook' : ITEM_ICON[def.id];
+}
+
+const urls = new Map<UiKey, string>();
+/** 이미 불러온 텍스처에서 그림을 잘라 HTML 메뉴에서 쓸 주소로 만든다. 파일을 다시 받지 않는다. */
+export function iconUrl(scene: Phaser.Scene, key: UiKey): string {
+  let url = urls.get(key);
+  if (!url) {
+    const f = scene.textures.getFrame(...imageRef(scene, key));
+    const canvas = document.createElement('canvas');
+    canvas.width = f.realWidth;
+    canvas.height = f.realHeight;
+    canvas.getContext('2d')!.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+    url = canvas.toDataURL();
+    urls.set(key, url);
+  }
+  return url;
+}

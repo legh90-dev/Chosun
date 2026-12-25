@@ -5,6 +5,9 @@ const ui = (width: number, height: number, fn: ImageAsset['draw']): ImageAsset =
   width, height, draw: fn,
 });
 
+const skill = (color: string) => ui(84, 84, draw.disc(84, color));
+const item = (color: string) => ui(56, 56, draw.disc(56, color));
+
 export const UI_IMAGES = {
   uiStatus: ui(400, 116, draw.panel(400, 116)),
   uiPortrait: ui(104, 104, draw.disc(104, '#3f6296')),
@@ -21,5 +24,16 @@ export const UI_IMAGES = {
   uiPanel: ui(460, 400, draw.panel(460, 400)),
   uiButton: ui(260, 72, draw.panel(260, 72)),
   uiMapFrame: ui(208, 122, draw.panel(208, 122)),
+  uiMenuSkill: ui(68, 68, draw.disc(68, '#7c4a45')),
+  uiMenuBag: ui(68, 68, draw.disc(68, '#7a6240')),
+  uiMenuShop: ui(68, 68, draw.disc(68, '#45705f')),
+  // 무공
+  skHeavyShot: skill('#b3482c'), skVolley: skill('#b3842f'), skInsight: skill('#6450a4'), skWaterGuard: skill('#3581a8'),
+  skFullMoon: skill('#d9c88c'), skArhat: skill('#a3702c'), skSkyStep: skill('#478a76'), skCalmMind: skill('#5d8546'), skEmpty: skill('rgba(40,36,44,.7)'),
+  // 아이템
+  itWeapon: item('#a9743c'), itQuiver: item('#8a5a30'), itHelmet: item('#6f7a8c'), itArmor: item('#9a3a34'),
+  itGloves: item('#8f6236'), itShoes: item('#5d6f94'), itNecklace: item('#58b98a'), itRing: item('#e2ba6c'),
+  itBook: item('#33507e'), itHpPotion: item('#d13b33'), itMpPotion: item('#3a78d6'),
+  itHide: item('#b06f3c'), itSoulBead: item('#79b8f0'), itHorn: item('#d9c49a'), itStarIron: item('#5f6478'),
 } satisfies Record<string, ImageAsset>;
 export type UiKey = keyof typeof UI_IMAGES;
