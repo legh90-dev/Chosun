@@ -1,15 +1,17 @@
 import Phaser from 'phaser';
+import type { ImageKey } from '../assets/manifest';
 import { addImage } from '../assets/textures';
 import type { AutoHuntState } from '../combat/AutoHunt';
 import { expToNext } from '../data/player';
 import { PIERCING_SHOT } from '../data/skills';
 import type { Controls } from '../systems/Controls';
-import { RENDER_SCALE, viewSize } from '../systems/viewport';
+import { viewport, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton } from '../ui/ActionButton';
 import { CharacterPanel } from '../ui/CharacterPanel';
 import { DeathOverlay } from '../ui/DeathOverlay';
 import { MiniMap } from '../ui/MiniMap';
+import { PerfMonitor } from '../ui/PerfMonitor';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { StatBar } from '../ui/StatBar';
 import { COLORS, FONT } from '../ui/theme';
@@ -29,7 +31,7 @@ const HUNT_LABEL: Record<AutoHuntState, string> = {
 export class UIScene extends Phaser.Scene {
   private world!: World;
   private controls!: Controls;
-  private vignette!: Phaser.GameObjects.Image;
+  private vignette!: Phaser.GameObjects.Image[];
   private hp!: StatBar;
   private mp!: StatBar;
   private exp!: StatBar;
@@ -47,6 +49,7 @@ export class UIScene extends Phaser.Scene {
   private menuButtons!: ActionButton[];
   private character!: CharacterPanel;
   private settings!: SettingsPanel;
+  private monitor!: PerfMonitor;
   private death!: DeathOverlay;
 
   constructor() {
@@ -59,11 +62,11 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setOrigin(0).setZoom(RENDER_SCALE);
+    this.cameras.main.setOrigin(0).setZoom(viewport.scale);
     const touch = this.sys.game.device.input.touch;
     const { player } = this.world;
 
-    this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0);
+    this.vignette = (['vignetteTop', 'vignetteBottom', 'vignetteLeft', 'vignetteRight'] satisfies ImageKey[]).map((k) => addImage(this, k).setOrigin(0));
     addImage(this, 'uiStatus', 214, 70);
     addImage(this, 'uiPortrait', 68, 68);
     this.hp = new StatBar(this, 130, 24, 268, 24, COLORS.hp, 'HP');
@@ -83,8 +86,9 @@ export class UIScene extends Phaser.Scene {
     this.skillButton = new ActionButton(this, 'uiSkill', `${PIERCING_SHOT.name} MP${PIERCING_SHOT.mpCost}`, () => this.controls.pressSkill());
     this.autoButton = new ActionButton(this, 'uiAutoOff', HUNT_LABEL.off, () => this.world.toggleAutoHunt());
 
+    this.monitor = new PerfMonitor(this.game, this.world);
     this.character = new CharacterPanel(this, player);
-    this.settings = new SettingsPanel(this, this.world, (open) => {
+    this.settings = new SettingsPanel(this, this.world, this.monitor, (open) => {
       this.releaseAll();
       (this.scene.get('Game') as GameScene).paused = open;
     });
@@ -96,7 +100,7 @@ export class UIScene extends Phaser.Scene {
       this.menuButtons.push(new ActionButton(this, 'uiMenuFullscreen', '전체화면'));
       // 브라우저는 손을 떼는 순간에만 전체화면 전환을 허용한다.
       this.input.on('pointerup', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-        if ((over[0] as Phaser.GameObjects.Image | undefined)?.texture?.key === 'uiMenuFullscreen') this.scale.toggleFullscreen();
+        if ((over[0] as Phaser.GameObjects.Image | undefined)?.name === 'uiMenuFullscreen') this.scale.toggleFullscreen();
       });
       this.scale.on(Phaser.Scale.Events.FULLSCREEN_FAILED, () => this.toast('이 화면에서는 전체화면을 쓸 수 없습니다', '#c9d6e8'), this);
     }
@@ -107,6 +111,7 @@ export class UIScene extends Phaser.Scene {
 
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.input.keyboard?.on('keydown-BACKTICK', () => this.monitor.toggle());
     this.game.events.on(Phaser.Core.Events.BLUR, this.releaseAll, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -119,7 +124,8 @@ export class UIScene extends Phaser.Scene {
     return this.add
       .text(x, y, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: size * 2, color })
       .setStroke('#120d0c', 8)
-      .setScale(0.5);
+      .setScale(0.5)
+      .setDepth(1);
   }
 
   update(): void {
@@ -162,7 +168,12 @@ export class UIScene extends Phaser.Scene {
     const { width, height } = viewSize(this);
     const cx = width / 2;
     const barY = height - 44;
-    this.vignette.setDisplaySize(width, height);
+    const [edgeX, edgeY] = [width * 0.1875, height * 0.1875];
+    const [top, bottom, left, right] = this.vignette;
+    top.setDisplaySize(width, edgeY);
+    bottom.setPosition(0, height - edgeY).setDisplaySize(width, edgeY);
+    left.setPosition(0, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
+    right.setPosition(width - edgeX, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
     this.miniMap.setPosition(width - 116, 72);
     this.bar.setPosition(cx, barY);
     this.coin.setPosition(cx - 244, barY);

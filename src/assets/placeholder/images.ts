@@ -305,6 +305,10 @@ const rail = (c: Ctx) => {
 };
 
 export const draw = {
+  white: (c: Ctx) => {
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 4, 4);
+  },
   tuft, building, rail, softGlow, spark, ring, burst, pillar, leaf, panel, disc,
   grass0: grass(1, '#5f8140', false),
   grass1: grass(2, '#5b7c3e', false),

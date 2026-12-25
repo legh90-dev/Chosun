@@ -52,7 +52,8 @@ src/
   ui/          막대, 조이스틱, 버튼, 미니맵, 캐릭터·설정 창, 사망 화면
   data/        주인공·몬스터·스킬 수치, 숲 맵
   assets/      그래픽 목록(manifest/), 시트 규격(sheetLayout), 임시 그래픽(placeholder/)
-public/assets/ 게임에 쓰는 이미지
+art/           원본 그림
+public/assets/ 원본을 묶어 만든 아틀라스(직접 고치지 않는다)
 tools/art/     그 이미지를 그리는 도구. 게임 빌드에는 들어가지 않는다
 ```
 
@@ -62,22 +63,23 @@ tools/art/     그 이미지를 그리는 도구. 게임 빌드에는 들어가�
 
 ## 이미지
 
-`public/assets/`의 이미지는 모두 이 저장소의 `tools/art/`가 캔버스에 직접 그린 2D 그림이다. 외부 리소스는 쓰지 않았다.
+원본 그림은 `art/`에 있고 모두 `tools/art/`가 캔버스에 직접 그린 2D 그림이다. 외부 리소스는 쓰지 않았다.
+게임은 원본이 아니라, 투명한 여백을 잘라 묶은 아틀라스(`public/assets/`)를 불러온다. 위치표는 `src/assets/atlas.json`이다.
 
-이미지 목록은 종류별로 나뉘어 있어 따로 바꿀 수 있다.
-
-| 종류 | 목록 | 파일 |
-| --- | --- | --- |
-| 캐릭터, 장비 | `src/assets/manifest/characters.ts` | `public/assets/characters/` |
-| 몬스터 | `manifest/monsters.ts` | `monsters/` |
-| 배경 | `manifest/environment.ts` | `environment/` |
-| 이펙트 | `manifest/effects.ts` | `effects/` |
-| UI | `manifest/ui.ts` | `ui/` |
+| 종류 | 목록 | 원본 | 아틀라스 |
+| --- | --- | --- | --- |
+| 캐릭터, 장비 | `src/assets/manifest/characters.ts` | `art/characters/` | `archer.webp` |
+| 몬스터 | `manifest/monsters.ts` | `art/monsters/` | 종류마다 한 장 |
+| 배경, 이펙트, UI | `manifest/{environment,effects,ui}.ts` | `art/{environment,effects,ui}/` | `world.webp` |
+| 지면 | `manifest/environment.ts` | `art/environment/ground_*` | `ground/` (조각별 파일) |
 
 ### 교체
 
-같은 이름의 파일을 덮어쓰거나, 목록에서 해당 항목의 `url`을 바꾼다. 일반 이미지는 해상도가 달라도 목록에 적힌 크기로 표시된다.
-파일이 없거나, 읽지 못하거나, 시트의 칸 수가 맞지 않으면 임시 그래픽이 대신 표시되고 게임은 계속 실행된다.
+1. `art/`에서 같은 이름의 파일을 덮어쓴다. 일반 이미지는 해상도가 달라도 목록에 적힌 크기로 표시된다.
+2. `node tools/art/pack.mjs`로 다시 묶는다.
+
+묶지 않고 시험해 보려면 목록의 해당 항목에 `url`을 적는다. 그 파일을 따로 불러와 아틀라스보다 우선한다.
+파일이 없거나 읽지 못하면 임시 그래픽이 대신 표시되고 게임은 계속 실행된다.
 
 ### 캐릭터 시트 규격
 
@@ -91,6 +93,14 @@ tools/art/     그 이미지를 그리는 도구. 게임 빌드에는 들어가�
 ```bash
 node tools/art/build.mjs              # 전체
 node tools/art/build.mjs archer props # 일부만
+node tools/art/pack.mjs               # 그린 뒤에는 반드시 다시 묶는다
 ```
 
 `src/data/forestMap.ts`의 지형을 바꿨다면 `ground`를 다시 그려야 배경과 충돌이 맞는다.
+
+## 성능
+
+- 설정의 성능 탭이나 키보드 `` ` ``로 성능 모니터를 켠다(개발자용).
+- 화질이 자동이면 시작 직후 프레임을 재서 50fps에 못 미칠 때만 캔버스 해상도를 단계적으로 낮춘다. 낮춰도 나아지지 않으면 되돌린다(`src/systems/viewport.ts`).
+- 새 그림은 `addImage`, `addRect`, `setImage`로 만든다. 아틀라스를 함께 써야 그리기 호출이 늘지 않는다. 매 프레임 갱신되는 화면에 `Graphics`를 쓰지 않는다.
+- 안드로이드에서 Phaser는 텍스처를 한 장씩만 쓰는 방식으로 그린다. 텍스처를 번갈아 쓰면 그때마다 그리기 호출이 하나씩 늘어난다.

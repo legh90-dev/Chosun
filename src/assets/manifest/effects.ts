@@ -1,28 +1,32 @@
 import { draw } from '../placeholder/images';
 import type { ImageAsset } from './types';
 
-const fx = (name: string, width: number, height: number, fn: ImageAsset['draw']): ImageAsset => ({
-  url: `assets/effects/${name}.webp`, width, height, draw: fn,
+const fx = (width: number, height: number, fn: ImageAsset['draw']): ImageAsset => ({
+  width, height, draw: fn,
 });
 
 export const EFFECTS = {
-  arrow: fx('arrow', 96, 20, draw.arrow),
-  piercingArrow: fx('piercingArrow', 190, 56, draw.piercingArrow),
-  ghostFire: fx('ghostFire', 60, 60, draw.ghostFire),
-  coin: fx('coin', 24, 24, draw.coin),
-  expOrb: fx('expOrb', 30, 30, draw.expOrb),
-  actorShadow: fx('actorShadow', 64, 32, draw.actorShadow),
-  playerRing: fx('playerRing', 84, 42, draw.ring),
-  glow: fx('glow', 64, 64, draw.softGlow),
-  spark: fx('spark', 40, 10, draw.spark),
-  hitBurst: fx('hitBurst', 96, 96, draw.burst),
-  critBurst: fx('critBurst', 150, 150, draw.burst),
-  smoke: fx('smoke', 64, 64, draw.softGlow),
-  shockRing: fx('shockRing', 180, 90, draw.ring),
-  pillar: fx('pillar', 120, 260, draw.pillar),
-  crack: fx('crack', 170, 86, draw.ring),
-  leaf: fx('leaf', 16, 12, draw.leaf),
-  glint: fx('glint', 48, 12, draw.spark),
-  vignette: { width: 512, height: 288, url: 'assets/effects/vignette.webp', draw: () => undefined },
+  arrow: fx(96, 20, draw.arrow),
+  piercingArrow: fx(190, 56, draw.piercingArrow),
+  ghostFire: fx(60, 60, draw.ghostFire),
+  coin: fx(24, 24, draw.coin),
+  expOrb: fx(30, 30, draw.expOrb),
+  actorShadow: fx(64, 32, draw.actorShadow),
+  playerRing: fx(84, 42, draw.ring),
+  glow: fx(64, 64, draw.softGlow),
+  spark: fx(40, 10, draw.spark),
+  hitBurst: fx(96, 96, draw.burst),
+  critBurst: fx(150, 150, draw.burst),
+  smoke: fx(64, 64, draw.softGlow),
+  shockRing: fx(180, 90, draw.ring),
+  pillar: fx(120, 260, draw.pillar),
+  crack: fx(170, 86, draw.ring),
+  leaf: fx(16, 12, draw.leaf),
+  glint: fx(48, 12, draw.spark),
+  // 화면 가장자리를 어둡게 하는 네 띠
+  vignetteTop: fx(256, 27, () => undefined), vignetteBottom: fx(256, 27, () => undefined),
+  vignetteLeft: fx(48, 90, () => undefined), vignetteRight: fx(48, 90, () => undefined),
+  /** 색을 입혀 막대와 점으로 쓰는 흰색 조각 */
+  white: fx(4, 4, draw.white), dot: fx(24, 24, draw.disc(24, '#fff')),
 } satisfies Record<string, ImageAsset>;
 export type EffectKey = keyof typeof EFFECTS;

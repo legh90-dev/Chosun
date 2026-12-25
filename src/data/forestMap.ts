@@ -42,7 +42,7 @@ export interface GameMap {
 
 const SIZE = 44;
 const SEED = 1920;
-const START: Vec2 = { x: 22.5, y: 20.5 };
+export const START: Vec2 = { x: 22.5, y: 20.5 };
 
 /** 한 타일을 차지하는 물체의 충돌 반지름 */
 const PROP_RADIUS = {

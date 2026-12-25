@@ -1,20 +1,20 @@
 import Phaser from 'phaser';
-import { addImage, imageScale } from '../assets/textures';
+import { addImage, setImage } from '../assets/textures';
 import type { ImageKey } from '../assets/manifest';
 import { ActorView } from '../characters/ActorView';
 import type { Projectile } from '../combat/Projectile';
 import { createForestMap } from '../data/forestMap';
-import { MONSTERS, type MonsterType } from '../data/monsters';
+import type { MonsterType } from '../data/monsters';
 import type { Monster } from '../monsters/Monster';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
+import { loadTimes } from '../systems/perf';
 import { settings } from '../systems/settings';
-import { RENDER_SCALE } from '../systems/viewport';
+import { autoQuality, viewport } from '../systems/viewport';
 import { World, type WorldEvent } from '../systems/World';
-import { FONT } from '../ui/theme';
 import { CombatEffects } from './CombatEffects';
-import { FloatingText, createNumberFonts } from './FloatingText';
+import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import { ForestView } from './ForestView';
 import type { UIScene, UISceneData } from './UIScene';
 
@@ -24,7 +24,6 @@ const SHOT_HEIGHT = 52;
 const CAMERA_FOLLOW_RATE = 7.5;
 
 const SOUL_TINT: Record<MonsterType, number> = { dhole: 0xffb47a, wraith: 0x8cc8ff, dokkaebi: 0x8ff0d0 };
-const nameKey = (type: MonsterType): string => `name-${type}`;
 
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
 export class GameScene extends Phaser.Scene {
@@ -40,6 +39,7 @@ export class GameScene extends Phaser.Scene {
   private waterSpots: { x: number; y: number }[] = [];
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
+  private readonly shots: Projectile[] = [];
   private readonly spareImages: Phaser.GameObjects.Image[] = [];
   private readonly monsterViews = new Map<Monster, ActorView>();
   private readonly shotViews = new Map<Projectile, Phaser.GameObjects.Image>();
@@ -50,8 +50,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    createNumberFonts(this);
-    this.createNameplates();
+    createGlyphs(this);
     this.world = new World(createForestMap());
     this.controls = new Controls(this, () => this.world.toggleAutoHunt());
     this.forest = new ForestView(this, this.world.map);
@@ -66,14 +65,16 @@ export class GameScene extends Phaser.Scene {
     });
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
-    this.cameras.main.setBackgroundColor('#090f0d').setZoom(RENDER_SCALE);
+    this.cameras.main.setZoom(viewport.scale);
     this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
 
     const data: UISceneData = { world: this.world, controls: this.controls };
     this.scene.launch('UI', data);
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
 
   update(_time: number, deltaMs: number): void {
+    autoQuality.update(this.game, this.game.loop.rawDelta);
     const intent = this.controls.read();
     if (this.paused) return;
     this.world.update(deltaMs / 1000, intent);
@@ -137,33 +138,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private shake(duration: number, intensity: number): void {
-    if (settings.shake) this.cameras.main.shake(duration, intensity);
+  get activeEffects(): number {
+    return this.effects.activeCount;
   }
 
-  /** 이름표는 종류마다 한 번만 그려 같은 텍스처를 함께 쓴다. */
-  private createNameplates(): void {
-    for (const type of Object.keys(MONSTERS) as MonsterType[]) {
-      const tex = this.textures.createCanvas(nameKey(type), 160, 44)!;
-      const c = tex.getContext();
-      c.font = `bold 28px ${FONT}`;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.lineJoin = 'round';
-      c.lineWidth = 7;
-      c.strokeStyle = '#120d0c';
-      c.strokeText(MONSTERS[type].name, 80, 22);
-      c.fillStyle = '#ffd9c4';
-      c.fillText(MONSTERS[type].name, 80, 22);
-      tex.refresh();
-    }
+  private shake(duration: number, intensity: number): void {
+    if (settings.shake) this.cameras.main.shake(duration, intensity);
   }
 
   private syncMonsters(): void {
     const view = this.cameras.main.worldView;
     syncViews(
       this.world.monsters, this.monsterViews,
-      (m) => new ActorView(this, m, m.type, { nameplate: nameKey(m.type) }),
+      (m) => new ActorView(this, m, m.type, { nameplate: nameFrame(m.type) }),
       (v, m) => {
         if (v.update(view) !== 'strike' || m.type !== 'dokkaebi') return;
         const at = toScreen({ x: m.pos.x + m.facing.x * 0.9, y: m.pos.y + m.facing.y * 0.9 });
@@ -175,8 +162,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private syncShots(): void {
+    const { shots } = this;
+    shots.length = 0;
+    shots.push(...this.world.playerShots, ...this.world.monsterShots);
     syncViews(
-      [...this.world.playerShots, ...this.world.monsterShots], this.shotViews,
+      shots, this.shotViews,
       (shot) => {
         const img = this.takeImage(shot.kind);
         const d = toScreen(shot.dir);
@@ -210,7 +200,7 @@ export class GameScene extends Phaser.Scene {
   /** 화살과 드롭처럼 자주 생겼다 사라지는 그림은 새로 만들지 않고 돌려 쓴다. */
   private takeImage(key: ImageKey): Phaser.GameObjects.Image {
     const img = this.spareImages.pop() ?? addImage(this, key);
-    return img.setTexture(key).setScale(imageScale(this, key)).setRotation(0).setVisible(true);
+    return setImage(img, key).setRotation(0).setVisible(true);
   }
 
   private returnImage(img: Phaser.GameObjects.Image): void {
@@ -226,9 +216,8 @@ function syncViews<M, V>(
   update: (view: V, model: M) => void,
   remove: (view: V) => void,
 ): void {
-  const present = new Set(models);
   for (const [model, view] of views) {
-    if (present.has(model)) continue;
+    if (models.includes(model)) continue;
     remove(view);
     views.delete(model);
   }

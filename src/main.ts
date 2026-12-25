@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
-import { BASE_HEIGHT, BASE_WIDTH, RENDER_SCALE } from './systems/viewport';
+import { BASE_HEIGHT, BASE_WIDTH, viewport } from './systems/viewport';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -11,11 +11,18 @@ const game = new Phaser.Game({
   scale: {
     // 1280x720을 항상 보장하고, 화면 비율이 다르면 시야를 넓혀 빈 여백 없이 채운다.
     mode: Phaser.Scale.EXPAND,
-    width: BASE_WIDTH * RENDER_SCALE,
-    height: BASE_HEIGHT * RENDER_SCALE,
+    width: BASE_WIDTH * viewport.scale,
+    height: BASE_HEIGHT * viewport.scale,
   },
   input: { activePointers: 4 },
-  render: { antialias: true, powerPreference: 'high-performance' },
+  render: {
+    antialias: true,
+    // 그림의 가장자리는 투명도로 이미 부드러우므로, 화소를 네 번씩 칠하는 다중 샘플링은 끈다.
+    antialiasGL: false,
+    // 그림을 아틀라스로 묶었으므로 모든 기기에서 텍스처를 한 장씩 쓰는 가벼운 방식으로 그린다.
+    defaultPipeline: 'MobilePipeline',
+    powerPreference: 'high-performance',
+  },
   scene: [BootScene, GameScene, UIScene],
 });
 

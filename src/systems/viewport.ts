@@ -1,19 +1,96 @@
 import type Phaser from 'phaser';
 
-/** UI와 시야의 기준 크기. 실제 캔버스는 여기에 RENDER_SCALE을 곱한 크기다 */
+/** UI와 시야의 기준 크기. 실제 캔버스는 여기에 viewport.scale을 곱한 크기다 */
 export const BASE_WIDTH = 1280;
 export const BASE_HEIGHT = 720;
 
-/** 고해상도 화면에서만 캔버스를 키워 선명하게 그린다. 저사양 기기는 1배를 유지한다. */
-export const RENDER_SCALE = ((): number => {
-  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
-  if (memory <= 3) return 1;
-  const pixels = Math.min(window.innerWidth, window.innerHeight) * window.devicePixelRatio;
-  return Math.min(1.5, Math.max(1, Math.round((pixels / BASE_HEIGHT) * 20) / 20));
-})();
+export type Quality = 'auto' | 'high' | 'medium' | 'low';
+export const QUALITIES: readonly Quality[] = ['auto', 'high', 'medium', 'low'];
+/** 화질별 캔버스 배율의 상한 */
+const MAX_SCALE = { high: 1.5, medium: 1.15, low: 0.85 };
+/** 자동 화질에서 프레임이 모자랄 때 차례로 낮추는 배율 */
+const AUTO_STEPS = [1.25, 1, 0.85];
+
+const touchDevice = navigator.maxTouchPoints > 0;
+/** 화면의 실제 화소 수에 맞는 배율. 이보다 크게 그려도 더 선명해지지 않는다 */
+const nativeScale = (): number => (Math.min(window.innerWidth, window.innerHeight) * window.devicePixelRatio) / BASE_HEIGHT;
+const fit = (max: number): number => Math.max(0.7, Math.min(max, Math.round(nativeScale() * 20) / 20));
+
+export const viewport = {
+  quality: 'auto' as Quality,
+  /** 기준 크기 대비 캔버스 배율. 카메라 확대율과 같다 */
+  scale: fit(touchDevice ? AUTO_STEPS[0] : MAX_SCALE.high),
+};
 
 /** 기준 단위로 본 화면 크기 */
 export const viewSize = (scene: Phaser.Scene): { width: number; height: number } => ({
-  width: scene.scale.width / RENDER_SCALE,
-  height: scene.scale.height / RENDER_SCALE,
+  width: scene.scale.width / viewport.scale,
+  height: scene.scale.height / viewport.scale,
 });
+
+/** 캔버스 해상도를 바꾼다. 보이는 범위와 UI 크기는 그대로다. */
+function applyScale(game: Phaser.Game, scale: number): void {
+  if (Math.abs(scale - viewport.scale) < 0.01) return;
+  viewport.scale = scale;
+  // EXPAND 방식은 설정값을 기준으로 캔버스 크기를 다시 계산한다.
+  const config = game.config as { width: number | string; height: number | string };
+  config.width = BASE_WIDTH * scale;
+  config.height = BASE_HEIGHT * scale;
+  for (const scene of game.scene.getScenes(true)) scene.cameras.main.setZoom(scale);
+  game.scale.refresh();
+}
+
+/** 자동 화질: 시작 직후부터 프레임을 재서, 모자라고 효과가 있을 때만 해상도를 낮춘다. */
+class AutoQuality {
+  private time = 0;
+  private frames = 0;
+  private warmUp = 1000;
+  private before: { fps: number; scale: number } | null = null;
+  private done = false;
+
+  reset(): void {
+    this.time = 0;
+    this.frames = 0;
+    this.warmUp = 1000;
+    this.before = null;
+    this.done = false;
+  }
+
+  update(game: Phaser.Game, frameMs: number): void {
+    // 화면을 가렸다 돌아온 긴 공백은 세지 않는다.
+    if (this.done || viewport.quality !== 'auto' || frameMs > 500) return;
+    if (this.warmUp > 0) {
+      this.warmUp -= frameMs;
+      return;
+    }
+    this.time += frameMs;
+    this.frames++;
+    if (this.time < 2000) return;
+    const fps = (this.frames * 1000) / this.time;
+    this.time = 0;
+    this.frames = 0;
+    if (this.before && fps < this.before.fps * 1.08) {
+      // 해상도가 원인이 아니면 화질만 나빠지므로 되돌린다.
+      applyScale(game, this.before.scale);
+      this.done = true;
+      return;
+    }
+    this.before = null;
+    if (fps >= 50) return;
+    const next = AUTO_STEPS.find((s) => s < viewport.scale - 0.01);
+    if (!next) {
+      this.done = true;
+      return;
+    }
+    this.before = { fps, scale: viewport.scale };
+    this.warmUp = 500;
+    applyScale(game, next);
+  }
+}
+export const autoQuality = new AutoQuality();
+
+export function setQuality(game: Phaser.Game, quality: Quality): void {
+  viewport.quality = quality;
+  autoQuality.reset();
+  applyScale(game, fit(quality === 'auto' ? AUTO_STEPS[0] : MAX_SCALE[quality]));
+}

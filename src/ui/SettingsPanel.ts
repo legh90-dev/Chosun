@@ -3,6 +3,8 @@ import { addImage } from '../assets/textures';
 import { HUNTING_RADII } from '../data/autoHunt';
 import { settings, type SettingKey } from '../systems/settings';
 import type { World } from '../systems/World';
+import { QUALITIES, setQuality, viewport, type Quality } from '../systems/viewport';
+import type { PerfMonitor } from './PerfMonitor';
 import { Panel } from './Panel';
 
 interface Row {
@@ -13,9 +15,11 @@ interface Row {
   next: () => void;
 }
 
-/** 자동사냥과 화면 설정. 줄을 누를 때마다 다음 값으로 바뀐다. */
+const QUALITY_LABEL: Record<Quality, string> = { auto: '자동', high: '높음', medium: '보통', low: '낮음' };
+
+/** 자동사냥, 화면, 성능 설정. 줄을 누를 때마다 다음 값으로 바뀐다. */
 export class SettingsPanel extends Panel {
-  constructor(scene: Phaser.Scene, world: World, onToggle: (open: boolean) => void) {
+  constructor(scene: Phaser.Scene, world: World, monitor: PerfMonitor, onToggle: (open: boolean) => void) {
     super(scene, '설정 (일시정지)', onToggle);
     const { config } = world.autoHunt;
     const { player } = world;
@@ -36,12 +40,19 @@ export class SettingsPanel extends Panel {
         toggle('직접 이동할 때 자동 공격', () => player.autoAttack, (v) => (player.autoAttack = v)),
       ]],
       ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 반딧불)')]],
+      ['성능', [
+        {
+          label: '화질', active: () => true, value: () => QUALITY_LABEL[viewport.quality],
+          next: () => setQuality(scene.game, QUALITIES[(QUALITIES.indexOf(viewport.quality) + 1) % QUALITIES.length]),
+        },
+        toggle('성능 모니터 (개발자용)', () => monitor.shown, () => monitor.toggle()),
+      ]],
     ];
 
     const pages = tabs.map(([, rows]) => scene.add.container(0, 0, rows.flatMap((row, i) => this.createRow(row, -50 + i * 56))));
     const heads = tabs.map(([title], i) => {
-      const x = i === 0 ? -102 : 102;
-      const back = scene.add.rectangle(x, -108, 198, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
+      const x = (i - 1) * 136;
+      const back = scene.add.rectangle(x, -108, 132, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
       return { back, text: this.text(x, -108, title, 20, '#ffffff').setOrigin(0.5) };
     });
     const select = (index: number) => {

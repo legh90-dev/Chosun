@@ -1,13 +1,17 @@
 import type { CollisionMap } from './CollisionMap';
 import type { Vec2 } from './math';
 
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
 /** 주인공 위치를 기준으로 한 거리장. 몬스터가 나무와 개울을 돌아서 추격할 때 쓴다. */
 export class FlowField {
   private readonly cost: Float64Array;
+  private readonly queue: Int32Array;
   private targetTile = -1;
 
   constructor(private readonly map: CollisionMap) {
     this.cost = new Float64Array(map.width * map.height).fill(Infinity);
+    this.queue = new Int32Array(map.width * map.height);
   }
 
   /** 목표가 다른 타일로 옮겨졌을 때만 다시 계산한다. */
@@ -18,17 +22,18 @@ export class FlowField {
     this.targetTile = start;
     this.cost.fill(Infinity);
     this.cost[start] = 0;
-    const queue = [start];
-    for (let head = 0; head < queue.length; head++) {
+    const { queue } = this;
+    queue[0] = start;
+    for (let head = 0, tail = 1; head < tail; head++) {
       const i = queue[head];
       const x = i % width;
       const y = (i - x) / width;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const [dx, dy] of SIDES) {
         if (!this.map.isOpen(x + dx, y + dy)) continue;
         const n = i + dx + dy * width;
         if (this.cost[n] !== Infinity) continue;
         this.cost[n] = this.cost[i] + 1;
-        queue.push(n);
+        queue[tail++] = n;
       }
     }
   }

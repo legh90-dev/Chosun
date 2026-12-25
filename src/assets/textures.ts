@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import type { ActorAnim } from '../characters/Actor';
 import { MONSTERS, type MonsterType } from '../data/monsters';
 import type { Dir8 } from '../systems/iso';
+import atlas from './atlas.json';
+import { loadTexture } from './loader';
 import { ACTOR_SHEETS, IMAGES, SHEETS, type ActorSheetKey, type GearKey, type ImageKey } from './manifest';
-import { GROUND_CHUNK, groundChunkKey, groundChunkUrl } from './manifest/environment';
 import { DIRS, FRAME, SHEET_COLUMNS, SLOTS, SLOTS_PER_DIR } from './sheetLayout';
 
 interface AnimSpec {
@@ -30,42 +31,61 @@ function animSpecs(sheet: ActorSheetKey): Record<ActorAnim, AnimSpec> {
 }
 
 export const animKey = (sheet: ActorSheetKey, anim: ActorAnim, dir: Dir8): string => `${sheet}-${anim}-${dir}`;
+/** 시트의 index번째 칸 이름 */
+export const frameName = (sheet: ActorSheetKey | GearKey, index: number | string): string => `${sheet}/${index}`;
 
+const FRAMES = DIRS * SLOTS_PER_DIR;
+/** 그림이 들어 있는 텍스처와 그 안의 칸 */
+type Ref = [texture: string, frame?: string];
+const refs = new Map<string, Ref>();
 /** 파일을 쓰지 못해 임시 그래픽으로 대신한 항목 */
 const placeholders = new Set<string>();
 export const isPlaceholder = (key: ActorSheetKey | GearKey | ImageKey): boolean => placeholders.has(key);
 
-export function preloadAssets(scene: Phaser.Scene): void {
-  for (const [key, asset] of Object.entries(SHEETS)) {
-    if (asset.url) scene.load.spritesheet(key, asset.url, { frameWidth: FRAME, frameHeight: FRAME });
-  }
-  for (const [key, asset] of Object.entries(IMAGES)) {
-    if (asset.url) scene.load.image(key, asset.url);
-  }
-  eachChunk((col, row) => scene.load.image(groundChunkKey(col, row), groundChunkUrl(col, row)));
+/** 게임을 시작하는 데 꼭 필요한 그림을 불러온다. */
+export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: number) => void): Promise<void> {
+  const jobs = Object.entries(atlas.pages).map(([page, info]) => async () => {
+    const key = `atlas-${page}`;
+    if (!(await loadTexture(scene, key, `assets/${page}.webp`))) return;
+    const texture = scene.textures.get(key);
+    for (const [name, [x, y, w, h, trimX, trimY, W, H]] of Object.entries(info.frames as Record<string, number[]>)) {
+      texture.add(name, 0, x, y, w, h)!.setTrim(W, H, trimX, trimY, w, h);
+      refs.set(name, [key, name]);
+    }
+  });
+  // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.
+  const overrides = [...Object.entries(SHEETS), ...Object.entries(IMAGES)].flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
+  let done = 0;
+  const run = (list: (() => Promise<unknown>)[]) =>
+    Promise.all(list.map((job) => job().then(() => onProgress(++done / (jobs.length + overrides.length)))));
+  await run(jobs);
+  await run(overrides.map(({ key, url }) => async () => {
+    if (!(await loadTexture(scene, `file-${key}`, url))) return;
+    if (!(key in SHEETS)) refs.set(key, [`file-${key}`]);
+    else if (!addSheetFrames(scene.textures.get(`file-${key}`), key)) scene.textures.remove(`file-${key}`);
+  }));
 }
 
-export function eachChunk(visit: (col: number, row: number) => void): void {
-  for (let row = 0; row < GROUND_CHUNK.rows; row++) {
-    for (let col = 0; col < GROUND_CHUNK.columns; col++) visit(col, row);
+/** 낱장 시트를 칸으로 나눈다. 크기가 규격과 다르면 false. */
+function addSheetFrames(texture: Phaser.Textures.Texture, key: string): boolean {
+  const { width, height } = texture.source[0];
+  if (width !== SHEET_COLUMNS * FRAME || height !== (FRAMES / SHEET_COLUMNS) * FRAME) return false;
+  for (let i = 0; i < FRAMES; i++) {
+    texture.add(`${key}/${i}`, 0, (i % SHEET_COLUMNS) * FRAME, Math.floor(i / SHEET_COLUMNS) * FRAME, FRAME, FRAME);
+    refs.set(`${key}/${i}`, [texture.key, `${key}/${i}`]);
   }
+  return true;
 }
 
 /** 불러오지 못한 항목을 임시 그래픽으로 채우고 애니메이션을 등록한다. */
-export function createMissingTextures(scene: Phaser.Scene): void {
-  const { textures } = scene;
-  const expectedFrames = DIRS * SLOTS_PER_DIR;
+export function prepareTextures(scene: Phaser.Scene): void {
   for (const [key, asset] of Object.entries(SHEETS)) {
-    // 파일은 있지만 규격이 다른 시트도 걸러낸다(frameTotal에는 전체 프레임 하나가 더 들어 있다).
-    if (textures.exists(key) && textures.get(key).frameTotal - 1 === expectedFrames) continue;
-    if (textures.exists(key)) textures.remove(key);
+    if (refs.has(`${key}/0`)) continue;
     placeholders.add(key);
-    const tex = textures.createCanvas(key, SHEET_COLUMNS * FRAME, (expectedFrames / SHEET_COLUMNS) * FRAME)!;
-    asset.draw(tex.getContext());
-    for (let i = 0; i < expectedFrames; i++) {
-      tex.add(i, 0, (i % SHEET_COLUMNS) * FRAME, Math.floor(i / SHEET_COLUMNS) * FRAME, FRAME, FRAME);
-    }
-    tex.refresh();
+    const texture = scene.textures.createCanvas(key, SHEET_COLUMNS * FRAME, (FRAMES / SHEET_COLUMNS) * FRAME)!;
+    asset.draw(texture.getContext());
+    texture.refresh();
+    addSheetFrames(texture, key);
   }
   for (const key of Object.keys(ACTOR_SHEETS) as ActorSheetKey[]) {
     for (const [name, a] of Object.entries(animSpecs(key))) {
@@ -73,28 +93,59 @@ export function createMissingTextures(scene: Phaser.Scene): void {
         const start = dir * SLOTS_PER_DIR + a.from;
         scene.anims.create({
           key: animKey(key, name as ActorAnim, dir as Dir8),
-          frames: scene.anims.generateFrameNumbers(key, { start, end: start + a.count - 1 }),
+          frames: Array.from({ length: a.count }, (_, i) => {
+            const [texture, frame] = refs.get(frameName(key, start + i))!;
+            return { key: texture, frame };
+          }),
           frameRate: a.fps,
           repeat: a.loop ? -1 : 0,
         });
       }
     }
   }
-  for (const [key, asset] of Object.entries(IMAGES)) {
-    if (textures.exists(key)) continue;
-    if (asset.url) placeholders.add(key);
-    const tex = textures.createCanvas(key, asset.width, asset.height)!;
-    asset.draw(tex.getContext());
-    tex.refresh();
-  }
 }
+
+/** 그림의 텍스처와 칸. 불러오지 못한 그림은 처음 쓰일 때 임시 그래픽을 만든다. */
+export function imageRef(scene: Phaser.Scene, key: ImageKey): Ref {
+  let ref = refs.get(key);
+  if (!ref) {
+    const asset = IMAGES[key];
+    const texture = scene.textures.createCanvas(key, asset.width, asset.height)!;
+    asset.draw(texture.getContext());
+    texture.refresh();
+    placeholders.add(key);
+    ref = [key];
+    refs.set(key, ref);
+  }
+  return ref;
+}
+
+export const sheetRef = (sheet: ActorSheetKey | GearKey, index: number): Ref => refs.get(frameName(sheet, index))!;
 
 /** 파일 해상도와 상관없이 manifest에 적힌 크기로 보이게 하는 배율 */
 export function imageScale(scene: Phaser.Scene, key: ImageKey): number {
-  return IMAGES[key].width / scene.textures.get(key).getSourceImage().width;
+  const [texture, frame] = imageRef(scene, key);
+  return IMAGES[key].width / scene.textures.getFrame(texture, frame).realWidth;
+}
+
+/** 그림을 바꾼다. 지금 그림의 이름은 image.name에 남는다. */
+export function setImage(image: Phaser.GameObjects.Image, key: ImageKey): Phaser.GameObjects.Image {
+  if (image.name === key) return image;
+  const [texture, frame] = imageRef(image.scene, key);
+  const { originX = 0.5, originY = 0.5 } = IMAGES[key];
+  return image.setName(key).setTexture(texture, frame).setOrigin(originX, originY).setScale(imageScale(image.scene, key));
+}
+
+/** 화면 목록에 넣지 않은 이미지를 만든다. */
+export function makeImage(scene: Phaser.Scene, key: ImageKey, x = 0, y = 0): Phaser.GameObjects.Image {
+  return setImage(new Phaser.GameObjects.Image(scene, x, y, '__DEFAULT'), key);
 }
 
 export function addImage(scene: Phaser.Scene, key: ImageKey, x = 0, y = 0): Phaser.GameObjects.Image {
-  const asset = IMAGES[key];
-  return scene.add.image(x, y, key).setOrigin(asset.originX ?? 0.5, asset.originY ?? 0.5).setScale(imageScale(scene, key));
+  return scene.add.existing(makeImage(scene, key, x, y));
+}
+
+/** 단색 사각형. 도형 객체와 달리 다른 그림과 같은 텍스처를 써서 한 번에 그려진다. */
+export function addRect(scene: Phaser.Scene, x: number, y: number, width: number, height: number, color: number, alpha = 1): Phaser.GameObjects.Image {
+  return addImage(scene, 'white', x, y).setOrigin(0).setDisplaySize(width, height).setTint(color).setAlpha(alpha);
 }

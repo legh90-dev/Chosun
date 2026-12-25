@@ -1,0 +1,164 @@
+/**
+ * art/의 원본 그림을 게임이 쓰는 아틀라스로 묶는다. playwright와 Chromium이 필요하다.
+ *   node tools/art/pack.mjs
+ * 투명한 여백을 잘라 public/assets/에 이미지를, src/assets/atlas.json에 위치표를 만든다.
+ */
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const FRAME = 160;
+const FRAMES = 256;
+const COLUMNS = 16;
+const OUT = 'public/assets';
+
+const dataUrl = (path) => `data:image/webp;base64,${readFileSync(path).toString('base64')}`;
+const inDir = (dir, skip = () => false) =>
+  readdirSync(`art/${dir}`).filter((f) => f.endsWith('.webp') && !skip(f)).map((f) => ({ name: f.slice(0, -5), src: dataUrl(`art/${dir}/${f}`) }));
+
+/** 자주 함께 그려지는 것끼리 한 장에 묶어 텍스처 전환을 줄인다. */
+const PAGES = [
+  { file: 'world', images: [...inDir('environment', (f) => f.startsWith('ground_')), ...inDir('effects'), ...inDir('ui')], sheets: [] },
+  { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
+  ...['dhole', 'wraith', 'dokkaebi'].map((name) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/monsters/${name}.webp`) }] })),
+];
+
+/** 브라우저 안에서 실행된다. */
+async function packPage({ images, sheets, FRAME, FRAMES, COLUMNS }) {
+  const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+  const items = [];
+  const seen = new Map();
+
+  const add = (name, source, sx, sy, w, h, extrude = 0) => {
+    const c = canvas(w, h);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(source, sx, sy, w, h, 0, 0, w, h);
+    const { data } = g.getImageData(0, 0, w, h);
+    let [x0, y0, x1, y1] = [w, h, 0, 0];
+    if (extrude) [x0, y0, x1, y1] = [0, 0, w, h];
+    else {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] < 3) continue;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
+        }
+      }
+    }
+    if (x1 <= x0) [x0, y0, x1, y1] = [0, 0, 1, 1];
+    const id = `${x0},${y0},${x1},${y1},${c.toDataURL()}`;
+    if (seen.has(id)) { items.push({ name, same: seen.get(id), W: w, H: h }); return; }
+    const item = { name, c, x0, y0, w: x1 - x0, h: y1 - y0, W: w, H: h, extrude };
+    seen.set(id, item);
+    items.push(item);
+  };
+
+  for (const { name, src } of images) {
+    const img = await load(src);
+    if (name !== 'vignette') { add(name, img, 0, 0, img.width, img.height); continue; }
+    // 화면 가장자리 어둡게 하기: 비어 있는 가운데는 그리지 않도록 네 띠로 나눈다.
+    const [w, h] = [256, 144];
+    const s = canvas(w, h);
+    s.getContext('2d').drawImage(img, 0, 0, w, h);
+    const [bx, by] = [Math.round(w * 0.1875), Math.round(h * 0.1875)];
+    add('vignetteTop', s, 0, 0, w, by, 1);
+    add('vignetteBottom', s, 0, h - by, w, by, 1);
+    add('vignetteLeft', s, 0, by, bx, h - by * 2, 1);
+    add('vignetteRight', s, w - bx, by, bx, h - by * 2, 1);
+  }
+  if (images.length) {
+    // 막대와 점을 도형 대신 이미지로 그리기 위한 흰색 조각
+    const white = canvas(4, 4);
+    const g = white.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 4, 4);
+    add('white', white, 0, 0, 4, 4, 1);
+    const dot = canvas(24, 24);
+    const d = dot.getContext('2d');
+    d.fillStyle = '#fff';
+    d.beginPath();
+    d.arc(12, 12, 11, 0, 7);
+    d.fill();
+    add('dot', dot, 0, 0, 24, 24);
+  }
+  for (const { name, src } of sheets) {
+    const img = await load(src);
+    if (img.width !== COLUMNS * FRAME || img.height !== (FRAMES / COLUMNS) * FRAME) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
+    for (let i = 0; i < FRAMES; i++) add(`${name}/${i}`, img, (i % COLUMNS) * FRAME, Math.floor(i / COLUMNS) * FRAME, FRAME, FRAME);
+  }
+
+  // 높이 순으로 줄을 채우되, 가장 작은 면적이 되는 폭을 고른다.
+  const own = items.filter((i) => i.c).sort((a, b) => b.h - a.h || b.w - a.w);
+  const place = (width, commit) => {
+    let [x, y, row] = [0, 0, 0];
+    for (const i of own) {
+      const pad = 2 + i.extrude * 2;
+      if (x + i.w + pad > width) { x = 0; y += row; row = 0; }
+      if (commit) { i.x = x + 1 + i.extrude; i.y = y + 1 + i.extrude; }
+      x += i.w + pad;
+      row = Math.max(row, i.h + pad);
+    }
+    return y + row;
+  };
+  let best = null;
+  for (let width = 1024; width <= 2048; width += 64) {
+    if (own.some((i) => i.w + 4 > width)) continue;
+    const height = place(width, false);
+    if (height <= 2048 && (!best || width * height < best.width * best.height)) best = { width, height };
+  }
+  if (!best) throw new Error('2048x2048 안에 들어가지 않는다');
+  place(best.width, true);
+  const out = canvas(best.width, best.height);
+  const g = out.getContext('2d');
+  for (const i of own) {
+    if (i.extrude) g.drawImage(i.c, i.x0, i.y0, i.w, i.h, i.x - 1, i.y - 1, i.w + 2, i.h + 2);
+    g.clearRect(i.x, i.y, i.w, i.h);
+    g.drawImage(i.c, i.x0, i.y0, i.w, i.h, i.x, i.y, i.w, i.h);
+  }
+  const frames = {};
+  for (const i of items) {
+    const s = i.same ?? i;
+    frames[i.name] = [s.x, s.y, s.w, s.h, s.x0, s.y0, i.W, i.H];
+  }
+  return { image: out.toDataURL('image/webp', 0.92), frames, width: best.width, height: best.height };
+}
+
+/** 숲 바깥만 담긴 조각은 배경색(#090f0d)과 거의 같으므로 파일로 두지 않는다. */
+async function isPlain(src) {
+  const i = new Image();
+  i.src = src;
+  await i.decode();
+  const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height });
+  const g = c.getContext('2d');
+  g.drawImage(i, 0, 0);
+  const { data } = g.getImageData(0, 0, i.width, i.height);
+  for (let p = 0; p < data.length; p++) if (Math.abs(data[p] - [9, 15, 13, 255][p % 4]) > 6) return false;
+  return true;
+}
+
+const browser = await chromium.launch();
+try {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(`${OUT}/ground`, { recursive: true });
+  const results = await Promise.all(PAGES.map(async (p) => {
+    const page = await browser.newPage();
+    return packPageResult(p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, FRAMES, COLUMNS }));
+  }));
+  const page = await browser.newPage();
+  const ground = [];
+  for (const f of readdirSync('art/environment').filter((n) => n.startsWith('ground_')).sort()) {
+    if (await page.evaluate(isPlain, dataUrl(`art/environment/${f}`))) { console.log(`${f} 배경색뿐이라 제외`); continue; }
+    writeFileSync(`${OUT}/ground/${f.slice(7)}`, readFileSync(`art/environment/${f}`));
+    ground.push(f.slice(7, -5));
+  }
+  writeFileSync('src/assets/atlas.json', JSON.stringify({ pages: Object.fromEntries(results), ground }));
+} finally {
+  await browser.close();
+}
+
+function packPageResult({ file }, { image, frames, width, height }) {
+  const buf = Buffer.from(image.split(',')[1], 'base64');
+  writeFileSync(`${OUT}/${file}.webp`, buf);
+  console.log(`${file}  ${width}x${height}  ${(buf.length / 1024) | 0}KB  ${((width * height * 4) / 1048576).toFixed(1)}MB  ${Object.keys(frames).length}칸`);
+  return [file, { width, height, frames }];
+}

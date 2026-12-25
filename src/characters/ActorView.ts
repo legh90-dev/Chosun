@@ -1,16 +1,18 @@
 import Phaser from 'phaser';
 import { ACTOR_SHEETS, type ActorSheetKey, type GearKey } from '../assets/manifest';
 import { FOOT_X, FOOT_Y, FRAME } from '../assets/sheetLayout';
-import { addImage, animKey, isPlaceholder } from '../assets/textures';
+import { addImage, addRect, animKey, frameName, isPlaceholder, sheetRef } from '../assets/textures';
 import { groundToDir8, toScreen } from '../systems/iso';
 import type { Actor, ActorAnim } from './Actor';
 
 const BAR_W = 54;
+/** 이름과 숫자를 모아 둔 글자 텍스처 */
+export const GLYPHS = 'glyphs';
 /** 체력과 이름은 나무에 가려지지 않도록 항상 위에 그린다 */
 const OVERLAY_DEPTH = 8e5;
 
 export interface ActorViewOptions {
-  /** 머리 위에 띄울 이름 그림의 텍스처 키. 있으면 체력 바도 함께 보인다 */
+  /** 머리 위에 띄울 이름 그림(글자 텍스처의 칸 이름). 있으면 체력 바도 함께 보인다 */
   nameplate?: string;
   /** 본체 위에 차례로 겹칠 장비 */
   gear?: GearKey[];
@@ -19,10 +21,15 @@ export interface ActorViewOptions {
 /** Actor 상태를 읽어 화면에 그리기만 한다. 게임 규칙은 바꾸지 않는다. */
 export class ActorView {
   readonly sprite: Phaser.GameObjects.Sprite;
-  private readonly gear: Phaser.GameObjects.Image[];
+  private readonly gear: { key: GearKey; image: Phaser.GameObjects.Image }[];
+  /** 본체와 장비. 색과 표시 여부를 함께 바꾼다 */
+  private readonly body: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[];
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly shadowScale: number;
-  private readonly bar: Phaser.GameObjects.Graphics | null = null;
+  /** 체력 바: 테두리, 바탕, 채움 */
+  private readonly bar: Phaser.GameObjects.Image[] = [];
+  private barShown = false;
+  private lastFrame: Phaser.Textures.Frame | null = null;
   private readonly name: Phaser.GameObjects.Image | null = null;
   private readonly headY: number;
   private lastAnim: ActorAnim | null = null;
@@ -44,14 +51,20 @@ export class ActorView {
     this.shadow = addImage(scene, 'actorShadow').setDepth(-1e6 + 10);
     this.shadowScale = this.shadow.scale * scale;
     this.shadow.setScale(this.shadowScale);
-    this.sprite = scene.add.sprite(0, 0, sheet, 0).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale);
+    this.sprite = scene.add.sprite(0, 0, ...sheetRef(sheet, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale);
     // 본체가 임시 그래픽이면 장비까지 이미 그려져 있으므로 겹치지 않는다.
-    this.gear = (isPlaceholder(sheet) ? [] : (options.gear ?? [])).map((key) =>
-      scene.add.image(0, 0, key, 0).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale),
-    );
+    this.gear = (isPlaceholder(sheet) ? [] : (options.gear ?? [])).map((key) => ({
+      key, image: scene.add.image(0, 0, ...sheetRef(key, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale),
+    }));
+    this.body = [this.sprite, ...this.gear.map((g) => g.image)];
     if (options.nameplate) {
-      this.name = scene.add.image(0, 0, options.nameplate).setScale(0.5).setDepth(OVERLAY_DEPTH);
-      this.bar = scene.add.graphics().setDepth(OVERLAY_DEPTH).setVisible(false);
+      this.name = scene.add.image(0, 0, GLYPHS, options.nameplate).setScale(0.5).setDepth(OVERLAY_DEPTH + 1);
+      this.bar = [
+        addRect(scene, 0, 0, BAR_W + 6, 11, 0xb08d4f, 0.9),
+        addRect(scene, 0, 0, BAR_W + 4, 9, 0x0d0b0e),
+        addRect(scene, 0, 0, BAR_W, 5, 0xd8433c),
+      ];
+      for (const b of this.bar) b.setDepth(OVERLAY_DEPTH).setVisible(false);
     }
     this.lastHit = actor.hitSerial;
     this.update(null);
@@ -62,21 +75,33 @@ export class ActorView {
     const { actor, sprite } = this;
     const { x, y } = toScreen(actor.pos);
     this.setVisible(!view || (x > view.x - 110 && x < view.right + 110 && y > view.y - 40 && y < view.bottom + 170));
-    sprite.setPosition(x, y).setDepth(y);
-    if (!this.visible) return null;
+    if (!this.visible) {
+      sprite.setPosition(x, y);
+      return null;
+    }
+    // 깊이를 다시 넣으면 전체 정렬이 일어나므로 움직였을 때만 바꾼다.
+    const moved = sprite.depth !== y;
+    sprite.setPosition(x, y);
+    if (moved) sprite.setDepth(y);
     this.shadow.setPosition(x, y);
 
     const started = this.playAnimation();
-    this.gear.forEach((g, i) => g.setPosition(x, y).setDepth(y + 0.1 * (i + 1)).setFrame(sprite.frame.name).setAlpha(sprite.alpha));
+    const index = sprite.frame === this.lastFrame ? null : sprite.frame.name.slice(this.sheet.length + 1);
+    this.lastFrame = sprite.frame;
+    this.gear.forEach(({ key, image }, i) => {
+      image.setPosition(x, y);
+      if (moved) image.setDepth(y + 0.1 * (i + 1));
+      if (index !== null) image.setFrame(frameName(key, index));
+    });
 
     const now = this.scene.time.now;
     if (actor.hitSerial !== this.lastHit) {
       this.lastHit = actor.hitSerial;
       this.flashUntil = now + 70;
-      for (const s of [sprite, ...this.gear]) s.setTintFill(0xfff4e0);
+      for (const s of this.body) s.setTintFill(0xfff4e0);
     } else if (this.flashUntil && now > this.flashUntil) {
       this.flashUntil = 0;
-      for (const s of [sprite, ...this.gear]) s.clearTint();
+      for (const s of this.body) s.clearTint();
     }
     this.updateOverlay(x, y - this.headY);
     return started;
@@ -103,9 +128,9 @@ export class ActorView {
   private setVisible(visible: boolean): void {
     if (visible === this.visible) return;
     this.visible = visible;
-    for (const o of [this.sprite, this.shadow, ...this.gear]) o.setVisible(visible);
+    for (const o of [this.shadow, ...this.body]) o.setVisible(visible);
     this.name?.setVisible(visible);
-    this.bar?.setVisible(false);
+    this.showBar(false);
     this.lastHp = -1;
     // 보이지 않는 동안에는 애니메이션 갱신도 멈춘다.
     if (visible) this.sprite.anims.resume();
@@ -114,17 +139,24 @@ export class ActorView {
 
   private updateOverlay(x: number, y: number): void {
     const { bar, name, actor } = this;
-    if (!bar || !name) return;
+    if (!name) return;
     name.setPosition(x, y - 12).setVisible(actor.hp > 0);
-    bar.setPosition(x - BAR_W / 2, y);
+    const left = x - BAR_W / 2;
+    if (this.barShown) {
+      bar[0].setPosition(left - 3, y - 3);
+      bar[1].setPosition(left - 2, y - 2);
+      bar[2].setPosition(left, y);
+    }
     if (actor.hp === this.lastHp) return;
     this.lastHp = actor.hp;
-    bar.clear().setVisible(actor.hp > 0 && actor.hp < actor.maxHp);
-    const w = BAR_W * (actor.hp / actor.maxHp);
-    bar.fillStyle(0x0d0b0e, 0.85).fillRect(-2, -2, BAR_W + 4, 9);
-    bar.lineStyle(1, 0xb08d4f, 0.9).strokeRect(-2, -2, BAR_W + 4, 9);
-    bar.fillStyle(0xb3262b).fillRect(0, 0, w, 5);
-    bar.fillStyle(0xff8a70, 0.7).fillRect(0, 0, w, 2);
+    bar[2].setDisplaySize(Math.max(0.01, BAR_W * (actor.hp / actor.maxHp)), 5);
+    this.showBar(actor.hp > 0 && actor.hp < actor.maxHp);
+  }
+
+  private showBar(shown: boolean): void {
+    if (shown === this.barShown) return;
+    this.barShown = shown;
+    for (const b of this.bar) b.setVisible(shown);
   }
 
   private fadeOut(): void {
@@ -140,6 +172,6 @@ export class ActorView {
 
   destroy(): void {
     this.scene.tweens.killTweensOf([this.sprite, this.shadow]);
-    for (const o of [this.sprite, this.shadow, this.bar, this.name, ...this.gear]) o?.destroy();
+    for (const o of [this.shadow, ...this.body, ...this.bar, this.name]) o?.destroy();
   }
 }

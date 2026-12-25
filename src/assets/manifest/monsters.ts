@@ -3,7 +3,7 @@ import { drawDholeSheet, drawDokkaebiSheet, drawWraithSheet } from '../placehold
 import type { ActorAsset } from './characters';
 
 export const MONSTER_SHEETS: Record<MonsterType, ActorAsset> = {
-  dhole: { url: 'assets/monsters/dhole.webp', scale: 0.92, headY: 72, draw: drawDholeSheet },
-  wraith: { url: 'assets/monsters/wraith.webp', scale: 0.9, headY: 112, draw: drawWraithSheet },
-  dokkaebi: { url: 'assets/monsters/dokkaebi.webp', scale: 1.3, headY: 128, draw: drawDokkaebiSheet },
+  dhole: { scale: 0.92, headY: 72, draw: drawDholeSheet },
+  wraith: { scale: 0.9, headY: 112, draw: drawWraithSheet },
+  dokkaebi: { scale: 1.3, headY: 128, draw: drawDokkaebiSheet },
 };

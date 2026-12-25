@@ -251,13 +251,26 @@ try {
     s1 = await state(mobile);
     check('조이스틱 이동과 공격 버튼을 동시에 누를 수 있다', s1.sx > s0.sx + 60 && s1.serial >= s0.serial + 2,
       `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회, ${await fps(mobile)}fps`);
-    // CDP에서는 남은 손가락만 담은 touchMove가 나머지 손가락을 뗀 것으로 처리된다.
-    await touch('touchMove', [[1, 290, 500]]);
+    // CDP는 손가락 하나만 떼는 동작을 만들지 못하므로, 두 번째 손가락의 touchend를 직접 보낸다.
+    await mobile.evaluate(([x, y]) => {
+      const canvas = document.querySelector('canvas');
+      const finger = (identifier, clientX, clientY) => new Touch({ identifier, target: canvas, clientX, clientY });
+      canvas.dispatchEvent(new TouchEvent('touchend', { changedTouches: [finger(2, x, y)], touches: [finger(1, 0, 0)], bubbles: true, cancelable: true }));
+    }, [attack[1] * fit.k, attack[2] * fit.k]);
     await mobile.waitForTimeout(400);
+    check('공격 버튼에서 손을 떼면 버튼이 풀린다', await mobile.evaluate(() => {
+      const { touch } = window.__game.scene.getScene('Game').controls;
+      return !touch.attack && Math.hypot(touch.stick.x, touch.stick.y) > 0.9;
+    }));
+    await mobile.evaluate(() => {
+      const { world } = window.__game.scene.getScene('Game');
+      world.player.pos = { ...world.map.playerStart }; // 앞의 나무에 막히지 않게 되돌린다
+    });
     s0 = await state(mobile);
     await mobile.waitForTimeout(1000);
     s1 = await state(mobile);
-    check('공격 버튼만 떼면 공격은 멈추고 이동은 이어진다', s1.serial === s0.serial && s1.sx > s0.sx + 20);
+    check('공격 버튼만 떼면 공격은 멈추고 이동은 이어진다', s1.serial === s0.serial && s1.sx > s0.sx + 20,
+      `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회, 위치 ${s1.pos.x.toFixed(1)},${s1.pos.y.toFixed(1)}`);
     await touch('touchStart', [[1, 290, 500], skill]);
     await mobile.waitForTimeout(120);
     s1 = await state(mobile);
@@ -343,25 +356,29 @@ try {
   if (part === 'art') {
     const size = { viewport: { width: 1280, height: 720 } };
     const inspect = (page) => page.evaluate(() => {
-      const { textures, scene } = window.__game;
+      const { textures, scene, renderer, scale } = window.__game;
       const game = scene.getScene('Game');
       const drawn = Object.keys(textures.list).filter((k) => textures.get(k).getSourceImage().tagName === 'CANVAS');
       return {
-        drawn, gear: game.playerView.gear.length,
-        shown: game.forest.scenery.filter((s) => s.image.visible).length, total: game.forest.scenery.length,
-        frames: ['archer', 'hornBow', 'dhole', 'wraith', 'dokkaebi'].map((k) => textures.get(k).frameTotal - 1),
+        drawn, gear: game.playerView.gear.length, webgl: renderer.type === 2, width: scale.width,
+        shown: game.forest.scenery.filter((s) => s.image.displayList).length, total: game.forest.scenery.length,
+        frames: ['archer', 'hornBow', 'dhole', 'wraith', 'dokkaebi'].map((name) =>
+          Object.values(textures.list).reduce((n, t) => n + t.getFrameNames().filter((f) => f.startsWith(`${name}/`)).length, 0)),
+        ground: game.forest.ground.length,
       };
     });
     const requests = [];
     const page = await open(PROD_URL, size, (p) => p.on('request', (r) => r.url().includes('/assets/') && requests.push(r.url())));
     await page.waitForTimeout(1500);
     const art = await inspect(page);
-    // 지면 타일, 글꼴, 이름표, 미니맵은 원래 실행 중에 그린다
-    const generated = /^(grass\d|path|water|bridge|num-.*|name-.*|minimap|__.*|[0-9a-f-]{36})$/;
+    // 글자, 미니맵은 원래 실행 중에 그린다
+    const generated = /^(glyphs|minimap|__.*|[0-9a-f-]{36})$/;
     const missing = art.drawn.filter((k) => !generated.test(k));
     check('모든 그래픽이 이미지 파일로 적용된다', missing.length === 0, missing.join(', ') || `이미지 요청 ${requests.length}건`);
     check('같은 이미지를 두 번 불러오지 않는다', new Set(requests).size === requests.length);
-    check('캐릭터 시트가 8방향 x 32칸 규격이다', art.frames.every((n) => n === 256));
+    check('캐릭터마다 8방향 x 32칸이 있다', art.frames.every((n) => n === 256));
+    check('WebGL로 그린다', art.webgl);
+    check('나중에 불러오는 지면까지 모두 깔린다', art.ground === 14, `${art.ground}장`);
     check('화면 밖 배경은 그리지 않는다', art.shown < art.total * 0.4, `${art.shown} / ${art.total}개 표시`);
 
     // 메뉴: 캐릭터 창은 게임이 계속되고, 설정 창은 멈춘다
@@ -380,8 +397,25 @@ try {
     await page.waitForTimeout(600);
     check('설정 창이 열리면 게임이 멈춘다', (await isOpen('settings')) && (await mp()) === 5);
     await page.screenshot({ path: `${OUT}/09-settings-panel.png` });
+    // 성능 탭: 화질을 바꾸고 성능 모니터를 켠다
+    check('성능 모니터는 기본으로 꺼져 있다', (await page.locator('#perf').count()) === 0);
+    await page.mouse.click(776, 252);
+    const widths = [];
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.click(640, 310);
+      await page.waitForTimeout(150);
+      widths.push((await inspect(page)).width);
+    }
+    check('화질에 따라 캔버스 해상도가 바뀐다', widths[0] >= widths[1] && widths[1] > widths[2], `높음 ${widths[0]}, 보통 ${widths[1]}, 낮음 ${widths[2]}, 자동 ${widths[3]}`);
+    await page.mouse.click(640, 366);
     await page.mouse.click(640, 502);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(2600);
+    const perf = await page.locator('#perf').textContent();
+    check('성능 모니터가 값을 표시한다', /FPS +\d+/.test(perf) && /업데이트 +\d/.test(perf) && /텍스처 +약 \d+MB/.test(perf) && /로딩 +\d+ms/.test(perf), perf.replaceAll('\n', ' | '));
+    await page.screenshot({ path: `${OUT}/14-perf-monitor.png` });
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(100);
+    check('` 키로 성능 모니터를 끈다', (await page.locator('#perf').count()) === 0);
     check('계속하기를 누르면 다시 진행된다', !(await isOpen('settings')) && (await mp()) > 5);
     await page.context().close();
 

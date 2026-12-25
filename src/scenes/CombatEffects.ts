@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { EffectKey } from '../assets/manifest/effects';
-import { addImage, imageScale } from '../assets/textures';
+import { addImage, imageRef, imageScale, setImage } from '../assets/textures';
 import type { ProjectileKind } from '../combat/Projectile';
 import { settings } from '../systems/settings';
 
@@ -21,6 +21,8 @@ interface FlashOptions {
 /** 전투와 분위기 이펙트. 입자와 이미지는 모두 재사용하며 게임 규칙에는 영향을 주지 않는다. */
 export class CombatEffects {
   private readonly pool: Phaser.GameObjects.Image[] = [];
+  private readonly emitters: Emitter[] = [];
+  private flashes = 0;
   private readonly sparks: Emitter;
   private readonly embers: Emitter;
   private readonly souls: Emitter;
@@ -33,7 +35,12 @@ export class CombatEffects {
 
   constructor(private readonly scene: Phaser.Scene) {
     const make = (key: EffectKey, config: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig, depth = FRONT) =>
-      scene.add.particles(0, 0, key, { emitting: false, ...config }).setDepth(depth);
+      {
+      const [texture, frame] = imageRef(scene, key);
+      const emitter = scene.add.particles(0, 0, texture, { frame, emitting: false, ...config }).setDepth(depth);
+      this.emitters.push(emitter);
+      return emitter;
+    };
     const s = (key: EffectKey) => imageScale(scene, key);
     this.sparks = make('spark', {
       lifespan: { min: 160, max: 340 }, speed: { min: 130, max: 340 }, scaleX: { start: s('spark'), end: 0.1 }, scaleY: { start: s('spark'), end: 0.1 },
@@ -70,18 +77,25 @@ export class CombatEffects {
     });
   }
 
+  /** 지금 살아 있는 이펙트 수 */
+  get activeCount(): number {
+    return this.emitters.reduce((n, e) => n + e.getAliveParticleCount(), this.flashes);
+  }
+
   /** 한 번 번쩍이고 사라지는 그림 */
   private flash(key: EffectKey, x: number, y: number, o: FlashOptions): void {
     const base = imageScale(this.scene, key);
     const img = this.pool.pop() ?? addImage(this.scene, key);
-    img
-      .setTexture(key).setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setDepth(o.depth ?? FRONT)
+    this.flashes++;
+    setImage(img, key)
+      .setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setDepth(o.depth ?? FRONT)
       .setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(1).setVisible(true).setTint(o.tint ?? 0xffffff);
     this.scene.tweens.add({
       targets: img, scale: base * (o.to ?? 1), alpha: { from: 1, to: 0, ease: 'Quad.easeIn' }, duration: o.duration, ease: 'Cubic.easeOut',
       onComplete: () => {
         img.setVisible(false);
         this.pool.push(img);
+        this.flashes--;
       },
     });
   }

@@ -1,5 +1,5 @@
 /**
- * 게임 이미지를 그려 public/assets/에 저장한다. playwright와 Chromium이 필요하다.
+ * 게임 이미지를 그려 art/에 저장한다. 그린 뒤 node tools/art/pack.mjs로 묶어야 게임에 반영된다. playwright와 Chromium이 필요하다.
  *   node tools/art/build.mjs                  전체
  *   node tools/art/build.mjs archer ground    일부만
  *   node tools/art/build.mjs --preview archer out.png "0,1,2" "0,12"   방향과 칸을 골라 미리보기
@@ -37,10 +37,10 @@ const save = (path, dataUrl) => {
 async function make(name) {
   const page = await newPage();
   if (SHEETS[name]) {
-    for (const [layer, path] of SHEETS[name]) save(`public/assets/${path}.webp`, await page.evaluate(([n, l]) => window.art.sheet(n, l), [name, layer]));
+    for (const [layer, path] of SHEETS[name]) save(`art/${path}.webp`, await page.evaluate(([n, l]) => window.art.sheet(n, l), [name, layer]));
   } else {
     const images = await page.evaluate((n) => window.art.images(n), name);
-    for (const [key, data] of Object.entries(images)) save(`public/assets/${name === 'effects' || name === 'ui' ? name : 'environment'}/${key}.webp`, data);
+    for (const [key, data] of Object.entries(images)) save(`art/${name === 'effects' || name === 'ui' ? name : 'environment'}/${key}.webp`, data);
   }
   await page.close();
 }

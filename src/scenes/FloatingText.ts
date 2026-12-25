@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
+import { GLYPHS } from '../characters/ActorView';
+import { MONSTERS, type MonsterType } from '../data/monsters';
 import { FONT } from '../ui/theme';
+
+export const nameFrame = (type: MonsterType): string => `name-${type}`;
 
 export type NumberStyle = 'normal' | 'crit' | 'hurt';
 
@@ -12,34 +16,45 @@ const STYLES: Record<NumberStyle, { colors: [string, string]; size: number }> = 
   hurt: { colors: ['#ffc2b0', '#e0342c'], size: 0.62 },
 };
 
-/** 숫자를 한 번만 그려 두고 재사용하는 글꼴. 맞을 때마다 글자를 새로 그리지 않는다. */
-export function createNumberFonts(scene: Phaser.Scene): void {
-  for (const [name, { colors }] of Object.entries(STYLES)) {
-    const key = `num-${name}`;
-    const tex = scene.textures.createCanvas(key, CELL_W * DIGITS.length, CELL_H)!;
-    const c = tex.getContext();
+/** 숫자와 몬스터 이름을 텍스처 한 장에 한 번만 그려 둔다. 맞을 때마다 글자를 새로 그리지 않는다. */
+export function createGlyphs(scene: Phaser.Scene): void {
+  const tex = scene.textures.createCanvas(GLYPHS, 512, 256)!;
+  const c = tex.getContext();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  Object.entries(STYLES).forEach(([name, { colors }], row) => {
+    const top = row * CELL_H;
     c.font = `900 44px ${FONT}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.lineJoin = 'round';
-    const fill = c.createLinearGradient(0, 8, 0, CELL_H - 8);
+    c.lineWidth = 8;
+    const fill = c.createLinearGradient(0, top + 8, 0, top + CELL_H - 8);
     fill.addColorStop(0, colors[0]);
     fill.addColorStop(1, colors[1]);
     [...DIGITS].forEach((d, i) => {
       const x = CELL_W * (i + 0.5);
-      c.lineWidth = 8;
       c.strokeStyle = '#1a0d0a';
-      c.strokeText(d, x, CELL_H / 2 + 2);
+      c.strokeText(d, x, top + CELL_H / 2 + 2);
       c.fillStyle = fill;
-      c.fillText(d, x, CELL_H / 2 + 2);
+      c.fillText(d, x, top + CELL_H / 2 + 2);
     });
-    tex.refresh();
     const config: Phaser.Types.GameObjects.BitmapText.RetroFontConfig = {
-      image: key, width: CELL_W, height: CELL_H, chars: DIGITS, charsPerRow: DIGITS.length,
-      'offset.x': 0, 'offset.y': 0, 'spacing.x': 0, 'spacing.y': 0, lineSpacing: 0,
+      image: GLYPHS, width: CELL_W, height: CELL_H, chars: DIGITS, charsPerRow: DIGITS.length,
+      'offset.x': 0, 'offset.y': top, 'spacing.x': 0, 'spacing.y': 0, lineSpacing: 0,
     };
-    scene.cache.bitmapFont.add(key, Phaser.GameObjects.RetroFont.Parse(scene, config));
-  }
+    scene.cache.bitmapFont.add(`num-${name}`, Phaser.GameObjects.RetroFont.Parse(scene, config));
+  });
+  (Object.keys(MONSTERS) as MonsterType[]).forEach((type, i) => {
+    const x = i * 164;
+    const y = CELL_H * 3 + 8;
+    c.font = `bold 28px ${FONT}`;
+    c.lineWidth = 7;
+    c.strokeStyle = '#120d0c';
+    c.strokeText(MONSTERS[type].name, x + 80, y + 22);
+    c.fillStyle = '#ffd9c4';
+    c.fillText(MONSTERS[type].name, x + 80, y + 22);
+    tex.add(nameFrame(type), 0, x, y, 160, 44);
+  });
+  tex.refresh();
 }
 
 /** 피해량과 획득 알림. 객체를 재사용한다. */

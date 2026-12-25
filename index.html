@@ -7,13 +7,17 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>PROJECT CHOSUN RPG</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #10170f; overflow: hidden; overscroll-behavior: none; }
+      html, body { margin: 0; height: 100%; background: #090f0d; overflow: hidden; overscroll-behavior: none; }
       body { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       #game {
         position: absolute;
         inset: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
       }
       #game canvas { display: block; }
+      #loading {
+        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #e8cf98;
+        font: 700 22px/1.6 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      }
       #rotate {
         display: none; position: fixed; inset: 0; z-index: 10; background: #10170f; color: #eadfc4;
         font: 600 20px/1.6 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
@@ -24,6 +28,7 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="loading">게임을 준비하고 있습니다</div>
     <div id="rotate">가로 화면 게임입니다.<br />기기를 옆으로 돌려 주세요.</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
