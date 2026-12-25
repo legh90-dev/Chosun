@@ -1,3 +1,4 @@
+import type { Cast } from './SkillSystem';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { segmentDistance, type Vec2 } from '../systems/math';
 
@@ -12,6 +13,10 @@ export interface ProjectileInit {
   radius: number;
   attack: number;
   pierce: boolean;
+  /** 관통할 수 있는 대상 수. 없으면 제한이 없다 */
+  maxTargets?: number;
+  /** 무공으로 쏜 화살이면 그 기록 */
+  cast?: Cast;
 }
 
 interface Target {
@@ -26,7 +31,9 @@ export class Projectile {
   readonly dir: Vec2;
   readonly attack: number;
   readonly pierce: boolean;
+  readonly cast?: Cast;
   alive = true;
+  private readonly maxTargets: number;
   private readonly speed: number;
   private readonly radius: number;
   private remaining: number;
@@ -42,6 +49,8 @@ export class Projectile {
     this.radius = init.radius;
     this.attack = init.attack;
     this.pierce = init.pierce;
+    this.maxTargets = init.pierce ? (init.maxTargets ?? Infinity) : 1;
+    this.cast = init.cast;
   }
 
   /**
@@ -70,8 +79,9 @@ export class Projectile {
       .filter((h) => h.d <= h.target.radius + this.radius)
       .sort((a, b) => a.t - b.t);
 
-    if (hits.length > 0 && !this.pierce) {
-      hits = hits.slice(0, 1);
+    const left = this.maxTargets - this.alreadyHit.size;
+    if (hits.length >= left) {
+      hits = hits.slice(0, left);
       stopped = true;
     }
     for (const h of hits) this.alreadyHit.add(h.target);

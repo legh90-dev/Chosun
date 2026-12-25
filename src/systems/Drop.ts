@@ -1,6 +1,6 @@
 import { dirTo, dist, type Vec2 } from './math';
 
-export type DropKind = 'exp' | 'gold';
+export type DropKind = 'exp' | 'gold' | 'item';
 
 const POP_TIME = 0.55;
 const PICKUP_RADIUS = 0.45;
@@ -17,6 +17,8 @@ export class Drop {
     readonly amount: number,
     from: Vec2,
     private readonly scatter: Vec2,
+    /** kind가 item일 때의 아이템 */
+    readonly itemId = '',
   ) {
     this.pos = { ...from };
   }
@@ -26,7 +28,7 @@ export class Drop {
     return this.age < POP_TIME ? Math.sin((this.age / POP_TIME) * Math.PI) : 0;
   }
 
-  /** collector가 null이면(사망 중) 제자리에서 기다린다. */
+  /** collector가 null이면(사망 중, 가방이 가득 참) 제자리에서 기다린다. */
   update(dt: number, collector: Vec2 | null): void {
     this.age += dt;
     if (this.age < POP_TIME) {

@@ -26,7 +26,7 @@ export function tryBasicAttack(
   if (!target && !manual) return null;
 
   const dir = aim(player, target);
-  player.attackCooldown = PLAYER.attackCooldown;
+  player.attackCooldown = PLAYER.attackCooldown / (1 + player.stats.attackSpeed);
   player.beginShoot(dir);
   return new Projectile({
     kind: 'arrow',
@@ -48,6 +48,7 @@ export function trySkill(player: Player, monsters: readonly Monster[], map: Coll
   const dir = aim(player, findTarget(player.pos, monsters, skill.range, map));
   player.mp -= skill.mpCost;
   player.skillCooldown = skill.cooldown;
+  player.castLock = PLAYER.attackAnimTime;
   player.attackCooldown = Math.max(player.attackCooldown, PLAYER.attackAnimTime);
   player.beginShoot(dir, true);
   return {
@@ -65,7 +66,7 @@ export function trySkill(player: Player, monsters: readonly Monster[], map: Coll
   };
 }
 
-function aim(player: Player, target: Monster | null): Vec2 {
+export function aim(player: Player, target: Monster | null): Vec2 {
   const dir = target ? dirTo(player.pos, target.pos) : normalize(player.facing);
   // 대상과 완전히 겹쳐 방향이 없으면 바라보는 쪽으로 쏜다.
   return dir.x === 0 && dir.y === 0 ? normalize(player.facing) : dir;

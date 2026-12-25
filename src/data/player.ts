@@ -1,3 +1,5 @@
+import type { Stats } from './stats';
+
 /** 주인공(궁수) 밸런스 수치. 거리는 타일, 시간은 초 단위. */
 export const PLAYER = {
   radius: 0.3,
@@ -19,16 +21,13 @@ export const PLAYER = {
   mpRegenPerSec: 2.2,
 };
 
-export interface Stats {
-  maxHp: number;
-  maxMp: number;
-  attack: number;
-  defense: number;
-}
-
+/** 장비와 버프를 더하기 전의 기본 능력치 */
 export function statsForLevel(level: number): Stats {
   const n = level - 1;
-  return { maxHp: 100 + 18 * n, maxMp: 40 + 5 * n, attack: 14 + 3 * n, defense: 2 + n };
+  return {
+    maxHp: 100 + 18 * n, maxMp: 40 + 5 * n, attack: 14 + 3 * n, defense: 2 + n,
+    attackSpeed: 0, accuracy: 1, critChance: PLAYER.critChance, moveSpeed: 0, mpRegen: PLAYER.mpRegenPerSec, evasion: 0,
+  };
 }
 
 /** 현재 레벨에서 다음 레벨까지 필요한 경험치 */
