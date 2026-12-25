@@ -3,11 +3,18 @@ import { SKILLS, SKILL_IDS } from './skills';
 import { withObject } from '../systems/text';
 import type { Stats } from './stats';
 import type { WeaponEffectId } from './weaponEffects';
+import { ZONES, type ZoneId } from './zones';
+import { MONSTERS, type MonsterType } from './monsters';
 
-export type Grade = 'common' | 'uncommon' | 'rare' | 'hero' | 'legend' | 'mythic';
+/**
+ * 낮은 것부터 일반 < 고급 < 희귀 < 영웅 < 전설 < 유니크 < 신화.
+ * 유니크는 전설보다 강하고 신화보다 약한 보스 전용 등급이다. 보스마다 정해진 것만 떨어뜨리고 일반 상점에는 나오지 않는다.
+ * 저장 기록에는 아이템 이름표만 남으므로 등급을 더해도 이전 기록은 그대로 읽힌다.
+ */
+export type Grade = 'common' | 'uncommon' | 'rare' | 'hero' | 'legend' | 'unique' | 'mythic';
 export const GRADES: Record<Grade, { name: string; color: string }> = {
   common: { name: '일반', color: '#c9c2b2' }, uncommon: { name: '고급', color: '#7fcf82' }, rare: { name: '희귀', color: '#6db0ff' },
-  hero: { name: '영웅', color: '#c98bff' }, legend: { name: '전설', color: '#ffb040' }, mythic: { name: '신화', color: '#ff6b5e' },
+  hero: { name: '영웅', color: '#c98bff' }, legend: { name: '전설', color: '#ffb040' }, unique: { name: '유니크', color: '#3fe0d0' }, mythic: { name: '신화', color: '#ff6b5e' },
 };
 
 export type EquipSlot = 'weapon' | 'quiver' | 'helmet' | 'armor' | 'gloves' | 'shoes' | 'necklace' | 'ring';
@@ -18,7 +25,7 @@ export const EQUIP_SLOTS = Object.keys(SLOT_LABEL) as EquipSlot[];
 
 /** 장착한 모습. 이름이 같은 시트를 assets/manifest/characters.ts에서 찾는다 */
 export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow';
-const BOW_LOOK: Record<Grade, AppearanceId | null> = { common: null, uncommon: null, rare: 'rareBow', hero: 'heroBow', legend: 'legendBow', mythic: 'legendBow' };
+const BOW_LOOK: Record<Grade, AppearanceId | null> = { common: null, uncommon: null, rare: 'rareBow', hero: 'heroBow', legend: 'legendBow', unique: 'tigerBow', mythic: 'legendBow' };
 
 interface BaseItem {
   id: string;
@@ -40,7 +47,7 @@ export interface EquipmentItem extends BaseItem {
   appearanceId: AppearanceId | null;
   /** 무기에 깃든 특수 효과 */
   weaponEffect: WeaponEffectId | null;
-  /** 이 몬스터만 떨어뜨리는 장비. 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
+  /** 정해진 몬스터만 떨어뜨리는 장비. 일반 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
   unique: boolean;
   enhancementMaxLevel: number;
   /** 강화 1단계마다 능력치에 더해지는 비율 */
@@ -49,9 +56,11 @@ export interface EquipmentItem extends BaseItem {
 export interface BookItem extends BaseItem { type: 'book'; skill: SkillId }
 export interface ConsumableItem extends BaseItem { type: 'consumable'; restore: { stat: 'hp' | 'mp'; rate: number } }
 export interface MaterialItem extends BaseItem { type: 'material' }
-export type ItemDef = EquipmentItem | BookItem | ConsumableItem | MaterialItem;
+/** zone에서만 쓸 수 있고, 그곳의 boss를 불러낸다 */
+export interface ScrollItem extends BaseItem { type: 'scroll'; zone: ZoneId; boss: MonsterType }
+export type ItemDef = EquipmentItem | BookItem | ConsumableItem | MaterialItem | ScrollItem;
 export type ItemType = ItemDef['type'];
-export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', material: '재료' };
+export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', scroll: '주문서', material: '재료' };
 
 const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
   id, type: 'equipment', slot, grade, level, price, name, stats, description,
@@ -65,6 +74,12 @@ const EQUIPMENT: EquipmentItem[] = [
   gear('bow4', 'weapon', 'hero', 10, 7200, '범 힘줄 활', { attack: 22, critChance: 0.06, attackSpeed: 0.08 }, '큰 범의 힘줄로 시위를 메웠다.'),
   gear('bow5', 'weapon', 'legend', 15, 28800, '주몽의 활', { attack: 34, critChance: 0.09, attackSpeed: 0.12, accuracy: 0.05 }, '활 잘 쏘는 이의 이름이 깃든 활.'),
   gear('bow6', 'weapon', 'mythic', 20, 100000, '해모수의 천궁', { attack: 52, critChance: 0.12, attackSpeed: 0.18, accuracy: 0.08 }, '해를 품은 듯 스스로 빛나는 활.'),
+  // 상점에 늘 있는 이름난 장궁. 레벨이 모자라도 미리 사 둘 수 있다
+  gear('longbow1', 'weapon', 'common', 1, 40, '초보자 장궁', { attack: 2, accuracy: 0.02 }, '활을 처음 잡는 이에게 알맞은 가벼운 활.'),
+  gear('longbow15', 'weapon', 'uncommon', 15, 2100, '산적 토벌 장궁', { attack: 14, critChance: 0.03 }, '관아에서 산적을 치러 가는 군졸에게 내준 활.'),
+  gear('longbow25', 'weapon', 'uncommon', 25, 6200, '안개 계곡 장궁', { attack: 21, critChance: 0.03, accuracy: 0.03 }, '안개 속에서도 살이 곧게 나간다.'),
+  gear('longbow40', 'weapon', 'rare', 40, 30000, '산군의 장궁', { attack: 40, critChance: 0.05, attackSpeed: 0.03 }, '산군의 숲을 지키던 포수가 남긴 활.'),
+  gear('longbow50', 'weapon', 'rare', 50, 52000, '나찰의 장궁', { attack: 50, critChance: 0.05, attackSpeed: 0.04 }, '나찰의 뿔로 활고자를 깎았다.'),
   gear('quiver1', 'quiver', 'common', 1, 50, '가죽 화살통', { accuracy: 0.02, attack: 1 }, '거친 소가죽으로 만든 화살통.'),
   gear('quiver2', 'quiver', 'uncommon', 3, 170, '자작나무 화살통', { accuracy: 0.03, attack: 2, attackSpeed: 0.03 }, '가볍고 물에 젖지 않는다.'),
   gear('quiver3', 'quiver', 'rare', 6, 930, '매깃 화살통', { accuracy: 0.05, attack: 4, attackSpeed: 0.06 }, '보라매 깃을 단 화살이 담겼다.'),
@@ -93,21 +108,41 @@ const EQUIPMENT: EquipmentItem[] = [
   gear('flameBow', 'weapon', 'hero', 24, 26000, '폭염의 장궁', { attack: 38, critChance: 0.05, attackSpeed: 0.06 }, '꺼지지 않는 불씨를 품어 활대가 늘 타오른다.', { appearanceId: 'flameBow', weaponEffect: 'flameBurst' }),
   // 준보스와 보스의 고유 장비
   gear('beastTusk', 'necklace', 'rare', 8, 1800, '광폭한 엄니 목걸이', { attack: 6, critChance: 0.03, maxHp: 30 }, '부러진 뒤에도 뜨거운 엄니를 꿰었다.', { unique: true }),
-  gear('lordNecklace', 'necklace', 'legend', 18, 38000, '원혼의 목걸이', { attack: 14, maxMp: 60, mpRegen: 2, critChance: 0.06 }, '원혼의 군주가 목에 걸고 있던 차가운 구슬.', { unique: true }),
-  gear('venomGloves', 'gloves', 'hero', 26, 21000, '독안개 비갑', { attack: 12, attackSpeed: 0.13, critChance: 0.05, defense: 8 }, '산귀의 독이 배어 푸르게 빛난다.', { unique: true }),
+  gear('lordNecklace', 'necklace', 'legend', 18, 38000, '원혼의 목걸이', { attack: 14, maxMp: 60, mpRegen: 2, critChance: 0.06 }, '들판의 우왕이 목에 걸고 있던, 원혼이 서린 차가운 구슬.', { unique: true }),
+  gear('venomGloves', 'gloves', 'hero', 26, 21000, '독안개 비갑', { attack: 12, attackSpeed: 0.13, critChance: 0.05, defense: 8 }, '계곡의 독안개가 배어 푸르게 빛난다.', { unique: true }),
   gear('whiteTigerBow', 'weapon', 'legend', 36, 92000, '백호의 장궁', { attack: 72, critChance: 0.12, attackSpeed: 0.1, accuracy: 0.05 }, '산군이 지키던 흰 범의 뼈로 만든 활.', { unique: true, appearanceId: 'tigerBow', weaponEffect: 'tigerFang' }),
-  gear('rakshasaArmor', 'armor', 'legend', 44, 98000, '나찰의 갑옷', { defense: 48, maxHp: 420, attack: 14 }, '나찰의 붉은 비늘이 스스로 아문다.', { unique: true }),
-  gear('guardianRing', 'ring', 'mythic', 48, 240000, '수호자의 반지', { attack: 34, critChance: 0.12, penetration: 0.12, defense: 20, maxHp: 200 }, '절이 무너진 뒤에도 수호령이 놓지 않은 반지.', { unique: true }),
+  gear('rakshasaArmor', 'armor', 'legend', 44, 98000, '나찰의 갑옷', { defense: 48, maxHp: 420, attack: 14 }, '산채 두목이 보물로 숨겨 둔 갑옷. 나찰의 붉은 비늘이 스스로 아문다.', { unique: true }),
+  gear('guardianRing', 'ring', 'mythic', 48, 240000, '수호자의 반지', { attack: 34, critChance: 0.12, penetration: 0.12, defense: 20, maxHp: 200 }, '산적이 폐사찰에서 훔쳐 낸, 수호령의 반지.', { unique: true }),
+  gear('spurRing', 'ring', 'rare', 6, 1300, '싸움닭의 며느리발톱', { attack: 5, critChance: 0.04 }, '닳을수록 날카로워지는 발톱을 고리에 끼웠다.', { unique: true }),
+  gear('invaderHelm', 'helmet', 'legend', 58, 150000, '왜장의 투구', { defense: 24, maxHp: 260, critChance: 0.04 }, '물리친 왜구 대장에게서 거둔 전리품.', { unique: true }),
+  gear('mourningBeads', 'necklace', 'legend', 68, 210000, '곡소리 염주', { attack: 18, maxMp: 160, mpRegen: 5, critChance: 0.07 }, '굴릴 때마다 먼 곡소리가 들린다.', { unique: true }),
+  gear('miasmaBoots', 'shoes', 'legend', 78, 290000, '독안개 짚신', { moveSpeed: 0.12, evasion: 0.07, defense: 16 }, '신으면 발소리가 안개에 묻힌다.', { unique: true }),
+  gear('foxQuiver', 'quiver', 'legend', 88, 400000, '구미호 꼬리 전통', { attack: 36, attackSpeed: 0.13, accuracy: 0.08 }, '아홉 꼬리털로 엮은 화살통.', { unique: true }),
+  gear('rakshasaCrown', 'helmet', 'legend', 98, 540000, '나찰왕의 뿔관', { defense: 40, maxHp: 440, attack: 22 }, '부러진 뿔에서 아직 열기가 난다.', { unique: true }),
+  // 사냥터의 보스만 떨어뜨리는 유니크
+  gear('uForestBow', 'weapon', 'unique', 10, 24000, '숲지기의 뿔활', { attack: 28, critChance: 0.08, attackSpeed: 0.1 }, '검은 염소의 뿔로 만들어 숲이 주인을 알아본다.', { unique: true }),
+  gear('uFieldArmor', 'armor', 'unique', 21, 52000, '우왕의 가죽 갑주', { defense: 26, maxHp: 250, attack: 6 }, '어떤 뿔도 뚫지 못한 우왕의 가죽.', { unique: true }),
+  gear('uValleyGloves', 'gloves', 'unique', 31, 88000, '안개 표범의 발톱', { attackSpeed: 0.15, critChance: 0.08, attack: 16, defense: 8 }, '안개처럼 다가가 번개처럼 할퀸다.', { unique: true }),
+  gear('uBlackwoodHelm', 'helmet', 'unique', 41, 130000, '산군의 두개 투구', { defense: 24, maxHp: 240, critChance: 0.05 }, '쓰면 뭇짐승이 길을 비킨다.', { unique: true }),
+  gear('uStrongholdCharm', 'necklace', 'unique', 51, 190000, '녹림의 호부', { attack: 22, maxMp: 130, mpRegen: 4, critChance: 0.09 }, '녹림을 호령하던 총두령의 신표.', { unique: true }),
+  gear('uCoastQuiver', 'quiver', 'unique', 61, 260000, '승전의 전통', { attack: 32, attackSpeed: 0.13, accuracy: 0.08, critChance: 0.03 }, '적장을 물리친 궁수에게만 내리는 화살통.', { unique: true }),
+  gear('uGravesShoes', 'shoes', 'unique', 71, 340000, '수호령의 철혜', { moveSpeed: 0.13, evasion: 0.06, defense: 24, maxHp: 160 }, '무덤을 지키며 천 년을 걸은 쇠신.', { unique: true }),
+  gear('uValeRing', 'ring', 'unique', 81, 450000, '이무기의 여의주', { attack: 38, critChance: 0.1, penetration: 0.09 }, '승천하지 못한 한이 푸르게 맺혔다.', { unique: true }),
+  gear('uGhostwoodBow', 'weapon', 'unique', 90, 620000, '도깨비 대왕의 요술활', { attack: 172, critChance: 0.12, attackSpeed: 0.12, accuracy: 0.06 }, '쏠 때마다 도깨비불이 터진다.', { unique: true, appearanceId: 'flameBow', weaponEffect: 'flameBurst' }),
+  gear('uHellBow', 'weapon', 'unique', 100, 900000, '명부의 심판', { attack: 196, critChance: 0.15, attackSpeed: 0.13, penetration: 0.08 }, '원귀의 군주가 지옥문을 열 때 쓰던 활.', { unique: true, appearanceId: 'tigerBow', weaponEffect: 'tigerFang' }),
 ];
 
 /** 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
 const TIERS = [
   { id: 't2', level: 12, name: '도깨비골', price: 900 }, { id: 't3', level: 22, name: '안개골', price: 3200 },
   { id: 't4', level: 32, name: '흑림', price: 8500 }, { id: 't5', level: 42, name: '산사', price: 18000 },
+  { id: 't6', level: 52, name: '수군', price: 30000 }, { id: 't7', level: 62, name: '왕릉', price: 46000 }, { id: 't8', level: 72, name: '귀문', price: 66000 },
+  { id: 't9', level: 82, name: '귀곡', price: 90000 }, { id: 't10', level: 92, name: '명부', price: 120000 },
 ];
 const TIER_GRADES: { grade: Grade; prefix: string; power: number; price: number; delay: number }[] = [
   { grade: 'common', prefix: '낡은', power: 1, price: 0.3, delay: 0 }, { grade: 'uncommon', prefix: '단단한', power: 1.25, price: 0.6, delay: 1 },
   { grade: 'rare', prefix: '정교한', power: 1.6, price: 1.7, delay: 2 }, { grade: 'hero', prefix: '명장의', power: 2.1, price: 5, delay: 4 }, { grade: 'legend', prefix: '천하제일', power: 2.7, price: 14, delay: 6 },
+  { grade: 'mythic', prefix: '하늘이 내린', power: 3.6, price: 40, delay: 8 },
 ];
 /** level 단계의 일반 등급 능력치 */
 const TIER_SLOTS: Record<EquipSlot, { noun: string; stats: (level: number) => Partial<Stats> }> = {
@@ -154,11 +189,23 @@ const MATERIALS: MaterialItem[] = [
   material('venomSac', 'common', 60, '독주머니', '약재상이 비싸게 쳐준다. 상점에 팔 수 있다.'),
   material('fiendClaw', 'uncommon', 110, '흉수의 발톱', '쇠도 가르는 발톱. 상점에 팔 수 있다.'),
   material('templeShard', 'uncommon', 170, '금 간 풍경', '바람이 없어도 울린다. 상점에 팔 수 있다.'),
+  material('softFur', 'common', 7, '작은 짐승의 털', '솜 대신 옷에 넣는다. 상점에 팔 수 있다.'),
+  material('feather', 'common', 26, '날카로운 깃털', '화살 깃으로 쓴다. 상점에 팔 수 있다.'),
+  material('wakoTag', 'common', 72, '왜구의 목패', '관아에 가져가면 토벌의 증거가 된다. 상점에 팔 수 있다.'),
+  material('foxBead', 'uncommon', 260, '여우 구슬', '손에 쥐면 달콤한 목소리가 들린다. 상점에 팔 수 있다.'),
+  material('deathScroll', 'uncommon', 320, '명부 조각', '누군가의 이름이 반쯤 지워져 있다. 상점에 팔 수 있다.'),
   material('beastCore', 'rare', 520, '준보스의 정수', '강한 기운이 엉긴 구슬. 비싸게 팔 수 있다.'),
   material('lordCore', 'hero', 2600, '주인의 정수', '사냥터의 주인이 남긴 기운. 아주 비싸게 팔 수 있다.'),
 ];
 
-export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...BOOKS, ...CONSUMABLES, ...MATERIALS].map((i) => [i.id, i]));
+/** 사냥터마다 한 가지씩, 그곳의 보스와 이어진 주문서 */
+export const scrollId = (zone: ZoneId): string => `scroll_${zone}`;
+const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
+  id: scrollId(z.id), type: 'scroll', grade: 'hero', level: z.entryLevel, price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
+  name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
+}));
+
+export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...BOOKS, ...CONSUMABLES, ...SCROLLS, ...MATERIALS].map((i) => [i.id, i]));
 export function itemDef(id: string): ItemDef {
   const def = ITEMS.get(id);
   if (!def) throw new Error(`없는 아이템: ${id}`);

@@ -14,4 +14,6 @@ export interface Actor {
   animSerial: number;
   /** 피격 횟수. View가 변화를 감지해 번쩍임을 재생한다 */
   hitSerial: number;
+  /** 숨어서 다가오는 중이면 흐리게 그린다 */
+  hidden?: boolean;
 }

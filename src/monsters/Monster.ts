@@ -1,12 +1,12 @@
 import type { Actor, ActorAnim } from '../characters/Actor';
 import type { Player } from '../characters/Player';
 import { Projectile } from '../combat/Projectile';
-import { MONSTERS, type AttackMove, type MonsterDef, type MonsterType, type Poison } from '../data/monsters';
+import { MONSTERS, type Ailments, type AttackMove, type MonsterDef, type MonsterType } from '../data/monsters';
 import type { CollisionMap } from '../systems/CollisionMap';
 import type { FlowField } from '../systems/FlowField';
 import { dirTo, dist, type Vec2 } from '../systems/math';
 
-export type MonsterState = 'idle' | 'chase' | 'windup' | 'return' | 'dead';
+export type MonsterState = 'idle' | 'chase' | 'windup' | 'dash' | 'return' | 'dead';
 
 /** 몬스터가 판단에 필요로 하는 주변 정보와, 공격 결과를 알리는 통로 */
 export interface MonsterContext {
@@ -14,13 +14,20 @@ export interface MonsterContext {
   map: CollisionMap;
   flow: FlowField;
   rand: () => number;
-  hitPlayer(attack: number, by: Monster, poison?: Poison): void;
+  hitPlayer(attack: number, by: Monster, ailments: Ailments): void;
   /** 범위 공격이 떨어진 순간 */
   areaStrike(m: Monster, radius: number): void;
   spawnProjectile(p: Projectile): void;
+  /** 순간이동해 사라진 자리와 나타난 자리 */
+  blinked(m: Monster, from: Vec2): void;
 }
 
 const DEATH_ANIM_TIME = 0.9;
+/** 잇달아 치는 공격 사이의 시간(초) */
+const COMBO_GAP = 0.2;
+/** 숨은 몬스터가 모습을 드러내는 거리와, 맞은 뒤 드러나 있는 시간 */
+const REVEAL_RANGE = 2.4;
+const REVEAL_SEC = 1.2;
 
 export class Monster implements Actor {
   readonly def: MonsterDef;
@@ -45,6 +52,13 @@ export class Monster implements Actor {
   private wanderTimer = 0;
   private returnTimer = 0;
   private wanderGoal: Vec2 | null = null;
+  /** 이번 공격에서 앞으로 더 칠 횟수 */
+  private combo = 0;
+  private dashLeft = 0;
+  private dashDir: Vec2 = { x: 0, y: 0 };
+  private reveal = 0;
+  /** 숨어서 다가오는 중인지. 화면에서만 흐려지고 공격은 그대로 받는다 */
+  hidden = false;
 
   constructor(
     readonly type: MonsterType,
@@ -84,9 +98,15 @@ export class Monster implements Actor {
     return this.state === 'windup' ? 1 - Math.max(0, this.windupTimer) / this.move.windup : 0;
   }
 
+  get enraged(): boolean {
+    const { enrage } = this.def;
+    return enrage !== undefined && this.hp < this.maxHp * enrage.below;
+  }
+
   get anim(): ActorAnim {
     if (this.state === 'dead') return 'death';
     if (this.state === 'windup') return 'windup';
+    if (this.state === 'dash') return 'strike';
     if (this.strikeTimer > 0) return 'strike';
     if (this.stagger > 0) return 'hit';
     return this.moving ? 'walk' : 'idle';
@@ -101,6 +121,8 @@ export class Monster implements Actor {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.strikeTimer = Math.max(0, this.strikeTimer - dt);
     this.stagger = Math.max(0, this.stagger - dt);
+    this.reveal = Math.max(0, this.reveal - dt);
+    this.hidden = this.def.stealth === true && this.state === 'chase' && this.reveal <= 0 && dist(this.pos, ctx.player.pos) > REVEAL_RANGE;
 
     switch (this.state) {
       case 'idle':
@@ -111,6 +133,9 @@ export class Monster implements Actor {
         break;
       case 'windup':
         this.updateWindup(dt, ctx);
+        break;
+      case 'dash':
+        this.updateDash(dt, ctx);
         break;
       case 'return':
         this.updateReturn(dt, ctx);
@@ -147,6 +172,7 @@ export class Monster implements Actor {
       if (this.cooldown <= 0 && this.strikeTimer <= 0) {
         this.state = 'windup';
         this.windupTimer = this.move.windup;
+        this.combo = this.move.kind === 'melee' ? (this.move.hits ?? 1) - 1 : 0;
         this.animSerial++;
       }
       return;
@@ -154,43 +180,110 @@ export class Monster implements Actor {
     if (this.strikeTimer > 0) return;
     // 직선으로 갈 수 있으면 바로, 막혀 있으면 거리장을 따라 우회한다.
     const goal = map.lineClear(this.pos, player.pos, 'walk') ? player.pos : flow.next(this.pos);
-    if (goal) this.step(dt, dirTo(this.pos, goal), 1, map);
+    if (goal) this.step(dt, dirTo(this.pos, goal), this.enraged ? 1.2 : 1, map);
   }
 
   private updateWindup(dt: number, ctx: MonsterContext): void {
     this.windupTimer -= dt;
     if (this.windupTimer > 0) return;
-    this.state = 'chase';
-    this.cooldown = this.def.attackCooldown;
     this.strikeTimer = 0.22;
+    this.reveal = REVEAL_SEC;
     this.animSerial++;
+    this.state = 'chase';
     this.launch(ctx);
+    if (this.combo > 0 && ctx.player.alive) {
+      this.combo--;
+      this.state = 'windup';
+      this.windupTimer = COMBO_GAP;
+      this.strikeTimer = 0;
+      this.face(ctx.player.pos);
+      return;
+    }
+    const { basic, specials = [], attackCooldown, enrage } = this.def;
+    this.cooldown = attackCooldown * (this.enraged ? enrage!.cooldown : 1);
+    // 등 뒤로 옮겨 간 다음에는 곧바로 친다.
+    if (this.move.kind === 'blink') this.cooldown = 0.15;
     this.attacks++;
-    const { basic, special } = this.def;
-    this.move = special && this.attacks % special.every === special.every - 1 ? special.move : basic;
+    this.move = specials.find((s) => this.attacks % s.every === s.every - 1)?.move ?? basic;
   }
 
   private launch(ctx: MonsterContext): void {
     const { player } = ctx;
     const { move } = this;
     const attack = this.def.attack * move.rate;
-    if (move.kind === 'area') {
-      ctx.areaStrike(this, move.radius);
-      if (player.alive && dist(this.pos, player.pos) <= move.radius) ctx.hitPlayer(attack, this, move.poison);
+    switch (move.kind) {
+      case 'area':
+        ctx.areaStrike(this, move.radius);
+        if (player.alive && dist(this.pos, player.pos) <= move.radius) ctx.hitPlayer(attack, this, move);
+        return;
+      case 'melee':
+        if (player.alive && this.inAttackRange(ctx, 1.2)) ctx.hitPlayer(attack, this, move);
+        return;
+      case 'charge':
+        this.face(player.pos);
+        this.dashDir = { ...this.facing };
+        this.dashLeft = move.range * 1.25;
+        this.state = 'dash';
+        return;
+      case 'blink':
+        this.blink(ctx);
+        return;
+      case 'shot': {
+        if (!player.alive) return;
+        this.face(player.pos);
+        const angle = Math.atan2(this.facing.y, this.facing.x);
+        for (let i = 0; i < move.count; i++) {
+          const a = angle + (i - (move.count - 1) / 2) * move.spread;
+          ctx.spawnProjectile(new Projectile({
+            kind: move.look, pos: this.pos, dir: { x: Math.cos(a), y: Math.sin(a) }, speed: move.speed, range: move.range + 2.5, radius: 0.18, attack, pierce: false, source: this, ailments: move,
+          }));
+        }
+      }
+    }
+  }
+
+  /** 바라보던 쪽으로 곧게 달린다. 부딪히거나 막히거나 다 달리면 멈춘다. */
+  private updateDash(dt: number, ctx: MonsterContext): void {
+    const { player, map } = ctx;
+    const { move } = this;
+    // move는 이미 다음 공격으로 바뀌었으므로 달리는 속도와 피해는 정의에서 찾는다.
+    const dash = this.def.specials?.find((s) => s.move.kind === 'charge')?.move ?? move;
+    if (dash.kind !== 'charge') {
+      this.state = 'chase';
       return;
     }
-    if (!player.alive) return;
-    if (move.kind === 'melee') {
-      if (this.inAttackRange(ctx, 1.2)) ctx.hitPlayer(attack, this, move.poison);
-      return;
+    this.moving = true;
+    this.facing = this.dashDir;
+    const length = Math.min(dash.speed * dt, this.dashLeft);
+    const steps = Math.ceil(length / 0.15);
+    for (let i = 0; i < steps; i++) {
+      const want = { x: this.pos.x + (this.dashDir.x * length) / steps, y: this.pos.y + (this.dashDir.y * length) / steps };
+      this.pos = { ...want };
+      map.resolve(this.pos, this.radius);
+      if (dist(want, this.pos) > 0.05) this.dashLeft = 0;
+      if (player.alive && dist(this.pos, player.pos) < this.radius + player.radius + 0.35) {
+        ctx.hitPlayer(this.def.attack * dash.rate, this, dash);
+        this.dashLeft = 0;
+      }
+      if (this.dashLeft <= 0) break;
     }
-    this.face(player.pos);
-    const angle = Math.atan2(this.facing.y, this.facing.x);
-    for (let i = 0; i < move.count; i++) {
-      const a = angle + (i - (move.count - 1) / 2) * move.spread;
-      ctx.spawnProjectile(new Projectile({
-        kind: move.look, pos: this.pos, dir: { x: Math.cos(a), y: Math.sin(a) }, speed: move.speed, range: move.range + 2.5, radius: 0.18, attack, pierce: false, poison: move.poison,
-      }));
+    this.dashLeft -= length;
+    if (this.dashLeft <= 0) this.state = 'chase';
+  }
+
+  /** 주인공의 등 뒤부터 차례로 살펴 설 수 있는 자리로 옮긴다. */
+  private blink(ctx: MonsterContext): void {
+    const { player, map } = ctx;
+    const behind = Math.atan2(-player.facing.y, -player.facing.x);
+    for (const turn of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+      const to = { x: player.pos.x + Math.cos(behind + turn) * 1.1, y: player.pos.y + Math.sin(behind + turn) * 1.1 };
+      if (!map.lineClear(player.pos, to, 'walk')) continue;
+      const from = this.pos;
+      this.pos = to;
+      map.resolve(this.pos, this.radius);
+      this.face(player.pos);
+      ctx.blinked(this, from);
+      return;
     }
   }
 
@@ -235,12 +328,13 @@ export class Monster implements Actor {
     if (!this.alive) return false;
     this.hp = Math.max(0, this.hp - amount);
     this.hitSerial++;
+    this.reveal = REVEAL_SEC;
     if (this.hp === 0) {
       this.state = 'dead';
       return true;
     }
     // 준보스 이상은 맞아도 움찔하지 않고, 맞은 자리를 새 기준점으로 삼아 싸우는 동안에는 돌아가지 않는다.
-    if (this.def.rank === 'normal') this.stagger = 0.14;
+    if (this.def.rank === 'normal') this.stagger = this.state === 'dash' ? 0 : 0.14;
     else Object.assign(this.home, this.pos);
     this.pos.x += from.x * this.def.knockback;
     this.pos.y += from.y * this.def.knockback;

@@ -6,7 +6,7 @@ import { expToNext } from '../data/player';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
 import { PIERCING_SHOT, SKILLS, SKILL_SLOTS } from '../data/skills';
-import { levelGap, type ZoneDef } from '../data/zones';
+import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
 import type { Account } from '../systems/authority';
 import type { Controls } from '../systems/Controls';
 import { withSubject } from '../systems/text';
@@ -42,6 +42,9 @@ export class UIScene extends Phaser.Scene {
   private account!: Account;
   private controls!: Controls;
   private vignette!: Phaser.GameObjects.Image[];
+  /** 사냥터의 공기 색과 붉은 달. 조작 단추보다 아래에 깔린다 */
+  private veil!: Phaser.GameObjects.Image;
+  private moon!: Phaser.GameObjects.Image;
   private hp!: StatBar;
   private mp!: StatBar;
   private exp!: StatBar;
@@ -90,6 +93,8 @@ export class UIScene extends Phaser.Scene {
     const touch = this.sys.game.device.input.touch;
     const { player } = this.world;
 
+    this.veil = addImage(this, 'white').setOrigin(0).setDepth(-3).setVisible(false);
+    this.moon = addImage(this, 'redMoon').setDepth(-2).setAlpha(0.6).setVisible(false);
     this.vignette = (['vignetteTop', 'vignetteBottom', 'vignetteLeft', 'vignetteRight'] satisfies ImageKey[]).map((k) => addImage(this, k).setOrigin(0));
     addImage(this, 'uiStatus', 214, 70);
     addImage(this, 'uiPortrait', 68, 68);
@@ -105,7 +110,7 @@ export class UIScene extends Phaser.Scene {
     this.bar = addImage(this, 'uiBar');
     this.coin = addImage(this, 'coin').setScale(1);
     this.gold = this.label(0, 0, 22, '#ffe08a').setOrigin(0, 0.5);
-    this.status = this.label(0, 0, 17, '#dfe5ee').setOrigin(0, 0.5);
+    this.status = this.label(0, 0, 16, '#dfe5ee').setOrigin(1, 0.5);
     this.message = this.label(0, 0, 32, '#ffffff').setOrigin(0.5).setAlpha(0);
 
     this.banner = [this.label(0, 0, 40, '#ffb35c'), this.label(0, 0, 21, '#f0e4ca')].map((t) => t.setOrigin(0.5).setAlpha(0).setDepth(60));
@@ -140,6 +145,7 @@ export class UIScene extends Phaser.Scene {
       new ActionButton(this, 'uiMenuBag', '인벤토리', () => this.menu.toggle('bag')),
       new ActionButton(this, 'uiMenuShop', '상점', () => this.menu.toggle('shop')),
     ];
+    this.showSky();
     // 게임 화면을 누르면 메뉴를 닫고 바로 조작으로 돌아간다.
     this.input.on('pointerdown', () => {
       if (this.menu.isOpen && this.menu.openedFrame !== this.game.loop.frame) this.menu.close();
@@ -190,7 +196,7 @@ export class UIScene extends Phaser.Scene {
     setText(this.zoneName, this.world.zone!.name);
     setText(this.level, `Lv.${player.level}`);
     setText(this.gold, `${player.gold.toLocaleString()} 냥`);
-    setText(this.status, `공격 ${Math.round(player.stats.attack)}   방어 ${Math.round(player.stats.defense)}`);
+    setText(this.status, `공격 ${Math.round(player.stats.attack)}  방어 ${Math.round(player.stats.defense)}`);
     this.miniMap.update();
     this.bossBar.update(this.world.bosses?.active ?? null);
     this.menu.update(this.time.now);
@@ -209,9 +215,24 @@ export class UIScene extends Phaser.Scene {
     const active: string[] = [];
     if (this.world.admin.expRate > 1) active.push(`경험치 ${this.world.admin.expRate}배`);
     if (player.shield) active.push(`${SKILLS.waterGuard.skillName} ${Math.ceil(player.shield.amount)}`);
+    if (player.slow) active.push(`둔화 ${Math.ceil(player.slow.left)}초`);
+    if (player.curse) active.push(`저주 ${Math.ceil(player.curse.left)}초`);
+    if (this.world.devShop.ignoreLevel) active.push('레벨 제한 무시(시험)');
     if (player.poison) active.push(`중독 ${Math.ceil(player.poison.left)}초`);
     setText(this.buffs, active.join('   '));
     this.autoButton.setImage(this.world.autoHunt.enabled ? 'uiAutoOn' : 'uiAutoOff', HUNT_LABEL[this.world.autoHunt.state]);
+  }
+
+  /** 사냥터마다 다른 안개 색과 달 */
+  private showSky(): void {
+    const { veil, redMoon } = this.world.zone!.look;
+    this.veil.setVisible(veil !== undefined);
+    if (veil) this.veil.setTint(veil.color).setAlpha(veil.alpha);
+    this.moon.setVisible(redMoon === true);
+  }
+
+  zoneUnlocked(zone: ZoneDef): void {
+    this.loot.add(`새 사냥터: ${zone.name}`, `추천 레벨 ${zone.level[0]}~${zone.level[1]}`, '#8fe8ff');
   }
 
   toast(message: string, color: string): void {
@@ -246,7 +267,8 @@ export class UIScene extends Phaser.Scene {
     const { name, color } = GRADES[def.grade];
     const source = from ? `${MONSTERS[from].rank === 'normal' ? '' : `${RANK_LABEL[MONSTERS[from].rank]} `}${MONSTERS[from].name}` : '';
     this.loot.add(`[${name}] ${def.name}`, source, color);
-    if (['hero', 'legend', 'mythic'].includes(def.grade)) this.showBanner(`${name} ${withSubject(itemDef(def.id).name)} 나왔습니다!`, source ? `${source}에게서 얻음` : '', color, def.grade === 'mythic' ? 3600 : 2200);
+    if (def.type === 'scroll') return this.showBanner('보스소환주문서를 얻었습니다!', `${MONSTERS[def.boss].name}: ${zoneDef(def.zone).name}에서 인벤토리를 열어 사용`, '#ff8a5a', 3400);
+    if (['hero', 'legend', 'unique', 'mythic'].includes(def.grade)) this.showBanner(`${name} ${withSubject(itemDef(def.id).name)} 나왔습니다!`, source ? `${source}에게서 얻음` : '', color, ['unique', 'mythic'].includes(def.grade) ? 3600 : 2200);
   }
 
   beginTravel(zone: ZoneDef): void {
@@ -260,6 +282,7 @@ export class UIScene extends Phaser.Scene {
 
   endTravel(zone: ZoneDef): void {
     this.miniMap.redraw();
+    this.showSky();
     this.tweens.killTweensOf(this.curtain);
     this.tweens.add({ targets: this.curtain, alpha: 0, duration: 380, onComplete: () => this.curtain.setVisible(false) });
     this.showZoneName(zone);
@@ -280,6 +303,8 @@ export class UIScene extends Phaser.Scene {
     this.cameras.main.setZoom(uiZoom(this));
     const { width, height } = viewSize(this);
     this.curtain.setDisplaySize(width, height);
+    this.veil.setDisplaySize(width, height);
+    this.moon.setPosition(width * 0.5, 34);
     const cx = width / 2;
     const barY = height - 44;
     const [edgeX, edgeY] = [width * 0.1875, height * 0.1875];
@@ -292,7 +317,7 @@ export class UIScene extends Phaser.Scene {
     this.bar.setPosition(cx, barY);
     this.coin.setPosition(cx - 244, barY);
     this.gold.setPosition(cx - 224, barY);
-    this.status.setPosition(cx - 108, barY);
+    this.status.setPosition(cx + 28, barY);
     this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
     this.zoneName.setPosition(width - 116, 138);
     this.bossBar.setPosition(cx, 152);

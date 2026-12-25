@@ -1,7 +1,9 @@
 import type Phaser from 'phaser';
-import { addImage } from '../assets/textures';
+import { addImage, setImage } from '../assets/textures';
+import { isBuilding } from '../data/gameMap';
 import type { Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
+import { bossMarks, markSize } from './mapMarks';
 
 const KEY = 'minimap';
 const HALF_W = 92;
@@ -11,6 +13,8 @@ const HALF_H = 52;
 export class MiniMap {
   private readonly parts: Phaser.GameObjects.Image[];
   private readonly dots: Phaser.GameObjects.Image[] = [];
+  /** 준보스와 보스의 표시와 그 둘레에서 퍼지는 고리 */
+  private readonly marks: { icon: Phaser.GameObjects.Image; ring: Phaser.GameObjects.Image }[] = [];
   private used = 0;
   private x = 0;
   private y = 0;
@@ -40,8 +44,8 @@ export class MiniMap {
       c.fillRect(i % map.size, Math.floor(i / map.size), 1.05, 1.05);
     });
     for (const p of map.props) {
-      const building = p.type === 'pavilion' || p.type === 'ruin';
-      c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : tree;
+      const building = isBuilding(p.type);
+      c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : p.type === 'palisade' ? '#b98a52' : p.type === 'boat' ? '#c9a06a' : tree;
       if (p.type !== 'rail') c.fillRect(p.tx - (building ? 1 : 0), p.ty - (building ? 1 : 0), building ? 3 : 1, building ? 3 : 1);
     }
     for (const { pos } of map.portals ?? []) {
@@ -57,24 +61,45 @@ export class MiniMap {
     for (const p of this.parts) p.setPosition(x, y);
   }
 
+  /** 준보스는 매 프레임 따라간다. 점보다 크고 모양이 달라 작은 화면에서도 눈에 띈다. */
+  private updateMarks(): void {
+    const list = bossMarks(this.world.monsters);
+    const size = markSize(this.scene.scale.displaySize.height || 720);
+    const beat = (this.scene.time.now % 1100) / 1100;
+    list.forEach(({ icon, pos }, i) => {
+      const mark = (this.marks[i] ??= { ring: addImage(this.scene, 'dot').setDepth(0.4), icon: addImage(this.scene, icon).setDepth(0.5) });
+      const boss = icon === 'mapBoss';
+      const [x, y] = this.place(pos);
+      setImage(mark.icon, icon).setPosition(x, y).setDisplaySize(size * (boss ? 1.25 : 1), size * (boss ? 1.25 : 1)).setVisible(true);
+      const wide = size * (1 + beat * 1.3);
+      mark.ring.setPosition(x, y).setDisplaySize(wide, wide).setTint(boss ? 0xff3040 : 0xffb040).setAlpha(0.55 * (1 - beat)).setVisible(true);
+    });
+    for (const m of this.marks.slice(list.length)) for (const o of [m.icon, m.ring]) o.setVisible(false);
+  }
+
   update(): void {
+    this.updateMarks();
     // 점은 초당 열 번 정도만 옮겨도 충분하다.
     if (this.frame++ % 6 !== 0) return;
     const { player, monsters, autoHunt } = this.world;
     this.used = 0;
-    for (const m of monsters) if (m.alive) this.dot(m.pos, m.def.rank === 'normal' ? 2 : 4.4, m.def.rank === 'normal' ? 0xff5a48 : 0xd07aff);
+    for (const m of monsters) if (m.alive && m.def.rank === 'normal') this.dot(m.pos, 2, 0xff5a48);
     if (autoHunt.anchor) this.dot(autoHunt.anchor, 3, 0x6fffc0);
     this.dot(player.pos, 5, 0x101010);
     this.dot(player.pos, 3.6, 0xffe08a);
     for (let i = this.used; i < this.dots.length; i++) this.dots[i].setVisible(false);
   }
 
+  private place(p: Vec2): [x: number, y: number] {
+    const { size } = this.world.map;
+    return [this.x + ((p.x - p.y) / size) * HALF_W, this.y + ((p.x + p.y) / size - 1) * HALF_H];
+  }
+
   /** 점은 한 번 만든 이미지를 돌려 쓴다. */
   private dot(p: Vec2, r: number, color: number): void {
-    const { size } = this.world.map;
     const image = (this.dots[this.used++] ??= addImage(this.scene, 'dot'));
     image
-      .setPosition(this.x + ((p.x - p.y) / size) * HALF_W, this.y + ((p.x + p.y) / size - 1) * HALF_H)
+      .setPosition(...this.place(p))
       .setDisplaySize(r * 2.2, r * 2.2).setTint(color).setVisible(true);
   }
 }

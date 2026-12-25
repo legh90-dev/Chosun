@@ -2,7 +2,7 @@ import { ITEMS, type Grade } from './items';
 
 export type ShopTab = 'equipment' | 'book' | 'goods';
 
-/** 상점이 다루는 등급. 영웅부터는 사냥으로만 얻는다 */
+/** 상점이 다루는 등급. 영웅부터는 사냥으로만 얻고, 유니크는 보스만 떨어뜨린다 */
 export const SHOP_GRADES: readonly Grade[] = ['common', 'uncommon', 'rare'];
 
 /** 단계별 장비 가운데 minLevel 이상인 것 */
@@ -12,7 +12,7 @@ function stock(grade: Grade, minLevel: number): string[] {
 
 /** 언제나 살 수 있는 상품. 가격과 필요 레벨은 items.ts에 있다 */
 export const FIXED_GOODS: Record<ShopTab, readonly string[]> = {
-  equipment: ['bow1', 'quiver1', 'helmet1', 'armor1', 'gloves1', 'shoes1', 'necklace1', 'ring1', ...stock('common', 11)],
+  equipment: ['longbow1', 'bow1', 'longbow15', 'longbow25', 'longbow40', 'longbow50', 'quiver1', 'helmet1', 'armor1', 'gloves1', 'shoes1', 'necklace1', 'ring1', ...stock('common', 11)],
   book: ['book_heavyShot', 'book_volley', 'book_waterGuard', 'book_calmMind'],
   goods: ['hpPotion', 'mpPotion'],
 };
@@ -29,7 +29,7 @@ export const RANDOM_GOODS = {
     equipment: [
       ...['bow2', 'quiver2', 'helmet2', 'armor2', 'gloves2', 'shoes2', 'necklace2', 'ring2'].map((item) => ({ item, weight: 10 })),
       ...['bow3', 'quiver3', 'helmet3', 'armor3', 'gloves3', 'shoes3', 'necklace3', 'ring3'].map((item) => ({ item, weight: 7 })),
-      ...stock('uncommon', 11).map((item) => ({ item, weight: 3 })), ...stock('rare', 11).map((item) => ({ item, weight: 1.6 })),
+      ...stock('uncommon', 11).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 3 })), ...stock('rare', 11).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 1.6 })),
     ],
     book: [{ item: 'book_skyStep', weight: 10 }, { item: 'book_insight', weight: 10 }, { item: 'book_fullMoon', weight: 6 }, { item: 'book_arhat', weight: 6 }, { item: 'book_swiftHand', weight: 4 }, { item: 'book_armorBreak', weight: 3 }],
     goods: [{ item: 'starIron', weight: 1 }],

@@ -148,7 +148,7 @@ describe('무공 사용', () => {
 
   it('이격필살은 숙련도가 오르면 더 세지고 더 많은 적을 꿰뚫는다', () => {
     const shoot = (mastery: number) => {
-      const w = make([['dokkaebi', 2, 0], ['dokkaebi', 3, 0], ['dokkaebi', 4, 0], ['dokkaebi', 5, 0], ['dokkaebi', 6, 0]]);
+      const w = make([['goat', 2, 0], ['goat', 3, 0], ['goat', 4, 0], ['goat', 5, 0], ['goat', 6, 0]]);
       freeze(w);
       give(w, 'heavyShot', 0, mastery);
       const events = [...press(w), ...run(w, 1)];
@@ -509,24 +509,24 @@ describe('장비와 가방', () => {
 
 describe('전리품', () => {
   it('잡은 몬스터가 아이템을 떨어뜨리고 한 번만 줍는다', () => {
-    const w = make([['dhole', 2, 0]], () => 0.3);
+    const w = make([['rabbit', 2, 0]], () => 0.3);
     w.player.autoAttack = true;
     const events = run(w, 6);
-    expect(events.filter((e) => e.type === 'pickup' && e.itemId === 'hide')).toHaveLength(1);
-    expect(w.player.inventory.countOf('hide')).toBe(1);
+    expect(events.filter((e) => e.type === 'pickup' && e.itemId === 'softFur')).toHaveLength(1);
+    expect(w.player.inventory.countOf('softFur')).toBe(1);
     expect(w.player.gold).toBe(events.reduce((n, e) => n + (e.type === 'pickup' && e.kind === 'gold' ? e.amount : 0), 0));
   });
 
   it('가방이 가득 차면 바닥에 남고, 자리가 나면 줍는다', () => {
-    const w = make([['dhole', 2, 0]], () => 0.3);
+    const w = make([['rabbit', 2, 0]], () => 0.3);
     w.player.autoAttack = true;
     w.player.inventory.add('bow1', BAG_SIZE);
     const events = run(w, 6);
     expect(events.filter((e) => e.type === 'bagFull')).toHaveLength(1);
-    expect(w.drops.map((d) => d.itemId)).toEqual(['hide']);
+    expect(w.drops.map((d) => d.itemId)).toEqual(['softFur']);
     w.player.inventory.remove(w.player.inventory.items[0].uid);
     run(w, 2);
-    expect(w.player.inventory.countOf('hide')).toBe(1);
+    expect(w.player.inventory.countOf('softFur')).toBe(1);
     expect(w.drops).toHaveLength(0);
   });
 });
@@ -631,6 +631,7 @@ describe('저장', () => {
     const w = new World(createZoneMap('forest'), seededRandom(5), () => clock);
     const { player, shop, autoHunt, progress } = w;
     player.level = 9;
+    w.unlockZones();
     player.exp = 12;
     player.gold = 345;
     for (const [id, n] of [['bow3', 1], ['ring1', 1], ['hide', 120], ['hpPotion', 4]] as const) player.inventory.add(id, n);
@@ -638,7 +639,7 @@ describe('저장', () => {
     for (const id of ['volley', 'insight'] as const) player.skills.learn(id);
     player.skills.equip('volley', 1);
     toggleSkill(player, 'insight');
-    expect(w.travel('village')).toBe('ok');
+    expect(w.travel('field')).toBe('ok');
     progress.forest = { kills: 812, bossKills: 4, towardLord: 4 };
     Object.assign(autoHunt.config, { huntingRadius: 100, bossPriority: false, bossRetreat: false });
     player.autoAttack = false;
@@ -655,7 +656,7 @@ describe('저장', () => {
     expect(new SaveGame(a, storage).save()).toBe(true);
     const b = new World(createZoneMap('forest'), seededRandom(9), () => clock);
     expect(new SaveGame(b, storage).load()).toBe('loaded');
-    expect(b.zone?.id).toBe('village');
+    expect(b.zone?.id).toBe('field');
     expect(snapshot(b)).toEqual(snapshot(a));
     expect(b.player.stats).toEqual(a.player.stats);
     expect(b.shop.refresh()).toBe(false);
@@ -683,7 +684,7 @@ describe('저장', () => {
   });
 
   it('들어갈 수 없는 사냥터가 적힌 기록은 처음 사냥터에서 시작한다', () => {
-    for (const zone of ['temple', '없음', 3]) {
+    for (const zone of ['stronghold', '없음', 3]) {
       const w = new World(createZoneMap('forest'), seededRandom(1), () => clock);
       restore(w, { version: SAVE_VERSION, level: 5, zone });
       expect(w.zone?.id).toBe('forest');

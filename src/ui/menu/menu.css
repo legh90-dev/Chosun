@@ -131,3 +131,10 @@
 #code-dialog button[type="submit"] { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
 #code-dialog button[disabled] { opacity: .5; }
 #code-dialog .warn { color: #ff9c86; min-height: 1.4em; }
+
+/* 개발자 상점 */
+#menu .filters { display: flex; gap: 6px; padding: 8px 12px 0; }
+#menu .filters > * { flex: 1 1 0; height: 48px; font: inherit; font-size: 16px; color: #ffe9b8; background: #150d09; border: 1px solid #6d5130; border-radius: 4px; padding: 0 8px; }
+#menu .filters input { flex: 1.4 1 0; user-select: text; -webkit-user-select: text; }
+#menu .filters :focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
+#menu .cell em.fit { color: #b9d8a8; }

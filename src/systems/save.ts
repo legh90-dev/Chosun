@@ -4,14 +4,15 @@ import { BAG_SIZE, EQUIP_SLOTS, ITEMS, MAX_STACK, STARTER_ITEMS, type EquipmentI
 import { expToNext } from '../data/player';
 import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
 import { SKILL_IDS, SKILL_SLOTS, type SkillId } from '../data/skills';
-import { ZONES, isZoneId, zoneDef } from '../data/zones';
+import { ZONES, isZoneId } from '../data/zones';
+import { enforceLevel } from './DevShop';
 import type { World } from './World';
 
 export const SAVE_KEY = 'chosun-rpg-save';
 /** 읽지 못한 저장 기록을 버리지 않고 옮겨 두는 곳 */
 export const BROKEN_KEY = 'chosun-rpg-save-broken';
 /** 저장 구조를 바꾸면 하나 올리고 MIGRATIONS에 이전 구조를 바꾸는 함수를 더한다 */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const MAX_LEVEL = 200;
 const MAX_GOLD = 1e12;
 
@@ -30,9 +31,16 @@ const MIGRATIONS: ((data: Raw) => Raw)[] = [
     while (level < MAX_LEVEL && exp >= expToNext(level)) exp -= expToNext(level++);
     return { ...d, level, exp, slots: slots.map((id) => (isPassive(id) ? null : id)), passiveSlots: slots.filter(isPassive), zone: ZONES[0].id };
   },
+  // 2(0.6): 사냥터를 새로 짜면서 버려진 마을은 산짐승의 들판, 폐사찰은 산채가 되었다. 진행도를 옮기고, 가 본 적이 있는 사냥터를 열어 둔다.
+  (d) => {
+    const rename = (id: unknown) => (id === 'village' ? 'field' : id === 'temple' ? 'stronghold' : id);
+    const progress = Object.fromEntries(Object.entries(isObject(d.progress) ? d.progress : {}).map(([id, p]) => [rename(id), p]));
+    const seen = Object.entries(progress).filter(([, p]) => isObject(p) && Number(p.kills) > 0).map(([id]) => id);
+    return { ...d, progress, zone: rename(d.zone), previousZone: rename(d.previousZone), unlocked: [...new Set([...seen, rename(d.zone)])] };
+  },
 ];
 
-export function snapshot({ player, shop, autoHunt, progress, zone, previousZone }: World): Raw {
+export function snapshot({ player, shop, autoHunt, progress, zone, previousZone, unlocked }: World): Raw {
   const strip = ({ itemId, count, enhancementLevel }: ItemStack): SavedStack => ({ itemId, count, enhancementLevel });
   const { inventory, skills } = player;
   return {
@@ -50,6 +58,7 @@ export function snapshot({ player, shop, autoHunt, progress, zone, previousZone 
     passiveSlots: [...skills.passiveSlots],
     zone: zone?.id ?? ZONES[0].id,
     previousZone,
+    unlocked: [...unlocked],
     progress: Object.fromEntries(Object.entries(progress).map(([id, p]) => [id, { ...p }])),
     auto: { ...autoHunt.config, autoAttack: player.autoAttack },
     shop: { nextRefresh: shop.nextRefresh, random: shop.random.map((r) => ({ ...r })) },
@@ -127,6 +136,11 @@ export function restore(world: World, input: unknown): boolean {
     for (const key of ['kills', 'bossKills', 'towardLord'] as const) progress[id][key] = integer(p[key], 0, MAX_GOLD, 0);
   }
 
+  for (const id of list(data.unlocked)) if (isZoneId(id)) world.unlocked.add(id);
+  world.unlockZones();
+  // 개발자 상점에서 레벨 제한 없이 낀 장비는 다시 시작하면 가방으로 돌아간다.
+  enforceLevel(player);
+
   const stall = isObject(data.shop) ? data.shop : {};
   shop.random = list(stall.random).flatMap((r) => {
     if (!isObject(r) || !(r.tab as string in RANDOM_GOODS.pool) || !SHOP_GRADES.includes(ITEMS.get(r.itemId as string)?.grade as Grade)) return [];
@@ -142,7 +156,7 @@ export function restore(world: World, input: unknown): boolean {
 
   // 들어갈 수 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
   world.previousZone = isZoneId(data.previousZone) ? data.previousZone : null;
-  const zone = isZoneId(data.zone) && player.level >= zoneDef(data.zone).entryLevel ? data.zone : ZONES[0].id;
+  const zone = isZoneId(data.zone) && world.unlocked.has(data.zone) ? data.zone : ZONES[0].id;
   if (world.zone && world.zone.id !== zone) world.startIn(zone);
   return true;
 }

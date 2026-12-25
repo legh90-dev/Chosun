@@ -14,10 +14,13 @@ export const SLOT_ICON: Record<EquipSlot, UiKey> = {
 const ITEM_ICON: Record<string, UiKey | undefined> = {
   hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',
   banditTag: 'itTag', venomSac: 'itVenomSac', fiendClaw: 'itClaw', templeShard: 'itShard', beastCore: 'itBeastCore', lordCore: 'itLordCore',
+  softFur: 'itFur', feather: 'itFeather', wakoTag: 'itWakoTag', foxBead: 'itFoxBead', deathScroll: 'itDeathScroll',
+  uForestBow: 'itUniqueBow', uGhostwoodBow: 'itUniqueBow', uHellBow: 'itUniqueBow',
   flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };
 export function itemIcon(def: ItemDef): UiKey {
   if (def.type === 'equipment') return ITEM_ICON[def.id] ?? SLOT_ICON[def.slot];
+  if (def.type === 'scroll') return 'itBossScroll';
   return def.type === 'book' ? 'itBook' : (ITEM_ICON[def.id] ?? 'itStarIron');
 }
 

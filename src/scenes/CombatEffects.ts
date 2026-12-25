@@ -14,6 +14,8 @@ const FRONT = 9e5;
 const SKILL_TINT: Record<SkillId, number> = {
   heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a, swiftHand: 0x9ff0f0, armorBreak: 0xffb48a,
 };
+/** 몬스터가 쏘는 순간의 빛 */
+const SHOT_TINT: Partial<Record<ProjectileKind, number>> = { venom: 0x9be84a, soulFire: 0xd070ff, enemyArrow: 0xffd0a0, shuriken: 0xc8dcff };
 const GROUND = -1e6 + 25;
 /** 반지름이 한 칸인 원은 화면에서 가로 약 136px이다 */
 const CIRCLE_W = 136;
@@ -43,6 +45,8 @@ export class CombatEffects {
   private readonly fireflies: Emitter;
   private readonly mist: Emitter;
   private readonly cinders: Emitter;
+  /** 무덤 사이를 떠도는 푸른 혼불 */
+  private readonly wispsFar: Emitter;
   private ambience: ZoneDef['look']['ambient'] = 'leaves';
   private ambientTimer = 0;
 
@@ -91,6 +95,10 @@ export class CombatEffects {
     this.mist = make('smoke', {
       lifespan: 9000, speedX: { min: 10, max: 26 }, speedY: { min: -3, max: 3 }, scale: { min: 4.5, max: 7 },
       alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.16 }, tint: 0xcfe6e6, maxAliveParticles: 12,
+    });
+    this.wispsFar = make('glow', {
+      lifespan: 5200, speedX: { min: -16, max: 16 }, speedY: { min: -22, max: -6 }, scale: { start: 0.16, end: 0.26 }, alpha: { onUpdate: (_p, _k, t) => Math.sin(t * Math.PI) * 0.8 },
+      tint: [0x7fd0ff, 0xa8b0ff, 0x8affd8], blendMode: ADD, maxAliveParticles: 12,
     });
     this.cinders = make('glow', {
       lifespan: { min: 2600, max: 4200 }, speedX: { min: -12, max: 26 }, speedY: { min: -58, max: -24 }, scale: { start: 0.13, end: 0.03 },
@@ -143,13 +151,13 @@ export class CombatEffects {
       this.dust.explode(8, x, footY);
       this.burst(this.embers, 12, mx, my);
     } else {
-      this.flash('glow', mx, my, { from: 0.4, to: 1.5, duration: 240, tint: kind === 'venom' ? 0x9be84a : 0x66c0ff });
+      this.flash('glow', mx, my, { from: 0.4, to: 1.5, duration: 240, tint: SHOT_TINT[kind] ?? 0x66c0ff });
     }
   }
 
   trail(kind: ProjectileKind, x: number, y: number): void {
     if (kind === 'piercingArrow') this.embers.emitParticleAt(x, y, 2);
-    else if (kind === 'ghostFire' && !settings.lowSpec) this.wisps.emitParticleAt(x, y, 1);
+    else if ((kind === 'ghostFire' || kind === 'soulFire') && !settings.lowSpec) this.wisps.emitParticleAt(x, y, 1);
   }
 
   hit(x: number, y: number, angle: number, crit: boolean): void {
@@ -181,6 +189,34 @@ export class CombatEffects {
     this.flash('crack', x, y, { from: size * 0.7, to: size, duration: 900, additive: false, depth: -1e6 + 20 });
     this.flash('shockRing', x, y, { from: size * 0.3, to: size, duration: 320, depth: GROUND });
     this.dust.explode(12, x, y);
+  }
+
+  /** 포효가 퍼져 나가는 고리 */
+  roar(x: number, y: number, radius: number): void {
+    const size = (radius * CIRCLE_W) / 180;
+    for (const delay of [0, 110, 220]) this.scene.time.delayedCall(delay, () => this.flash('shockRing', x, y, { from: 0.2, to: size, duration: 460, depth: GROUND, tint: 0xffd8a0 }));
+    this.dust.explode(8, x, y);
+  }
+
+  /** 순간이동으로 사라진 자리와 나타난 자리 */
+  blink(from: { x: number; y: number }, to: { x: number; y: number }, tint: number): void {
+    this.souls.setParticleTint(tint);
+    for (const at of [from, to]) {
+      this.souls.explode(6, at.x, at.y - 30);
+      this.flash('glow', at.x, at.y - 40, { from: 0.4, to: 1.8, duration: 280, tint });
+    }
+  }
+
+  /** 주문서로 보스를 불러낸 자리 */
+  bossSummon(x: number, y: number, tint: number): void {
+    this.bossSpawn(x, y, tint);
+    for (const delay of [0, 260, 520]) {
+      this.scene.time.delayedCall(delay, () => {
+        this.flash('pillar', x + (delay - 260) * 0.3, y - 170, { from: 1.4, to: 2.4, duration: 1300, depth: y + 2, tint });
+        this.burst(this.embers, 24, x, y - 60);
+      });
+    }
+    this.scene.time.delayedCall(700, () => this.slam(x, y, 3));
   }
 
   /** 무기 특수 효과 */
@@ -277,6 +313,10 @@ export class CombatEffects {
     if (ambience === 'leaves' || ambience === 'fireflies') at(this.fireflies);
     if (ambience === 'fireflies') at(this.fireflies);
     if (ambience === 'mist') at(this.mist);
+    if (ambience === 'souls') {
+      at(this.wispsFar);
+      at(this.mist);
+    }
     if (ambience === 'embers') for (let i = 0; i < 2; i++) at(this.cinders);
     for (let i = 0; i < 6; i++) {
       const spot = waterSpots[Math.floor(Math.random() * waterSpots.length)];

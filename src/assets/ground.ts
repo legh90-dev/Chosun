@@ -8,7 +8,7 @@ export interface GroundChunk {
   x: number;
   y: number;
 }
-const CHUNKS = atlas.ground as Record<ZoneId, string[]>;
+const CHUNKS = atlas.ground as Partial<Record<ZoneId, string[]>>;
 
 /** 사냥터의 지면 조각. 배경색뿐인 조각은 파일이 없으므로 빠져 있다. 새 사냥터에 그림이 없으면 비어 있다. */
 export function groundChunks(zone: ZoneId): GroundChunk[] {

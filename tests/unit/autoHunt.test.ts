@@ -61,7 +61,7 @@ describe('자동사냥 설정과 기준점', () => {
   });
 
   it('쓰러지면 꺼진다', () => {
-    const w = field([['dokkaebi', 1, 0]]);
+    const w = field([['boar', 1, 0]]);
     w.toggleAutoHunt();
     w.player.hp = 1;
     expect(until(w, () => !w.player.alive, 20)).toBeLessThan(20);
@@ -79,18 +79,18 @@ describe('대상 선택', () => {
   };
 
   it('종류와 상관없이 가장 가까운 몬스터를 고른다', () => {
-    const w = field([['dhole', 30, 0], ['dokkaebi', 0, 12], ['wraith', -20, 0]]);
-    expect(targetAfterStart(w)?.type).toBe('dokkaebi');
+    const w = field([['rabbit', 30, 0], ['goat', 0, 12], ['hen', -20, 0]]);
+    expect(targetAfterStart(w)?.type).toBe('goat');
   });
 
   it('죽은 몬스터는 제외한다', () => {
-    const w = field([['dhole', 10, 0], ['wraith', 20, 0]]);
+    const w = field([['rabbit', 10, 0], ['hen', 20, 0]]);
     w.monsters[0].takeDamage(9999, { x: 1, y: 0 }, w.map.collision);
-    expect(targetAfterStart(w)?.type).toBe('wraith');
+    expect(targetAfterStart(w)?.type).toBe('hen');
   });
 
   it('사냥 범위는 주인공이 아니라 기준점에서 잰다', () => {
-    const w = field([['dhole', 53, 0]]);
+    const w = field([['rabbit', 53, 0]]);
     w.toggleAutoHunt();
     w.player.pos.x += 45; // 몬스터와 8칸이지만 기준점에서는 53칸
     w.update(DT, IDLE);
@@ -101,7 +101,7 @@ describe('대상 선택', () => {
   });
 
   it('쫓던 몬스터가 범위 밖으로 나가면 포기한다', () => {
-    const w = field([['dhole', 40, 0]]);
+    const w = field([['rabbit', 40, 0]]);
     expect(targetAfterStart(w)).toBe(w.monsters[0]);
     w.monsters[0].pos.x = START.x + 52;
     w.update(DT, IDLE);
@@ -114,14 +114,14 @@ describe('대상 선택', () => {
         for (const [x, y] of [[i, -9], [i, 9], [-9, i], [9, i]]) c.set(75 + 20 + x, 75 + y, { shape: 'box', r: 0.5, blocksShots: false });
       }
     };
-    const w = field([['wraith', 20, 0], ['dhole', -40, 0]], ring);
-    expect(targetAfterStart(w)?.type).toBe('dhole');
+    const w = field([['hen', 20, 0], ['rabbit', -40, 0]], ring);
+    expect(targetAfterStart(w)?.type).toBe('rabbit');
   });
 });
 
 describe('자동 이동과 순찰', () => {
   it('사거리까지 걸어가 멈춰서 쏘고, 처치하면 다음 몬스터로 넘어간다', () => {
-    const w = field([['dhole', 15, 0], ['wraith', 30, 0]]);
+    const w = field([['rabbit', 15, 0], ['hen', 30, 0]]);
     const [first, second] = w.monsters;
     w.toggleAutoHunt();
     expect(until(w, () => w.autoHunt.state === 'attack', 10)).toBeLessThan(10);
@@ -136,7 +136,7 @@ describe('자동 이동과 순찰', () => {
   });
 
   it('벽에 가로막혀도 돌아가서 잡는다', () => {
-    const w = field([['wraith', 14, 0]], (c) => {
+    const w = field([['hen', 14, 0]], (c) => {
       for (let y = 67; y <= 84; y++) c.set(80, y, { shape: 'box', r: 0.5, blocksShots: true });
     });
     const m = w.monsters[0];
@@ -145,7 +145,7 @@ describe('자동 이동과 순찰', () => {
   });
 
   it('몬스터가 없으면 범위 안을 순찰하고, 나타나면 사냥을 우선한다', () => {
-    const w = field([['dhole', 30, 0]]);
+    const w = field([['rabbit', 30, 0]]);
     const m = w.monsters.pop()!;
     w.autoHunt.config.huntingRadius = 20;
     w.toggleAutoHunt();
@@ -169,7 +169,7 @@ describe('자동 이동과 순찰', () => {
   });
 
   it('직접 움직이면 조작이 우선하고, 손을 떼면 자동사냥이 이어진다', () => {
-    const w = field([['wraith', 20, 0]]);
+    const w = field([['hen', 20, 0]]);
     w.toggleAutoHunt();
     for (let i = 0; i < 30; i++) w.update(DT, { ...IDLE, move: { x: -1, y: 0 } });
     expect(w.player.pos.x).toBeLessThan(START.x - 3);
@@ -182,7 +182,7 @@ describe('자동 이동과 순찰', () => {
 describe('막힌 사격선', () => {
   it('화살이 모서리에 걸리는 자리에서는 쏘지 않고 더 움직여서 잡는다', () => {
     // 0.3의 장시간 테스트에서 실제로 멈췄던 모양: 두 나무 사이로 조준선은 보이지만 화살 폭은 지나지 못한다.
-    const w = field([['wraith', 4, 0]]);
+    const w = field([['hen', 4, 0]]);
     for (const [x, y] of [[2, 0], [2, 1], [2, -1]]) w.map.collision.set(Math.floor(START.x) + x, Math.floor(START.y) + y, { shape: 'circle', r: 0.44, blocksShots: true });
     const [m] = w.monsters;
     m.update = () => undefined;
@@ -194,7 +194,7 @@ describe('막힌 사격선', () => {
 describe('기준점 복귀', () => {
   it('정확히 범위 안이면 유지하고, 넘으면 대상을 포기하고 복귀한 뒤 다시 찾는다', () => {
     for (const radius of HUNTING_RADII.filter((r) => r < 70)) {
-      const w = field([['dokkaebi', radius - 2, 3]]);
+      const w = field([['goat', radius - 2, 3]]);
       w.autoHunt.config.huntingRadius = radius;
       w.toggleAutoHunt();
       w.player.pos = { x: START.x + radius - 0.1, y: START.y };

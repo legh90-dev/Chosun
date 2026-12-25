@@ -18,7 +18,7 @@ import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
 import type { SaveGame } from '../systems/save';
 import { settings } from '../systems/settings';
-import { play, unlockSound } from '../systems/sound';
+import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
 import { withSubject } from '../systems/text';
 import { autoQuality, viewport } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
@@ -71,8 +71,8 @@ export class GameScene extends Phaser.Scene {
   private anchorMark!: Phaser.GameObjects.Image;
   /** 수벽이 남아 있는 동안 몸을 감싸는 빛 */
   private aura!: Phaser.GameObjects.Image;
-  /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽 */
-  private danger!: Phaser.GameObjects.Image[];
+  /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽이 한 쌍 */
+  private danger!: Phaser.GameObjects.Image[][];
   private saveWarned = false;
   private saveTimer = 0;
   private masteryTimer = 0;
@@ -104,7 +104,7 @@ export class GameScene extends Phaser.Scene {
     this.ring = addImage(this, 'playerRing').setDepth(-1e6 + 15).setAlpha(0.8);
     this.anchorMark = addImage(this, 'playerRing').setDepth(-1e6 + 14).setTint(0x6fffc0);
     this.aura = addImage(this, 'glow').setTint(0x6fc8ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setVisible(false);
-    this.danger = [0, 1].map((i) => addImage(this, 'dangerZone').setDepth(-1e6 + 16 + i).setTint(0xff4a36).setVisible(false));
+    this.danger = [];
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
 
@@ -122,7 +122,10 @@ export class GameScene extends Phaser.Scene {
     });
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
     window.addEventListener('pagehide', () => this.persist());
-    document.addEventListener('visibilitychange', () => document.hidden && this.persist());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.persist();
+      pauseSound(document.hidden);
+    });
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
@@ -136,6 +139,7 @@ export class GameScene extends Phaser.Scene {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
     this.effects.setZone(map.zone!.look);
+    setAmbience(map.zone!.look.sound);
     this.waterSpots = map.ground.flatMap((g, i) => (g === 'water' ? [toScreen({ x: (i % map.size) + 0.5, y: Math.floor(i / map.size) + 0.5 })] : []));
     const { id } = map.zone!;
     void loadBosses(this, id).then(() => {
@@ -197,6 +201,7 @@ export class GameScene extends Phaser.Scene {
       this.saveTimer = 0;
       this.persist();
     }
+    tickAmbience(deltaMs / 1000);
     if (this.paused || this.traveling) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
@@ -281,11 +286,19 @@ export class GameScene extends Phaser.Scene {
       }
       case 'areaStrike': {
         const s = toScreen(e.pos);
-        this.effects.slam(s.x, s.y, e.radius);
-        this.shake(220, 0.006);
-        play('slam');
+        if (e.roar) this.effects.roar(s.x, s.y, e.radius);
+        else this.effects.slam(s.x, s.y, e.radius);
+        this.shake(220, e.roar ? 0.004 : 0.006);
+        play(e.roar ? 'roar' : 'slam');
         break;
       }
+      case 'blink':
+        this.effects.blink(toScreen(e.from), toScreen(e.to), 0xa8b0ff);
+        play('blink');
+        break;
+      case 'zoneUnlocked':
+        ui.zoneUnlocked(zoneDef(e.zone));
+        break;
       case 'mastery':
         this.masteryGains.set(e.id, (this.masteryGains.get(e.id) ?? 0) + e.gain);
         if (e.level === undefined) break;
@@ -307,7 +320,16 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'bossSpawn': {
         const s = toScreen(e.monster.pos);
-        this.effects.bossSpawn(s.x, s.y, MONSTER_SHEETS[e.monster.type].glow ?? 0xffffff);
+        const glow = MONSTER_SHEETS[e.monster.type].glow ?? 0xffffff;
+        if (this.world.bosses?.summoned) {
+          this.effects.bossSummon(s.x, s.y, glow);
+          if (settings.shake) this.cameras.main.flash(650, 150, 20, 20);
+          ui.bossAlert(`${e.monster.def.name} 강림!`, e.omen);
+          this.shake(1100, 0.007);
+          play('bossSummon');
+          break;
+        }
+        this.effects.bossSpawn(s.x, s.y, glow);
         ui.bossAlert(`${withSubject(e.monster.def.name)} 출현했습니다!`, e.omen);
         this.shake(700, 0.004);
         play('bossSpawn');
@@ -344,6 +366,7 @@ export class GameScene extends Phaser.Scene {
       if (rank < 2 && def.type !== 'book') return;
       this.ui.lootAlert(def, e.from);
       const grand = rank >= 3;
+      if (def.type === 'scroll') this.effects.rareLoot(player.x, player.y, 0xff5a3a, true);
       this.effects.rareLoot(player.x, player.y, Phaser.Display.Color.HexStringToColor(color).color, grand);
       if (def.grade === 'mythic') {
         this.cameras.main.flash(500, 255, 120, 90);
@@ -390,7 +413,7 @@ export class GameScene extends Phaser.Scene {
       nearMonsters, monsterViews,
       (m) => new ActorView(this, m, m.type, { nameplate: nameFrame(m.type), glow: MONSTER_SHEETS[m.type].glow }),
       (v, m) => {
-        if (v.update(view) !== 'strike' || m.type !== 'dokkaebi') return;
+        if (v.update(view) !== 'strike' || !m.def.heavy || m.move.kind === 'area') return;
         const at = toScreen({ x: m.pos.x + m.facing.x * 0.9, y: m.pos.y + m.facing.y * 0.9 });
         this.effects.slam(at.x, at.y);
         this.shake(140, 0.003);
@@ -399,17 +422,21 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
-  /** 준보스가 범위 공격을 준비하는 동안 맞을 자리를 바닥에 보여 준다. */
+  /** 범위 공격을 준비하는 몬스터마다 맞을 자리를 바닥에 보여 준다. */
   private showDanger(): void {
-    const boss = this.world.bosses?.active;
-    const shown = boss && boss.move.kind === 'area' && boss.windupProgress > 0 ? boss.move.radius : 0;
-    this.danger.forEach((image, i) => {
-      image.setVisible(shown > 0);
-      if (!boss || shown === 0) return;
-      const { x, y } = toScreen(boss.pos);
-      image.setPosition(x, y).setDisplaySize(shown * 142, shown * 71).setAlpha(i === 0 ? 0.55 : 0.75);
-      if (i === 1) image.setScale(image.scaleX * boss.windupProgress, image.scaleY * boss.windupProgress);
-    });
+    let used = 0;
+    for (const m of this.nearMonsters) {
+      const progress = m.windupProgress;
+      if (m.move.kind !== 'area' || progress <= 0 || !m.alive) continue;
+      const pair = (this.danger[used++] ??= [0, 1].map((i) => addImage(this, 'dangerZone').setDepth(-1e6 + 16 + i).setTint(0xff4a36)));
+      const { x, y } = toScreen(m.pos);
+      const { radius } = m.move;
+      pair.forEach((image, i) => {
+        const k = i === 0 ? 1 : progress;
+        image.setVisible(true).setPosition(x, y).setDisplaySize(radius * 142 * k, radius * 71 * k).setAlpha(i === 0 ? 0.55 : 0.75);
+      });
+    }
+    for (const pair of this.danger.slice(used)) for (const image of pair) image.setVisible(false);
   }
 
   private syncShots(): void {
@@ -422,7 +449,7 @@ export class GameScene extends Phaser.Scene {
         const img = this.takeImage(shot.kind);
         const d = toScreen(shot.dir);
         const angle = Math.atan2(d.y, d.x);
-        if (shot.kind === 'arrow' || shot.kind === 'piercingArrow') img.setRotation(angle);
+        if (shot.kind === 'arrow' || shot.kind === 'piercingArrow' || shot.kind === 'enemyArrow') img.setRotation(angle);
         const from = toScreen(shot.pos);
         this.effects.release(shot.kind, from.x, from.y - SHOT_HEIGHT, angle, from.y);
         return img;
@@ -430,6 +457,7 @@ export class GameScene extends Phaser.Scene {
       (img, shot) => {
         const { x, y } = toScreen(shot.pos);
         img.setPosition(x, y - SHOT_HEIGHT).setDepth(y + 1);
+        if (shot.kind === 'shuriken') img.rotation += 0.5;
         this.effects.trail(shot.kind, x, y - SHOT_HEIGHT);
       },
       (img) => this.returnImage(img),

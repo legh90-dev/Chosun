@@ -41,7 +41,7 @@ interface Gate {
 
 /** 좌표마다 항상 같은 모양이 나오도록 고른다. */
 const pick = <T>(list: readonly T[], seed: number): T => list[Math.abs(Math.imul(seed | 0, 2654435761) >> 8) % list.length];
-const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda']);
+const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda', 'hut', 'tent', 'watchtower', 'hellGate', 'invaderFlag', 'stele']);
 
 /** 사냥터의 지형과 물체를 그린다. 화면 둘레에 있는 것만 만들고 나머지는 자료로만 둔다. */
 export class ZoneView {

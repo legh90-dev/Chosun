@@ -4,13 +4,16 @@ import type { SkillId } from '../data/skills';
 
 export type UseResult = 'ok' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned';
 
-/** 가방의 아이템을 쓴다. 장비는 장착하고, 비법서는 익히고, 약은 마신다. */
-export function useItem(player: Player, uid: number): UseResult {
+/**
+ * 가방의 아이템을 쓴다. 장비는 장착하고, 비법서는 익히고, 약은 마신다. 주문서는 World.useScroll로 쓴다.
+ * ignoreLevel은 개발자 테스트에서만 켠다(DevShop.ignoreLevel).
+ */
+export function useItem(player: Player, uid: number, ignoreLevel = false): UseResult {
   const stack = player.inventory.find(uid);
   if (!stack) return 'invalid';
   if (!player.alive) return 'dead';
   const def = itemDef(stack.itemId);
-  if (player.level < def.level) return 'level';
+  if (player.level < def.level && !ignoreLevel) return 'level';
   switch (def.type) {
     case 'equipment':
       player.inventory.equip(uid);
@@ -27,6 +30,7 @@ export function useItem(player: Player, uid: number): UseResult {
       player.inventory.remove(uid);
       return 'ok';
     }
+    case 'scroll':
     case 'material':
       return 'invalid';
   }

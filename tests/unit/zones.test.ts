@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createZoneMap } from '../../src/data/gameMap';
+import { createZoneMap, isBuilding } from '../../src/data/gameMap';
 import { GRADES, ITEMS, itemDef, type EquipmentItem, type Grade } from '../../src/data/items';
 import { DROPS, gearPool, rollLoot } from '../../src/data/loot';
 import { MONSTERS, type MonsterType } from '../../src/data/monsters';
 import { FIXED_GOODS, RANDOM_GOODS, SHOP_GRADES } from '../../src/data/shop';
 import { WEAPON_EFFECTS } from '../../src/data/weaponEffects';
-import { MAP_SIZE, ZONES, levelGap, neighborZone, recommendedZone, type ZoneId } from '../../src/data/zones';
+import { MAP_SIZE, ZONES, levelGap, neighborZone, recommendedZone, zoneDef, type ZoneId } from '../../src/data/zones';
 import { Monster } from '../../src/monsters/Monster';
 import { FlowField } from '../../src/systems/FlowField';
 import { dist, seededRandom } from '../../src/systems/math';
@@ -50,12 +50,25 @@ function kill(w: World, m: Monster): WorldEvent[] {
 }
 
 describe('사냥터', () => {
-  it('다섯 곳의 이름, 추천 레벨, 몬스터가 기획과 같다', () => {
-    expect(ZONES.map((z) => [z.name, ...z.level])).toEqual([['초보자의 숲', 1, 10], ['버려진 마을', 11, 20], ['안개 계곡', 21, 30], ['검은 숲', 31, 40], ['폐허가 된 사찰', 41, 50]]);
-    expect(ZONES.map((z) => z.monsters.map((m) => MONSTERS[m.type].name))).toEqual([
-      ['산짐승', '들개', '산적'], ['원혼', '도깨비', '산적 두목'], ['독충', '산귀', '망령'], ['흉수', '악귀', '산군의 수하'], ['원귀', '나찰 졸개', '사찰 수호령'],
+  it('열 곳의 이름, 추천 레벨, 몬스터가 기획과 같다', () => {
+    expect(ZONES.map((z) => [z.name, ...z.level])).toEqual([
+      ['작은 동물의 숲', 1, 10], ['산짐승의 들판', 11, 20], ['중소형 맹수의 계곡', 21, 30], ['대형 맹수의 검은 숲', 31, 40], ['산적과 도적의 산채', 41, 50],
+      ['왜구와 해안의 침략자', 51, 60], ['원혼의 묘역', 61, 70], ['망령의 계곡', 71, 80], ['귀곡의 숲', 81, 90], ['지옥문과 사령의 전당', 91, 100],
     ]);
-    expect(ZONES.map((z) => MONSTERS[z.midBoss.type].name)).toEqual(['광폭한 산짐승', '원혼의 우두머리', '독안개 산귀', '산군', '나찰']);
+    const names = ZONES.map((z) => z.monsters.map((m) => MONSTERS[m.type].name).sort());
+    const plan = [
+      ['토끼', '염소', '돼지', '닭', '들쥐'], ['들개', '멧돼지', '황소', '야생마', '사나운 산양'], ['여우', '시라소니', '삵', '표범', '독수리'], ['늑대', '호랑이', '곰', '흑표범', '백호'],
+      ['산적', '도적', '산적 궁수', '도적 자객', '산채 무사'], ['왜구 병사', '왜구 궁수', '닌자', '일본 무사', '일본 승려', '무장 자객'],
+    ];
+    plan.forEach((list, i) => expect(names[i]).toEqual([...list].sort()));
+    const ghosts = names.slice(6).flat();
+    for (const name of ['원혼', '처녀귀신', '달걀귀신', '망령', '구미호', '도깨비', '저승사자', '악귀', '나찰']) expect(ghosts).toContain(name);
+    expect(MONSTERS[ZONES[4].midBoss.type].name).toBe('산채 두목');
+    expect(MONSTERS[ZONES[9].lord.type].name).toBe('원귀의 군주');
+    // 어느 몬스터도 두 사냥터에 겹쳐 나오지 않는다.
+    const all = ZONES.flatMap((z) => [...z.monsters.map((m) => m.type), z.midBoss.type, z.lord.type]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toHaveLength(Object.keys(MONSTERS).length);
     for (const z of ZONES) for (const m of z.monsters) {
       expect(MONSTERS[m.type].level).toBeGreaterThanOrEqual(z.level[0]);
       expect(MONSTERS[m.type].level).toBeLessThanOrEqual(z.level[1]);
@@ -71,7 +84,7 @@ describe('사냥터', () => {
     flow.update(map.playerStart);
     const reach = (p: { x: number; y: number }) => flow.distanceAt(Math.floor(p.x), Math.floor(p.y));
     expect(map.spawns.length).toBeGreaterThanOrEqual(70);
-    expect(new Set(map.spawns.map((s) => s.type)).size).toBe(3);
+    expect(new Set(map.spawns.map((s) => s.type)).size).toBe(zoneDef(id).monsters.length);
     for (const s of map.spawns) {
       expect(reach(s.pos)).toBeLessThan(Infinity);
       expect(dist(s.pos, map.playerStart)).toBeGreaterThan(5);
@@ -95,7 +108,7 @@ describe('사냥터', () => {
   it('건물은 3x3 타일을 막고 다른 물체와 겹치지 않으며, 난간은 길을 막지 않는다', () => {
     for (const id of IDS) {
       const map = createZoneMap(id);
-      for (const b of map.props.filter((p) => p.type === 'pavilion' || p.type === 'ruin')) {
+      for (const b of map.props.filter((p) => isBuilding(p.type))) {
         for (let y = b.ty - 1; y <= b.ty + 1; y++) for (let x = b.tx - 1; x <= b.tx + 1; x++) expect(map.collision.isOpen(x, y)).toBe(false);
         expect(map.props.filter((p) => Math.abs(p.tx - b.tx) <= 1 && Math.abs(p.ty - b.ty) <= 1)).toHaveLength(1);
       }
@@ -104,12 +117,12 @@ describe('사냥터', () => {
   });
 
   it('추천 사냥터는 레벨에 따라 정해지고, 추천 레벨과 입장 조건은 다르다', () => {
-    expect([1, 10, 11, 20, 21, 35, 41, 99].map((l) => recommendedZone(l).id)).toEqual(['forest', 'forest', 'village', 'village', 'valley', 'blackwood', 'temple', 'temple']);
+    expect([1, 10, 11, 20, 21, 35, 41, 99].map((l) => recommendedZone(l).id)).toEqual(['forest', 'forest', 'field', 'field', 'valley', 'blackwood', 'stronghold', 'hellgate']);
     for (const z of ZONES.slice(1)) expect(z.entryLevel).toBeLessThan(z.level[0]);
     expect(levelGap(ZONES[1], 9)).toBeLessThan(0);
     expect(levelGap(ZONES[1], 15)).toBe(0);
     expect(levelGap(ZONES[0], 15)).toBeGreaterThan(0);
-    expect(neighborZone('forest', 1)?.id).toBe('village');
+    expect(neighborZone('forest', 1)?.id).toBe('field');
     expect(neighborZone('forest', -1)).toBeNull();
   });
 
@@ -120,16 +133,16 @@ describe('사냥터', () => {
     player.inventory.add('hide', 3);
     player.skills.learn('volley');
     player.skills.states.volley.mastery = 12;
-    expect(w.travel('village')).toBe('level');
+    expect(w.travel('field')).toBe('level');
     expect(w.travel('forest')).toBe('same');
     player.level = 8;
     w.toggleAutoHunt();
     w.drainEvents();
-    expect(w.travel('village')).toBe('ok');
-    expect(w.drainEvents()).toContainEqual({ type: 'zoneChanged', from: 'forest', to: 'village' });
-    expect(w.zone?.id).toBe('village');
+    expect(w.travel('field')).toBe('ok');
+    expect(w.drainEvents()).toContainEqual({ type: 'zoneChanged', from: 'forest', to: 'field' });
+    expect(w.zone?.id).toBe('field');
     expect(player.pos).toEqual(w.map.playerStart);
-    expect(new Set(w.monsters.map((m) => m.type))).toEqual(new Set(['wraith', 'dokkaebi', 'banditChief']));
+    expect(new Set(w.monsters.map((m) => m.type))).toEqual(new Set(ZONES[1].monsters.map((m) => m.type)));
     expect(w.autoHunt.enabled).toBe(true);
     expect(w.autoHunt.anchor).toEqual(w.map.playerStart);
     expect(player).toMatchObject({ level: 8, gold: 500 });
@@ -146,11 +159,11 @@ describe('사냥터', () => {
   });
 
   it('낮은 사냥터는 언제든 갈 수 있고, 쓰러진 동안에는 옮길 수 없다', () => {
-    const w = worldIn('temple', 50);
+    const w = worldIn('stronghold', 50);
     expect(w.travel('forest')).toBe('ok');
     run(w, 2.1);
     w.player.takeDamage(1e9);
-    expect(w.travel('temple')).toBe('dead');
+    expect(w.travel('stronghold')).toBe('dead');
   });
 
   it('바닥의 전리품은 옮길 때 한 번만 챙긴다', () => {
@@ -160,7 +173,7 @@ describe('사냥터', () => {
     kill(w, m);
     const waiting = w.drops.filter((d) => d.kind === 'gold').reduce((n, d) => n + d.amount, 0);
     const had = w.player.gold;
-    w.travel('village');
+    w.travel('field');
     expect(w.player.gold).toBe(had + waiting);
     run(w, 3);
     expect(w.player.gold).toBe(had + waiting);
@@ -171,14 +184,14 @@ describe('사냥터', () => {
     const w = worldIn('forest');
     w.monsters = [];
     w.player.pos = { ...w.map.portals![0].pos };
-    expect(run(w, 2).filter((e) => e.type === 'portal')).toEqual([{ type: 'portal', to: 'village' }]);
+    expect(run(w, 2).filter((e) => e.type === 'portal')).toEqual([{ type: 'portal', to: 'field' }]);
     w.autoHunt.start(w.player.pos);
     w.autoHunt.update = () => ({ x: 0, y: 0 });
     expect(run(w, 2).filter((e) => e.type === 'portal')).toEqual([]);
   });
 
   it('몬스터 수는 처음보다 늘지 않고, 죽은 만큼 다시 채워진다', () => {
-    const w = worldIn('village');
+    const w = worldIn('field');
     const total = w.monsters.length;
     for (let i = 0; i < 6; i++) kill(w, w.monsters.find((m) => m.alive)!);
     run(w, 1);
@@ -227,7 +240,7 @@ describe('준보스', () => {
       seen = events.find((e) => e.type === 'bossSpawn');
       if (kills < minKills) expect(seen).toBeUndefined();
     }
-    expect(seen).toMatchObject({ type: 'bossSpawn', monster: { type: 'madBeast' } });
+    expect(seen).toMatchObject({ type: 'bossSpawn', monster: { type: 'fightingCock' } });
     const count = () => w.monsters.filter((m) => m.alive && m.def.rank !== 'normal').length;
     expect(count()).toBe(1);
     for (let i = 0; i < 60; i++) {
@@ -236,34 +249,34 @@ describe('준보스', () => {
       else run(w, 16);
       expect(count()).toBeLessThanOrEqual(1);
     }
-    w.summonBoss('madBeast');
+    w.summonBoss('fightingCock');
     expect(count()).toBeLessThanOrEqual(1);
   });
 
   it('출현 확률은 데이터에 적힌 값과 맞는다', () => {
     for (const id of IDS) {
       const { chance, minKills } = bossRule(id);
-      const w = worldIn(id, 60, 11);
+      const w = worldIn(id, 110, 11);
       const director = w.bosses!;
       const victim = new Monster(w.zone!.monsters[0].type, { x: 40, y: 40 });
       let hits = 0;
       const rolls = 40000;
-      for (let i = 0; i < minKills - 1; i++) expect(director.onKill(victim, 60)).toBeNull();
-      for (let i = 0; i < rolls; i++) if (director.onKill(victim, 60)) hits++;
+      for (let i = 0; i < minKills - 1; i++) expect(director.onKill(victim, 110)).toBeNull();
+      for (let i = 0; i < rolls; i++) if (director.onKill(victim, 110)) hits++;
       expect(hits / rolls).toBeGreaterThan(chance * 0.85);
       expect(hits / rolls).toBeLessThan(chance * 1.15);
     }
   });
 
   it('주인공의 레벨이 한참 모자라면 나타나지 않는다', () => {
-    const w = worldIn('forest', 4);
-    const victim = new Monster('boar', { x: 40, y: 40 });
-    for (let i = 0; i < 2000; i++) expect(w.bosses!.onKill(victim, 5)).toBeNull();
+    const w = worldIn('field', 8);
+    const victim = new Monster('rabbit', { x: 40, y: 40 });
+    for (let i = 0; i < 2000; i++) expect(w.bosses!.onKill(victim, 8)).toBeNull();
   });
 
   it('걸어서 닿는 가까운 곳에 나타나고, 처치하면 대기 시간 동안 다시 나타나지 않는다', () => {
     for (const id of IDS) {
-      const w = worldIn(id, 60, 5);
+      const w = worldIn(id, 110, 5);
       run(w, 0.1);
       const { type, cooldownSec, omen } = bossRule(id);
       w.summonBoss(type);
@@ -281,35 +294,35 @@ describe('준보스', () => {
       expect(boss.def.exp).toBeGreaterThan(normal.exp * 8);
       expect(w.drops.filter((x) => x.kind === 'item').length + events.filter((e) => e.type === 'pickup' && e.kind === 'item').length).toBeGreaterThan(0);
       const victim = new Monster(w.zone!.monsters[0].type, { x: 40, y: 40 });
-      for (let i = 0; i < 3000; i++) expect(w.bosses!.onKill(victim, 60)).toBeNull();
+      for (let i = 0; i < 3000; i++) expect(w.bosses!.onKill(victim, 110)).toBeNull();
       w.bosses!.update(cooldownSec + 1, w.player.pos);
-      expect(Array.from({ length: 3000 }, () => w.bosses!.onKill(victim, 60)).some(Boolean)).toBe(true);
+      expect(Array.from({ length: 3000 }, () => w.bosses!.onKill(victim, 110)).some(Boolean)).toBe(true);
     }
   });
 
   it('준보스를 정해진 수만큼 잡으면 사냥터의 주인이 나타나고, 잡으면 다시 센다', () => {
-    const w = worldIn('village');
+    const w = worldIn('field');
     run(w, 0.1);
     const lord = w.zone!.lord!;
     const next = (): MonsterType => {
       w.bosses!.update(1e4, w.player.pos);
-      const victim = new Monster('wraith', { x: 40, y: 40 });
+      const victim = new Monster('dhole', { x: 40, y: 40 });
       for (;;) {
-        const t = w.bosses!.onKill(victim, 60);
+        const t = w.bosses!.onKill(victim, 110);
         if (t) return t;
       }
     };
     for (let i = 0; i < lord.midBossKills; i++) {
-      expect(next()).toBe('wraithElder');
-      w.summonBoss('wraithElder');
+      expect(next()).toBe('madBeast');
+      w.summonBoss('madBeast');
       kill(w, w.bosses!.active!);
     }
     expect(next()).toBe(lord.type);
     w.summonBoss(lord.type);
     expect(w.bosses!.active!.def.rank).toBe('boss');
     kill(w, w.bosses!.active!);
-    expect(w.progress.village.towardLord).toBe(0);
-    expect(next()).toBe('wraithElder');
+    expect(w.progress.field.towardLord).toBe(0);
+    expect(next()).toBe('madBeast');
   });
 
   it('싸우지 않고 오래 두면 떠난다', () => {
@@ -350,7 +363,7 @@ describe('준보스', () => {
   it('범위 공격은 예비 동작 중에 벗어나면 맞지 않는다', () => {
     const w = worldIn('forest', 60);
     const boss = new Monster('rakshasaKing', { x: w.player.pos.x + 2, y: w.player.pos.y });
-    boss.move = boss.def.special!.move;
+    boss.move = boss.def.specials![0].move;
     w.monsters = [boss];
     while (boss.state !== 'windup') w.update(DT, IDLE);
     expect(boss.windupProgress).toBeGreaterThanOrEqual(0);
@@ -409,7 +422,7 @@ describe('자동사냥과 준보스', () => {
     const w = worldIn('forest', 9, 8);
     run(w, 0.1);
     w.toggleAutoHunt();
-    const boss = new Monster('sangun', { x: w.player.pos.x + 5, y: w.player.pos.y - 5 });
+    const boss = new Monster('bullKing', { x: w.player.pos.x + 5, y: w.player.pos.y - 5 });
     w.bosses!.active = boss;
     w.monsters.push(boss);
     let deaths = 0;
@@ -435,7 +448,8 @@ describe('드롭과 상점', () => {
   const ranks = (r: string) => types.filter((t) => MONSTERS[t].rank === r);
 
   it('등급별 획득처가 기획과 같다', () => {
-    const TOP = types.reduce((a, b) => (MONSTERS[b].level > MONSTERS[a].level ? b : a));
+    /** 신화 장비는 산채부터의 보스만 떨어뜨린다 */
+    const top = (t: MonsterType) => MONSTERS[t].rank === 'boss' && MONSTERS[t].level > 50;
     for (const t of types) {
       const { gear, items } = DROPS[t];
       const { rank } = MONSTERS[t];
@@ -445,9 +459,9 @@ describe('드롭과 상점', () => {
         expect(gear.rare).toBeLessThanOrEqual(0.01);
         expect(gear.hero ?? 0).toBeLessThanOrEqual(0.0005);
         expect(gear.legend ?? 0).toBe(0);
-        for (const g of ['hero', 'legend', 'mythic'] as const) expect(gradesOf(g)).toEqual([]);
+        for (const g of ['hero', 'legend', 'unique', 'mythic'] as const) expect(gradesOf(g)).toEqual([]);
       } else expect(gear.rare).toBeGreaterThan(0.3);
-      if (t !== TOP) {
+      if (!top(t)) {
         expect(gear.mythic ?? 0).toBe(0);
         expect(gradesOf('mythic')).toEqual([]);
       } else expect(gear.mythic).toBeGreaterThan(0);
@@ -479,7 +493,7 @@ describe('드롭과 상점', () => {
   });
 
   it('고유 장비는 정해진 몬스터만 떨어뜨리고 상점과 일반 후보에는 없다', () => {
-    const owners = { 백호의_장궁: ['sangun'], 나찰의_갑옷: ['rakshasaKing'], 원혼의_목걸이: ['wraithLord'], 수호자의_반지: ['ruinGuardian'] };
+    const owners = { 백호의_장궁: ['sangun'], 나찰의_갑옷: ['banditChief'], 원혼의_목걸이: ['bullKing'], 수호자의_반지: ['banditKing'], '숲지기의_뿔활': ['blackGoat'], 명부의_심판: ['wraithLord'] };
     for (const [name, from] of Object.entries(owners)) {
       const def = [...ITEMS.values()].find((i) => i.name === name.replace('_', ' ')) as EquipmentItem;
       expect(def.unique).toBe(true);

@@ -2,10 +2,10 @@ import { CollisionMap } from '../systems/CollisionMap';
 import { FlowField } from '../systems/FlowField';
 import { dist, pickWeighted, seededRandom, type Vec2 } from '../systems/math';
 import type { MonsterType } from './monsters';
-import { MAP_SIZE, neighborZone, zoneDef, type Lane, type ZoneDef, type ZoneId } from './zones';
+import { MAP_SIZE, neighborZone, zoneDef, type BuildingType, type Lane, type ZoneDef, type ZoneId } from './zones';
 
 export type GroundType = 'grass0' | 'grass1' | 'grass2' | 'path' | 'water' | 'bridge' | 'ford';
-export type PropType = SmallProp | 'cliff' | 'pavilion' | 'ruin' | 'rail';
+export type PropType = SmallProp | BuildingType | 'cliff' | 'rail';
 export type DecorType = 'tuft' | 'flower' | 'reed' | 'bush';
 
 export interface PropPlacement {
@@ -25,6 +25,7 @@ export interface DecorPlacement {
 
 /** 몬스터 무리가 머무는 곳. 다시 나타날 때마다 자리와 종류를 새로 고른다 */
 export interface SpawnArea {
+  center: Vec2;
   spots: Vec2[];
   pool: { type: MonsterType; weight: number }[];
 }
@@ -61,14 +62,21 @@ export interface GameMap {
 const PROP_RADIUS = {
   pine: 0.3, maple: 0.3, oak: 0.32, deadtree: 0.26, rock: 0.42, stump: 0.34, cairn: 0.32, lantern: 0.28, jangseung: 0.25,
   well: 0.45, tomb: 0.45, pillar: 0.3, pagoda: 0.46,
+  palisade: 0.5, brazier: 0.3, crate: 0.42, invaderFlag: 0.18, boat: 0.48, stele: 0.32, bones: 0.3, spiritTree: 0.34,
 };
 export type SmallProp = keyof typeof PROP_RADIUS;
 
 /** 입구, 출구와 무리 사이에 비워 두는 거리 */
 const SAFE_DISTANCE = 8;
 const AREA_RADIUS = 4.2;
-/** 무리 중심 사이의 최소 거리. 자리가 모자라면 조금씩 줄인다 */
+/** 무리가 20개일 때 무리 중심 사이의 최소 거리. 무리가 많을수록 좁아지고, 자리가 모자라면 조금씩 줄인다 */
+/** 입구 가까이에 두는 무리의 수와 거리(칸) */
+const GATE_AREAS = 3;
+const GATE_REACH = 17;
 const AREA_SPACING = 11;
+const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate'] satisfies BuildingType[]);
+/** 세 칸 너비를 차지하는 건물인지 */
+export const isBuilding = (type: PropType): boolean => BUILDINGS.has(type);
 
 const inLane = ({ axis, at, amp, period, phase = 0, half, from, to }: Lane, x: number, y: number): boolean => {
   const [along, across] = axis === 'x' ? [x, y] : [y, x];
@@ -93,13 +101,15 @@ export function createZoneMap(id: ZoneId): GameMap {
   const playerStart = { x: entrance.x, y: entrance.y + inward };
   const exitStart = { x: exit.x, y: exit.y - inward };
 
-  const streamAt = (x: number, y: number) => terrain.streams.find((s) => inLane({ ...s, axis: 'x' }, x, y));
+  const streamAt = (x: number, y: number) => terrain.streams.find((s) => inLane({ ...s, axis: s.axis ?? 'x' }, x, y));
   const inYard = (x: number, y: number) => terrain.yards.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
   const nearBuilding = (x: number, y: number, r: number) => terrain.buildings.some((b) => Math.abs(x - b.tx) <= r && Math.abs(y - b.ty) <= r);
   const nearCrossing = (x: number, y: number) =>
     terrain.streams.some((s) => s.crossings.some((c) => x >= c.from - 1 && x <= c.to + 1) && Math.abs(y - s.at) < s.amp + s.half + 3);
-  const onRidge = (x: number, y: number) =>
-    terrain.ridges.some((r) => { const [along, across] = r.axis === 'x' ? [x, y] : [y, x]; return along >= r.from && along <= r.to && (across === r.at || across === r.at + 1); });
+  /** 절벽은 두 줄, 목책은 한 줄을 차지한다 */
+  const ridgeAt = (x: number, y: number) =>
+    terrain.ridges.find((r) => { const [along, across] = r.axis === 'x' ? [x, y] : [y, x]; return along >= r.from && along <= r.to && (across === r.at || (r.kind !== 'palisade' && across === r.at + 1)); });
+  const onRidge = (x: number, y: number) => ridgeAt(x, y) !== undefined;
   const gates = [entrance, exit, playerStart, exitStart];
   const nearGate = (x: number, y: number) => gates.some((g) => dist({ x: x + 0.5, y: y + 0.5 }, g) < 4.5);
   const isLandmark = new Set(terrain.landmarks.map(([, x, y]) => y * size + x));
@@ -125,12 +135,15 @@ export function createZoneMap(id: ZoneId): GameMap {
       if (edge < 2) {
         // 맵 가장자리는 빈틈없이 막는다. 화면 위쪽 두 면은 절벽, 아래쪽 두 면은 나무다.
         const back = Math.min(tx, ty) < 2;
-        if (!back) props.push({ type: pickWeighted(edgeTrees, pick).type, tx, ty });
+        if (stream) { /* 바다는 맵 끝까지 이어진다 */ } else if (!back) props.push({ type: pickWeighted(edgeTrees, pick).type, tx, ty });
         else if ((ty === 1 && tx >= 1 && tx % 2 === 1) || (tx === 1 && ty > 1 && ty % 2 === 1)) props.push({ type: 'cliff', tx, ty });
         collision.set(tx, ty, wall);
         if (edge < 1) continue;
       } else if (stream) {
         if (!crossing) collision.set(tx, ty, { shape: 'box', r: 0.5, blocksShots: false });
+      } else if (ridgeAt(tx, ty)?.kind === 'palisade' && !path) {
+        if (!nearBuilding(tx, ty, 1)) addProp('palisade', tx, ty);
+        collision.set(tx, ty, wall);
       } else if (onRidge(tx, ty) && !path) {
         const along = terrain.ridges.some((r) => (r.axis === 'x' ? ty === r.at + 1 && (tx - r.from) % 2 === 0 : tx === r.at + 1 && (ty - r.from) % 2 === 0));
         if (along) props.push({ type: 'cliff', tx, ty });
@@ -185,16 +198,19 @@ function placeMonsters(zone: ZoneDef, collision: CollisionMap, start: Vec2, exit
   for (let ty = 3; ty < size - 3; ty++) for (let tx = 3; tx < size - 3; tx++) if (reach.distanceAt(tx, ty) < Infinity) open.push({ x: tx + 0.5, y: ty + 0.5 });
 
   const centers: Vec2[] = [];
+  const base = AREA_SPACING * Math.sqrt(20 / zone.spawn.areas);
   for (let tries = 0; centers.length < zone.spawn.areas && tries < 6000; tries++) {
     const p = open[Math.floor(rand() * open.length)];
-    const spacing = AREA_SPACING - tries / 1200;
+    // 입구에서 좁은 범위로 자동사냥을 켜도 잡을 것이 있도록, 처음 몇 무리는 입구 가까이에 둔다.
+    if (tries < 3000 && centers.length < GATE_AREAS && dist(p, start) > GATE_REACH) continue;
+    const spacing = base - tries / 1200;
     if (dist(p, start) < SAFE_DISTANCE + AREA_RADIUS || dist(p, exit) < SAFE_DISTANCE || centers.some((c) => dist(c, p) < spacing)) continue;
     centers.push(p);
   }
   return centers.flatMap((center) => {
     const depth = Math.min(1, Math.max(0, (start.y - center.y) / (start.y - exit.y)));
     const spots = open.filter((p) => dist(p, center) <= AREA_RADIUS);
-    const area: SpawnArea = { spots, pool: zone.monsters.filter((m) => depth >= m.depth[0] && depth <= m.depth[1]).map(({ type, weight }) => ({ type, weight })) };
+    const area: SpawnArea = { center, spots, pool: zone.monsters.filter((m) => depth >= m.depth[0] && depth <= m.depth[1]).map(({ type, weight }) => ({ type, weight })) };
     const placed: SpawnPlacement[] = [];
     // 입구 근처의 무리는 조금 작게 둔다.
     const pack = depth < 0.2 ? zone.spawn.pack - 1 : zone.spawn.pack + (rand() < 0.5 ? 1 : 0);

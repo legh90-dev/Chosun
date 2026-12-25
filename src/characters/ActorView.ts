@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ACTOR_SHEETS, type ActorSheetKey, type GearKey } from '../assets/manifest';
 import { FOOT_X, FOOT_Y, FRAME } from '../assets/sheetLayout';
-import { addImage, addRect, animKey, frameName, isPlaceholder, sheetRef } from '../assets/textures';
+import { addImage, addRect, animKey, drawnDir, frameName, isPlaceholder, sheetRef } from '../assets/textures';
 import { groundToDir8, toScreen } from '../systems/iso';
 import type { Actor, ActorAnim } from './Actor';
 
@@ -10,6 +10,8 @@ const BAR_W = 54;
 export const GLYPHS = 'glyphs';
 /** 체력과 이름은 나무에 가려지지 않도록 항상 위에 그린다 */
 const OVERLAY_DEPTH = 8e5;
+/** 숨은 몬스터의 진하기. 눈여겨보면 알아챌 수 있는 정도다 */
+const HIDDEN_ALPHA = 0.3;
 
 export interface ActorViewOptions {
   /** 머리 위에 띄울 이름 그림(글자 텍스처의 칸 이름). 있으면 체력 바도 함께 보인다 */
@@ -120,6 +122,7 @@ export class ActorView {
       for (const s of this.body) s.clearTint();
     }
     this.updateOverlay(x, y - this.headY);
+    if (actor.hidden !== undefined) this.fadeHidden(actor.hidden);
     return started;
   }
 
@@ -131,7 +134,9 @@ export class ActorView {
     if (!restarted && dir === this.lastDir) return null;
     // 방향만 바뀐 경우에는 동작을 처음부터 다시 하지 않고 이어 간다.
     const keep = restarted ? undefined : sprite.anims.currentFrame?.index;
-    sprite.play(animKey(this.sheet, anim, dir));
+    const drawn = drawnDir(this.sheet, dir);
+    sprite.play(animKey(this.sheet, anim, drawn.dir));
+    sprite.setFlipX(drawn.flip);
     if (keep) sprite.anims.setCurrentFrame(sprite.anims.currentAnim!.frames[keep - 1]);
     if (anim === 'death' && this.lastAnim !== 'death') this.fadeOut();
     if (anim !== 'death' && this.lastAnim === 'death') this.restore();
@@ -139,6 +144,14 @@ export class ActorView {
     this.lastDir = dir;
     this.lastSerial = actor.animSerial;
     return restarted ? anim : null;
+  }
+
+  private fadeHidden(hidden: boolean): void {
+    const { sprite, shadow, name } = this;
+    const target = hidden ? HIDDEN_ALPHA : 1;
+    if (this.actor.hp <= 0 || Math.abs(sprite.alpha - target) < 0.01) return;
+    const alpha = Math.abs(sprite.alpha - target) < 0.06 ? target : sprite.alpha + Math.sign(target - sprite.alpha) * 0.05;
+    for (const o of [sprite, shadow, name]) o?.setAlpha(alpha);
   }
 
   private setVisible(visible: boolean): void {

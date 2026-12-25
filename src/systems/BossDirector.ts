@@ -20,8 +20,13 @@ export const newProgress = (): ZoneProgress => ({ kills: 0, bossKills: 0, toward
 const SPAWN_PATH: [number, number] = [8, 13];
 /** 싸우지 않은 채 이 시간이 지나면 모습을 감춘다(초) */
 const LEAVE_AFTER = 90;
-/** 주인공이 보스보다 이보다 더 낮은 레벨이면 나타나지 않는다. 막 들어온 사냥터에서 이길 수 없는 적을 만나지 않게 한다 */
-const LEVEL_GAP = 3;
+/** 주문서로 부른 보스는 준비하고 싸울 수 있게 더 오래 남고, 한 번 더 겨룰 수 있다 */
+const SUMMONED = { leaveAfter: 240, winsToLeave: 3 };
+/**
+ * 주인공이 보스보다 이보다 더 낮은 레벨이면 나타나지 않는다. 막 들어온 사냥터에서 이길 수 없는 적을 만나지 않게 한다.
+ * 레벨이 높을수록 한 레벨의 차이가 작고 오르는 데 오래 걸리므로 더 넓게 허락한다.
+ */
+const levelGapFor = (bossLevel: number): number => Math.max(3, Math.floor(bossLevel * 0.08));
 /** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */
 const WINS_TO_LEAVE = 2;
 
@@ -37,6 +42,8 @@ export class BossDirector {
   private quietTime = 0;
   private lastHit = 0;
   private wins = 0;
+  /** 지금 보스를 주문서로 불렀는지 */
+  summoned = false;
 
   constructor(
     private readonly zone: ZoneDef,
@@ -58,12 +65,13 @@ export class BossDirector {
     if (this.active || this.cooldown > 0) return null;
     this.kills++;
     if (this.kills < midBoss.minKills || this.rand() >= midBoss.chance) return null;
-    const type = lord && this.progress.towardLord >= lord.midBossKills && playerLevel >= MONSTERS[lord.type].level - LEVEL_GAP ? lord.type : midBoss.type;
-    return playerLevel >= MONSTERS[type].level - LEVEL_GAP ? type : null;
+    const meets = (t: MonsterType) => playerLevel >= MONSTERS[t].level - levelGapFor(MONSTERS[t].level);
+    const type = this.progress.towardLord >= lord.midBossKills && meets(lord.type) ? lord.type : midBoss.type;
+    return meets(type) ? type : null;
   }
 
   /** 주인공이 걸어서 닿는 빈자리에 세운다. 자리가 없으면 null이고 다음 처치 때 다시 굴린다. */
-  summon(type: MonsterType, map: CollisionMap, reach: FlowField): Monster | null {
+  summon(type: MonsterType, map: CollisionMap, reach: FlowField, byScroll = false): Monster | null {
     const spots: Vec2[] = [];
     for (let ty = 2; ty < map.height - 2; ty++) {
       for (let tx = 2; tx < map.width - 2; tx++) {
@@ -77,12 +85,13 @@ export class BossDirector {
     this.quietTime = 0;
     this.lastHit = 0;
     this.wins = 0;
+    this.summoned = byScroll;
     return this.active;
   }
 
   omen(type: MonsterType): string {
     const { midBoss, lord } = this.zone;
-    return lord?.type === type ? lord.omen : midBoss.omen;
+    return lord.type === type ? lord.omen : midBoss.omen;
   }
 
   /** 오래 싸우지 않아 떠나야 하는 보스를 돌려준다. */
@@ -93,7 +102,7 @@ export class BossDirector {
     const fighting = active.hitSerial !== this.lastHit || (!active.resting && dist(active.pos, player) < active.def.detectRange);
     this.lastHit = active.hitSerial;
     this.quietTime = fighting ? 0 : this.quietTime + dt;
-    if (this.quietTime < LEAVE_AFTER) return null;
+    if (this.quietTime < (this.summoned ? SUMMONED.leaveAfter : LEAVE_AFTER)) return null;
     this.leave();
     return active;
   }
@@ -101,7 +110,7 @@ export class BossDirector {
   /** 주인공이 쓰러졌을 때 부른다. 보스가 이번에 떠나면 그 보스를 돌려준다. */
   onPlayerDeath(player: Vec2): Monster | null {
     const { active } = this;
-    if (!active || dist(active.pos, player) > active.def.detectRange || ++this.wins < WINS_TO_LEAVE) return null;
+    if (!active || dist(active.pos, player) > active.def.detectRange || ++this.wins < (this.summoned ? SUMMONED.winsToLeave : WINS_TO_LEAVE)) return null;
     this.leave();
     return active;
   }

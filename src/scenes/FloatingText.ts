@@ -8,6 +8,7 @@ export const nameFrame = (type: MonsterType): string => `name-${type}`;
 export type NumberStyle = 'normal' | 'crit' | 'hurt' | 'poison';
 const NAME_COLOR: Record<MonsterRank, string> = { normal: '#ffd9c4', midboss: '#ffb35c', boss: '#ff7a6a' };
 const [NAME_W, NAME_H] = [168, 42];
+const NAME_COLS = 6;
 
 const DIGITS = '0123456789';
 const CELL_W = 34;
@@ -21,7 +22,7 @@ const STYLES: Record<NumberStyle, { colors: [string, string]; size: number }> = 
 
 /** 숫자와 몬스터 이름을 텍스처 한 장에 한 번만 그려 둔다. 맞을 때마다 글자를 새로 그리지 않는다. */
 export function createGlyphs(scene: Phaser.Scene): void {
-  const tex = scene.textures.createCanvas(GLYPHS, 512, 568)!;
+  const tex = scene.textures.createCanvas(GLYPHS, 1024, 768)!;
   const c = tex.getContext();
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -47,14 +48,15 @@ export function createGlyphs(scene: Phaser.Scene): void {
     scene.cache.bitmapFont.add(`num-${name}`, Phaser.GameObjects.RetroFont.Parse(scene, config));
   });
   (Object.keys(MONSTERS) as MonsterType[]).forEach((type, i) => {
-    const x = (i % 3) * (NAME_W + 2);
-    const y = CELL_H * 4 + 4 + Math.floor(i / 3) * (NAME_H + 2);
+    const x = (i % NAME_COLS) * (NAME_W + 2);
+    const y = CELL_H * 4 + 4 + Math.floor(i / NAME_COLS) * (NAME_H + 2);
     c.font = `bold 27px ${FONT}`;
     c.lineWidth = 7;
     c.strokeStyle = '#120d0c';
-    c.strokeText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2);
+    // 긴 이름은 칸에 맞게 조금 좁혀 쓴다.
+    c.strokeText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2, NAME_W - 8);
     c.fillStyle = NAME_COLOR[MONSTERS[type].rank];
-    c.fillText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2);
+    c.fillText(MONSTERS[type].name, x + NAME_W / 2, y + NAME_H / 2, NAME_W - 8);
     tex.add(nameFrame(type), 0, x, y, NAME_W, NAME_H);
   });
   tex.refresh();

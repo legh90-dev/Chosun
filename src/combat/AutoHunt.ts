@@ -45,6 +45,11 @@ export class AutoHunt {
   /** 길이 막혀 잠시 제외한 몬스터와 남은 시간 */
   private readonly skipped = new Map<Monster, number>();
 
+  /** 지금 사냥하러 가는 자리인지. 꺼져 있거나 범위를 지키지 않으면 어디든 해당한다 */
+  covers(p: Vec2): boolean {
+    return !this.anchor || !this.config.returnToAnchor || dist(p, this.anchor) <= this.config.huntingRadius - 1;
+  }
+
   constructor(
     private map: CollisionMap,
     /** 주인공에게서 잰 거리장. 걸어갈 수 있는 곳인지 판단한다 */

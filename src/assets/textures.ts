@@ -35,6 +35,17 @@ export const animKey = (sheet: ActorSheetKey, anim: ActorAnim, dir: Dir8): strin
 export const frameName = (sheet: SheetKey, index: number | string): string => `${sheet}/${index}`;
 
 const FRAMES = DIRS * SLOTS_PER_DIR;
+const ALL_DIRS: readonly Dir8[] = [0, 1, 2, 3, 4, 5, 6, 7];
+/** 몬스터 시트는 오른쪽을 보는 다섯 방향만 담고, 왼쪽은 좌우를 뒤집어 그린다. 시트의 줄 순서와 같다 */
+const HALF_DIRS: readonly Dir8[] = [0, 1, 2, 6, 7];
+const MIRROR: Partial<Record<Dir8, Dir8>> = { 3: 1, 4: 0, 5: 7 };
+const halfSheets = new Set<string>();
+const dirsOf = (key: string): readonly Dir8[] => (halfSheets.has(key) ? HALF_DIRS : ALL_DIRS);
+/** 이 시트에서 dir 쪽을 그릴 때 쓸 방향과, 좌우를 뒤집을지 */
+export function drawnDir(key: ActorSheetKey, dir: Dir8): { dir: Dir8; flip: boolean } {
+  const other = halfSheets.has(key) ? MIRROR[dir] : undefined;
+  return other === undefined ? { dir, flip: false } : { dir: other, flip: true };
+}
 /** 그림이 들어 있는 텍스처와 그 안의 칸 */
 type Ref = [texture: string, frame?: string];
 const refs = new Map<string, Ref>();
@@ -69,8 +80,8 @@ export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: nu
   // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.
   const overrides = Object.entries(IMAGES).flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
   let done = 0;
-  const step = () => onProgress(++done / (3 + overrides.length));
-  await Promise.all([loadPage(scene, 'world').then(step), ...(['archer', 'hornBow'] as const).map((k) => loadSheet(scene, k).then(step))]);
+  const step = () => onProgress(++done / (4 + overrides.length));
+  await Promise.all([loadPage(scene, 'world').then(step), loadPage(scene, 'ui').then(step), ...(['archer', 'hornBow'] as const).map((k) => loadSheet(scene, k).then(step))]);
   await Promise.all(overrides.map(async ({ key, url }) => {
     if (await loadTexture(scene, `file-${key}`, url)) refs.set(key, [`file-${key}`]);
     step();
@@ -108,7 +119,9 @@ async function readSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
   if (info && (await loadPage(scene, info.page))) {
     const name = `atlas-${info.page}`;
     const texture = scene.textures.get(name);
-    for (let i = 0; i < FRAMES; i++) {
+    const count = info.frames.length / 6;
+    if (count < FRAMES) halfSheets.add(key);
+    for (let i = 0; i < count; i++) {
       const [x, y, w, h, trimX, trimY] = info.frames.slice(i * 6, i * 6 + 6);
       const frame = frameName(key, i);
       texture.add(frame, 0, x, y, w, h)!.setTrim(FRAME, FRAME, trimX, trimY, w, h);
@@ -127,8 +140,9 @@ async function readSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
 export function unloadSheet(scene: Phaser.Scene, key: SheetKey): void {
   if (!ready.has(key)) return;
   const [texture] = refs.get(frameName(key, 0))!;
-  if (key in ACTOR_SHEETS) for (const name of Object.keys(animSpecs(key as ActorSheetKey))) for (let dir = 0; dir < DIRS; dir++) scene.anims.remove(animKey(key as ActorSheetKey, name as ActorAnim, dir as Dir8));
+  if (key in ACTOR_SHEETS) for (const name of Object.keys(animSpecs(key as ActorSheetKey))) for (const dir of dirsOf(key)) scene.anims.remove(animKey(key as ActorSheetKey, name as ActorAnim, dir));
   for (let i = 0; i < FRAMES; i++) refs.delete(frameName(key, i));
+  halfSheets.delete(key);
   ready.delete(key);
   loading.delete(key);
   const page = SHEET_INFO[key]?.page;
@@ -150,10 +164,10 @@ function addSheetFrames(texture: Phaser.Textures.Texture, key: string): boolean 
 
 function createAnims(scene: Phaser.Scene, key: ActorSheetKey): void {
   for (const [name, a] of Object.entries(animSpecs(key))) {
-    for (let dir = 0; dir < DIRS; dir++) {
-      const start = dir * SLOTS_PER_DIR + a.from;
+    dirsOf(key).forEach((dir, row) => {
+      const start = row * SLOTS_PER_DIR + a.from;
       scene.anims.create({
-        key: animKey(key, name as ActorAnim, dir as Dir8),
+        key: animKey(key, name as ActorAnim, dir),
         frames: Array.from({ length: a.count }, (_, i) => {
           const [texture, frame] = refs.get(frameName(key, start + i))!;
           return { key: texture, frame };
@@ -161,7 +175,7 @@ function createAnims(scene: Phaser.Scene, key: ActorSheetKey): void {
         frameRate: a.fps,
         repeat: a.loop ? -1 : 0,
       });
-    }
+    });
   }
 }
 

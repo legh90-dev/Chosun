@@ -9,7 +9,7 @@ import { loadSheet, unloadSheet } from './textures';
 
 const bossesOf = (zone: ZoneId): MonsterType[] => {
   const { midBoss, lord } = zoneDef(zone);
-  return lord ? [midBoss.type, lord.type] : [midBoss.type];
+  return [midBoss.type, lord.type];
 };
 const normalsOf = (zone: ZoneId): MonsterType[] => zoneDef(zone).monsters.map((m) => m.type);
 

@@ -128,7 +128,7 @@ describe('공격', () => {
 describe('치명타와 스킬 동작', () => {
   it('치명타는 더 큰 피해를 주고 사건에 표시된다', () => {
     const first = (roll: number) => {
-      const world = arena([{ type: 'dokkaebi', pos: { x: 19, y: 15.5 } }], undefined, () => roll);
+      const world = arena([{ type: 'goat', pos: { x: 19, y: 15.5 } }], undefined, () => roll);
       return run(world, 0.6).find((e) => e.type === 'damage' && e.target === 'monster');
     };
     const normal = first(0.5);
@@ -165,7 +165,7 @@ describe('몬스터', () => {
   });
 
   it('사이에 물이 있으면 돌아서 쫓아온다', () => {
-    const world = arena([{ type: 'dhole', pos: { x: 19.5, y: 15.5 } }]);
+    const world = arena([{ type: 'rabbit', pos: { x: 19.5, y: 15.5 } }]);
     for (let y = 12; y <= 18; y++) world.map.collision.set(17, y, { shape: 'box', r: 0.5, blocksShots: false });
     world.player.autoAttack = false;
     run(world, 6);
@@ -181,12 +181,12 @@ describe('몬스터', () => {
   });
 
   it('죽으면 경험치와 골드를 떨어뜨리고, 주인공이 얻고, 나중에 다시 나타난다', () => {
-    const world = arena([{ type: 'dhole', pos: { x: 25.5, y: 15.5 } }]);
+    const world = arena([{ type: 'rabbit', pos: { x: 25.5, y: 15.5 } }]);
     world.player.pos = { x: 20, y: 15.5 };
     const events = run(world, 5);
     expect(events.filter((e) => e.type === 'monsterDeath')).toHaveLength(1);
-    expect(world.player.exp).toBe(MONSTERS.dhole.exp);
-    expect(world.player.gold).toBeGreaterThanOrEqual(MONSTERS.dhole.gold[0]);
+    expect(world.player.exp).toBe(MONSTERS.rabbit.exp);
+    expect(world.player.gold).toBeGreaterThanOrEqual(MONSTERS.rabbit.gold[0]);
     expect(world.monsters).toHaveLength(0);
     world.player.pos = { x: 5, y: 5 };
     run(world, MONSTER_RESPAWN_SEC + 1);

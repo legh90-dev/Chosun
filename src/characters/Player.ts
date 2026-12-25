@@ -1,5 +1,5 @@
 import { PLAYER, expToNext, statsForLevel } from '../data/player';
-import type { Poison } from '../data/monsters';
+import type { Ailments, Poison } from '../data/monsters';
 import { MAX_EVASION, MAX_PENETRATION, STAT_KEYS, type Stats } from '../data/stats';
 import type { CollisionMap } from '../systems/CollisionMap';
 import type { Vec2 } from '../systems/math';
@@ -20,6 +20,9 @@ export class Player implements Actor {
   readonly skills = new SkillBook();
   /** 걸린 독. 초마다 damage만큼 깎인다 */
   poison: { damage: number; left: number; tick: number } | null = null;
+  /** 느려짐과 저주. rate만큼 이동 속도와 주는 피해가 준다 */
+  slow: { rate: number; left: number } | null = null;
+  curse: { rate: number; left: number } | null = null;
   /** 피해를 대신 받는 기운 */
   shield: { amount: number; left: number } | null = null;
   /** 기본 + 장비 + 패시브 무공을 합한 최종 능력치. 바뀔 일이 생기면 refreshStats로 다시 계산한다 */
@@ -83,6 +86,19 @@ export class Player implements Actor {
     this.mp = Math.min(this.mp, base.maxMp);
   }
 
+  /** 몬스터의 공격에 딸린 해로운 상태를 건다. 겹치지 않고 새로 걸린 것으로 바뀐다. */
+  afflict(attack: number, { poison, slow, curse }: Ailments): void {
+    if (poison) this.addPoison(attack, poison);
+    if (slow) this.slow = { rate: slow.rate, left: slow.sec };
+    if (curse) this.curse = { rate: curse.rate, left: curse.sec };
+  }
+
+  private clearAilments(): void {
+    this.poison = null;
+    this.slow = null;
+    this.curse = null;
+  }
+
   /** 독은 겹치지 않고 더 센 쪽으로 새로 걸린다. */
   addPoison(attack: number, { rate, sec }: Poison): void {
     this.poison = { damage: Math.max(attack * rate, this.poison?.damage ?? 0), left: sec, tick: this.poison?.tick ?? 1 };
@@ -118,7 +134,7 @@ export class Player implements Actor {
     this.pos = { ...at };
     this.facing = { ...facing };
     this.dash = null;
-    this.poison = null;
+    this.clearAilments();
     this.moving = false;
     this.invulnerable = Math.max(this.invulnerable, 2);
   }
@@ -133,6 +149,8 @@ export class Player implements Actor {
 
   private updateEffects(dt: number): void {
     if (this.shield && (this.shield.left -= dt) <= 0) this.shield = null;
+    if (this.slow && (this.slow.left -= dt) <= 0) this.slow = null;
+    if (this.curse && (this.curse.left -= dt) <= 0) this.curse = null;
   }
 
   /** move는 지면 기준 단위 벡터(또는 0) */
@@ -166,7 +184,7 @@ export class Player implements Actor {
     this.moving = move.x !== 0 || move.y !== 0;
     if (!this.moving) return;
     const shooting = this.shootTimer > 0;
-    const speed = PLAYER.speed * (1 + this.stats.moveSpeed) * (shooting ? PLAYER.shootingSpeedRate : 1);
+    const speed = PLAYER.speed * (1 + this.stats.moveSpeed) * (shooting ? PLAYER.shootingSpeedRate : 1) * (1 - (this.slow?.rate ?? 0));
     this.pos.x += move.x * speed * dt;
     this.pos.y += move.y * speed * dt;
     map.resolve(this.pos, this.radius);
@@ -229,7 +247,7 @@ export class Player implements Actor {
   }
 
   revive(at: Vec2): void {
-    this.poison = null;
+    this.clearAilments();
     this.shield = null;
     this.dash = null;
     this.castLock = 0;
