@@ -60,4 +60,4 @@ export class Journal implements WorldLedger, TicketSource {
   }
 }
 /** 모아 두었다가 보내도 되는 일 */
-const ROUTINE = new Set<LedgerEvent[0]>(['kill', 'pick', 'gone']);
+const ROUTINE = new Set<LedgerEvent[0]>(['kill', 'pick', 'gone', 'drink', 'sort']);

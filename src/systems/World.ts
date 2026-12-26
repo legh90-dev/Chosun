@@ -351,6 +351,7 @@ export class World {
     if (result !== 'ok') return result;
     if (!this.summonBoss(this.zone!.lord.type, true)) return 'noRoom';
     this.player.inventory.remove(uid);
+    this.ledger?.record(['scroll', uid]);
     return 'ok';
   }
 

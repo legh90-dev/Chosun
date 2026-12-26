@@ -22,10 +22,12 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
     case 'equipment':
       player.inventory.equip(uid);
       player.refreshStats();
+      player.record?.(['use', uid]);
       return 'ok';
     case 'book':
       if (!player.skills.learn(def.skill)) return 'learned';
       player.inventory.remove(uid);
+      player.record?.(['use', uid]);
       return 'ok';
     case 'consumable': {
       // 스텟을 되돌리는 약은 저장까지 확인해야 하므로 resetAttributes로만 쓴다.
@@ -35,6 +37,7 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
       player.restore(stat, rate);
       player.inventory.remove(uid);
       player.potionLeft[stat] = POTION_COOLDOWN;
+      player.record?.(['drink', uid]);
       return 'ok';
     }
     case 'scroll':
@@ -47,7 +50,13 @@ export function takeOff(player: Player, slot: EquipSlot): UseResult {
   if (!player.inventory.equipped[slot]) return 'invalid';
   if (!player.inventory.unequip(slot)) return 'full';
   player.refreshStats();
+  player.record?.(['off', slot]);
   return 'ok';
+}
+
+export function sortBag(player: Player): void {
+  player.inventory.sort();
+  player.record?.(['sort']);
 }
 
 /** 무공을 slot번 칸에 장착한다. 패시브는 장착하는 순간 능력치에 더해진다. */

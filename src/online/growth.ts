@@ -9,6 +9,7 @@ import { SKILLS, skillsOf } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
+import { sortBag, takeOff, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
@@ -30,7 +31,14 @@ export type LedgerEvent =
   /** price는 화면에서 본 값, index는 랜덤 상품의 번호이고 고정 상품이면 null */
   | ['buy', itemId: string, price: number, index: number | null, count: number]
   | ['sell', uid: number, count: number]
-  | ['sells', picks: [uid: number, count: number][], precious: boolean];
+  | ['sells', picks: [uid: number, count: number][], precious: boolean]
+  /** 장비를 차거나 비법서를 익힌다 */
+  | ['use', uid: number]
+  | ['off', slot: EquipSlot]
+  | ['drink', uid: number]
+  | ['sort']
+  /** 주문서로 이 사냥터의 보스를 불렀다 */
+  | ['scroll', uid: number];
 
 export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
 /** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
@@ -419,6 +427,47 @@ export class Ledger implements Growing {
     return null;
   }
 
+  use(uid: unknown): string | null {
+    const stack = this.player.inventory.find(uid as number);
+    const kind = stack && itemDef(stack.itemId).type;
+    if (!stack || (kind !== 'equipment' && kind !== 'book')) return 'item';
+    const result = useItem(this.player, stack.uid);
+    if (result !== 'ok') return result;
+    if (kind === 'book') this.moved(stack.itemId, -1);
+    return null;
+  }
+
+  /** 물약의 효과는 기기의 전투에서만 쓰이므로 서버는 가진 것에서 하나를 뺀다. */
+  drink(uid: unknown): string | null {
+    const { player } = this;
+    const stack = player.inventory.find(uid as number);
+    const def = stack && itemDef(stack.itemId);
+    if (!stack || def?.type !== 'consumable' || !def.restore) return 'item';
+    if (player.level < def.level) return 'level';
+    player.inventory.remove(stack.uid);
+    this.moved(stack.itemId, -1);
+    return null;
+  }
+
+  scroll(uid: unknown): string | null {
+    const { player, play, zone } = this;
+    const stack = player.inventory.find(uid as number);
+    const def = stack && itemDef(stack.itemId);
+    if (!stack || def?.type !== 'scroll') return 'item';
+    if (def.zone !== zone) return 'zone';
+    if (play.boss.active) return 'boss';
+    player.inventory.remove(stack.uid);
+    this.moved(stack.itemId, -1);
+    play.boss = { ...play.boss, active: zoneDef(zone).lord.type };
+    return null;
+  }
+
+  off(slot: unknown): string | null {
+    if (!EQUIP_SLOTS.includes(slot as EquipSlot)) return 'form';
+    const result = takeOff(this.player, slot as EquipSlot);
+    return result === 'ok' ? null : result;
+  }
+
   private receive([kind, value]: Loot): string | null {
     const { player, changes } = this;
     if (kind === 'exp') {
@@ -428,6 +477,9 @@ export class Ledger implements Growing {
     } else if (kind === 'gold') {
       player.gold += value;
       this.earn('hunt', value);
+    } else if (kind === 'item') {
+      if (!player.inventory.add(value)) return 'full';
+      this.moved(value, 1);
     }
     return null;
   }
@@ -442,4 +494,9 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   buy: (l, [, itemId, price, index, count]) => l.buy(itemId, price, index, count),
   sell: (l, [, uid, count]) => l.sell([[uid, count]], false, false),
   sells: (l, [, picks, precious]) => l.sell(picks, precious, true),
+  use: (l, [, uid]) => l.use(uid),
+  off: (l, [, slot]) => l.off(slot),
+  drink: (l, [, uid]) => l.drink(uid),
+  sort: (l) => (sortBag(l.player), null),
+  scroll: (l, [, uid]) => l.scroll(uid),
 };

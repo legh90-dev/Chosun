@@ -17,7 +17,7 @@ import {
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
 import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
-import { equipSkill, investAttributes, resetAttributes, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
+import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
 import type { BuyResult, Offer } from '../../systems/Shop';
@@ -499,7 +499,6 @@ export class GameMenu {
 
   /** 가방의 칸과 그 아래의 쪽 넘기기, 정렬. voids는 남은 빈칸 수다 */
   private bagList(items: ItemStack[], voids: number): HTMLElement {
-    const { inventory } = this.world.player;
     const pages = Math.max(1, Math.ceil((items.length + Math.min(1, voids)) / PAGE_SIZE));
     this.page = Math.min(this.page, pages - 1);
     const shown = items.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
@@ -509,7 +508,7 @@ export class GameMenu {
       this.render();
     };
     const sort = () => {
-      inventory.sort();
+      sortBag(this.world.player);
       this.page = 0;
       this.done('ok', '가방을 정리했습니다');
     };

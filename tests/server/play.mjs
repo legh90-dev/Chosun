@@ -91,9 +91,21 @@ try {
   check('골드와 아이템의 증감이 기록에 남는다', entry.changes.gold.buy === -paid / 2 && entry.changes.gained.hpPotion === 1 && entry.before.gold - entry.after.gold === paid / 2);
   check('상품은 들어올 때 서버가 진열한다', first.state.shop.random.length > 0 && first.state.shop.nextRefresh > first.now);
 
+  // --- 아이템 ---
+  const drinkable = (await row(id)).state.inventory.find((i) => i.itemId === 'hpPotion');
+  const drinks = await send([{ n: 10, events: Array.from({ length: drinkable.count + 3 }, () => ['drink', drinkable.uid]) }]);
+  check('물약은 가진 만큼만 마셔지고 나머지는 거절한다', (await bag('hpPotion')) === 0 && drinks.refused);
+  const { rows: [{ n: kept3 }] } = await pool.query(`select count(*)::int as n from private.play_rejects where character_id = $1 and seq = 10 and why = 'item'`, [id]);
+  check('거절한 물약 사용이 기록에 남는다', kept3 === 3);
+  const uids = (await row(id)).state.inventory.map((i) => i.uid);
+  check('가방의 번호가 겹치지 않는다', new Set(uids).size === uids.length);
+  await pool.query(`update private.play_sessions set play = jsonb_set(play, '{ground}', '[[9999, [["item", "gloves1"], ["gold", 7]]]]') where character_id = $1`, [id]);
+  const had = await gold();
+
   // --- 다른 기기, 정지, 빈도 ---
   const second = await play(alice, { op: 'enter', character: id });
-  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 10, events: [] }])).error === 'taken_over');
+  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 11, events: [] }])).error === 'taken_over');
+  check('줍기 전에 끊긴 전리품은 다시 들어올 때 한 번 챙겨 준다', (await bag('gloves1')) === 1 && (await gold()) === had + 7);
   check('다시 들어가도 이미 본 표가 새로 뽑히지 않는다', JSON.stringify(second.tickets.rabbit[0]) === JSON.stringify(flood.full.tickets.rabbit[0]));
   await rested();
   const rush = await Promise.all(Array.from({ length: 40 }, () => play(alice, { op: 'report', character: id, session: second.session, known: 0, batches: [] })));

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { itemDef } from '../../src/data/items';
+import { BAG_SIZE, ITEMS, bulkSellKind, itemDef } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
 import { ZONES } from '../../src/data/zones';
 import { MAX_CREDIT, TICKETS, growthMark, type LedgerEvent } from '../../src/online/growth';
+import { sortBag, takeOff, useItem } from '../../src/systems/actions';
 import { FakeServer, playOnline, starter, strong } from '../helpers/ledger';
 
 /** 서버가 연 첫 표로 토끼를 잡는다 */
@@ -74,7 +75,7 @@ describe('실제 사냥과 서버의 장부', () => {
     g.world.toggleAutoHunt();
     g.run(300);
     expect(g.server.rejects).toEqual([]);
-    expect(g.server.state).toMatchObject({ level: g.world.player.level, exp: g.world.player.exp, gold: g.world.player.gold, progress: g.world.progress });
+    expect(g.server.state).toMatchObject({ level: g.world.player.level, exp: g.world.player.exp, gold: g.world.player.gold, inventory: g.world.player.inventory.items, equipped: g.world.player.inventory.equipped, nextUid: g.world.player.inventory.nextUid, progress: g.world.progress });
     expect(g.server.play.no).toBeGreaterThan(30);
   }, 60_000);
   it('강한 캐릭터가 약한 사냥터를 휩쓸어도 거절되지 않는다', () => {
@@ -148,4 +149,72 @@ describe('골드 장부', () => {
     expect(answer.mark).toBe(growthMark(g.world, g.world.zone!.id));
     expect(g.server.state.gold).toBe(player.gold);
   });
+});
+
+describe('아이템 장부', () => {
+  type Stack = { uid: number; itemId: string; count: number };
+  const bag = (s: FakeServer) => s.state.inventory as Stack[];
+  const give = (state: ReturnType<typeof starter>, ...items: [string, number][]) => ({ ...state, inventory: [...(state.inventory as object[]), ...items.map(([itemId, count]) => ({ itemId, count, enhancementLevel: 0 }))] });
+  const uid = (s: FakeServer, item: string) => bag(s).find((i) => i.itemId === item)!.uid;
+
+  it('번호가 없던 기록에 번호를 붙여도 가진 것은 그대로다', () => {
+    const state = give(starter('swordsman'), ['shoes1', 1]);
+    const s = new FakeServer(state);
+    const strip = (v: unknown) => (v as Stack[]).map(({ itemId, count }) => [itemId, count]);
+    expect(strip(s.state.inventory)).toEqual(strip(state.inventory));
+    expect((s.state.equipped as Record<string, Stack>).weapon.itemId).toBe('longsword1');
+    const uids = [...bag(s), (s.state.equipped as Record<string, Stack>).weapon].map((i) => i.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+  });
+  it('장비를 차고 벗고 비법서를 익힌다. 없는 것, 다른 직업의 것, 레벨이 모자란 것은 안 된다', () => {
+    const high = [...ITEMS.values()].find((i) => i.type === 'equipment' && i.slot === 'helmet' && i.level > 50)!;
+    const s = new FakeServer(give(starter('archer'), ['shoes1', 1], ['longsword1', 1], ['book_flash', 1], [high.id, 1]));
+    const [shoes, sword, other, tall, book] = ['shoes1', 'longsword1', 'book_flash', high.id, 'book_heavyShot'].map((i) => uid(s, i));
+    expect(s.report([['use', shoes], ['off', 'shoes'], ['use', shoes], ['use', shoes], ['use', sword], ['use', other], ['use', tall], ['use', book], ['use', book], ['off', 'ring'], ['off', 'constructor'], ['use', 999], ['use', null]]).rejects.map((r) => r[0]))
+      .toEqual(['item', 'class', 'class', 'level', 'item', 'invalid', 'form', 'item', 'item']);
+    expect((s.state.equipped as Record<string, Stack>).shoes.uid).toBe(shoes);
+    expect((s.state.skills as Record<string, { isLearned: boolean }>).heavyShot.isLearned).toBe(true);
+    expect(s.last.changes.spent).toEqual({ book_heavyShot: 1 });
+  });
+  it('물약은 가진 만큼만 마실 수 있다', () => {
+    const s = new FakeServer(starter());
+    const potion = uid(s, 'hpPotion');
+    expect(s.report([1, 2, 3, 4].map(() => ['drink', potion])).rejects.map((r) => r[0])).toEqual(['item']);
+    expect(bag(s).some((i) => i.itemId === 'hpPotion')).toBe(false);
+    expect(s.report([['drink', uid(s, 'book_heavyShot')]]).rejects).toHaveLength(1);
+  });
+  it('가방이 가득 차면 줍지 못하고, 자리를 만들면 주울 수 있다', () => {
+    const s = new FakeServer(give(starter(), ...Array.from({ length: BAG_SIZE - 3 }, (): [string, number] => ['shoes1', 1])));
+    s.play.ground = [[1, [['item', 'gloves1']]]];
+    s.play.no = 1;
+    expect(s.report([['pick', 1, 0]]).rejects[0][0]).toBe('full');
+    expect(s.report([['sell', uid(s, 'shoes1'), 1], ['pick', 1, 0], ['pick', 1, 0]]).rejects.map((r) => r[0])).toEqual(['pick']);
+    expect(bag(s).at(-1)!.itemId).toBe('gloves1');
+  });
+  it('주문서는 그 사냥터에서만 쓰이고, 한 장에 보스 하나다', () => {
+    const s = new FakeServer(give(strong('archer', 990, 'forest'), ['scroll_forest', 2], ['scroll_field', 1]));
+    s.now += 100_000;
+    const [here, there, { lord }] = [uid(s, 'scroll_forest'), uid(s, 'scroll_field'), ZONES[0]];
+    expect(s.report([['kill', lord.type, 1, -1], ['scroll', there], ['scroll', here], ['scroll', here], ['kill', lord.type, 2, -1], ['kill', lord.type, 3, -1]]).rejects.map((r) => r[0])).toEqual(['boss', 'zone', 'boss', 'boss']);
+    expect(bag(s).find((i) => i.itemId === 'scroll_forest')!.count).toBe(1);
+  });
+  it('사냥하며 줍고, 마시고, 갈아입고, 팔고, 정리해도 기록이 같다', () => {
+    const g = playOnline(give({ ...strong('swordsman', 60), gold: 5000 }, ['hpPotion', 99]), 9);
+    const { player, shop, potions } = g.world;
+    if (!potions.config.hp.on) potions.toggle('hp');
+    g.world.toggleAutoHunt();
+    const kinds = new Set<string>();
+    g.run(400, 20, (events) => {
+      for (const [kind] of events) kinds.add(kind);
+      expect(g.server.rejects).toEqual([]);
+      expect(g.server.state).toMatchObject({ inventory: player.inventory.items, equipped: player.inventory.equipped, nextUid: player.inventory.nextUid, gold: player.gold });
+      const gear = player.inventory.items.find((i) => itemDef(i.itemId).type === 'equipment');
+      if (gear) useItem(player, gear.uid);
+      const junk = player.inventory.items.find((i) => bulkSellKind(itemDef(i.itemId)) === 'normal');
+      if (junk) shop.sellMany([{ uid: junk.uid, count: junk.count }]);
+      sortBag(player);
+      takeOff(player, 'ring');
+    });
+    expect([...kinds].sort()).toEqual(expect.arrayContaining(['drink', 'kill', 'off', 'pick', 'sells', 'sort', 'use']));
+  }, 60_000);
 });
