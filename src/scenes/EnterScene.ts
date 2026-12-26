@@ -57,10 +57,11 @@ export class EnterScene extends Phaser.Scene {
     const found = roster.read(id);
     if (!('data' in found)) return giveUp('이 캐릭터의 기록을 읽지 못했습니다. 기록은 지우지 않고 그대로 두었습니다.');
     const { classId } = found.data;
-    const world = new World(createZoneMap(ZONES[0].id), Math.random, Date.now, { classId, authority: account, storage: roster.storage });
+    const world = new World(createZoneMap(ZONES[0].id), Math.random, online?.serverNow, { classId, authority: account, storage: roster.storage });
     const saveGame = new SaveGame(world, roster, id);
     const loaded = saveGame.load();
     if (loaded === 'broken') return giveUp('이 캐릭터의 기록을 읽지 못했습니다. 기록은 지우지 않고 그대로 두었습니다.');
+    online?.attach(world);
     roster.remember(id);
 
     // 다른 직업의 그림은 메모리에서 내린다.

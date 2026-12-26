@@ -144,6 +144,13 @@ export class Api {
     return this.request<T>(`/rest/v1/rpc/${name}`, { method: 'POST', body: JSON.stringify(args), keepalive });
   }
 
+  /** 게임 진행을 맡은 서버 함수. 답에 error가 있으면 그 낱말로 던진다 */
+  async play<T>(body: object, keepalive = false): Promise<T> {
+    const answer = await this.request<T & { error?: unknown }>('/functions/v1/play', { method: 'POST', body: JSON.stringify(body), keepalive });
+    if (typeof answer.error === 'string') throw new ApiError(answer.error);
+    return answer;
+  }
+
   select<T>(query: string): Promise<T[]> {
     return this.request<T[]>(`/rest/v1/${query}`, { method: 'GET' });
   }

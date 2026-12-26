@@ -15,7 +15,7 @@ export class Drop {
 
   constructor(
     readonly kind: DropKind,
-    readonly amount: number,
+    public amount: number,
     from: Vec2,
     private readonly scatter: Vec2,
     /** kind가 item일 때의 아이템 */

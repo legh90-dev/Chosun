@@ -6,8 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { signup } from '../../supabase/functions/signup/signup.ts';
 import { signupDeps } from './db.mjs';
+import { playWith } from './playkit.mjs';
 
 export async function startHttp(db, port) {
+  const play = playWith(db);
   const access = new Map();
   const refresh = new Map();
   /** down이면 끊긴 것처럼 답하지 않는다. calls에는 불린 이름이 쌓인다 */
@@ -31,6 +33,7 @@ export async function startHttp(db, port) {
     }
     if (url.pathname === '/functions/v1/signup') return [200, { result: await signup(body, signupDeps(db)) }];
     if (!user) return [401, { code: 'PGRST301', message: 'JWT expired' }];
+    if (url.pathname === '/functions/v1/play') return [200, await play(user, body)];
     if (url.pathname === '/auth/v1/logout') return [204, null];
     const [, name] = url.pathname.match(/^\/rest\/v1\/(?:rpc\/)?([a-z_]+)$/);
     try {

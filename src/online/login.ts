@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { h } from '../ui/menu/dom';
 import '../ui/select.css';
 import { Api, ApiError, type ApiConfig } from './api';
-import { OnlineGame, type LostReason } from './OnlineGame';
+import { OnlineGame } from './OnlineGame';
+import type { LostReason } from './PlayLink';
 
 const FAIL: Record<string, string> = {
   wrong: '아이디나 비밀번호가 맞지 않습니다', busy: '시도가 너무 많습니다. 10분쯤 뒤에 다시 해 주세요', network: '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요',
@@ -38,8 +39,9 @@ function watch(game: Phaser.Game, online: OnlineGame): OnlineGame {
   const wait = h('div', {}, '서버와 연결이 끊겨 저장을 기다리고 있습니다');
   wait.id = 'online-wait';
   let timer = 0;
-  online.onConnection = (ok) => {
-    if (!ok) timer ||= window.setTimeout(() => parent.append(wait), WARN_AFTER);
+  online.onConnection = (state) => {
+    wait.textContent = state === 'paused' ? '서버와 연결이 끊겨 사냥을 멈췄습니다. 이어지면 저장하고 계속합니다' : '서버와 연결이 끊겨 저장을 기다리고 있습니다';
+    if (state !== 'ok') timer ||= window.setTimeout(() => parent.append(wait), WARN_AFTER);
     else {
       clearTimeout(timer);
       timer = 0;

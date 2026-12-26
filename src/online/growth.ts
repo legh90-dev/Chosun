@@ -1,5 +1,7 @@
 import type { ItemStack } from '../characters/Inventory';
 import { Player } from '../characters/Player';
+import { HUNTING_RADII } from '../data/autoHunt';
+import { VITALS, potionsFor } from '../data/potions';
 import { PLAYER } from '../data/player';
 import type { Attributes } from '../data/attributes';
 import { classDef, type ClassId } from '../data/classes';
@@ -25,6 +27,8 @@ export type LedgerEvent =
   | ['kill', type: MonsterType, no: number, ticket: number]
   /** 그 처치의 전리품 가운데 index번째를 주웠다 */
   | ['pick', no: number, index: number]
+  /** 사라지도록 두었거나 두고 떠난 전리품 */
+  | ['lost', no: number, index: number]
   /** 준보스나 보스가 스스로 나타났다, 떠났다 */
   | ['boss', type: MonsterType]
   | ['gone']
@@ -233,6 +237,23 @@ export function cleanGrowth(state: Raw): Raw {
   return merge(state, growthOf({ player, shop, progress, previousZone: isZoneId(state.previousZone) ? state.previousZone : null, unlocked }, zone));
 }
 
+/** 성장이 아닌 설정만 골라 옮긴다. 모르는 값은 버린다 */
+export function withSettings(state: Raw, input: unknown): Raw {
+  if (!isObject(input)) return state;
+  const [auto, potions, autoUse] = [input.auto, input.potions, input.autoUse].map((v) => (isObject(v) ? v : {}));
+  const flags = (o: Raw, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => typeof o[k] === 'boolean').map((k) => [k, o[k]]));
+  const skills = isObject(state.skills) ? state.skills : {};
+  return {
+    ...state,
+    auto: { ...(isObject(state.auto) ? state.auto : {}), ...flags(auto, ['returnToAnchor', 'bossPriority', 'bossRetreat', 'autoAttack']), ...(HUNTING_RADII.some((r) => r === auto.huntingRadius) ? { huntingRadius: auto.huntingRadius } : {}) },
+    potions: { ...(isObject(state.potions) ? state.potions : {}), ...Object.fromEntries(VITALS.flatMap((stat) => {
+      const p = potions[stat];
+      return isObject(p) && typeof p.on === 'boolean' && potionsFor(stat).some((d) => d.id === p.item) ? [[stat, { on: p.on, item: p.item }]] : [];
+    })) },
+    skills: Object.fromEntries(Object.entries(skills).map(([id, s]) => [id, typeof autoUse[id] === 'boolean' && isObject(s) ? { ...s, autoUseEnabled: autoUse[id] } : s])),
+  };
+}
+
 export interface TicketSource {
   /** 쓸 수 있는 표면 꺼내고, 아니면 null */
   take(type: MonsterType, id: number): Ticket | null;
@@ -408,11 +429,11 @@ export class Ledger implements Growing {
     return null;
   }
 
-  pick(no: unknown, index: unknown): string | null {
+  pick(no: unknown, index: unknown, keep = true): string | null {
     const loot = this.play.ground.find(([n]) => n === no)?.[1];
     const one = loot && Number.isInteger(index) ? loot[index as number] : undefined;
     if (!loot || !one) return 'pick';
-    const failed = this.receive(one);
+    const failed = keep ? this.receive(one) : null;
     if (failed) return failed;
     loot[index as number] = null;
     if (loot.every((l) => l === null)) this.play.ground = this.play.ground.filter(([n]) => n !== no);
@@ -554,6 +575,7 @@ export class Ledger implements Growing {
 const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string | null> = {
   kill: (l, [, type, no, ticket]) => l.kill(type, no, ticket),
   pick: (l, [, no, index]) => l.pick(no, index),
+  lost: (l, [, no, index]) => l.pick(no, index, false),
   boss: (l, [, type]) => l.bossCame(type),
   gone: (l) => l.bossLeft(),
   zone: (l, [, to]) => l.travel(to),

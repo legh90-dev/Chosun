@@ -149,6 +149,7 @@ export class GameScene extends Phaser.Scene {
       if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
       this.persist();
     });
+    if (this.online) this.online.onRefused = () => this.ui.toast('서버가 받지 않은 일이 있어 서버의 기록으로 맞췄습니다', '#ffb4a0');
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
     const { signal } = this.listeners;
     const persistNow = () => {
@@ -277,7 +278,7 @@ export class GameScene extends Phaser.Scene {
       this.persist();
     }
     tickAmbience(deltaMs / 1000);
-    if (this.paused || this.traveling || this.leaving || this.closing) return;
+    if (this.paused || this.traveling || this.leaving || this.closing || this.online?.paused) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
 

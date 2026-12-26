@@ -1,7 +1,7 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
-import { Ledger, SeededTickets, cleanGrowth, newPlay, shopOf, type PlayState } from '../../../src/online/growth';
+import { Ledger, SeededTickets, cleanGrowth, newPlay, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -83,7 +83,7 @@ async function report(who: string, character: string, body: Record<string, unkno
     // 이미 처리한 번호는 건너뛴다. 답을 잃어 다시 보낸 것이다.
     const fresh = batches.filter((b) => b.n > got.seq);
     if (fresh.some((b, k) => b.n !== got.seq + 1 + k)) return { error: 'order' };
-    const { ledger, tickets, rate } = open(got.state, got.play, got.now, got.last, rand);
+    const { ledger, tickets, rate } = open(withSettings(got.state, body.settings), got.play, got.now, got.last, rand);
     const before = sums(got.state);
     const edge = tickets.edge;
     const rejects: [string, string][] = [];

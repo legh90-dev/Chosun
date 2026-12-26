@@ -1,5 +1,6 @@
 import { MONSTERS, type MonsterType } from '../data/monsters';
 import type { SkillId } from '../data/skills';
+import type { ZoneId } from '../data/zones';
 import type { World, WorldLedger } from '../systems/World';
 import { lootOf, type LedgerEvent, type Loot, type Ticket, type TicketSource } from './growth';
 
@@ -13,8 +14,10 @@ export class Journal implements WorldLedger, TicketSource {
   private readonly trained = new Map<SkillId, Extract<LedgerEvent, ["train", ...unknown[]]>>();
   no = 0;
   tickets: Tickets = {};
+  /** 몬스터마다 받아 본 가장 뒤의 표 */
+  private readonly seen: Partial<Record<MonsterType, number>> = {};
   /** 답을 기다리는 처치가 어디서 일어났는지 */
-  readonly waiting = new Map<number, { type: MonsterType; pos: { x: number; y: number } }>();
+  readonly waiting = new Map<number, { type: MonsterType; pos: { x: number; y: number }; zone: ZoneId | undefined }>();
   /** urgent면 묶어 두지 않고 곧 보낸다 */
   onRecord: (urgent: boolean) => void = () => undefined;
 
@@ -44,7 +47,7 @@ export class Journal implements WorldLedger, TicketSource {
     const normal = MONSTERS[type].rank === 'normal';
     const ticket = normal ? this.tickets[type]?.shift() : undefined;
     this.events.push(['kill', type, no, ticket?.id ?? -1]);
-    if (!ticket) this.waiting.set(no, { type, pos: { ...pos } });
+    if (!ticket) this.waiting.set(no, { type, pos: { ...pos }, zone: this.world.zone?.id });
     this.onRecord(!ticket);
     return { no, loot: ticket ? lootOf(type, this.world.player.level, ticket) : null, lucky: ticket?.boss ?? false };
   }
@@ -55,6 +58,11 @@ export class Journal implements WorldLedger, TicketSource {
     const { events } = this;
     this.events = [];
     return events;
+  }
+
+  /** 아직 꺼내지 않은 일 */
+  peek(): LedgerEvent[] {
+    return [...this.events, ...this.trained.values()];
   }
 
   take(type: MonsterType, id: number): Ticket | null {
@@ -74,8 +82,25 @@ export class Journal implements WorldLedger, TicketSource {
 
   /** 서버가 새로 연 표를 뒤에 붙인다. */
   addTickets(more: Tickets): void {
-    for (const [type, list] of Object.entries(more) as [MonsterType, Ticket[]][]) (this.tickets[type] ??= []).push(...list);
+    // 가 본 사냥터로 돌아오면 이미 가진 표가 다시 올 수 있다.
+    for (const [type, list] of Object.entries(more) as [MonsterType, Ticket[]][]) {
+      (this.tickets[type] ??= []).push(...list.filter((t) => t.id > (this.seen[type] ?? -1)));
+      this.see(type, list);
+    }
+  }
+
+  /** 가진 표를 모두 새로 받는다. */
+  resetTickets(all: Tickets): void {
+    this.tickets = {};
+    for (const [type, list] of Object.entries(all) as [MonsterType, Ticket[]][]) {
+      this.tickets[type] = [...list];
+      this.see(type, list);
+    }
+  }
+
+  private see(type: MonsterType, list: readonly Ticket[]): void {
+    this.seen[type] = Math.max(this.seen[type] ?? -1, ...list.map((t) => t.id));
   }
 }
 /** 모아 두었다가 보내도 되는 일 */
-const ROUTINE = new Set<LedgerEvent[0]>(['kill', 'pick', 'gone', 'drink', 'sort']);
+const ROUTINE = new Set<LedgerEvent[0]>(['kill', 'pick', 'lost', 'gone', 'drink', 'sort']);

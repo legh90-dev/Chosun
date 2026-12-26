@@ -26,7 +26,7 @@ import { Drop, type DropKind } from './Drop';
 import { Shop } from './Shop';
 import { FlowField } from './FlowField';
 import { dist, type Vec2 } from './math';
-import type { SaveStorage } from './save';
+import { loadShop, type SaveStorage } from './save';
 import type { LedgerEvent, Loot } from '../online/growth';
 
 /** 한 스텝 동안의 조작. move는 지면 기준 방향. */
@@ -220,7 +220,10 @@ export class World {
     const result = this.canTravel(to);
     if (result !== 'ok') return result;
     // 바닥에 남은 전리품은 잃지 않도록 챙겨 간다.
-    for (const drop of this.drops) if (drop.kind !== 'item' || this.player.inventory.canAdd(drop.itemId)) this.collect(drop);
+    for (const drop of this.drops) {
+      if (drop.kind !== 'item' || this.player.inventory.canAdd(drop.itemId)) this.collect(drop);
+      else this.lose(drop);
+    }
     const from = this.zone?.id ?? null;
     const map = createZoneMap(to);
     // 걸어서 되돌아온 것처럼, 다음 사냥터에서 오면 출구 쪽에 선다.
@@ -498,6 +501,25 @@ export class World {
     });
   }
 
+  /** 바닥의 것을 서버의 기록에 맞춘다. 서버에 없는 것은 없앤다. */
+  keepDrops(find: (no: number, index: number) => Loot | null): void {
+    this.drops = this.drops.filter((d) => {
+      const loot = d.ref && find(...d.ref);
+      if (loot && loot[0] !== 'item') d.amount = loot[1];
+      return loot !== null;
+    });
+  }
+
+  /** 서버가 인정하지 않은 보스를 거둔다. */
+  dismissBoss(): void {
+    const boss = this.bosses?.dismiss();
+    if (boss) this.monsters = this.monsters.filter((m) => m !== boss);
+  }
+
+  loadShop(data: Record<string, unknown>): void {
+    loadShop(this.shop, data);
+  }
+
   /** 맞을 확률이 100% 이상이면 굴리지 않는다. */
   private misses(hitChance: number): boolean {
     return hitChance < 1 && this.rand() >= hitChance;
@@ -541,7 +563,16 @@ export class World {
       }
       this.collect(drop);
     }
-    this.drops = this.drops.filter((d) => !d.collected && (d.kind !== 'item' || d.age < GROUND_ITEM_SEC));
+    this.drops = this.drops.filter((d) => {
+      if (d.collected) return false;
+      const gone = d.kind === 'item' && d.age >= GROUND_ITEM_SEC;
+      if (gone) this.lose(d);
+      return !gone;
+    });
+  }
+
+  private lose({ ref }: Drop): void {
+    if (ref) this.ledger?.record(['lost', ...ref]);
   }
 
   private collect(drop: Drop): void {

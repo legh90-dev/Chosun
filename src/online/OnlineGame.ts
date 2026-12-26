@@ -1,16 +1,12 @@
 import type { ClassId } from '../data/classes';
 import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type CreateResult, type RenameResult } from '../systems/roster';
+import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
+import { PlayLink, type Connection, type Entered, type LostReason } from './PlayLink';
 
 interface Row { id: string; state: object; rev: number; saved_at: string }
 interface Profile { login_id: string; role: 'player' | 'admin'; suspended: boolean }
-/** lost는 더 저장할 수 없게 된 까닭 */
-export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected';
-
 const LAST_KEY = 'chosun-online-last';
-/** 사냥하는 동안 이 간격마다 서버에 저장한다(ms). 나갈 때와 창을 닫을 때는 곧바로 저장한다 */
-const SAVE_EVERY = 10_000;
-const RETRY = 5_000;
 
 /** 캐릭터 목록은 기기에 저장할 때와 같은 Roster가 맡고, 그 기록만 서버와 맞춘다. */
 class SyncedStorage extends MemoryStorage {
@@ -25,15 +21,12 @@ class SyncedStorage extends MemoryStorage {
 export class OnlineGame implements CharacterActions {
   readonly roster: Roster;
   private readonly storage = new SyncedStorage();
-  private playing: { id: string; session: string; rev: number } | null = null;
-  private pending: string | null = null;
-  private sending: Promise<void> | null = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private lastSent = 0;
-  private dead = false;
-  /** 저장이 밀리면 false, 다시 이어지면 true로 알린다 */
-  onConnection: (ok: boolean) => void = () => undefined;
+  private offset = 0;
+  private playing: { id: string; entered: Entered } | null = null;
+  private link: PlayLink | null = null;
+  onConnection: (state: Connection) => void = () => undefined;
   onLost: (reason: LostReason) => void = () => undefined;
+  onRefused: () => void = () => undefined;
 
   constructor(
     private readonly api: Api,
@@ -43,13 +36,12 @@ export class OnlineGame implements CharacterActions {
   ) {
     this.roster = new Roster(this.storage);
     this.roster.remote = true;
-    this.roster.flush = () => this.flush();
-    this.roster.hurry = () => void this.push(true);
+    this.roster.flush = async () => this.link?.flush() ?? true;
+    this.roster.hurry = () => this.link?.hurry();
     this.storage.onWrite = (key, text) => {
       if (key === ROSTER_KEY) this.keepLast();
-      if (!this.playing || key !== charKey(this.playing.id)) return;
-      this.pending = text;
-      this.schedule(Math.max(0, this.lastSent + SAVE_EVERY - this.now()));
+      // 성장은 한 일로만 보내므로 여기서는 설정만 살핀다.
+      if (this.playing && key === charKey(this.playing.id)) this.link?.keepSettings(JSON.parse(text) as Record<string, unknown>);
     };
   }
 
@@ -122,70 +114,34 @@ export class OnlineGame implements CharacterActions {
 
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */
   async open(id: string): Promise<void> {
-    this.stop();
-    const { session, rev, state, saved_at } = await this.api.rpc<{ session: string; rev: number; state: object; saved_at: string }>('enter_character', { character_id: id });
-    this.put({ id, state, rev, saved_at });
-    this.playing = { id, session, rev };
-    this.lastSent = this.now();
+    this.link?.stop();
+    this.link = this.playing = null;
+    const entered = await this.api.play<Entered>({ op: 'enter', character: id });
+    this.put({ id, state: entered.state, rev: 0, saved_at: new Date(entered.now).toISOString() });
+    this.playing = { id, entered };
+    this.offset = entered.now - this.now();
   }
 
-  private stop(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    this.playing = null;
-    this.pending = null;
+  /** 기록을 읽은 게임 세계를 서버와 잇는다. 이때부터 성장은 서버가 정한다. */
+  attach(world: World): void {
+    const { id, entered } = this.playing!;
+    const link = new PlayLink(world, id, entered, (body, keepalive) => this.api.play(body, keepalive), this.now);
+    link.onConnection = (state) => this.onConnection(state);
+    link.onLost = (reason) => this.onLost(reason);
+    link.onRefused = () => this.onRefused();
+    this.link = link;
   }
 
-  private schedule(delay: number): void {
-    if (this.timer || this.sending || this.dead) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.push();
-    }, delay);
-  }
+  /** 서버의 시각(ms) */
+  serverNow = (): number => this.now() + (this.link?.offset ?? this.offset);
 
-  /** 밀린 기록 가운데 마지막 것 하나만 보낸다. */
-  private push(keepalive = false): Promise<void> {
-    const { playing, pending } = this;
-    if (!playing || pending === null || this.dead) return Promise.resolve();
-    this.pending = null;
-    this.lastSent = this.now();
-    // 답을 받지 못했어도 번호는 다시 쓰지 않는다. 서버는 더 큰 번호만 받는다.
-    playing.rev++;
-    const { id: _id, savedAt: _at, ...state } = JSON.parse(pending) as Record<string, unknown>;
-    const sent = this.api.rpc('save_character', { character_id: playing.id, play_session: playing.session, new_rev: playing.rev, new_state: state }, keepalive).then(
-      () => this.onConnection(true),
-      (e: unknown) => {
-        if (this.playing !== playing) return;
-        const code = e instanceof ApiError ? e.code : 'server';
-        if (code === 'network') {
-          this.pending ??= pending;
-          this.onConnection(false);
-          return;
-        }
-        // 창을 닫으며 보낸 것이 먼저 닿으면 앞의 것은 버려진다. 잃는 것은 없다.
-        if (code === 'stale') return;
-        this.dead = true;
-        this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' ? code : 'rejected');
-      },
-    ).finally(() => {
-      if (this.sending === sent) this.sending = null;
-      if (this.pending !== null) this.schedule(RETRY);
-    });
-    return (this.sending = sent);
-  }
-
-  /** 지금까지의 기록이 모두 서버에 남았으면 true */
-  private async flush(): Promise<boolean> {
-    await this.sending;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    await this.push();
-    return this.pending === null && !this.dead;
+  /** 연결이 너무 오래 끊겨 사냥을 멈춰야 하는지 */
+  get paused(): boolean {
+    return this.link?.paused ?? false;
   }
 
   async signOut(): Promise<void> {
-    await this.flush();
+    await this.link?.flush();
     await this.api.signOut();
   }
 }

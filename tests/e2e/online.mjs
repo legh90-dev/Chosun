@@ -47,11 +47,15 @@ const player = (page) => page.evaluate(() => {
   const { player: p, zone } = window.__game.scene.getScene('Game').world;
   return { name: p.name, level: p.level, gold: p.gold, bag: p.inventory.items.length, points: { ...p.attributes }, zone: zone.id };
 });
-const grow = (page, gold) => page.evaluate((g) => {
-  const scene = window.__game.scene.getScene('Game');
-  scene.world.player.gold = g;
-  return scene.persist();
-}, gold);
+/** 서버 기록의 골드를 시험에 쓸 만큼으로 바꾼다. 기기가 아니라 DB에서 바꾸는 것이다 */
+const fund = (name, gold) => db.pool.query(`update public.characters set gold = $2::bigint, state = state || jsonb_build_object('gold', $2::bigint) where name = $1`, [name, gold]);
+/** 상점에서 HP 물약을 산다. 화면의 단추가 부르는 것과 같은 함수다 */
+const buy = (page, count) => page.evaluate((n) => {
+  const { world } = window.__game.scene.getScene('Game');
+  const offer = world.shop.offers('goods').fixed.find((o) => o.itemId === 'hpPotion');
+  return world.shop.buy(offer, n) === 'ok' ? offer.price * n : -1;
+}, count);
+const goldOf = async (name) => Number((await row(name)).gold);
 const until = async (test, ms = 15000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) if (await test()) return true;
   return false;
@@ -90,17 +94,13 @@ try {
   check('기기에는 캐릭터 기록을 남기지 않는다', await phone.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('chosun-rpg-'))));
   await at(phone, 'start').click();
   await inGame(phone);
-  await phone.evaluate(() => {
-    const scene = window.__game.scene.getScene('Game');
-    const { world } = scene;
-    world.monsters = [];
-    world.player.gainExp(5000);
-    world.player.gold = 4321;
-    world.player.inventory.add('hpPotion', 7);
-    scene.persist();
-  });
-  const before = await player(phone);
-  check('사냥 중에도 10초 안팎으로 서버에 저장된다', await until(async () => Number((await row('검은매')).gold) >= 4321, 16000), `레벨 ${(await row('검은매')).level}`);
+  check('서버가 진열한 상품이 보인다', await phone.evaluate(() => window.__game.scene.getScene('Game').world.shop.random.length > 0));
+  await phone.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
+  const hunted = await until(async () => { const { level, state } = await row('검은매'); return level > 1 || state.exp > 0; }, 45000);
+  const { level, state } = await row('검은매');
+  check('실제로 사냥하면 서버에 경험치가 쌓인다', hunted, `레벨 ${level}, 경험치 ${state.exp}, 처치 ${state.progress.forest.kills}`);
+  check('정상 사냥에서 거절된 것이 없다', (await db.pool.query('select count(*)::int as n from private.play_rejects')).rows[0].n === 0);
+  await fund('검은매', 100000);
 
   // --- 다른 기기 ---
   const tablet = await device(TABLET);
@@ -113,27 +113,51 @@ try {
   await at(tablet, 'start').click();
   await inGame(tablet);
   const after = await player(tablet);
-  check('다른 기기에서 같은 캐릭터를 이어서 한다', after.name === '검은매' && after.level === before.level && after.gold >= before.gold && after.bag === before.bag, JSON.stringify(after));
-  await grow(phone, 1);
+  check('다른 기기에서 같은 캐릭터를 이어서 한다', after.name === '검은매' && after.level >= level && after.gold >= 100000, JSON.stringify(after));
+  await buy(phone, 1);
   check('앞의 기기는 다른 곳에서 접속했다고 알리고 멈춘다', await phone.waitForSelector('#online-lost', { timeout: 20000 }).then(() => true, () => false));
   await phone.screenshot({ path: `${OUT}/online-taken-phone.png` });
-  check('앞의 기기가 새 기록을 덮지 못했다', Number((await row('검은매')).gold) >= 4321);
+  check('앞의 기기가 새 기록을 덮지 못했다', (await goldOf('검은매')) >= 100000);
+
+  // --- 골드와 장비 ---
+  const had = await goldOf('검은매');
+  const paid = await buy(tablet, 3);
+  check('상점에서 사면 서버의 골드가 값만큼 준다', paid > 0 && (await until(async () => (await goldOf('검은매')) === had - paid)), `${paid}냥`);
+  await tablet.evaluate(() => { const w = window.__game.scene.getScene('Game').world; w.player.gold = 1e9; w.player.level = 1000; });
+  await buy(tablet, 99);
+  await buy(tablet, 99);
+  await tablet.evaluate(() => { const w = window.__game.scene.getScene('Game').world; for (let i = 0; i < 30; i++) w.shop.buy(w.shop.offers('goods').fixed.find((o) => o.itemId === 'hpPotion'), 99); });
+  const fixed = await until(async () => { const p = await player(tablet); return p.level < 1000 && p.gold < 1e6; });
+  await until(async () => (await player(tablet)).gold === (await goldOf('검은매')));
+  check('기기에서 고친 골드와 레벨은 서버의 기록으로 되돌아간다', fixed && (await player(tablet)).gold === (await goldOf('검은매')) && (await goldOf('검은매')) >= 0, JSON.stringify(await player(tablet)));
+  await tablet.screenshot({ path: `${OUT}/online-refused-tablet.png` });
+  const worn = await tablet.evaluate(() => { const { player: p } = window.__game.scene.getScene('Game').world; return p.inventory.equipped.weapon?.itemId; });
+  await tablet.evaluate(() => window.__game.scene.getScene('UI').menu.open('character'));
+  await tablet.locator('#menu [data-id="takeoff"], [data-id="takeoff"]').first().click();
+  check('화면에서 장비를 벗으면 서버에서도 벗는다', worn === 'longsword1' && (await until(async () => (await row('검은매')).state.equipped.weapon === null)));
+  await tablet.evaluate(() => window.__game.scene.getScene('UI').menu.close());
 
   // --- 끊김 ---
+  await fund('검은매', 50000);
+  await tablet.evaluate(() => window.__game.scene.getScene('Game').leave());
+  await at(tablet, 'start').waitFor({ timeout: 20000 });
+  await at(tablet, 'start').click();
+  await inGame(tablet);
+  const base = await goldOf('검은매');
   control.down = true;
-  await grow(tablet, 9000);
-  check('연결이 끊기면 저장을 기다린다고 알린다', await tablet.waitForSelector('#online-wait', { timeout: 30000 }).then(() => true, () => false));
+  const one = await buy(tablet, 1);
+  check('연결이 끊기면 저장을 기다린다고 알린다', one > 0 && (await tablet.waitForSelector('#online-wait', { timeout: 30000 }).then(() => true, () => false)));
   const left = await tablet.evaluate(() => window.__game.scene.getScene('Game').leave());
   check('저장되지 않은 채로는 나가지 않는다', left === false && (await tablet.evaluate(() => window.__game.scene.isActive('Game'))));
   control.down = false;
-  check('다시 이어지면 밀린 기록이 저장되고 알림이 사라진다', (await until(async () => Number((await row('검은매')).gold) >= 9000, 20000)) && (await until(async () => (await tablet.locator('#online-wait').count()) === 0)));
+  check('다시 이어지면 밀린 일이 한 번만 처리되고 알림이 사라진다', (await until(async () => (await goldOf('검은매')) === base - one, 20000)) && (await until(async () => (await tablet.locator('#online-wait').count()) === 0)));
   control.expireAll();
-  await grow(tablet, 9500);
-  check('로그인 표가 끝나도 스스로 바꾸어 이어 간다', await until(async () => Number((await row('검은매')).gold) >= 9500, 20000));
+  await buy(tablet, 1);
+  check('로그인 표가 끝나도 스스로 바꾸어 이어 간다', await until(async () => (await goldOf('검은매')) === base - one * 2, 20000));
 
   // --- 나가기, 새로 고침, 로그아웃 ---
-  await grow(tablet, 12000);
-  check('나갈 때는 저장이 끝난 뒤에 나간다', (await tablet.evaluate(() => window.__game.scene.getScene('Game').leave())) === true && Number((await row('검은매')).gold) >= 12000);
+  await buy(tablet, 1);
+  check('나갈 때는 저장이 끝난 뒤에 나간다', (await tablet.evaluate(() => window.__game.scene.getScene('Game').leave())) === true && (await goldOf('검은매')) === base - one * 3);
   await at(tablet, 'start').waitFor({ timeout: 20000 });
   await at(tablet, 'rename').click();
   await at(tablet, 'answer').fill('흰매');
@@ -141,10 +165,11 @@ try {
   check('이름을 서버에서 바꾼다', await until(async () => (await at(tablet, 'picked-name').textContent()) === '흰매' && !!(await row('흰매'))));
   await at(tablet, 'start').click();
   await inGame(tablet);
-  await grow(tablet, 15000);
+  const last = await goldOf('흰매');
+  await buy(tablet, 1);
   await tablet.reload();
   await at(tablet, 'start').waitFor({ timeout: 40000 });
-  check('새로 고쳐도 로그인이 이어지고, 닫는 순간의 기록까지 남는다', Number((await row('흰매')).gold) >= 15000);
+  check('새로 고쳐도 로그인이 이어지고, 닫는 순간의 기록까지 남는다', await until(async () => (await goldOf('흰매')) === last - one));
   await at(tablet, 'delete').click();
   await at(tablet, 'answer').fill('삭제');
   await at(tablet, 'dialog-ok').click();

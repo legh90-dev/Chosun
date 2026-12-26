@@ -65,10 +65,11 @@ export function playOnline(state: Raw, seed: number) {
   if (!restore(world, server.state)) throw new Error('읽지 못함');
   loadGrowth(world, server.state);
   const journal = new Journal(world);
-  journal.tickets = server.tickets();
+  journal.resetTickets(server.tickets());
   world.ledger = journal;
   world.player.record = (e) => journal.record(e);
   world.shop.askServer = () => undefined;
+  world.expRates.server = 1;
   const sync = () => {
     const events: LedgerEvent[] = journal.drain();
     const answer = server.report(events);

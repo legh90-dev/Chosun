@@ -133,6 +133,13 @@ export class BossDirector {
     return active;
   }
 
+  /** 서버가 인정하지 않은 보스를 치운다. 대기 시간은 생기지 않는다. */
+  dismiss(): Monster | null {
+    const { active } = this;
+    this.active = null;
+    return active;
+  }
+
   private leave(): void {
     this.active = null;
     this.cooldown = this.zone.midBoss.cooldownSec;

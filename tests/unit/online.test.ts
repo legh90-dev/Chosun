@@ -6,8 +6,17 @@ import { CLASS_IDS, isPlayable } from '../../src/data/classes';
 import { BAG_SIZE } from '../../src/data/items';
 import { Api, emailOf } from '../../src/online/api';
 import { OnlineGame } from '../../src/online/OnlineGame';
-import { MemoryStorage, starterState } from '../../src/systems/roster';
-import { SAVE_VERSION } from '../../src/systems/save';
+import { MemoryStorage, SaveGame, starterState } from '../../src/systems/roster';
+import { SAVE_VERSION, type Raw } from '../../src/systems/save';
+import type { ClassId } from '../../src/data/classes';
+import { createZoneMap } from '../../src/data/gameMap';
+import { withSettings } from '../../src/online/growth';
+import { World } from '../../src/systems/World';
+import { seeded } from '../helpers/archerTrace';
+import { strong } from '../helpers/ledger';
+import { MemoryDb } from '../helpers/playServer';
+
+const ID = '11111111-1111-1111-1111-111111111111';
 
 
 describe('서버와 게임의 약속', () => {
@@ -50,77 +59,193 @@ describe('가입', () => {
   });
 });
 
-describe('서버 저장', () => {
+describe('플레이와 서버의 기록', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-  const state = { ...starterState('홍길동', 'archer') };
-  /** fetch를 흉내 낸 서버. saves에 받은 기록이 쌓인다 */
-  async function setup() {
-    vi.useFakeTimers();
-    const saves: { new_rev: number; new_state: { gold: number } }[] = [];
-    let mode: 'ok' | 'down' | 'taken_over' | 'lost_answer' = 'ok';
+  type Mode = 'ok' | 'down' | 'lost_answer';
+  async function setup(state: Raw = starterState('홍길동', 'archer')) {
+    vi.useFakeTimers({ now: 1.8e12 });
+    const db = new MemoryDb(state, () => Date.now());
+    const sent: { batches: { n: number; events: unknown[] }[] }[] = [];
+    let mode: Mode = 'ok';
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url.includes('/token')) return reply({ access_token: 'a', refresh_token: 'r', expires_in: 3600 });
+      if (url.includes('/token')) return reply({ access_token: 'a', refresh_token: 'r', expires_in: 360000 });
       if (url.includes('/profiles')) return reply([{ login_id: 'hong', role: 'player', suspended: false }]);
-      if (url.includes('/characters')) return reply([{ id: 'c1', state, rev: 1, saved_at: '2026-12-26T00:00:00Z' }]);
-      if (url.includes('enter_character')) return reply({ session: 's', rev: 1, state, saved_at: '2026-12-26T00:00:00Z' });
+      if (url.includes('/characters')) return reply([{ id: ID, state, rev: 1, saved_at: '2026-12-26T00:00:00Z' }]);
+      if (!url.endsWith('/functions/v1/play')) return reply({}, 404);
       if (mode === 'down') throw new TypeError('offline');
-      if (mode === 'taken_over') return reply({ code: 'P0001', message: 'taken_over' }, 400);
-      saves.push(JSON.parse(init.body as string));
+      const body = JSON.parse(init.body as string);
+      if (body.op === 'report') sent.push(body);
+      const answer = await db.handle(body);
       if (mode === 'lost_answer') throw new TypeError('offline');
-      return reply(2);
+      return reply(answer);
     });
     const api = new Api({ url: 'https://x', key: 'k' }, new MemoryStorage());
     await api.signIn('hong', 'password1');
-    const game = await OnlineGame.start(api, new MemoryStorage());
-    await game.open('c1');
-    const write = (gold: number) => game.roster.write('c1', { ...state, gold });
-    return { game, saves, write, set: (m: typeof mode) => (mode = m) };
+    const device = async () => {
+      const game = await OnlineGame.start(api, new MemoryStorage());
+      await game.open(ID);
+      const world = new World(createZoneMap('forest'), seeded(3), game.serverNow, { classId: state.classId as ClassId });
+      const save = new SaveGame(world, game.roster, ID);
+      expect(save.load()).toBe('loaded');
+      game.attach(world);
+      save.save();
+      const seen = { refused: 0, connection: [] as string[], lost: '' };
+      game.onRefused = () => seen.refused++;
+      game.onConnection = (c) => seen.connection.push(c);
+      game.onLost = (why) => (seen.lost = why);
+      /** 화면이 도는 것처럼 1초씩 나아간다 */
+      const run = async (sec: number, each: () => void = () => undefined) => {
+        for (let t = 0; t < sec; t++) {
+          if (!game.paused) for (let i = 0; i < 30; i++) world.update(1 / 30, { move: { x: 0, y: 0 }, attack: false, skill: false });
+          if (!world.player.alive) { world.revivePlayer(); world.toggleAutoHunt(); }
+          world.drainEvents();
+          each();
+          if (t % 5 === 0) save.save();
+          await vi.advanceTimersByTimeAsync(1000);
+        }
+      };
+      const same = () => {
+        const { level, exp, gold, skills } = db.state as { level: number; exp: number; gold: number; skills: Record<string, { mastery: number }> };
+        const p = world.player;
+        expect([level, exp, gold, db.state.inventory, db.state.equipped]).toEqual([p.level, p.exp, p.gold, p.inventory.items, p.inventory.equipped]);
+        for (const [id, s] of Object.entries(skills)) expect(s.mastery).toBe(p.skills.states[id as 'volley'].mastery);
+      };
+      return { game, world, seen, run, same, save };
+    };
+    return { db, sent, device, set: (m: Mode) => (mode = m) };
   }
-  it('사냥 중의 저장은 모아서 마지막 것만 보낸다', async () => {
-    const { saves, write } = await setup();
-    write(1);
-    write(2);
-    await vi.advanceTimersByTimeAsync(4000);
-    write(3);
-    expect(saves).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(saves.map((s) => s.new_state.gold)).toEqual([3]);
-  });
-  it('끊기면 알리고, 이어지면 최신 기록을 다시 보낸다', async () => {
-    const { game, saves, write, set } = await setup();
-    const seen: boolean[] = [];
-    game.onConnection = (ok) => seen.push(ok);
+
+  it('사냥한 것을 모아 보내고, 나갈 때 서버와 기기의 기록이 같다', async () => {
+    const { db, sent, device } = await setup();
+    const { game, world, run, same, seen } = await device();
+    world.toggleAutoHunt();
+    await run(120);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect(world.player.level).toBeGreaterThan(3);
+    expect([db.rejects, seen.refused, seen.lost]).toEqual([[], 0, '']);
+    // 20초마다 하나꼴이다.
+    expect(sent.length).toBeLessThan(12);
+    expect(sent.every((b) => !JSON.stringify(b).includes('level'))).toBe(true);
+  }, 30000);
+
+  it('끊긴 동안의 일도 다시 이어지면 한 번씩만 처리된다', async () => {
+    const { db, device, set } = await setup();
+    const { game, world, run, same, seen } = await device();
+    world.toggleAutoHunt();
+    await run(30);
     set('down');
-    write(5);
-    expect(await game.roster.flush()).toBe(false);
-    write(6);
+    await run(60);
     set('ok');
-    await vi.advanceTimersByTimeAsync(20000);
-    expect(saves.at(-1)!.new_state.gold).toBe(6);
-    expect(seen).toEqual([false, true]);
-    expect(await game.roster.flush()).toBe(true);
-  });
-  it('저장은 됐는데 답만 잃었으면 더 큰 번호로 다시 보낸다', async () => {
-    const { game, saves, write, set } = await setup();
+    await run(10);
     set('lost_answer');
-    write(7);
-    expect(await game.roster.flush()).toBe(false);
+    await run(45);
     set('ok');
+    await run(30);
     expect(await game.roster.flush()).toBe(true);
-    expect(saves.map((s) => s.new_rev)).toEqual([2, 3]);
-  });
-  it('다른 기기가 들어오면 더 보내지 않고 끝난다', async () => {
-    const { game, write, set, saves } = await setup();
-    const lost = vi.fn();
-    game.onLost = lost;
-    set('taken_over');
-    write(8);
+    same();
+    expect([db.rejects, seen.refused]).toEqual([[], 0]);
+    expect(seen.connection).toContain('waiting');
+    expect(seen.connection.at(-1)).toBe('ok');
+    expect(new Set(db.log.map((l) => l.seq)).size).toBe(db.log.length);
+  }, 30000);
+
+  it('오래 끊기면 사냥을 멈추고, 이어지면 잃는 것 없이 계속한다', async () => {
+    const { db, device, set } = await setup();
+    const { game, world, run, same, seen } = await device();
+    world.toggleAutoHunt();
+    await run(20);
+    set('down');
+    await run(400);
+    expect(game.paused).toBe(true);
     expect(await game.roster.flush()).toBe(false);
-    expect(lost).toHaveBeenCalledWith('taken_over');
     set('ok');
-    write(9);
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(saves).toHaveLength(0);
+    await run(30);
+    expect(game.paused).toBe(false);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect([db.rejects, seen.refused]).toEqual([[], 0]);
+  }, 30000);
+
+  it('기기에서 고친 골드, 레벨, 아이템은 서버의 기록으로 되돌아간다', async () => {
+    const { db, device } = await setup();
+    const { game, world, run, same } = await device();
+    world.player.gold = 1e9;
+    world.player.level = 1000;
+    world.player.inventory.add('hpPotion', 99);
+    expect(world.shop.buy(world.shop.offers('goods').fixed[0], 1)).toBe('ok');
+    await run(5);
+    expect([db.state.gold, db.state.level, world.player.gold, world.player.level]).toEqual([0, 1, 0, 1]);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+  });
+
+  it('서버가 거절하면 알리고, 그 뒤에 한 일은 살린다', async () => {
+    const { device } = await setup({ ...starterState('홍길동', 'archer'), gold: 100 });
+    const { game, world, run, same, seen } = await device();
+    const potion = world.shop.offers('goods').fixed[0];
+    world.player.gold = 1e6;
+    world.shop.buy(potion, 50);
+    await run(1);
+    world.potions.toggle('hp');
+    world.player.hp = 1;
+    expect(world.potions.drink('hp')).toBe('ok');
+    await run(5);
+    expect(seen.refused).toBe(1);
+    expect(world.player.gold).toBe(100);
+    expect(world.player.inventory.countOf('hpPotion')).toBe(2);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+  });
+
+  it('보스의 전리품은 답이 온 뒤 떨어지고, 사냥터를 옮겨 다녀도 기록이 같다', async () => {
+    const { db, device } = await setup(strong('swordsman', 700, 'forest'));
+    const { game, world, run, same, seen } = await device();
+    world.toggleAutoHunt();
+    let bosses = 0;
+    await run(150, () => { bosses = world.progress.forest.bossKills; });
+    expect(bosses).toBeGreaterThan(0);
+    for (const to of ['field', 'forest', 'valley'] as const) {
+      world.travel(to);
+      if (!world.autoHunt.enabled) world.toggleAutoHunt();
+      await run(25);
+    }
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect([db.rejects, seen.refused]).toEqual([[], 0]);
+    expect(db.state.zone).toBe('valley');
+  }, 60000);
+
+  it('다른 기기로 들어가면 같은 기록이 나오고 앞의 기기는 끝난다', async () => {
+    const { device, sent } = await setup();
+    const a = await device();
+    a.world.toggleAutoHunt();
+    await a.run(45);
+    await a.game.roster.flush();
+    const b = await device();
+    b.same();
+    // 줍기 전이던 것을 챙겨 주므로 앞의 기기보다 적을 수는 없다.
+    const total = (p: { level: number; exp: number }) => p.level * 1e6 + p.exp;
+    expect(total(b.world.player)).toBeGreaterThanOrEqual(total(a.world.player));
+    await a.run(30);
+    expect(a.seen.lost).toBe('taken_over');
+    const { length } = sent;
+    await a.run(60);
+    expect(sent.length).toBe(length);
+    b.same();
+  }, 30000);
+
+  it('설정만 바꿔도 서버에 남고, 이상한 설정은 버린다', async () => {
+    const { db, device } = await setup();
+    const { game, world, save } = await device();
+    world.autoHunt.config.bossRetreat = !world.autoHunt.config.bossRetreat;
+    world.player.skills.states.volley.autoUseEnabled = false;
+    save.save();
+    expect(await game.roster.flush()).toBe(true);
+    expect(db.state).toMatchObject({ auto: { bossRetreat: world.autoHunt.config.bossRetreat }, skills: { volley: { autoUseEnabled: false } } });
+    const state = starterState('홍길동', 'archer');
+    expect(withSettings(state, { auto: { huntingRadius: 1e9, bossPriority: 'x', level: 5 }, potions: { hp: { on: true, item: 'gold' }, mp: 3 }, autoUse: { volley: 1 }, gold: 5 })).toEqual({ ...state, auto: {}, potions: {}, skills: {} });
+    expect(withSettings(state, 'x')).toBe(state);
   });
 });

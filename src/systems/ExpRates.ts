@@ -16,6 +16,8 @@ const find = <T extends number>(list: readonly T[], value: unknown): T | undefin
  * 개발자가 1보다 큰 배율을 고르면 테스트 모드가 되어 기본 배율 자리를 대신한다. 두 값을 겹쳐 곱하지 않는다.
  */
 export class ExpRates {
+  /** 온라인에서만 있다. 서버가 정한 배율이며 다른 것은 모두 무시한다 */
+  server: number | null = null;
   private eventRate: EventRate = 1;
   private devRate: ExpRate = 1;
 
@@ -45,6 +47,7 @@ export class ExpRates {
 
   /** 모든 전투 경험치에 실제로 한 번 곱하는 값 */
   get final(): number {
+    if (this.server !== null) return this.server;
     return (this.dev > 1 ? this.dev : this.base) * this.event;
   }
 
