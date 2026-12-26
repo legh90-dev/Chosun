@@ -19,6 +19,8 @@ export class ApiError extends Error {
   }
 }
 
+/** 기록이 있는 DB와 같은 서울에서 돌게 한다. 먼 곳에서 돌면 DB를 오갈 때마다 늦어진다 */
+const PLAY = '/functions/v1/play?forceFunctionRegion=ap-northeast-2';
 const SESSION_KEY = 'chosun-online-session';
 const TIMEOUT = 15000;
 /** 끝나기 전에 미리 바꾼다 */
@@ -146,7 +148,7 @@ export class Api {
 
   /** 게임 진행을 맡은 서버 함수. 답에 error가 있으면 그 낱말로 던진다 */
   async play<T>(body: object, keepalive = false): Promise<T> {
-    const answer = await this.request<T & { error?: unknown }>('/functions/v1/play', { method: 'POST', body: JSON.stringify(body), keepalive });
+    const answer = await this.request<T & { error?: unknown }>(PLAY, { method: 'POST', body: JSON.stringify(body), keepalive });
     if (typeof answer.error === 'string') throw new ApiError(answer.error);
     return answer;
   }

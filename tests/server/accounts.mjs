@@ -55,7 +55,7 @@ try {
   check('로그인하지 않으면 읽을 수 없고, 로그인해도 표를 직접 고칠 수 없다', tries.every((t) => /permission denied/.test(t ?? '')), tries.filter((t) => !/permission denied/.test(t ?? '')).join('|'));
   const open = (await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
     where n.nspname in ('public', 'private') and has_function_privilege(r.rolname, p.oid, 'execute')`)).rows;
-  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 아홉 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 9, open.map((o) => o.proname).join());
+  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 일곱 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 7, open.map((o) => o.proname).join());
   check('가입용 함수는 회원도 부를 수 없다', /permission denied/.test(await reason(rpc('authenticated', alice, 'signup_finish', { code: 'x', new_login_id: 'x', new_user_id: alice }))));
   const { rows: rls } = await pool.query(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`);
   check('모든 표에 RLS가 켜져 있다', rls.length === 0, rls.map((r) => r.relname).join());
@@ -72,29 +72,13 @@ try {
   const flood = await Promise.all(Array.from({ length: 9 }, (_, i) => reason(make(bob, `분신${i}`))));
   check('동시에 아홉을 만들어도 다섯까지만 만들어진다', flood.filter((r) => r === null).length === 5 && flood.filter((r) => r === 'full').length === 4, flood.join());
 
-  // --- 저장 ---
-  const enter = (user, id) => rpc('authenticated', user, 'enter_character', { character_id: id });
-  const save = (user, id, session, rev, state) => rpc('authenticated', user, 'save_character', { character_id: id, play_session: session, new_rev: rev, new_state: state });
-  const phone = await enter(alice, bow);
-  const grown = { ...phone.state, level: 12, exp: 34, gold: 567, inventory: [{ itemId: 'hpPotion', count: 9, enhancementLevel: 0 }] };
-  check('저장한 것이 그대로 돌아온다', (await save(alice, bow, phone.session, phone.rev + 1, grown)) === phone.rev + 1 && JSON.stringify(sorted((await enterless(bow)).state)) === JSON.stringify(sorted(grown)));
-  check('이미 받은 번호나 앞선 번호는 버린다', (await reason(save(alice, bow, phone.session, phone.rev + 1, grown))) === 'stale');
-  check('남의 캐릭터에는 들어갈 수도, 저장할 수도, 지울 수도 없다', [await reason(enter(bob, bow)), await reason(save(bob, bow, phone.session, 99, grown)), await reason(rpc('authenticated', bob, 'delete_character', { character_id: bow })), await reason(rpc('authenticated', bob, 'rename_character', { character_id: bow, new_name: '도둑' }))].every((r) => r === 'missing'));
-  const tablet = await enter(alice, bow);
-  check('다른 기기에서 들어오면 최신 기록을 받고, 앞의 기기는 저장할 수 없다', tablet.state.level === 12 && (await reason(save(alice, bow, phone.session, tablet.rev + 1, { ...grown, gold: 1 }))) === 'taken_over');
-  let rev = tablet.rev;
-  const refuse = {
-    '다른 직업': { ...grown, classId: 'swordsman' }, '옛 버전': { ...grown, version: 4 }, '1,001레벨': { ...grown, level: 1001 }, '0레벨': { ...grown, level: 0 }, '음수 골드': { ...grown, gold: -1 }, '소수 레벨': { ...grown, level: 12.5 },
-    '골드 없음': { ...grown, gold: undefined }, '가방 301칸': { ...grown, inventory: Array(301).fill(grown.inventory[0]) }, '가방이 글자': { ...grown, inventory: 'x' }, '너무 큼': { ...grown, junk: 'x'.repeat(140000) }, 배열: [1],
-  };
-  const results = {};
-  for (const [name, state] of Object.entries(refuse)) results[name] = await reason(save(alice, bow, tablet.session, ++rev, state));
-  results['빈 기록'] = await reason(save(alice, bow, tablet.session, ++rev, null));
-  check('형식이 어긋난 기록은 받지 않는다', Object.values(results).every((r) => r === 'invalid'), Object.entries(results).filter(([, r]) => r !== 'invalid').map(String).join('|'));
-  check('레벨이 내려간 기록으로 덮지 않는다', (await reason(save(alice, bow, tablet.session, ++rev, { ...grown, level: 3 }))) === 'regress');
-  check('거절된 뒤에도 원래 기록은 그대로다', JSON.stringify(sorted((await enterless(bow)).state)) === JSON.stringify(sorted(grown)));
-  await save(alice, bow, tablet.session, ++rev, { ...grown, name: '가짜이름', level: 20 });
-  check('저장으로 이름을 바꿀 수 없다', (await enterless(bow)).state.name === '홍길동');
+  // --- 들어가기. 성장의 저장은 play.mjs가 시험한다 ---
+  const enter = (user, id) => rpc('service_role', null, 'play_enter', { who: user, character_id: id });
+  const closed = [await reason(rpc('authenticated', alice, 'save_character', { character_id: bow, play_session: bow, new_rev: 9, new_state: {} })), await reason(rpc('authenticated', alice, 'enter_character', { character_id: bow }))];
+  check('기록을 통째로 보내던 옛 저장 함수는 없다', closed.every((r) => /does not exist/.test(r ?? '')), closed.join('|'));
+  check('남의 캐릭터에는 들어갈 수도, 지울 수도, 이름을 바꿀 수도 없다', [await reason(enter(bob, bow)), await reason(rpc('authenticated', bob, 'delete_character', { character_id: bow })), await reason(rpc('authenticated', bob, 'rename_character', { character_id: bow, new_name: '도둑' }))].every((r) => r === 'missing'));
+  await enter(alice, bow);
+  await pool.query(`update public.characters set state = state || '{"level": 20, "exp": 34, "gold": 567}', level = 20, gold = 567 where id = $1`, [bow]);
   await rpc('authenticated', alice, 'rename_character', { character_id: bow, new_name: '길동이' });
   check('이름을 바꾸면 기록 안의 이름도 바뀐다', (await enterless(bow)).name === '길동이' && (await enterless(bow)).state.name === '길동이');
 
@@ -119,9 +103,6 @@ try {
   /** 기록을 서버 쪽에서 그대로 본다 */
   async function enterless(id) {
     return (await pool.query('select * from public.characters where id = $1', [id])).rows[0];
-  }
-  function sorted(v) {
-    return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : Array.isArray(v) ? v.map(sorted) : v;
   }
 } finally {
   await db.stop();

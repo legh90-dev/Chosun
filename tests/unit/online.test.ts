@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signup, type SignupDeps } from '../../supabase/functions/signup/signup';
 import * as server from '../../supabase/functions/signup/signup';
 import { CLASS_IDS, isPlayable } from '../../src/data/classes';
-import { BAG_SIZE } from '../../src/data/items';
 import { Api, emailOf } from '../../src/online/api';
 import { OnlineGame } from '../../src/online/OnlineGame';
 import { MemoryStorage, SaveGame, starterState } from '../../src/systems/roster';
@@ -27,8 +26,7 @@ describe('서버와 게임의 약속', () => {
       const { name: _, ...state } = starterState('이름', id);
       expect(starters[id]).toEqual(state);
     }
-    expect(SQL).toContain(`(new_state -> 'inventory') > ${BAG_SIZE}`);
-    expect(SQL).toContain(`'version' is distinct from '${SAVE_VERSION}'`);
+    expect(Object.values(starters).every((s) => s.version === SAVE_VERSION)).toBe(true);
     expect(emailOf('abcd')).toBe(server.emailOf('abcd'));
   });
 });
@@ -72,7 +70,7 @@ describe('플레이와 서버의 기록', () => {
       if (url.includes('/token')) return reply({ access_token: 'a', refresh_token: 'r', expires_in: 360000 });
       if (url.includes('/profiles')) return reply([{ login_id: 'hong', role: 'player', suspended: false }]);
       if (url.includes('/characters')) return reply([{ id: ID, state, rev: 1, saved_at: '2026-12-26T00:00:00Z' }]);
-      if (!url.endsWith('/functions/v1/play')) return reply({}, 404);
+      if (!url.includes('/functions/v1/play?')) return reply({}, 404);
       if (mode === 'down') throw new TypeError('offline');
       const body = JSON.parse(init.body as string);
       if (body.op === 'report') sent.push(body);
