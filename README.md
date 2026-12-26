@@ -16,7 +16,7 @@ Phaser 3 · TypeScript · Vite
 | `npm run test:server` | 서버 규칙(`supabase/`)을 진짜 PostgreSQL에서 확인 |
 | `npm run test:online` | 두 기기로 가입, 저장, 끊김, 이어 하기를 브라우저에서 확인. Supabase 대신 흉내 서버를 쓴다 |
 
-끝난 것: 초대 코드 가입, 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 비공개 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
+끝난 것: 공개 회원가입([설명](docs/v0.10.0-open-signup.md)), 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
 전투 판정은 기기에 있으므로 서버는 잡을 수 있는 만큼인지만 확인한다.
 
 ## 실행
