@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#090f0d" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>PROJECT CHOSUN RPG</title>
     <style>
       html, body { margin: 0; height: 100%; background: #090f0d; overflow: hidden; overscroll-behavior: none; }
@@ -21,15 +25,24 @@
       #rotate {
         display: none; position: fixed; inset: 0; z-index: 10; background: #10170f; color: #eadfc4;
         font: 600 max(20px, 3.4vw)/1.6 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-        align-items: center; justify-content: center; text-align: center;
+        flex-direction: column; gap: 28px; align-items: center; justify-content: center; text-align: center;
       }
+      #rotate-start {
+        padding: 16px 32px; border: 1px solid #d9a860; border-radius: 6px; background: linear-gradient(#a5382f, #6d1f1f); color: #fff3d6;
+        font: inherit; touch-action: manipulation;
+      }
+      #rotate-start[hidden] { display: none; }
       @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
-    <div id="game"></div>
+    <div id="game">
+      <div id="rotate">
+        <div>가로 화면 게임입니다.<br />기기를 옆으로 돌려 주세요.</div>
+        <button id="rotate-start" type="button" hidden>가로로 시작하기</button>
+      </div>
+    </div>
     <div id="loading">게임을 준비하고 있습니다</div>
-    <div id="rotate">가로 화면 게임입니다.<br />기기를 옆으로 돌려 주세요.</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs",
+    "test:e2e": "npm run build -- --logLevel error && node tests/e2e/smoke.mjs",
     "balance": "node tools/balance/run.mjs",
     "build:online": "tsc --noEmit && vite build --mode online",
     "test:server": "node --experimental-strip-types --no-warnings tests/server/accounts.mjs",

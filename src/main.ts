@@ -4,10 +4,12 @@ import { EnterScene } from './scenes/EnterScene';
 import { GameScene } from './scenes/GameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { UIScene } from './scenes/UIScene';
+import { setupLandscape } from './systems/landscape';
 import { loadSettings } from './systems/settings';
 import { BASE_HEIGHT, BASE_WIDTH, viewport } from './systems/viewport';
 
 loadSettings();
+setupLandscape();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -30,6 +32,12 @@ const game = new Phaser.Game({
     powerPreference: 'high-performance',
   },
   scene: [BootScene, SelectScene, EnterScene, GameScene, UIScene],
+});
+
+// 화면이 돌아가는 순간에 크기를 계산하면 Phaser가 옛 크기로 그려 놓고 바뀐 것을 놓친다. 어긋났으면 바로 다시 맞춘다.
+game.scale.on(Phaser.Scale.Events.RESIZE, () => {
+  const { displaySize, parentSize } = game.scale;
+  if (Math.abs(displaySize.width - parentSize.width) > 1 || Math.abs(displaySize.height - parentSize.height) > 1) game.scale.refresh();
 });
 
 // 개발 서버이거나 주소에 ?debug가 있을 때만 콘솔/자동 테스트에서 게임에 접근할 수 있다.

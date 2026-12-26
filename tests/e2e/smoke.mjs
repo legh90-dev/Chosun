@@ -1439,7 +1439,7 @@ try {
       await page.setViewportSize(viewport);
       await page.waitForFunction((w) => Math.abs(document.querySelector('canvas').getBoundingClientRect().width - w) < 2, viewport.width, { timeout: 5000 }).catch(() => undefined);
       await page.waitForTimeout(500);
-      const back = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); const v = window.__game.scene.getScene('UI').cameras.main.worldView; return { w: c.width, h: c.height, gw: v.width, gh: v.height }; });
+      const back = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); const v = window.__game.scene.getScene('UI').cameras.main.worldView; const { scale, loop } = window.__game; return { w: c.width, h: c.height, gw: v.width, gh: v.height, inner: [innerWidth, innerHeight], parent: [scale.parentSize.width, scale.parentSize.height], frame: loop.frame, fps: Math.round(loop.actualFps) }; });
       check(`${name}: 세로로 돌리면 안내하고 되돌리면 화면이 맞게 돌아온다`, guide && !(await page.locator('#rotate').isVisible()) && Math.abs(back.w - viewport.width) < 2 && Math.abs(back.h - viewport.height) < 2 && Math.abs(back.gw - fit.gw) < 3, JSON.stringify(back));
       await tapGame(fit.gw - 72, fit.gh - 262);
       await page.waitForTimeout(150);
