@@ -145,7 +145,32 @@ try {
   const asked = [];
   phone.on('request', (r) => { if (r.url().endsWith('/rpc/ranking')) asked.push(r.postData()); });
   await phone.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (world.autoHunt.enabled) world.toggleAutoHunt(); window.__game.scene.getScene('UI').menu.open('bag'); });
-  await at(phone, 'tab-rank').click();
+  check('랭킹은 상점과 가방의 탭에 섞여 있지 않다', await at(phone, 'tab-shop').count() === 1 && await at(phone, 'tab-rank').count() === 0);
+  await phone.evaluate(() => window.__game.scene.getScene('UI').menu.close());
+  /** 위쪽 단추줄에서 이름으로 단추를 찾아 진짜로 누른다 */
+  const topTap = async (page, key) => {
+    const at = await page.evaluate((k) => { const ui = window.__game.scene.getScene('UI'); const b = ui.topButtons.map((o) => o.image).find((i) => i.name === k); const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom; const r = box.width / window.__game.scale.width; return { x: box.left + b.x * z * r, y: box.top + b.y * z * r }; }, key);
+    await page.touchscreen.tap(at.x, at.y);
+  };
+  const sizes = [[667, 375], [844, 390], [1024, 768], [1280, 800], [1366, 1024], [740, 360]];
+  const tight = [];
+  for (const [width, height] of sizes) {
+    await phone.setViewportSize({ width, height });
+    await phone.waitForTimeout(500);
+    tight.push(...await phone.evaluate((size) => {
+      const ui = window.__game.scene.getScene('UI'), v = ui.cameras.main.worldView;
+      const bounds = (o) => o.getBounds();
+      const buttons = ui.topButtons.map((o) => o.image);
+      const others = ui.children.list.filter((o) => o.visible && o.alpha > 0 && o.displayWidth && o.displayWidth < v.width * 0.7 && o.text !== '' && !buttons.includes(o) && !/랭킹|사냥터|무공|인벤토리|상점/.test(o.text ?? ''));
+      const hit = (p, q) => p.x < q.right && q.x < p.right && p.y < q.bottom && q.y < p.bottom;
+      const bad = buttons.length === 5 ? [] : [`${size} 단추 ${buttons.length}개`];
+      for (const b of buttons) for (const o of [...others, ...buttons]) if (o !== b && hit(bounds(b), bounds(o))) bad.push(`${size} ${b.name}-${o.name || o.text || o.frame?.name || o.type}`);
+      return bad;
+    }, `${width}x${height}`));
+    await phone.screenshot({ path: `${OUT}/online-top-${width}.png` });
+  }
+  check('작은 휴대폰부터 태블릿까지 위쪽 단추 다섯 개가 다른 표시와 겹치지 않는다', tight.length === 0, tight.join(' '));
+  await topTap(phone, 'uiMenuRank');
   await phone.locator('[data-id="rank-list"] .rank').first().waitFor({ timeout: 10000 });
   const first = await lines(phone);
   check('랭킹은 레벨 순서로 순위, 직업, 이름, 레벨만 보여 준다', first.length === 50 && first[0] === '1검객맞수1Lv.999' && first[1] === '2궁수맞수2Lv.998', first.slice(0, 2).join(' / '));
@@ -160,8 +185,8 @@ try {
   check('내 순위로 가면 내 줄이 표시된다', (await lines(phone)).length === 11 && (await phone.locator('[data-id="rank-page"]').textContent()).startsWith('51~61위'), await phone.locator('[data-id="rank-page"]').textContent());
   const count = asked.length;
   await phone.locator('[data-id="rank-prev"]').click();
-  await at(phone, 'tab-bag').click();
-  await at(phone, 'tab-rank').click();
+  await at(phone, 'close').click();
+  await topTap(phone, 'uiMenuRank');
   check('받아 둔 쪽은 서버에 다시 묻지 않는다', asked.length === count && (await lines(phone)).length === 50, `${asked.length}번`);
   await phone.locator('[data-id="rank-refresh"]').click();
   await db.pool.query(`update public.characters set level = 1000 where name = '맞수60'`);
@@ -173,6 +198,11 @@ try {
   await phone.locator('[data-id="rank-refresh"]').click();
   check('불러오지 못하면 알리고 게임은 이어진다', await until(async () => (await phone.locator('#menu').textContent()).includes('불러오지 못했습니다')) && !(await phone.locator('#online-lost').count()));
   await phone.unroute('**/rpc/ranking');
+  await db.pool.query(`update public.profiles set role = 'admin' where id = $1`, [rival]);
+  await phone.waitForTimeout(5200);
+  await phone.locator('[data-id="rank-refresh"]').click();
+  check('관리자 계정의 캐릭터는 랭킹에서 빠지고 뒤의 순위가 당겨진다', await until(async () => (await lines(phone)).length === 1 && /^1검객검은매/.test((await lines(phone))[0])), (await lines(phone)).join(' / '));
+  await db.pool.query(`update public.profiles set role = 'player' where id = $1`, [rival]);
   await phone.evaluate(() => window.__game.scene.getScene('UI').menu.close());
 
   // --- 다른 기기 ---

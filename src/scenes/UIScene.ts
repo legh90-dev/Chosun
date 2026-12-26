@@ -168,6 +168,7 @@ export class UIScene extends Phaser.Scene {
       new ActionButton(this, 'uiMenuSettings', '설정', () => this.settings.open()),
     ];
     this.topButtons = [
+      ...((this.scene.get('Game') as GameScene).ranking ? [new ActionButton(this, 'uiMenuRank', '랭킹', () => this.menu.toggle('rank'))] : []),
       new ActionButton(this, 'uiMenuZone', '사냥터', () => this.menu.toggle('zone')),
       new ActionButton(this, 'uiMenuSkill', '무공', () => this.menu.toggle('skill')),
       new ActionButton(this, 'uiMenuBag', '인벤토리', () => this.menu.toggle('bag')),
@@ -179,7 +180,7 @@ export class UIScene extends Phaser.Scene {
     this.input.on('pointerdown', () => {
       if (this.menu.isOpen && this.menu.openedFrame !== this.game.loop.frame) this.menu.close();
     });
-    for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone']] as const) {
+    for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone'], ['L', 'rank']] as const) {
       this.input.keyboard?.on(`keydown-${key}`, () => player.alive && !this.settings.isOpen && this.menu.toggle(tab));
     }
     for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && player.alive && this.world.potions.drink(stat));
@@ -411,7 +412,7 @@ export class UIScene extends Phaser.Scene {
     this.skillButton.setPosition(width - 252, height - 98);
     this.autoButton.setPosition(width - 72, height - 262);
     [[334, 160], [240, 204], [162, 252]].forEach(([dx, dy], i) => this.slotButtons[i].setPosition(width - dx, height - dy));
-    this.topButtons.forEach((b, i) => b.setPosition(width - 516 + i * 84, 44));
+    this.topButtons.forEach((b, i) => b.setPosition(width - 264 - (this.topButtons.length - 1 - i) * 84, 44));
     this.menu.layout();
     for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
   }

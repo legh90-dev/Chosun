@@ -34,7 +34,7 @@ import { h } from './dom';
 import './menu.css';
 
 export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'storage' | 'rank' | 'dev';
-const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['storage', '창고'], ['rank', '랭킹'], ['dev', '개발자 상점']];
+const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['storage', '창고'], ['dev', '개발자 상점']];
 const SKILL_TABS = Object.entries(SKILL_MODE_LABEL) as [SkillMode, string][];
 const BAG_TABS: ItemType[] = ['equipment', 'book', 'consumable', 'scroll', 'material'];
 const SHOP_TABS: [ShopTab | 'sell', string][] = [['equipment', '장비'], ['book', '무공비법서'], ['goods', '잡화'], ['sell', '판매']];
@@ -254,6 +254,11 @@ export class GameMenu {
     return Math.max(1, Math.ceil((this.world.shop.nextRefresh - this.world.shop.now()) / 60000));
   }
 
+  /** 랭킹은 내 소지품과 상관없는 창이라 다른 탭과 섞지 않고 따로 연다 */
+  private rankHead(): HTMLElement[] {
+    return [h('header', { class: 'alone' }, h('b', {}, '캐릭터 랭킹'), h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕'))];
+  }
+
   private render(): void {
     const { player, devShop } = this.world;
     // 권한을 잃으면 열려 있던 개발자 상점도 곧바로 닫는다.
@@ -264,9 +269,11 @@ export class GameMenu {
     this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankFrom].join();
     const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab() }[this.tab]();
     this.root.replaceChildren(
-      h('header', {}, ...TABS.filter(([id]) => this.has(id)).map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.page = 0; this.dialog = null; this.picking.stop(); this.show(); } }, label)),
-        h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
-      h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`)),
+      ...(this.tab === 'rank' ? this.rankHead() : [
+        h('header', {}, ...TABS.filter(([id]) => this.has(id)).map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.page = 0; this.dialog = null; this.picking.stop(); this.show(); } }, label)),
+          h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
+        h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`)),
+      ]),
       ...body,
       this.note,
     );
@@ -548,7 +555,7 @@ export class GameMenu {
           h('button', { id: 'rank-next', disabled: this.rankFrom + RANK_PAGE > total, onClick: () => this.goRank(this.rankFrom + RANK_PAGE) }, '▶'))),
       h('div', { class: 'info ranks' },
         h('h3', {}, '내 캐릭터'),
-        now ? h('div', { id: 'rank-me' }, this.rankRow(now)) : h('p', { class: 'dim' }, data ? '이 캐릭터의 순위를 찾지 못했습니다' : ''),
+        now ? h('div', { id: 'rank-me' }, this.rankRow(now)) : h('p', { class: 'dim' }, data?.hidden ? '관리자 계정의 캐릭터는 랭킹에 나오지 않습니다' : data ? '이 캐릭터의 순위를 찾지 못했습니다' : ''),
         others.length > 0 && h('h3', {}, '내 다른 캐릭터'), ...others.map((r) => this.rankRow(r)),
         h('p', { class: 'dim' }, '레벨이 높은 순서이며, 같으면 그 레벨에서 모은 경험치를 봅니다. 사냥한 결과는 약 20초마다 서버에 저장된 뒤 반영됩니다.'),
         message && data && !waiting && h('p', { class: 'warn' }, message),

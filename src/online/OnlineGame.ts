@@ -9,7 +9,8 @@ import type { StorageMove } from './storage';
 interface Row { id: string; state: object; rev: number; saved_at: string }
 /** 랭킹의 한 줄. 서버는 이 넷과 내 것인지만 알려 준다 */
 export interface RankRow { rank: number; name: string; classId: ClassId; level: number; mine: boolean }
-export interface Ranking { total: number; rows: RankRow[]; mine: RankRow[] }
+/** hidden은 내 캐릭터가 랭킹에서 빠지는 계정(관리자)인지 */
+export interface Ranking { total: number; rows: RankRow[]; mine: RankRow[]; hidden?: boolean }
 interface Profile { login_id: string; role: 'player' | 'admin'; suspended: boolean }
 const LAST_KEY = 'chosun-online-last';
 

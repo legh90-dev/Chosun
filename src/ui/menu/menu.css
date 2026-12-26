@@ -21,6 +21,9 @@
 #menu header button { flex: 1 1 auto; padding: 6px 4px; min-height: 54px; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; border-color: transparent; color: #b7a386; font-size: 19px; }
 #menu header button.on { background: #7b2724; border-color: #b98d4b; color: #ffe9b8; }
 #menu header button.close { flex: 0 0 56px; font-size: 24px; color: #f3d9a0; }
+/* 랭킹처럼 탭 없이 따로 여는 창의 제목 */
+#menu header.alone { align-items: center; padding-bottom: 6px; }
+#menu header.alone b { flex: 1; padding-left: 10px; font-size: 22px; color: #ffe9b8; }
 #menu .purse { display: flex; justify-content: space-between; align-items: center; padding: 7px 16px; color: #cdb991; background: #20140e; }
 #menu .purse b { color: #ffd97c; font-size: 19px; }
 #menu .tabs { display: flex; gap: 6px; padding: 8px 12px 0; }
