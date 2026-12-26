@@ -8,10 +8,11 @@ import type { Projectile } from '../combat/Projectile';
 import { WeaponEffects, type WeaponEffectEvent } from '../combat/WeaponEffects';
 import { attackReach, classDef, type ClassId } from '../data/classes';
 import { PLAYER } from '../data/player';
-import { createZoneMap, type GameMap } from '../data/gameMap';
+import { createTownMap, createZoneMap, type GameMap } from '../data/gameMap';
 import { itemDef, scrollId, type EquipmentItem } from '../data/items';
 import { GROUND_ITEM_SEC, rollLoot, scrollChance } from '../data/loot';
 import { AWAKE_DISTANCE, levelFactor, type Ailments, type MonsterType } from '../data/monsters';
+import { TALK_RANGE, TOWN, TOWN_ID, type NpcDef, type PlaceId } from '../data/town';
 import { ZONES, openZones, type ZoneDef, type ZoneId } from '../data/zones';
 import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
@@ -25,7 +26,7 @@ import { BossDirector, newProgress, type ZoneProgress } from './BossDirector';
 import { Drop, type DropKind } from './Drop';
 import { Shop } from './Shop';
 import { FlowField } from './FlowField';
-import { dist, type Vec2 } from './math';
+import { dist, normalize, type Vec2 } from './math';
 import { loadShop, type SaveStorage } from './save';
 import type { LedgerEvent, Loot } from '../online/growth';
 
@@ -64,7 +65,9 @@ export type WorldEvent =
   | { type: 'zoneUnlocked'; zone: ZoneId }
   | { type: 'bossLeave'; monster: Monster }
   /** 사냥터의 끝에 서 있다. 옮길지는 화면 쪽에서 정한다 */
-  | { type: 'portal'; to: ZoneId }
+  | { type: 'portal'; to: PlaceId }
+  /** 말을 걸려고 걸어간 주민 앞에 닿았다 */
+  | { type: 'talk'; npc: NpcDef }
   | { type: 'zoneChanged'; from: ZoneId | null; to: ZoneId }
   | { type: 'playerDeath' };
 
@@ -125,6 +128,10 @@ export class World {
   private flow!: FlowField;
   private readonly weaponEffects: WeaponEffects;
   private portalTime = 0;
+  private bossZone: ZoneDef | null = null;
+  private wasInTown = false;
+  /** 말을 걸러 가는 주민과 그쪽으로 가는 길 */
+  private errand: { npc: NpcDef; flow: FlowField } | null = null;
   private readonly monsterContext: MonsterContext;
 
   constructor(
@@ -189,6 +196,11 @@ export class World {
     };
   }
 
+  get inTown(): boolean {
+    return this.map.town !== undefined;
+  }
+
+  /** 지금 있는 사냥터. 마을에서는 떠나온 사냥터이며, 저장과 서버의 기록이 이것을 따른다 */
   get zone(): ZoneDef | null {
     return this.map.zone ?? null;
   }
@@ -198,15 +210,19 @@ export class World {
     this.map = map;
     this.flow = new FlowField(map.collision);
     this.spawner = new MonsterSpawner(map.spawns, this.rand, map.zone?.spawn.respawnSec, map.zone?.spawn.near);
-    this.bosses = map.zone ? new BossDirector(map.zone, this.progress[map.zone.id], this.rand) : null;
+    // 마을에 다녀와도 준보스의 대기 시간과 처치 수가 이어진다. 서버도 사냥터를 떠난 적이 없는 것으로 센다.
+    if (!map.town && !(this.wasInTown && this.bossZone === map.zone)) this.bosses = map.zone ? new BossDirector(map.zone, this.progress[map.zone.id], this.rand) : null;
+    if (!map.town) this.bossZone = map.zone ?? null;
+    this.wasInTown = map.town !== undefined;
+    this.errand = null;
     this.portalTime = 0;
     return this.spawner.initial();
   }
 
-  /** 모든 사냥터는 레벨과 상관없이 들어갈 수 있다 */
-  canTravel(to: ZoneId): TravelResult {
+  /** 모든 사냥터와 마을은 레벨과 상관없이 들어갈 수 있다 */
+  canTravel(to: PlaceId): TravelResult {
     if (!this.player.alive) return 'dead';
-    if (this.zone?.id === to) return 'same';
+    if ((this.inTown ? TOWN_ID : this.zone?.id) === to) return 'same';
     return 'ok';
   }
 
@@ -221,15 +237,16 @@ export class World {
   travel(to: ZoneId): TravelResult {
     const result = this.canTravel(to);
     if (result !== 'ok') return result;
-    // 바닥에 남은 전리품은 잃지 않도록 챙겨 간다.
-    for (const drop of this.drops) {
-      if (drop.kind !== 'item' || this.player.inventory.canAdd(drop.itemId)) this.collect(drop);
-      else this.lose(drop);
+    this.gatherDrops();
+    // 마을에서 떠나온 사냥터로 돌아가는 것은 사냥터를 옮긴 것이 아니다.
+    if (this.inTown && this.zone?.id === to) {
+      this.startIn(to);
+      return 'ok';
     }
     const from = this.zone?.id ?? null;
     const map = createZoneMap(to);
     // 걸어서 되돌아온 것처럼, 다음 사냥터에서 오면 출구 쪽에 선다.
-    const back = from !== null && ZONES.findIndex((z) => z.id === from) === ZONES.findIndex((z) => z.id === to) + 1;
+    const back = !this.inTown && from !== null && ZONES.findIndex((z) => z.id === from) === ZONES.findIndex((z) => z.id === to) + 1;
     const at = back ? map.exitStart! : map.playerStart;
     this.previousZone = from;
     this.unlocked.add(to);
@@ -237,6 +254,64 @@ export class World {
     this.ledger?.record(['zone', to]);
     this.events.push({ type: 'zoneChanged', from, to });
     return 'ok';
+  }
+
+  /** 마을로 간다. 사냥터의 기록은 그대로 두므로 서버에 알릴 것이 없다. */
+  goTown(): TravelResult {
+    if (!this.player.alive) return 'dead';
+    if (this.inTown) return 'same';
+    this.gatherDrops();
+    this.removeBoss(this.bosses?.abandon());
+    this.autoHunt.stop();
+    const map = createTownMap(this.zone!.id);
+    this.enter(map, map.playerStart, { x: 0, y: -1 });
+    return 'ok';
+  }
+
+  /** 여관에서 쉰다. */
+  rest(): void {
+    const { player } = this;
+    if (!this.inTown || !player.alive) return;
+    player.hp = player.maxHp;
+    player.mp = player.stats.maxMp;
+  }
+
+  /** 바닥에 남은 전리품은 잃지 않도록 챙겨 간다. */
+  private gatherDrops(): void {
+    for (const drop of this.drops) {
+      if (drop.kind !== 'item' || this.player.inventory.canAdd(drop.itemId)) this.collect(drop);
+      else this.lose(drop);
+    }
+    this.drops = [];
+  }
+
+  /** 말을 걸 만큼 가까운 주민 */
+  get nearNpc(): NpcDef | null {
+    if (!this.inTown) return null;
+    const { pos } = this.player;
+    let best: NpcDef | null = null;
+    for (const n of TOWN.npcs) if (dist(n.pos, pos) <= Math.min(TALK_RANGE, best ? dist(best.pos, pos) : Infinity)) best = n;
+    return best;
+  }
+
+  /** 주민에게 걸어가 말을 건다. 닿으면 talk 이벤트가 나온다. 직접 움직이면 그만둔다. */
+  approach(npc: NpcDef): void {
+    if (!this.inTown || !this.player.alive) return;
+    const flow = new FlowField(this.map.collision);
+    flow.update(npc.pos);
+    this.errand = { npc, flow };
+  }
+
+  private errandMove(): Vec2 {
+    const still = { x: 0, y: 0 };
+    if (!this.errand) return still;
+    const { npc, flow } = this.errand;
+    const { pos } = this.player;
+    const next = flow.next(pos);
+    if (dist(pos, npc.pos) > TALK_RANGE * 0.7 && next) return normalize({ x: next.x - pos.x, y: next.y - pos.y });
+    this.errand = null;
+    if (dist(pos, npc.pos) <= TALK_RANGE) this.events.push({ type: 'talk', npc });
+    return still;
   }
 
   /** 저장된 사냥터의 입구에서 시작한다. */
@@ -284,7 +359,7 @@ export class World {
   /** 켜는 순간의 위치가 사냥 기준점이 된다. */
   toggleAutoHunt(): void {
     if (this.autoHunt.enabled) this.autoHunt.stop();
-    else if (this.player.alive) this.autoHunt.start(this.player.pos);
+    else if (this.player.alive && !this.inTown) this.autoHunt.start(this.player.pos);
   }
 
   private step(dt: number, intent: PlayerIntent): void {
@@ -294,12 +369,13 @@ export class World {
     const manualMove = intent.move.x !== 0 || intent.move.y !== 0;
     this.flow.update(player.pos);
     const huntMove = this.autoHunt.update(dt, player, this.monsters, manualMove);
-    player.update(dt, manualMove ? intent.move : huntMove, collision);
+    player.update(dt, manualMove ? intent.move : this.inTown ? this.errandMove() : huntMove, collision);
     this.flow.update(player.pos);
     this.skills.update(dt);
     this.melee.update(dt);
     this.weaponEffects.update(dt);
-    this.handlePlayerAttack(intent, manualMove);
+    if (manualMove) this.errand = null;
+    if (!this.inTown) this.handlePlayerAttack(intent, manualMove);
 
     // 멀리서 쉬고 있는 몬스터는 움직이지 않으므로 계산하지 않는다.
     const awake = this.monsters.filter((m) => !m.resting || dist(m.pos, player.pos) < AWAKE_DISTANCE);
@@ -346,7 +422,7 @@ export class World {
     const def = stack && itemDef(stack.itemId);
     if (def?.type !== 'scroll') return 'invalid';
     if (!player.alive) return 'dead';
-    if (this.zone?.id !== def.zone) return 'zone';
+    if (this.inTown || this.zone?.id !== def.zone) return 'zone';
     return this.bosses?.active ? 'busy' : 'ok';
   }
 

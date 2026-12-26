@@ -24,6 +24,9 @@ const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWi
 const PAGES = [
   { file: 'world', images: [...inDir('environment'), ...inDir('effects')], sheets: [] },
   { file: 'ui', images: inDir('ui'), sheets: [] },
+  // 마을의 집과, 작은 물건과 주민. 마을에 있을 때만 불러온다
+  { file: 'town', images: inDir('town'), sheets: [] },
+  { file: 'townsfolk', images: inDir('townsfolk'), sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
   { file: 'swordsman', images: [], sheets: [{ name: 'swordsman', src: dataUrl('art/characters/swordsman_body.webp') }, { name: 'ironSword', src: dataUrl('art/characters/swordsman_sword.webp') }] },
   // 움직이며 공격할 때 겹치는 윗몸과 다리

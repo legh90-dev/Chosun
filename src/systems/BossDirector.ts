@@ -133,6 +133,13 @@ export class BossDirector {
     return active;
   }
 
+  /** 주인공이 마을로 떠날 때 부른다. 있던 보스를 돌려준다. */
+  abandon(): Monster | null {
+    const { active } = this;
+    if (active) this.leave();
+    return active;
+  }
+
   /** 서버가 인정하지 않은 보스를 치운다. 대기 시간은 생기지 않는다. */
   dismiss(): Monster | null {
     const { active } = this;

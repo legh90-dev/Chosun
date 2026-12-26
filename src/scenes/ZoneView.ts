@@ -4,8 +4,8 @@ import { GROUND_CHUNK, VARIANTS, type EnvironmentKey } from '../assets/manifest/
 import { VIEW_REACH, chunkNear, groundChunks, type GroundChunk } from '../assets/ground';
 import { loadTexture } from '../assets/loader';
 import { addImage, makeImage, setImage } from '../assets/textures';
-import type { DecorType, GameMap, PropType } from '../data/gameMap';
-import { zoneDef } from '../data/zones';
+import { placeOf, type DecorType, type GameMap, type PropType } from '../data/gameMap';
+import { placeDef } from '../data/town';
 import { TILE_H, TILE_W, toGround, toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
 import { settings } from '../systems/settings';
@@ -41,7 +41,8 @@ interface Gate {
 
 /** 좌표마다 항상 같은 모양이 나오도록 고른다. */
 const pick = <T>(list: readonly T[], seed: number): T => list[Math.abs(Math.imul(seed | 0, 2654435761) >> 8) % list.length];
-const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda', 'hut', 'tent', 'watchtower', 'hellGate', 'invaderFlag', 'stele']);
+const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda', 'hut', 'tent', 'watchtower', 'hellGate', 'invaderFlag', 'stele',
+  'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch', 'board', 'lamp', 'rack']);
 
 /** 사냥터의 지형과 물체를 그린다. 화면 둘레에 있는 것만 만들고 나머지는 자료로만 둔다. */
 export class ZoneView {
@@ -64,14 +65,14 @@ export class ZoneView {
     private readonly map: GameMap,
   ) {
     ZoneView.current = this;
-    this.tint = map.zone?.look.tint ?? 0xffffff;
+    this.tint = placeOf(map)?.look.tint ?? 0xffffff;
     for (const p of map.props) this.addScenery(p.type, { x: p.tx + 0.5 + (p.offsetX ?? 0), y: p.ty + 0.5 }, p.tx * 31 + p.ty * 17, false);
     // 장승은 남녀 한 쌍이므로 번갈아 세운다.
     this.scenery.filter((s) => s.key.startsWith('jangseung')).forEach((s, i) => this.setKey(s, VARIANTS.jangseung[i % 2]));
     map.decor.forEach((d, i) => this.addScenery(d.type, d.pos, d.pos.x * 977 + d.pos.y * 613, i % 2 === 1));
-    this.ground = map.zone ? groundChunks(map.zone.id).map((c) => ({ ...c, state: 'none', image: null })) : [];
+    this.ground = map.zone ? groundChunks(placeOf(map).id).map((c) => ({ ...c, state: 'none', image: null })) : [];
     if (this.ground.length === 0) this.addTiles();
-    this.gates = (map.portals ?? []).map((p) => this.addGate(p.pos, zoneDef(p.to).name));
+    this.gates = (map.portals ?? []).map((p) => this.addGate(p.pos, placeDef(p.to).name));
   }
 
   /** 이웃 사냥터로 이어지는 자리의 빛기둥과 이름 */
@@ -184,7 +185,7 @@ export class ZoneView {
     const ok = textures.exists(c.key) || (await loadTexture(this.scene, c.key, c.url));
     if (this.destroyed) {
       // 그 사이 같은 사냥터로 되돌아왔으면 새 화면이 이 그림을 쓴다.
-      if (ok && ZoneView.current?.map.zone !== this.map.zone) textures.remove(c.key);
+      if (ok && (!ZoneView.current || placeOf(ZoneView.current.map) !== placeOf(this.map))) textures.remove(c.key);
       return;
     }
     c.state = 'shown';

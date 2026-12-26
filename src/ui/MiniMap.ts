@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { addImage, setImage } from '../assets/textures';
-import { isBuilding } from '../data/gameMap';
+import { buildingHalf, isBuilding, placeOf } from '../data/gameMap';
 import type { Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
 import { bossMarks, markSize } from './mapMarks';
@@ -33,7 +33,7 @@ export class MiniMap {
   /** 사냥터가 바뀌면 같은 텍스처에 다시 그린다. */
   redraw(): void {
     const { map } = this.world;
-    const [land, path, water, tree] = map.zone!.look.map;
+    const [land, path, water, tree] = placeOf(map).look.map;
     const tex = this.scene.textures.get(KEY) as Phaser.Textures.CanvasTexture;
     const c = tex.getContext();
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -45,8 +45,13 @@ export class MiniMap {
     });
     for (const p of map.props) {
       const building = isBuilding(p.type);
+      const half = building ? buildingHalf(p.type) : 0;
       c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : p.type === 'palisade' ? '#b98a52' : p.type === 'boat' ? '#c9a06a' : tree;
-      if (p.type !== 'rail') c.fillRect(p.tx - (building ? 1 : 0), p.ty - (building ? 1 : 0), building ? 3 : 1, building ? 3 : 1);
+      if (p.type !== 'rail') c.fillRect(p.tx - half, p.ty - half, half * 2 + 1, half * 2 + 1);
+    }
+    for (const { pos } of map.town?.npcs ?? []) {
+      c.fillStyle = '#ff7a5c';
+      c.fillRect(pos.x - 0.9, pos.y - 0.9, 1.8, 1.8);
     }
     for (const { pos } of map.portals ?? []) {
       c.fillStyle = '#8fe8ff';

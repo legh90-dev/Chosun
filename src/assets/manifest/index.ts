@@ -4,6 +4,7 @@ import { CHARACTER_SHEETS, GEAR_SHEETS, PART_SHEETS, type ActorAsset } from './c
 import { EFFECTS } from './effects';
 import { ENVIRONMENT, GROUND_TILES } from './environment';
 import { MONSTER_SHEETS } from './monsters';
+import { NPC_IMAGES, TOWN_HOUSES, TOWN_THINGS, type NpcKey } from './town';
 import type { ImageAsset, SheetAsset } from './types';
 import { UI_IMAGES } from './ui';
 
@@ -11,8 +12,8 @@ export type ActorSheetKey = keyof typeof CHARACTER_SHEETS | MonsterType;
 export type GearKey = keyof typeof GEAR_SHEETS;
 /** 온몸 그림을 나눈 조각 */
 export type PartKey = keyof typeof PART_SHEETS;
-export type ImageKey = keyof typeof ENVIRONMENT | keyof typeof GROUND_TILES | keyof typeof EFFECTS | keyof typeof UI_IMAGES;
+export type ImageKey = keyof typeof ENVIRONMENT | keyof typeof GROUND_TILES | keyof typeof EFFECTS | keyof typeof UI_IMAGES | keyof typeof TOWN_HOUSES | keyof typeof TOWN_THINGS | NpcKey;
 
 export const ACTOR_SHEETS: Record<ActorSheetKey, ActorAsset> = { ...CHARACTER_SHEETS, ...MONSTER_SHEETS };
 export const SHEETS: Record<string, SheetAsset> = { ...ACTOR_SHEETS, ...GEAR_SHEETS, ...PART_SHEETS };
-export const IMAGES: Record<ImageKey, ImageAsset> = { ...ENVIRONMENT, ...GROUND_TILES, ...EFFECTS, ...UI_IMAGES };
+export const IMAGES: Record<ImageKey, ImageAsset> = { ...ENVIRONMENT, ...GROUND_TILES, ...EFFECTS, ...UI_IMAGES, ...TOWN_HOUSES, ...TOWN_THINGS, ...NPC_IMAGES };

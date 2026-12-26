@@ -1,0 +1,27 @@
+/* 마을 주민과 나누는 이야기 창. 화면 아래 가운데에 뜬다 */
+#town-dialog {
+  position: absolute; left: 50%; bottom: 10px; z-index: 3; box-sizing: border-box; display: none; gap: 14px; padding: 14px 16px; transform-origin: bottom center;
+  color: #f0e4ca; font: 600 17px/1.45 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  background: linear-gradient(#2b1d15f2, #1b120df7); border: 3px double #b98d4b; border-radius: 6px; box-shadow: 0 8px 30px rgba(0, 0, 0, .55);
+}
+#town-dialog.open { display: flex; }
+#town-dialog * { box-sizing: border-box; min-width: 0; }
+#town-dialog .face { flex: 0 0 112px; height: 132px; overflow: hidden; background: radial-gradient(#6b5535, #241811); border: 1px solid #8a6a3c; border-radius: 4px; }
+#town-dialog .face img { display: block; width: 250px; margin: -30px 0 0 -69px; }
+#town-dialog .talk { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#town-dialog .who { display: flex; align-items: center; gap: 10px; }
+#town-dialog .who b { font-size: 21px; color: #ffe9b8; }
+#town-dialog .who small { flex: 1; color: #d9b878; font-size: 15px; }
+#town-dialog .words { overflow-y: auto; max-height: 190px; touch-action: pan-y; overscroll-behavior: contain; }
+#town-dialog p { margin: 0; }
+#town-dialog .news { padding: 6px 0; border-bottom: 1px solid #4b3825; }
+#town-dialog .news b { color: #ffd97c; }
+#town-dialog .news p { font-size: 15px; color: #d8c9aa; }
+#town-dialog .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+#town-dialog button { flex: 1 1 auto; min-height: 50px; padding: 4px 14px; font: inherit; color: inherit; background: #3a281b; border: 1px solid #6d5130; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+#town-dialog button.main { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
+#town-dialog button.close { flex: 0 0 48px; font-size: 21px; color: #f3d9a0; }
+#town-dialog button small { display: block; font-size: 12px; line-height: 1.2; color: #cdb991; }
+#town-dialog button[disabled] { opacity: .5; cursor: default; }
+#town-dialog button.planned { flex-grow: 0; min-height: 42px; padding: 2px 10px; font-size: 14px; border-style: dashed; background: none; }
+#town-dialog button:active { filter: brightness(1.3); }

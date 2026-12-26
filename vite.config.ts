@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite';
 /**
  * vite build               기기에 저장하는 혼자 하는 게임(dist)
  * vite build --mode online 로그인해서 하는 지인용 게임(dist-online). 서버 주소는 .env.online에 있다
+ * vite build --mode town   마을을 켠 시험용 게임(dist-town). 운영에는 올리지 않는다
  */
 export default defineConfig(({ mode }) => {
   // 주소가 빠지면 혼자 하는 게임이 온라인 주소에 올라가 버리므로 빌드를 멈춘다.
@@ -15,7 +16,7 @@ export default defineConfig(({ mode }) => {
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   // Phaser 자체가 1MB를 넘으므로 경고 기준만 올린다.
-  build: { chunkSizeWarningLimit: 1600, outDir: mode === 'online' ? 'dist-online' : 'dist' },
+  build: { chunkSizeWarningLimit: 1600, outDir: mode === 'online' ? 'dist-online' : mode === 'town' ? 'dist-town' : 'dist' },
   plugins: mode === 'online' ? [{
     name: 'online-page',
     // 검색에 나오지 않게 한다. 접근을 막는 것은 로그인이다.

@@ -7,17 +7,18 @@ import { ActorView } from '../characters/ActorView';
 import { PlayerView } from '../characters/PlayerView';
 import type { Projectile } from '../combat/Projectile';
 import { classDef } from '../data/classes';
-import { createZoneMap } from '../data/gameMap';
+import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
-import { zoneDef, type ZoneId } from '../data/zones';
+import { isTown, placeDef, type NpcDef, type PlaceId } from '../data/town';
+import { zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import type { Account } from '../systems/authority';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
-import type { Vec2 } from '../systems/math';
+import { normalize, type Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
 import type { StorageAnswer } from '../online/PlayLink';
@@ -36,6 +37,7 @@ import { ORB_LOOKS } from './orbLooks';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
+import { TownView } from './TownView';
 import { ZoneView } from './ZoneView';
 
 /** 화살이 지면에서 떠 있는 높이(픽셀) */
@@ -76,6 +78,8 @@ export class GameScene extends Phaser.Scene {
   private online?: OnlineGame;
   private loaded!: GameSceneData['loaded'];
   private zoneView!: ZoneView;
+  /** 마을에 있을 때만 있다 */
+  private townView: TownView | null = null;
   private playerView!: PlayerView;
   /** 지금 손에 든 무기의 모습 */
   private weapon!: GearKey;
@@ -154,7 +158,7 @@ export class GameScene extends Phaser.Scene {
     const data: UISceneData = { world: this.world, account: this.account, controls: this.controls };
     this.scene.launch('UI', data);
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
-      this.ui.showZoneName(this.world.zone!);
+      this.ui.showPlaceName();
       if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
       this.persist();
     });
@@ -194,34 +198,40 @@ export class GameScene extends Phaser.Scene {
     return this.scene.get('UI') as UIScene;
   }
 
+  private get place(): PlaceId {
+    return placeOf(this.world.map).id;
+  }
+
   /** 지금 사냥터의 지형을 새로 만들고, 준보스의 그림을 뒤에서 불러온다. */
   private showZone(): void {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
-    this.effects.setZone(map.zone!.look);
-    setAmbience(map.zone!.look.sound);
+    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.world.approach(npc)) : null;
+    const { id, look } = placeOf(map);
+    this.effects.setZone(look);
+    setAmbience(look.sound);
     this.waterSpots = map.ground.flatMap((g, i) => (g === 'water' ? [toScreen({ x: (i % map.size) + 0.5, y: Math.floor(i / map.size) + 0.5 })] : []));
-    const { id } = map.zone!;
     void loadBosses(this, id).then(() => {
       // 불러오는 사이에 다른 사냥터로 떠났으면 바로 내린다.
-      const now = this.world.zone!.id;
+      const now = this.place;
       if (now !== id && !this.traveling) unloadZone(this, id, now);
     });
   }
 
-  /** 사냥터를 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
-  async travel(to: ZoneId): Promise<TravelResult> {
+  /** 사냥터나 마을로 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
+  async travel(to: PlaceId): Promise<TravelResult> {
     const { world, ui } = this;
     const result = world.canTravel(to);
     if (this.traveling || result !== 'ok') return result;
-    const from = world.zone!.id;
+    const from = this.place;
     this.traveling = true;
-    ui.beginTravel(zoneDef(to));
+    ui.beginTravel(placeDef(to));
     play('travel');
     const start = performance.now();
-    const { playerStart } = createZoneMap(to);
+    const { playerStart } = createPlaceMap(to, world.zone!.id);
     await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
-    world.travel(to);
+    if (isTown(to)) world.goTown();
+    else world.travel(to);
     world.drainEvents();
     this.clearViews();
     this.zoneView.destroy();
@@ -232,7 +242,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.centerOn(x, y - 46);
     loadTimes.zone = performance.now() - start;
     this.traveling = false;
-    ui.endTravel(zoneDef(to));
+    ui.endTravel();
     this.persist();
     return 'ok';
   }
@@ -252,7 +262,7 @@ export class GameScene extends Phaser.Scene {
     if (!kept && !force) return false;
     this.leaving = true;
     this.ui.beginLeave();
-    const zone = this.world.zone!.id;
+    const zone = this.place;
     // 뒤에서 불러오던 그림까지 마저 받은 뒤에 내려야 남는 것이 없다.
     await Promise.all([loadBosses(this, zone), loadSheet(this, this.weaponWanted), new Promise((done) => this.time.delayedCall(280, done))]);
     this.clearViews();
@@ -276,6 +286,8 @@ export class GameScene extends Phaser.Scene {
       views.clear();
     }
     this.monsterViews.clear();
+    this.townView?.destroy();
+    this.townView = null;
   }
 
   /** 저장하고 성공했는지를 돌려준다. 저장할 수 없는 환경이면 한 번만 알린다. */
@@ -324,7 +336,20 @@ export class GameScene extends Phaser.Scene {
     this.orbs.update(deltaMs, this.world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
+    this.townView?.update(this.world.nearNpc);
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
+  }
+
+  /** 마을에서는 공격 단추가 가까운 주민에게 말을 거는 단추가 된다. */
+  talkToNearest(): void {
+    const { nearNpc } = this.world;
+    if (nearNpc && !this.ui.talking && !this.paused && !this.traveling && !this.leaving) this.talkTo(nearNpc);
+  }
+
+  private talkTo(npc: NpcDef): void {
+    const { player } = this.world;
+    player.facing = normalize({ x: npc.pos.x - player.pos.x, y: npc.pos.y - player.pos.y });
+    this.ui.talkTo(npc);
   }
 
   /** 장착한 무기의 외형을 따른다. 그림을 받는 동안에는 이전 무기를 그대로 든다. */
@@ -477,6 +502,9 @@ export class GameScene extends Phaser.Scene {
         play('bossDeath');
         break;
       }
+      case 'talk':
+        this.talkTo(e.npc);
+        break;
       case 'portal':
         void this.travel(e.to);
         break;

@@ -21,7 +21,9 @@ export interface Stream extends Omit<Lane, 'axis'> {
   crossings: { from: number; to: number; kind: 'bridge' | 'ford' }[];
 }
 
-export type BuildingType = 'pavilion' | 'ruin' | 'hut' | 'tent' | 'watchtower' | 'hellGate';
+export type BuildingType = 'pavilion' | 'ruin' | 'hut' | 'tent' | 'watchtower' | 'hellGate' | TownBuilding;
+/** 청운마을의 집. 그림은 마을에 들어갈 때만 불러온다 */
+export type TownBuilding = 'dojang' | 'smithy' | 'store' | 'warehouse' | 'inn' | 'station' | 'stall' | 'thatch';
 
 export interface Terrain {
   seed: number;
@@ -31,6 +33,8 @@ export interface Terrain {
   streams: Stream[];
   /** 흙마당이나 돌마당 [x0, y0, x1, y1] */
   yards: [number, number, number, number][];
+  /** 길과 마당 가운데 돌을 깐 곳. 그림에만 쓴다 */
+  paved?: [number, number, number, number][];
   /** 길을 가르는 절벽이나 목책. 끝과 끝 사이의 빈 곳으로 돌아가야 한다. 길과 만나는 곳은 열려 있다 */
   ridges: { axis: 'x' | 'y'; at: number; from: number; to: number; kind?: 'cliff' | 'palisade' }[];
   buildings: { type: BuildingType; tx: number; ty: number }[];

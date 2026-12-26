@@ -23,10 +23,10 @@ const SHEETS = {
   ...Object.fromEntries(MONSTERS.map((n) => [n, [['body', `monsters/${n}`]]])),
 };
 const RUN = [4, 5, 6, 7, 8, 9, 10, 11], ATTACK = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate'];
+const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate', 'cheongun'];
 /** 지면은 ground 전체 또는 ground:temple처럼 사냥터 하나 */
 const GROUNDS = ZONES.map((z) => `ground:${z}`);
-const GROUPS = [...GROUNDS, 'props', 'effects', 'ui'];
+const GROUPS = [...GROUNDS, 'props', 'effects', 'ui', 'town', 'townsfolk'];
 
 const args = process.argv.slice(2);
 const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
@@ -66,7 +66,7 @@ try {
       const images = await window.art.images(...n.split(':'));
       document.body.style.cssText = 'margin:0;background:#4f6a3a';
       const list = window.groundPreview ? [window.groundPreview.toDataURL()] : Object.values(images);
-      await Promise.all(list.map((src) => { const i = new Image(); i.src = src; i.style.zoom = window.groundPreview ? 1 : n === 'props' ? 0.6 : 0.9; document.body.append(i); return i.decode(); }));
+      await Promise.all(list.map((src) => { const i = new Image(); i.src = src; i.style.zoom = window.groundPreview ? 1 : n === 'props' || n === 'town' ? 0.6 : 0.9; document.body.append(i); return i.decode(); }));
     }, args[1]);
     await page.screenshot({ path: args[2], fullPage: true });
   } else if (args[0] === '--preview') {

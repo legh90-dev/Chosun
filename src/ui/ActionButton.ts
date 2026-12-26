@@ -54,6 +54,12 @@ export class ActionButton {
     if (this.label.text !== label) this.label.setText(label);
   }
 
+  /** 숨긴 단추는 눌리지도 않는다 */
+  setVisible(visible: boolean): void {
+    if (!visible) this.release();
+    for (const o of [this.image, this.label, this.count, this.cover]) o?.setVisible(visible);
+  }
+
   setDimmed(dimmed: boolean): void {
     this.image.setTint(dimmed ? 0x6f7488 : 0xffffff);
   }

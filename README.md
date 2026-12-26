@@ -19,6 +19,10 @@ Phaser 3 · TypeScript · Vite
 끝난 것: 공개 회원가입([설명](docs/v0.10.0-open-signup.md)), 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 캐릭터 랭킹과 무형검([설명](docs/v0.11.0-ranking-muhyeong.md)). 무형검 열 단계와 계정 공유 창고([설명](docs/v0.12.0-mastery-storage.md)). 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
 전투 판정은 기기에 있으므로 서버는 잡을 수 있는 만큼인지만 확인한다.
 
+## 개발 중: 청운마을 (v0.14.0)
+
+사냥 사이에 들르는 마을과 주민 여덟 명이다. `npm run build:town`으로 만든 시험판에만 나타나고 운영 빌드에서는 꺼져 있다. 설계는 `docs/v0.14.0-cheongun-village.md`에 있다.
+
 ## 실행
 
 ```bash

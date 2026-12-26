@@ -90,6 +90,7 @@ const DRAW = {
     const rig = new Rig(1); archer.pose(rig, { name: 'idle', i: 0, t: 0, phase: 0 }); g.translate(-7, 214); g.scale(2.15, 2.15);
     for (const l of ['body', 'gear']) if (l === 'body') rig.paint(g, l); g.restore();
   },
+  uiTalk(g) { disc(g, 76, '#4a8a96', '#12323c'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(255,214,150,.35)', 1.4); vol(g, smooth([[-34, -6], [-26, -26], [0, -32], [26, -26], [34, -6], [24, 12], [2, 17], [-8, 18], [-24, 32], [-22, 13]]), '#f6ead0', 5, { line: '#1a0c08', lw: 2 }); for (const x of [-15, 0, 15]) vol(g, ellipse(x, -7, 4.4, 4.4), '#7a3a2a', 2); },
   uiAttack(g) { disc(g, 76, '#d2493c', '#4a0f14'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(255,214,150,.35)', 1.4); bowIcon(g, 1.32); },
   uiSkill(g) { disc(g, 54, '#f0a832', '#6a2c0a'); g.save(); g.rotate(-PI / 4); g.fillStyle = grad(g, [[0, 'rgba(255,250,220,0)'], [1, '#fffbe6']], -34, 0, 26, 0); for (const s of [-1, 0, 1]) g.fill(poly([[-34, s * 11], [16, s * 11 - 4 + s * -4], [36 - Math.abs(s) * 12, s * 5], [16, s * 11 + 4 - s * 4]])); stroke(g, ellipse(6, 0, 5, 19), 'rgba(255,255,255,.75)', 2); stroke(g, ellipse(-8, 0, 4, 14), 'rgba(255,255,255,.45)', 1.6); g.restore(); },
   uiAutoOn(g) { disc(g, 46, '#4fae7d', '#0f3b30'); curl(g, 26, '#dcffe9', 3.4); glow(g, 0, 0, 42, 'rgba(150,255,200,.35)'); },

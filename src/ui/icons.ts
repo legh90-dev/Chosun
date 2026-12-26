@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { ImageKey } from '../assets/manifest';
 import type { UiKey } from '../assets/manifest/ui';
 import { imageRef } from '../assets/textures';
 import type { EquipSlot, ItemDef } from '../data/items';
@@ -27,9 +28,9 @@ export function itemIcon(def: ItemDef): UiKey {
   return def.type === 'book' ? 'itBook' : (ITEM_ICON[def.id] ?? 'itStarIron');
 }
 
-const urls = new Map<UiKey, string>();
+const urls = new Map<ImageKey, string>();
 /** 이미 불러온 텍스처에서 그림을 잘라 HTML 메뉴에서 쓸 주소로 만든다. 파일을 다시 받지 않는다. */
-export function iconUrl(scene: Phaser.Scene, key: UiKey): string {
+export function iconUrl(scene: Phaser.Scene, key: ImageKey): string {
   let url = urls.get(key);
   if (!url) {
     const f = scene.textures.getFrame(...imageRef(scene, key));

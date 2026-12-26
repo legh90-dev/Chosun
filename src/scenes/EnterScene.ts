@@ -3,7 +3,8 @@ import type { ActorSheetKey } from '../assets/manifest';
 import { loadSheet, unloadSheet, type SheetKey } from '../assets/textures';
 import { loadZone } from '../assets/zoneAssets';
 import { CLASS_IDS, classDef, isPlayable, type PlayableClass } from '../data/classes';
-import { createZoneMap } from '../data/gameMap';
+import { TOWN_OPEN } from '../data/features';
+import { createZoneMap, placeOf } from '../data/gameMap';
 import { ZONES } from '../data/zones';
 import type { Account } from '../systems/authority';
 import { loadTimes } from '../systems/perf';
@@ -64,6 +65,8 @@ export class EnterScene extends Phaser.Scene {
     const loaded = saveGame.load();
     if (loaded === 'broken') return giveUp('이 캐릭터의 기록을 읽지 못했습니다. 기록은 지우지 않고 그대로 두었습니다.');
     online?.attach(world);
+    // 언제나 마을에서 시작한다. 저장된 사냥터는 그대로 두며 역참에서 돌아갈 수 있다.
+    if (TOWN_OPEN) world.goTown();
     roster.remember(id);
 
     // 다른 직업의 그림은 메모리에서 내린다.
@@ -76,7 +79,7 @@ export class EnterScene extends Phaser.Scene {
         done.body++;
         update();
       })),
-      loadZone(this, world.zone!.id, world.map.playerStart, (r) => {
+      loadZone(this, placeOf(world.map).id, world.map.playerStart, (r) => {
         done.zone = r;
         update();
       }),

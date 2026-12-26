@@ -16,6 +16,7 @@ export const UI_IMAGES = {
   uiFigureArcher: ui(200, 240, draw.disc(200, '#3f6296')), uiFigureSword: ui(200, 240, draw.disc(200, '#8a4a40')),
   uiAttackSword: ui(152, 152, draw.disc(152, '#9c3530')),
   uiLunge: ui(108, 108, draw.disc(108, '#b96024')),
+  uiTalk: ui(152, 152, draw.disc(152, '#3a6a78')),
   uiAttack: ui(152, 152, draw.disc(152, '#9c3530')),
   uiSkill: ui(108, 108, draw.disc(108, '#b98524')),
   uiAutoOn: ui(92, 92, draw.disc(92, '#4c8a45')),

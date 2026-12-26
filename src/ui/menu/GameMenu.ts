@@ -16,6 +16,8 @@ import {
 } from '../../data/skills';
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
+import { TOWN_OPEN } from '../../data/features';
+import { TOWN, TOWN_ID, type PlaceId } from '../../data/town';
 import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
@@ -113,7 +115,7 @@ export class GameMenu {
     private readonly world: World,
     /** 아이템이나 골드가 바뀐 직후 저장한다. 저장했으면 true */
     private readonly onChange: () => boolean,
-    private readonly onTravel: (to: ZoneId) => void,
+    private readonly onTravel: (to: PlaceId) => void,
     /** 저장하고 캐릭터 선택 화면으로 나간다. 저장하지 못했으면 나가지 않고 false를 돌려준다 */
     private readonly onSwitch: (force: boolean) => Promise<boolean>,
     /** 서버에 저장하는 온라인 게임인지 */
@@ -201,7 +203,13 @@ export class GameMenu {
     this.show();
   }
 
-  private has(tab: MenuTab): boolean {
+  /** 상점의 정한 갈래를 연다 */
+  openShop(tab: ShopTab | 'sell'): void {
+    this.shopTab = tab;
+    this.open('shop');
+  }
+
+  has(tab: MenuTab): boolean {
     if (tab === 'dev') return this.world.devShop.available;
     return tab === 'rank' ? this.askRanking !== null : tab !== 'storage' || this.store !== null;
   }
@@ -805,7 +813,7 @@ export class GameMenu {
     const best = recommendedZone(level);
     const picked = zoneDef(this.zone ?? world.zone!.id);
     const entries = ZONES.map((z) => {
-      const here = z === world.zone;
+      const here = z === world.zone && !world.inTown;
       const hard = levelGap(z, level) < 0;
       return h('button', { id: `zone-${z.id}`, class: `entry zone${z === picked ? ' on' : ''}${hard ? ' hard' : ''}`, style: `--zone:${z.look.map[0]}`, onClick: () => { this.zone = z.id; this.render(); } },
         h('i', { class: 'swatch' }), h('span', {}, z.name, h('small', {}, `추천 레벨 ${z.level[0]}~${z.level[1]}`)),
@@ -825,7 +833,7 @@ export class GameMenu {
     const bosses: MonsterType[] = [z.midBoss.type, z.lord.type];
     const advice = zoneAdvice(z, level);
     const share = Math.min(...types.map((t) => levelFactor(level, MONSTERS[t].level).exp));
-    const active = z === world.zone ? world.bosses?.active : null;
+    const active = z === world.zone && !world.inTown ? world.bosses?.active : null;
     const row = (label: string, value: string, tone = '') => h('div', { class: 'line' }, h('span', { class: 'dim' }, label), h('span', { class: tone }, value));
     const progress = world.progress[z.id];
     const back = world.previousZone && world.previousZone !== world.zone?.id ? zoneDef(world.previousZone) : null;
@@ -848,7 +856,8 @@ export class GameMenu {
       row('지금까지 처치', `${progress.kills.toLocaleString()}마리, 준보스 ${progress.bossKills}번`),
       h('div', { class: 'actions' },
         h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
-        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`)));
+        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`),
+        TOWN_OPEN && world.canTravel(TOWN_ID) === 'ok' && h('button', { id: 'travel-town', onClick: () => this.onTravel(TOWN_ID) }, `${withDirection(TOWN.name)} 돌아가기`)));
   }
 
   private searchBox(id: string, label: string, input: (text: string) => void): HTMLInputElement {

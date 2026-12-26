@@ -445,6 +445,7 @@ const DRAW = {
   flower0: grass(64, 17, 28, 26, [[50, 76, 34], [110, 132, 58]], [206, 92, 142]), flower1: grass(65, 17, 28, 26, [[50, 76, 34], [110, 132, 58]], [240, 230, 196]), flower2: grass(66, 17, 27, 29, [[46, 72, 34], [104, 128, 58]], [128, 106, 206]),
   reed0: reed(67, 66), reed1: reed(68, 54), bush0: bush(69, 37, 46, OAK, '#c33a36'), bush1: bush(70, 31, 38, [[24, 42, 24], [44, 70, 32], [80, 106, 44], [130, 146, 66]]),
 };
+export { I, OAK, bark, broad, foliage, grass, house, pillar, planks, quad, rgb, rockShape, roofFace, tilePattern };
 export async function build() {
   const out = {};
   for (const [key, a] of Object.entries(ENVIRONMENT)) {

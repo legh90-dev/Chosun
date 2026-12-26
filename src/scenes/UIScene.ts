@@ -8,6 +8,8 @@ import { VITALS } from '../data/potions';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
 import { SKILLS, SKILL_SLOTS } from '../data/skills';
+import { placeOf } from '../data/gameMap';
+import type { NpcDef, Place, PlaceId } from '../data/town';
 import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
 import type { Account } from '../systems/authority';
 import type { Controls } from '../systems/Controls';
@@ -23,6 +25,7 @@ import { PerfMonitor } from '../ui/PerfMonitor';
 import { PotionButton } from '../ui/PotionButton';
 import { PotionPanel } from '../ui/PotionPanel';
 import { SettingsPanel } from '../ui/SettingsPanel';
+import { TownDialog } from '../ui/TownDialog';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
 import { LootFeed } from '../ui/LootFeed';
@@ -88,6 +91,8 @@ export class UIScene extends Phaser.Scene {
   /** 캐릭터 단추 위의 남은 스텟 포인트 */
   private points!: Phaser.GameObjects.Text;
   private menu!: GameMenu;
+  private talk!: TownDialog;
+  private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
   private death!: DeathOverlay;
@@ -102,6 +107,7 @@ export class UIScene extends Phaser.Scene {
     this.controls = data.controls;
     this.cls = classDef(this.world.player.classId);
     this.shownRate = 0;
+    this.shownInTown = null;
     Object.assign(this.bannerLoot, { rank: -1, until: 0 });
   }
 
@@ -135,7 +141,10 @@ export class UIScene extends Phaser.Scene {
 
     this.joystick = new VirtualJoystick(this, this.controls.touch.stick);
     const { basicSkill } = this.cls;
-    this.attackButton = new ActionButton(this, this.cls.look.attackIcon, touch ? '' : 'Space');
+    // 짧게 두드려도 놓치지 않도록, 대화는 누르는 순간에 바로 시작한다.
+    const talk = () => (this.scene.get('Game') as GameScene).talkToNearest();
+    this.attackButton = new ActionButton(this, this.cls.look.attackIcon, touch ? '' : 'Space', talk);
+    for (const key of ['SPACE', 'J']) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && talk());
     this.skillButton = new ActionButton(this, basicSkill.icon, `${basicSkill.name} MP${basicSkill.mpCost}`, () => this.controls.pressSkill());
     const { skills } = player;
     this.slotButtons = Array.from({ length: SKILL_SLOTS }, (_, i) => new ActionButton(this, 'skEmpty', '', () => {
@@ -146,10 +155,12 @@ export class UIScene extends Phaser.Scene {
     this.autoButton = new ActionButton(this, 'uiAutoOff', HUNT_LABEL.off, () => this.world.toggleAutoHunt());
 
     this.monitor = new PerfMonitor(this.game, this.world);
-    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), (to) => {
+    const go = (to: PlaceId) => {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
-    }, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage);
+    };
+    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage);
+    this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color));
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
       this.world.potions.toggle(stat);
@@ -179,12 +190,14 @@ export class UIScene extends Phaser.Scene {
     // 게임 화면을 누르면 메뉴를 닫고 바로 조작으로 돌아간다.
     this.input.on('pointerdown', () => {
       if (this.menu.isOpen && this.menu.openedFrame !== this.game.loop.frame) this.menu.close();
+      if (this.talk.isOpen && this.talk.openedFrame !== this.game.loop.frame) this.talk.close();
     });
     for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone'], ['L', 'rank']] as const) {
       this.input.keyboard?.on(`keydown-${key}`, () => player.alive && !this.settings.isOpen && this.menu.toggle(tab));
     }
     for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && player.alive && this.world.potions.drink(stat));
     this.input.keyboard?.on('keydown-ESC', () => {
+      this.talk.close();
       this.menu.close();
       this.potionPanel.close();
     });
@@ -212,6 +225,7 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.BLUR, this.releaseAll, this);
       this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
       this.menu.destroy();
+      this.talk.destroy();
       if (this.monitor.shown) this.monitor.toggle();
       this.account.onChange = () => undefined;
       document.getElementById('code-dialog')?.remove();
@@ -237,7 +251,7 @@ export class UIScene extends Phaser.Scene {
     this.mp.update(player.mp, player.stats.maxMp);
     if (player.level >= MAX_LEVEL) this.exp.showFull('최고 레벨');
     else this.exp.update(player.exp, expToNext(player.level));
-    setText(this.zoneName, this.world.zone!.name);
+    setText(this.zoneName, placeOf(this.world.map).name);
     const rate = this.world.expRates.final;
     if (rate !== this.shownRate) {
       this.shownRate = rate;
@@ -258,6 +272,8 @@ export class UIScene extends Phaser.Scene {
     this.miniMap.update();
     this.bossBar.update(this.world.bosses?.active ?? null);
     this.menu.update(this.time.now);
+    this.talk.update();
+    this.showTownButtons();
 
     this.joystick.update();
     this.controls.touch.attack = this.attackButton.update();
@@ -283,7 +299,7 @@ export class UIScene extends Phaser.Scene {
 
   /** 사냥터마다 다른 안개 색과 달 */
   private showSky(): void {
-    const { veil, redMoon } = this.world.zone!.look;
+    const { veil, redMoon } = placeOf(this.world.map).look;
     this.veil.setVisible(veil !== undefined);
     if (veil) this.veil.setTint(veil.color).setAlpha(veil.alpha);
     this.moon.setVisible(redMoon === true);
@@ -304,7 +320,39 @@ export class UIScene extends Phaser.Scene {
     this.showBanner(title, note, danger ? '#ff9a5c' : '#ffd97c', 2600);
   }
 
-  showZoneName(zone: ZoneDef): void {
+  /** 마을에서는 싸움 단추를 치우고, 공격 단추로 가까운 주민에게 말을 건다. */
+  private showTownButtons(): void {
+    const { inTown, nearNpc } = this.world;
+    if (inTown !== this.shownInTown) {
+      this.shownInTown = inTown;
+      for (const b of [this.skillButton, this.autoButton, ...this.slotButtons]) b.setVisible(!inTown);
+      this.attackButton.setImage(inTown ? 'uiTalk' : this.cls.look.attackIcon, inTown || this.sys.game.device.input.touch ? '' : 'Space');
+      this.attackButton.setDimmed(false);
+    }
+    if (!inTown) return;
+    this.attackButton.setImage('uiTalk', nearNpc ? `${nearNpc.role}와 대화`.replace(/(.)와 대화$/, (_, c: string) => `${c}${(c.charCodeAt(0) - 0xac00) % 28 > 0 ? '과' : '와'} 대화`) : '대화');
+    this.attackButton.setDimmed(!nearNpc);
+  }
+
+  talkTo(npc: NpcDef): void {
+    this.releaseAll();
+    this.menu.close();
+    this.potionPanel.close();
+    this.talk.open(npc);
+  }
+
+  get talking(): boolean {
+    return this.talk.isOpen;
+  }
+
+  /** 지금 있는 곳의 이름을 크게 띄운다. */
+  showPlaceName(): void {
+    const { town, zone } = this.world.map;
+    if (town) this.showBanner(town.name, town.description, '#ffe9b8', 2600);
+    else this.showZoneName(zone!);
+  }
+
+  private showZoneName(zone: ZoneDef): void {
     const { level } = this.world.player;
     const gap = levelGap(zone, level);
     this.showBanner(zone.name, `추천 레벨 ${zone.level[0]}~${zone.level[1]}${gap < 0 ? `  현재 ${level}, 전투 난이도에 주의하세요` : ''}`, '#ffe9b8', gap < 0 ? 2600 : 1700);
@@ -339,8 +387,9 @@ export class UIScene extends Phaser.Scene {
     if (['hero', 'legend', 'unique', 'mythic'].includes(def.grade)) this.lootBanner(Object.keys(GRADES).indexOf(def.grade), `${name} ${withSubject(itemDef(def.id).name)} 나왔습니다!`, source ? `${source}에게서 얻음` : '', color, ['unique', 'mythic'].includes(def.grade) ? 3600 : 2200);
   }
 
-  beginTravel(zone: ZoneDef): void {
+  beginTravel(zone: Place): void {
     this.releaseAll();
+    this.talk.close();
     this.menu.close();
     this.tweens.killTweensOf(this.curtain);
     this.curtain.setVisible(true);
@@ -351,6 +400,7 @@ export class UIScene extends Phaser.Scene {
   /** 캐릭터 선택 화면으로 나가는 동안 화면을 덮는다 */
   beginLeave(): void {
     this.releaseAll();
+    this.talk.close();
     this.menu.close();
     this.potionPanel.close();
     this.tweens.killTweensOf(this.curtain);
@@ -358,12 +408,12 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.curtain, alpha: 1, duration: 240 });
   }
 
-  endTravel(zone: ZoneDef): void {
+  endTravel(): void {
     this.miniMap.redraw();
     this.showSky();
     this.tweens.killTweensOf(this.curtain);
     this.tweens.add({ targets: this.curtain, alpha: 0, duration: 380, onComplete: () => this.curtain.setVisible(false) });
-    this.showZoneName(zone);
+    this.showPlaceName();
   }
 
   showDeath(): void {
@@ -414,6 +464,7 @@ export class UIScene extends Phaser.Scene {
     [[334, 160], [240, 204], [162, 252]].forEach(([dx, dy], i) => this.slotButtons[i].setPosition(width - dx, height - dy));
     this.topButtons.forEach((b, i) => b.setPosition(width - 264 - (this.topButtons.length - 1 - i) * 84, 44));
     this.menu.layout();
+    this.talk.layout();
     for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
   }
 }
