@@ -1,0 +1,6960 @@
+// src/data/events.ts
+var it = [
+	1,
+	2,
+	3,
+	5
+], at = [];
+function ut(e, t = at) {
+	return t.filter((t) => it.includes(t.rate) && !(t.start && e < Date.parse(t.start)) && !(t.end && e >= Date.parse(t.end))).reduce((e, t) => e && e.rate >= t.rate ? e : t, null);
+}
+var S = [
+	{
+		id: "forest",
+		name: "작은 동물의 숲",
+		level: [1, 100],
+		description: "햇살이 드는 숲과 풀밭. 토끼와 닭, 염소 같은 작은 짐승이 논밭을 망친다.",
+		monsters: [
+			{
+				type: "rabbit",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "hen",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "rat",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "pig",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "goat",
+				weight: 5,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 30,
+			pack: 4,
+			respawnSec: 11,
+			near: 12
+		},
+		midBoss: {
+			type: "fightingCock",
+			chance: .05,
+			minKills: 20,
+			cooldownSec: 120,
+			omen: "숲 속에서 날카로운 홰치는 소리가 들립니다."
+		},
+		lord: {
+			type: "blackGoat",
+			midBossKills: 3,
+			omen: "검은 뿔이 나무를 부러뜨리며 다가옵니다."
+		},
+		terrain: {
+			seed: 1920,
+			entrance: {
+				x: 40.5,
+				y: 75.5
+			},
+			exit: {
+				x: 40.5,
+				y: 4.5
+			},
+			lanes: [{
+				axis: "y",
+				at: 40,
+				amp: 2,
+				period: 7,
+				phase: -18,
+				half: 1.3,
+				from: 3,
+				to: 77
+			}, {
+				axis: "x",
+				at: 24,
+				amp: 3,
+				period: 8,
+				half: 1,
+				from: 8,
+				to: 72
+			}],
+			streams: [{
+				at: 47,
+				amp: 3,
+				period: 6,
+				phase: -18,
+				half: 1.4,
+				from: 0,
+				to: 80,
+				crossings: [
+					{
+						from: 37,
+						to: 39,
+						kind: "bridge"
+					},
+					{
+						from: 27,
+						to: 28,
+						kind: "ford"
+					},
+					{
+						from: 58,
+						to: 59,
+						kind: "ford"
+					}
+				]
+			}],
+			yards: [],
+			ridges: [{
+				axis: "x",
+				at: 34,
+				from: 6,
+				to: 20
+			}],
+			buildings: [
+				{
+					type: "pavilion",
+					tx: 33,
+					ty: 41
+				},
+				{
+					type: "hut",
+					tx: 48,
+					ty: 31
+				},
+				{
+					type: "pavilion",
+					tx: 60,
+					ty: 63
+				}
+			],
+			landmarks: [
+				[
+					"jangseung",
+					38,
+					35
+				],
+				[
+					"jangseung",
+					43,
+					35
+				],
+				[
+					"cairn",
+					44,
+					41
+				],
+				[
+					"lantern",
+					36,
+					42
+				],
+				[
+					"jangseung",
+					38,
+					71
+				],
+				[
+					"jangseung",
+					43,
+					71
+				],
+				[
+					"cairn",
+					18,
+					22
+				],
+				[
+					"cairn",
+					62,
+					24
+				]
+			],
+			props: {
+				oak: 40,
+				maple: 14,
+				pine: 20,
+				rock: 12,
+				stump: 10
+			},
+			density: [.045, .06],
+			edge: {
+				oak: 50,
+				pine: 38,
+				maple: 12
+			},
+			decor: {
+				tuft: 55,
+				flower: 31,
+				bush: 14
+			},
+			decorRate: .5
+		},
+		look: {
+			tint: 0xffffff,
+			ambient: "leaves",
+			sound: "birds",
+			map: [
+				"#8fb35c",
+				"#dcc08a",
+				"#4fb0d4",
+				"#567a3c"
+			]
+		}
+	},
+	{
+		id: "field",
+		name: "산짐승의 들판",
+		level: [101, 200],
+		description: "산자락까지 트인 넓은 초원. 멧돼지와 황소가 땅을 울리며 돌진한다.",
+		monsters: [
+			{
+				type: "dhole",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "boar",
+				weight: 6,
+				depth: [0, .65]
+			},
+			{
+				type: "ram",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "horse",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "bull",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 27,
+			pack: 4,
+			respawnSec: 11,
+			near: 12
+		},
+		midBoss: {
+			type: "madBeast",
+			chance: .045,
+			minKills: 25,
+			cooldownSec: 150,
+			omen: "들판의 짐승들이 한쪽으로 달아납니다."
+		},
+		lord: {
+			type: "bullKing",
+			midBossKills: 3,
+			omen: "땅이 울리고 흙먼지가 하늘을 가립니다."
+		},
+		terrain: {
+			seed: 2711,
+			entrance: {
+				x: 40.5,
+				y: 75.5
+			},
+			exit: {
+				x: 52.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 42,
+					amp: 6,
+					period: 13,
+					half: 1.5,
+					from: 36,
+					to: 77
+				},
+				{
+					axis: "y",
+					at: 50,
+					amp: 4,
+					period: 11,
+					half: 1.5,
+					from: 3,
+					to: 42
+				},
+				{
+					axis: "x",
+					at: 40,
+					amp: 4,
+					period: 12,
+					half: 1.2,
+					from: 8,
+					to: 72
+				},
+				{
+					axis: "x",
+					at: 17,
+					amp: 3,
+					period: 11,
+					half: 1.1,
+					from: 10,
+					to: 70
+				}
+			],
+			streams: [{
+				at: 58,
+				amp: 3,
+				period: 10,
+				half: 1.2,
+				from: 0,
+				to: 34,
+				crossings: [{
+					from: 10,
+					to: 11,
+					kind: "ford"
+				}, {
+					from: 26,
+					to: 27,
+					kind: "ford"
+				}]
+			}],
+			yards: [[
+				60,
+				46,
+				66,
+				52
+			]],
+			ridges: [
+				{
+					axis: "x",
+					at: 28,
+					from: 8,
+					to: 24
+				},
+				{
+					axis: "x",
+					at: 66,
+					from: 54,
+					to: 70
+				},
+				{
+					axis: "y",
+					at: 66,
+					from: 22,
+					to: 34
+				}
+			],
+			buildings: [{
+				type: "hut",
+				tx: 63,
+				ty: 49
+			}, {
+				type: "pavilion",
+				tx: 18,
+				ty: 47
+			}],
+			landmarks: [
+				[
+					"jangseung",
+					37,
+					70
+				],
+				[
+					"jangseung",
+					46,
+					70
+				],
+				[
+					"cairn",
+					22,
+					14
+				],
+				[
+					"cairn",
+					58,
+					14
+				],
+				[
+					"cairn",
+					30,
+					44
+				],
+				[
+					"well",
+					59,
+					45
+				]
+			],
+			props: {
+				rock: 34,
+				oak: 22,
+				stump: 12,
+				maple: 10,
+				pine: 14
+			},
+			density: [.014, .035],
+			edge: {
+				oak: 60,
+				pine: 40
+			},
+			decor: {
+				tuft: 66,
+				flower: 18,
+				reed: 10,
+				bush: 6
+			},
+			decorRate: .72
+		},
+		look: {
+			tint: 0xfff4dc,
+			ambient: "leaves",
+			sound: "plain",
+			map: [
+				"#a8ad5c",
+				"#d8bd86",
+				"#5fb0c4",
+				"#6b7a3c"
+			]
+		}
+	},
+	{
+		id: "valley",
+		name: "중소형 맹수의 계곡",
+		level: [201, 300],
+		description: "바위산 사이로 안개가 고인 계곡. 날랜 맹수가 바위 뒤에 숨어 기습한다.",
+		monsters: [
+			{
+				type: "fox",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "wildcat",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "lynx",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "leopard",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "eagle",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 26,
+			pack: 4,
+			respawnSec: 12,
+			near: 11
+		},
+		midBoss: {
+			type: "eagleKing",
+			chance: .045,
+			minKills: 25,
+			cooldownSec: 150,
+			omen: "절벽 위에서 거대한 그림자가 내려옵니다."
+		},
+		lord: {
+			type: "leopardLord",
+			midBossKills: 3,
+			omen: "안개 속에서 두 눈이 번뜩입니다."
+		},
+		terrain: {
+			seed: 3307,
+			entrance: {
+				x: 34.5,
+				y: 75.5
+			},
+			exit: {
+				x: 46.5,
+				y: 4.5
+			},
+			lanes: [{
+				axis: "y",
+				at: 38,
+				amp: 7,
+				period: 11,
+				half: 1.2,
+				from: 3,
+				to: 77
+			}],
+			streams: [{
+				at: 56,
+				amp: 4,
+				period: 9,
+				half: 2.2,
+				from: 0,
+				to: 80,
+				crossings: [
+					{
+						from: 34,
+						to: 36,
+						kind: "bridge"
+					},
+					{
+						from: 14,
+						to: 15,
+						kind: "ford"
+					},
+					{
+						from: 62,
+						to: 63,
+						kind: "ford"
+					}
+				]
+			}, {
+				at: 27,
+				amp: 4.5,
+				period: 10,
+				phase: 6,
+				half: 2.2,
+				from: 0,
+				to: 80,
+				crossings: [
+					{
+						from: 44,
+						to: 46,
+						kind: "bridge"
+					},
+					{
+						from: 18,
+						to: 19,
+						kind: "ford"
+					},
+					{
+						from: 66,
+						to: 67,
+						kind: "ford"
+					}
+				]
+			}],
+			yards: [],
+			ridges: [
+				{
+					axis: "y",
+					at: 24,
+					from: 34,
+					to: 46
+				},
+				{
+					axis: "y",
+					at: 58,
+					from: 34,
+					to: 48
+				},
+				{
+					axis: "x",
+					at: 68,
+					from: 46,
+					to: 66
+				},
+				{
+					axis: "x",
+					at: 14,
+					from: 12,
+					to: 32
+				},
+				{
+					axis: "y",
+					at: 62,
+					from: 8,
+					to: 18
+				}
+			],
+			buildings: [{
+				type: "pavilion",
+				tx: 48,
+				ty: 41
+			}],
+			landmarks: [
+				[
+					"cairn",
+					31,
+					71
+				],
+				[
+					"cairn",
+					38,
+					71
+				],
+				[
+					"cairn",
+					50,
+					8
+				],
+				[
+					"lantern",
+					45,
+					44
+				],
+				[
+					"jangseung",
+					42,
+					8
+				]
+			],
+			props: {
+				rock: 42,
+				pine: 32,
+				stump: 6,
+				deadtree: 10,
+				oak: 10
+			},
+			density: [.075, .07],
+			edge: {
+				pine: 80,
+				oak: 20
+			},
+			decor: {
+				tuft: 40,
+				reed: 34,
+				bush: 18,
+				flower: 8
+			},
+			decorRate: .6
+		},
+		look: {
+			tint: 0xc4dcd8,
+			ambient: "mist",
+			sound: "gorge",
+			map: [
+				"#6f9a80",
+				"#b9b48c",
+				"#4a9db4",
+				"#3f6652"
+			],
+			veil: {
+				color: 0xbfd8d8,
+				alpha: .07
+			}
+		}
+	},
+	{
+		id: "blackwood",
+		name: "대형 맹수의 검은 숲",
+		level: [301, 400],
+		description: "한낮에도 빛이 들지 않는 험한 산. 포효 소리에 발이 굳는다.",
+		monsters: [
+			{
+				type: "wolf",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "panther",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "bear",
+				weight: 4,
+				depth: [.2, .85]
+			},
+			{
+				type: "tigerling",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "whiteTiger",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 26,
+			pack: 4,
+			respawnSec: 12,
+			near: 11
+		},
+		midBoss: {
+			type: "alphaWolf",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "늑대 떼의 울음이 사방에서 겹쳐 들립니다."
+		},
+		lord: {
+			type: "sangun",
+			midBossKills: 3,
+			omen: "검은 숲 깊은 곳에서 산군이 몸을 일으킵니다."
+		},
+		terrain: {
+			seed: 4159,
+			entrance: {
+				x: 30.5,
+				y: 75.5
+			},
+			exit: {
+				x: 50.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 32,
+					amp: 4,
+					period: 8,
+					half: 1.1,
+					from: 38,
+					to: 77
+				},
+				{
+					axis: "y",
+					at: 49,
+					amp: 4,
+					period: 9,
+					half: 1.1,
+					from: 3,
+					to: 44
+				},
+				{
+					axis: "x",
+					at: 41,
+					amp: 3,
+					period: 7,
+					half: 1.1,
+					from: 10,
+					to: 70
+				},
+				{
+					axis: "x",
+					at: 18,
+					amp: 3,
+					period: 8,
+					half: 1,
+					from: 14,
+					to: 66
+				},
+				{
+					axis: "x",
+					at: 62,
+					amp: 3,
+					period: 8,
+					half: 1,
+					from: 14,
+					to: 66
+				}
+			],
+			streams: [],
+			yards: [[
+				36,
+				12,
+				44,
+				18
+			]],
+			ridges: [{
+				axis: "y",
+				at: 60,
+				from: 48,
+				to: 58
+			}, {
+				axis: "x",
+				at: 30,
+				from: 12,
+				to: 28
+			}],
+			buildings: [{
+				type: "ruin",
+				tx: 40,
+				ty: 14
+			}],
+			landmarks: [
+				[
+					"jangseung",
+					27,
+					70
+				],
+				[
+					"jangseung",
+					34,
+					70
+				],
+				[
+					"cairn",
+					36,
+					20
+				],
+				[
+					"cairn",
+					45,
+					20
+				],
+				[
+					"cairn",
+					60,
+					38
+				],
+				[
+					"tomb",
+					16,
+					58
+				],
+				[
+					"tomb",
+					18,
+					60
+				],
+				[
+					"lantern",
+					42,
+					38
+				]
+			],
+			props: {
+				pine: 46,
+				deadtree: 22,
+				oak: 14,
+				rock: 10,
+				stump: 8
+			},
+			density: [.12, .1],
+			edge: {
+				pine: 78,
+				deadtree: 22
+			},
+			decor: {
+				tuft: 60,
+				bush: 36,
+				flower: 4
+			},
+			decorRate: .4
+		},
+		look: {
+			tint: 9278388,
+			ambient: "fireflies",
+			sound: "night",
+			map: [
+				"#4a5a4c",
+				"#8d7f66",
+				"#3d6a7c",
+				"#2c3a30"
+			]
+		}
+	},
+	{
+		id: "stronghold",
+		name: "산적과 도적의 산채",
+		level: [401, 500],
+		description: "목책과 감시탑을 두른 산속 소굴. 칼과 화살이 함께 날아든다.",
+		monsters: [
+			{
+				type: "bandit",
+				weight: 6,
+				depth: [0, .6]
+			},
+			{
+				type: "thief",
+				weight: 5,
+				depth: [0, .8]
+			},
+			{
+				type: "banditArcher",
+				weight: 4,
+				depth: [.15, 1]
+			},
+			{
+				type: "thiefAssassin",
+				weight: 4,
+				depth: [.4, 1]
+			},
+			{
+				type: "campGuard",
+				weight: 4,
+				depth: [.5, 1]
+			}
+		],
+		spawn: {
+			areas: 27,
+			pack: 4,
+			respawnSec: 12,
+			near: 11
+		},
+		midBoss: {
+			type: "banditChief",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "산채의 북이 울리고 두목이 칼을 빼 듭니다."
+		},
+		lord: {
+			type: "banditKing",
+			midBossKills: 3,
+			omen: "목책 너머에서 총두령의 호령이 터집니다."
+		},
+		terrain: {
+			seed: 5003,
+			entrance: {
+				x: 40.5,
+				y: 75.5
+			},
+			exit: {
+				x: 40.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 40,
+					amp: 2,
+					period: 11,
+					half: 1.7,
+					from: 3,
+					to: 77
+				},
+				{
+					axis: "x",
+					at: 40,
+					amp: 1.5,
+					period: 10,
+					half: 1.5,
+					from: 8,
+					to: 72
+				},
+				{
+					axis: "x",
+					at: 60,
+					amp: 2,
+					period: 9,
+					half: 1.1,
+					from: 12,
+					to: 68
+				},
+				{
+					axis: "x",
+					at: 19,
+					amp: 1.5,
+					period: 9,
+					half: 1.2,
+					from: 12,
+					to: 68
+				},
+				{
+					axis: "y",
+					at: 18,
+					amp: 1.5,
+					period: 9,
+					half: 1.1,
+					from: 18,
+					to: 62
+				},
+				{
+					axis: "y",
+					at: 62,
+					amp: 1.5,
+					period: 9,
+					half: 1.1,
+					from: 18,
+					to: 62
+				}
+			],
+			streams: [],
+			ridges: [
+				{
+					axis: "x",
+					at: 52,
+					from: 20,
+					to: 58,
+					kind: "palisade"
+				},
+				{
+					axis: "x",
+					at: 28,
+					from: 24,
+					to: 56,
+					kind: "palisade"
+				},
+				{
+					axis: "y",
+					at: 26,
+					from: 30,
+					to: 50,
+					kind: "palisade"
+				},
+				{
+					axis: "y",
+					at: 54,
+					from: 30,
+					to: 50,
+					kind: "palisade"
+				},
+				{
+					axis: "x",
+					at: 11,
+					from: 14,
+					to: 34,
+					kind: "palisade"
+				},
+				{
+					axis: "x",
+					at: 11,
+					from: 46,
+					to: 66,
+					kind: "palisade"
+				},
+				{
+					axis: "y",
+					at: 9,
+					from: 24,
+					to: 38
+				},
+				{
+					axis: "y",
+					at: 71,
+					from: 44,
+					to: 58
+				}
+			],
+			yards: [
+				[
+					30,
+					32,
+					50,
+					48
+				],
+				[
+					14,
+					14,
+					24,
+					23
+				],
+				[
+					56,
+					14,
+					66,
+					23
+				],
+				[
+					13,
+					55,
+					23,
+					64
+				],
+				[
+					57,
+					55,
+					67,
+					64
+				]
+			],
+			buildings: [
+				{
+					type: "watchtower",
+					tx: 29,
+					ty: 49
+				},
+				{
+					type: "watchtower",
+					tx: 51,
+					ty: 49
+				},
+				{
+					type: "watchtower",
+					tx: 29,
+					ty: 31
+				},
+				{
+					type: "watchtower",
+					tx: 51,
+					ty: 31
+				},
+				{
+					type: "hut",
+					tx: 34,
+					ty: 35
+				},
+				{
+					type: "hut",
+					tx: 46,
+					ty: 35
+				},
+				{
+					type: "tent",
+					tx: 34,
+					ty: 45
+				},
+				{
+					type: "tent",
+					tx: 47,
+					ty: 45
+				},
+				{
+					type: "tent",
+					tx: 16,
+					ty: 16
+				},
+				{
+					type: "hut",
+					tx: 60,
+					ty: 16
+				},
+				{
+					type: "ruin",
+					tx: 16,
+					ty: 57
+				},
+				{
+					type: "tent",
+					tx: 64,
+					ty: 57
+				},
+				{
+					type: "watchtower",
+					tx: 35,
+					ty: 66
+				},
+				{
+					type: "watchtower",
+					tx: 46,
+					ty: 14
+				}
+			],
+			landmarks: [
+				[
+					"brazier",
+					37,
+					50
+				],
+				[
+					"brazier",
+					44,
+					50
+				],
+				[
+					"brazier",
+					37,
+					31
+				],
+				[
+					"brazier",
+					44,
+					31
+				],
+				[
+					"brazier",
+					21,
+					20
+				],
+				[
+					"brazier",
+					59,
+					21
+				],
+				[
+					"brazier",
+					20,
+					60
+				],
+				[
+					"brazier",
+					60,
+					61
+				],
+				[
+					"crate",
+					37,
+					37
+				],
+				[
+					"crate",
+					43,
+					44
+				],
+				[
+					"crate",
+					31,
+					40
+				],
+				[
+					"crate",
+					22,
+					17
+				],
+				[
+					"crate",
+					64,
+					20
+				],
+				[
+					"crate",
+					58,
+					57
+				],
+				[
+					"crate",
+					21,
+					62
+				],
+				[
+					"well",
+					49,
+					40
+				]
+			],
+			props: {
+				pine: 34,
+				rock: 24,
+				stump: 20,
+				deadtree: 12,
+				crate: 4
+			},
+			density: [.05, .05],
+			edge: {
+				pine: 82,
+				deadtree: 18
+			},
+			decor: {
+				tuft: 64,
+				bush: 28,
+				flower: 8
+			},
+			decorRate: .42
+		},
+		look: {
+			tint: 0xe8d2b8,
+			ambient: "ash",
+			sound: "camp",
+			map: [
+				"#857a52",
+				"#c9a878",
+				"#5c8f9c",
+				"#4f5a36"
+			]
+		}
+	},
+	{
+		id: "coast",
+		name: "왜구와 해안의 침략자",
+		level: [501, 600],
+		description: "불탄 어촌과 폐항구. 바다를 건너온 왜구가 마을을 짓밟고 침략 거점을 세웠다.",
+		monsters: [
+			{
+				type: "wakoSoldier",
+				weight: 6,
+				depth: [0, .7]
+			},
+			{
+				type: "wakoArcher",
+				weight: 5,
+				depth: [0, .85]
+			},
+			{
+				type: "ninja",
+				weight: 4,
+				depth: [.2, 1]
+			},
+			{
+				type: "armedAssassin",
+				weight: 4,
+				depth: [.35, 1]
+			},
+			{
+				type: "wakoMonk",
+				weight: 3,
+				depth: [.45, 1]
+			},
+			{
+				type: "samurai",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 26,
+			pack: 4,
+			respawnSec: 12,
+			near: 11
+		},
+		midBoss: {
+			type: "wakoCaptain",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "왜선에서 내린 대장이 마을로 다가옵니다."
+		},
+		lord: {
+			type: "wakoWarlord",
+			midBossKills: 3,
+			omen: "침략군의 적장이 직접 칼을 들었습니다. 물리치십시오."
+		},
+		terrain: {
+			seed: 6121,
+			entrance: {
+				x: 30.5,
+				y: 75.5
+			},
+			exit: {
+				x: 34.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 32,
+					amp: 4,
+					period: 11,
+					half: 1.4,
+					from: 3,
+					to: 77
+				},
+				{
+					axis: "x",
+					at: 60,
+					amp: 2,
+					period: 9,
+					half: 1.2,
+					from: 8,
+					to: 60
+				},
+				{
+					axis: "x",
+					at: 40,
+					amp: 2,
+					period: 9,
+					half: 1.3,
+					from: 8,
+					to: 61
+				},
+				{
+					axis: "x",
+					at: 20,
+					amp: 2,
+					period: 9,
+					half: 1.2,
+					from: 8,
+					to: 58
+				},
+				{
+					axis: "y",
+					at: 54,
+					amp: 2,
+					period: 8,
+					half: 1.8,
+					from: 10,
+					to: 70
+				}
+			],
+			streams: [{
+				axis: "y",
+				at: 76,
+				amp: 3,
+				period: 9,
+				half: 14,
+				from: 0,
+				to: 80,
+				crossings: []
+			}],
+			ridges: [
+				{
+					axis: "x",
+					at: 30,
+					from: 40,
+					to: 52,
+					kind: "palisade"
+				},
+				{
+					axis: "x",
+					at: 50,
+					from: 40,
+					to: 52,
+					kind: "palisade"
+				},
+				{
+					axis: "y",
+					at: 12,
+					from: 28,
+					to: 36
+				},
+				{
+					axis: "x",
+					at: 68,
+					from: 8,
+					to: 22
+				}
+			],
+			yards: [
+				[
+					40,
+					33,
+					50,
+					47
+				],
+				[
+					14,
+					44,
+					26,
+					54
+				],
+				[
+					14,
+					10,
+					26,
+					18
+				],
+				[
+					40,
+					62,
+					50,
+					69
+				]
+			],
+			buildings: [
+				{
+					type: "hut",
+					tx: 17,
+					ty: 47
+				},
+				{
+					type: "hut",
+					tx: 23,
+					ty: 52
+				},
+				{
+					type: "ruin",
+					tx: 17,
+					ty: 13
+				},
+				{
+					type: "hut",
+					tx: 24,
+					ty: 15
+				},
+				{
+					type: "tent",
+					tx: 43,
+					ty: 35
+				},
+				{
+					type: "tent",
+					tx: 48,
+					ty: 45
+				},
+				{
+					type: "watchtower",
+					tx: 41,
+					ty: 45
+				},
+				{
+					type: "watchtower",
+					tx: 49,
+					ty: 34
+				},
+				{
+					type: "hut",
+					tx: 43,
+					ty: 65
+				},
+				{
+					type: "ruin",
+					tx: 48,
+					ty: 15
+				},
+				{
+					type: "ruin",
+					tx: 16,
+					ty: 28
+				},
+				{
+					type: "tent",
+					tx: 20,
+					ty: 63
+				}
+			],
+			landmarks: [
+				[
+					"invaderFlag",
+					46,
+					32
+				],
+				[
+					"invaderFlag",
+					46,
+					48
+				],
+				[
+					"invaderFlag",
+					51,
+					41
+				],
+				[
+					"invaderFlag",
+					28,
+					66
+				],
+				[
+					"invaderFlag",
+					38,
+					12
+				],
+				[
+					"invaderFlag",
+					56,
+					24
+				],
+				[
+					"boat",
+					67,
+					20
+				],
+				[
+					"boat",
+					68,
+					38
+				],
+				[
+					"boat",
+					66,
+					56
+				],
+				[
+					"boat",
+					70,
+					66
+				],
+				[
+					"boat",
+					58,
+					62
+				],
+				[
+					"boat",
+					59,
+					30
+				],
+				[
+					"brazier",
+					45,
+					38
+				],
+				[
+					"brazier",
+					42,
+					41
+				],
+				[
+					"brazier",
+					57,
+					40
+				],
+				[
+					"crate",
+					47,
+					38
+				],
+				[
+					"crate",
+					44,
+					47
+				],
+				[
+					"crate",
+					57,
+					47
+				],
+				[
+					"crate",
+					56,
+					17
+				],
+				[
+					"crate",
+					20,
+					50
+				],
+				[
+					"well",
+					20,
+					45
+				],
+				[
+					"jangseung",
+					27,
+					70
+				]
+			],
+			props: {
+				pine: 40,
+				rock: 34,
+				stump: 10,
+				crate: 6,
+				deadtree: 12
+			},
+			density: [.035, .045],
+			edge: { pine: 100 },
+			decor: {
+				tuft: 52,
+				reed: 34,
+				bush: 14
+			},
+			decorRate: .4
+		},
+		look: {
+			tint: 0xe4e6ea,
+			ambient: "ash",
+			sound: "sea",
+			map: [
+				"#b0a678",
+				"#dcc79a",
+				"#3f87ac",
+				"#55704a"
+			]
+		}
+	},
+	{
+		id: "graves",
+		name: "원혼의 묘역",
+		level: [601, 700],
+		description: "돌보는 이 없는 무덤이 끝없이 이어진 묘역. 이름 잃은 원혼이 밤마다 운다.",
+		monsters: [
+			{
+				type: "wraith",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "eggGhost",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "maidenGhost",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "nightThief",
+				weight: 4,
+				depth: [.4, 1]
+			},
+			{
+				type: "tombGuard",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 25,
+			pack: 4,
+			respawnSec: 12,
+			near: 10
+		},
+		midBoss: {
+			type: "wraithElder",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "무덤마다 울음소리가 새어 나옵니다."
+		},
+		lord: {
+			type: "ruinGuardian",
+			midBossKills: 3,
+			omen: "묘역 전체가 울리며 잠든 수호령이 눈을 뜹니다."
+		},
+		terrain: {
+			seed: 7207,
+			entrance: {
+				x: 40.5,
+				y: 75.5
+			},
+			exit: {
+				x: 44.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 42,
+					amp: 3,
+					period: 12,
+					half: 1.4,
+					from: 3,
+					to: 77
+				},
+				{
+					axis: "x",
+					at: 58,
+					amp: 3,
+					period: 10,
+					half: 1.1,
+					from: 10,
+					to: 70
+				},
+				{
+					axis: "x",
+					at: 38,
+					amp: 3,
+					period: 10,
+					half: 1.1,
+					from: 10,
+					to: 70
+				},
+				{
+					axis: "x",
+					at: 18,
+					amp: 2,
+					period: 9,
+					half: 1.1,
+					from: 12,
+					to: 68
+				}
+			],
+			streams: [],
+			ridges: [{
+				axis: "x",
+				at: 47,
+				from: 10,
+				to: 24
+			}, {
+				axis: "x",
+				at: 28,
+				from: 54,
+				to: 70
+			}],
+			yards: [[
+				52,
+				44,
+				62,
+				52
+			], [
+				16,
+				24,
+				26,
+				32
+			]],
+			buildings: [
+				{
+					type: "pavilion",
+					tx: 57,
+					ty: 46
+				},
+				{
+					type: "ruin",
+					tx: 20,
+					ty: 26
+				},
+				{
+					type: "ruin",
+					tx: 60,
+					ty: 13
+				}
+			],
+			landmarks: [
+				...[
+					[14, 64],
+					[18, 64],
+					[22, 64],
+					[14, 68],
+					[18, 68],
+					[22, 68],
+					[56, 62],
+					[60, 62],
+					[64, 62],
+					[56, 66],
+					[60, 66],
+					[64, 66],
+					[54, 34],
+					[58, 34],
+					[62, 34],
+					[14, 42],
+					[18, 42],
+					[22, 42],
+					[26, 10],
+					[30, 10],
+					[26, 14],
+					[30, 14],
+					[14, 12],
+					[18, 12],
+					[66, 20],
+					[66, 24]
+				].map(([e, t]) => [
+					"tomb",
+					e,
+					t
+				]),
+				...[
+					[16, 66],
+					[20, 66],
+					[58, 64],
+					[62, 64],
+					[56, 36],
+					[60, 36],
+					[16, 44],
+					[20, 44],
+					[28, 12],
+					[16, 14]
+				].map(([e, t]) => [
+					"stele",
+					e,
+					t
+				]),
+				[
+					"lantern",
+					38,
+					66
+				],
+				[
+					"lantern",
+					45,
+					62
+				],
+				[
+					"lantern",
+					39,
+					44
+				],
+				[
+					"lantern",
+					47,
+					34
+				],
+				[
+					"lantern",
+					54,
+					50
+				],
+				[
+					"lantern",
+					38,
+					22
+				],
+				[
+					"lantern",
+					47,
+					12
+				],
+				[
+					"jangseung",
+					37,
+					71
+				],
+				[
+					"jangseung",
+					44,
+					71
+				]
+			],
+			props: {
+				deadtree: 34,
+				pine: 14,
+				rock: 16,
+				stump: 12,
+				tomb: 14,
+				stele: 10
+			},
+			density: [.045, .045],
+			edge: {
+				deadtree: 45,
+				pine: 55
+			},
+			decor: {
+				tuft: 70,
+				bush: 16,
+				reed: 14
+			},
+			decorRate: .46
+		},
+		look: {
+			tint: 0xa9adc8,
+			ambient: "souls",
+			sound: "grave",
+			map: [
+				"#5f6652",
+				"#9b8f78",
+				"#3d6a7c",
+				"#3d4438"
+			],
+			veil: {
+				color: 1844304,
+				alpha: .16
+			}
+		}
+	},
+	{
+		id: "wraithvale",
+		name: "망령의 계곡",
+		level: [701, 800],
+		description: "독기 서린 물이 흐르는 깊은 골짜기. 범에게 먹힌 창귀와 망령이 길을 잃게 만든다.",
+		monsters: [
+			{
+				type: "shade",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "centipede",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "tigerSlave",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "mountainGhost",
+				weight: 4,
+				depth: [.4, 1]
+			},
+			{
+				type: "geuseundae",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 25,
+			pack: 4,
+			respawnSec: 12,
+			near: 10
+		},
+		midBoss: {
+			type: "miasmaGhost",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "계곡 아래에서 푸른 독기가 피어오릅니다."
+		},
+		lord: {
+			type: "imugi",
+			midBossKills: 3,
+			omen: "물이 뒤집히며 승천하지 못한 이무기가 솟아오릅니다."
+		},
+		terrain: {
+			seed: 8311,
+			entrance: {
+				x: 46.5,
+				y: 75.5
+			},
+			exit: {
+				x: 34.5,
+				y: 4.5
+			},
+			lanes: [{
+				axis: "y",
+				at: 42,
+				amp: 8,
+				period: 12,
+				phase: 4,
+				half: 1.2,
+				from: 3,
+				to: 77
+			}, {
+				axis: "x",
+				at: 40,
+				amp: 2,
+				period: 9,
+				half: 1,
+				from: 12,
+				to: 68
+			}],
+			streams: [{
+				at: 58,
+				amp: 4,
+				period: 11,
+				half: 2.6,
+				from: 0,
+				to: 80,
+				crossings: [
+					{
+						from: 37,
+						to: 39,
+						kind: "bridge"
+					},
+					{
+						from: 14,
+						to: 15,
+						kind: "ford"
+					},
+					{
+						from: 60,
+						to: 61,
+						kind: "ford"
+					}
+				]
+			}, {
+				at: 24,
+				amp: 4,
+				period: 9,
+				phase: 3,
+				half: 2.4,
+				from: 0,
+				to: 80,
+				crossings: [
+					{
+						from: 43,
+						to: 45,
+						kind: "bridge"
+					},
+					{
+						from: 20,
+						to: 21,
+						kind: "ford"
+					},
+					{
+						from: 64,
+						to: 65,
+						kind: "ford"
+					}
+				]
+			}],
+			yards: [],
+			ridges: [
+				{
+					axis: "y",
+					at: 26,
+					from: 32,
+					to: 48
+				},
+				{
+					axis: "y",
+					at: 58,
+					from: 32,
+					to: 46
+				},
+				{
+					axis: "x",
+					at: 70,
+					from: 10,
+					to: 30
+				},
+				{
+					axis: "x",
+					at: 12,
+					from: 48,
+					to: 68
+				},
+				{
+					axis: "y",
+					at: 14,
+					from: 8,
+					to: 18
+				}
+			],
+			buildings: [{
+				type: "ruin",
+				tx: 63,
+				ty: 38
+			}, {
+				type: "ruin",
+				tx: 17,
+				ty: 36
+			}],
+			landmarks: [
+				[
+					"bones",
+					36,
+					46
+				],
+				[
+					"bones",
+					52,
+					34
+				],
+				[
+					"bones",
+					20,
+					64
+				],
+				[
+					"bones",
+					64,
+					50
+				],
+				[
+					"spiritTree",
+					32,
+					40
+				],
+				[
+					"spiritTree",
+					50,
+					46
+				],
+				[
+					"spiritTree",
+					60,
+					68
+				],
+				[
+					"spiritTree",
+					26,
+					14
+				],
+				[
+					"stele",
+					38,
+					71
+				],
+				[
+					"stele",
+					40,
+					9
+				]
+			],
+			props: {
+				rock: 36,
+				deadtree: 34,
+				bones: 8,
+				stump: 10,
+				pine: 8,
+				spiritTree: 3
+			},
+			density: [.07, .065],
+			edge: {
+				deadtree: 60,
+				pine: 40
+			},
+			decor: {
+				tuft: 46,
+				reed: 38,
+				bush: 16
+			},
+			decorRate: .5
+		},
+		look: {
+			tint: 0x9cc0ae,
+			ambient: "mist",
+			sound: "gorge",
+			map: [
+				"#4c6a56",
+				"#8f9474",
+				"#3f8f6a",
+				"#2f4a3a"
+			],
+			veil: {
+				color: 1720376,
+				alpha: .18
+			}
+		}
+	},
+	{
+		id: "ghostwood",
+		name: "귀곡의 숲",
+		level: [801, 900],
+		description: "붉은 부적이 나부끼는 귀신 숲. 도깨비가 장난을 걸고 구미호가 사람을 홀린다.",
+		monsters: [
+			{
+				type: "dokkaebi",
+				weight: 6,
+				depth: [0, .45]
+			},
+			{
+				type: "darkling",
+				weight: 5,
+				depth: [0, .65]
+			},
+			{
+				type: "gumiho",
+				weight: 5,
+				depth: [.2, .85]
+			},
+			{
+				type: "demon",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "dueoksini",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 25,
+			pack: 4,
+			respawnSec: 12,
+			near: 10
+		},
+		midBoss: {
+			type: "elderFox",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "어디선가 여인의 웃음소리가 들립니다."
+		},
+		lord: {
+			type: "dokkaebiKing",
+			midBossKills: 3,
+			omen: "도깨비불이 줄지어 늘어서고 대왕이 행차합니다."
+		},
+		terrain: {
+			seed: 9413,
+			entrance: {
+				x: 36.5,
+				y: 75.5
+			},
+			exit: {
+				x: 48.5,
+				y: 4.5
+			},
+			lanes: [
+				{
+					axis: "y",
+					at: 36,
+					amp: 5,
+					period: 9,
+					half: 1.1,
+					from: 34,
+					to: 77
+				},
+				{
+					axis: "y",
+					at: 46,
+					amp: 5,
+					period: 9,
+					phase: 5,
+					half: 1.1,
+					from: 3,
+					to: 40
+				},
+				{
+					axis: "x",
+					at: 37,
+					amp: 3,
+					period: 8,
+					half: 1.1,
+					from: 10,
+					to: 70
+				},
+				{
+					axis: "x",
+					at: 57,
+					amp: 4,
+					period: 9,
+					half: 1,
+					from: 12,
+					to: 68
+				},
+				{
+					axis: "x",
+					at: 17,
+					amp: 3,
+					period: 8,
+					half: 1,
+					from: 12,
+					to: 68
+				}
+			],
+			streams: [],
+			ridges: [{
+				axis: "y",
+				at: 58,
+				from: 44,
+				to: 54
+			}, {
+				axis: "x",
+				at: 26,
+				from: 14,
+				to: 30
+			}],
+			yards: [[
+				52,
+				20,
+				62,
+				28
+			], [
+				16,
+				44,
+				26,
+				52
+			]],
+			buildings: [{
+				type: "pavilion",
+				tx: 57,
+				ty: 22
+			}, {
+				type: "ruin",
+				tx: 20,
+				ty: 46
+			}],
+			landmarks: [
+				...[
+					[33, 70],
+					[40, 70],
+					[44, 44],
+					[30, 40],
+					[54, 30],
+					[18, 54],
+					[62, 62],
+					[26, 20],
+					[40, 14],
+					[54, 10],
+					[66, 42],
+					[14, 34]
+				].map(([e, t]) => [
+					"spiritTree",
+					e,
+					t
+				]),
+				[
+					"jangseung",
+					32,
+					66
+				],
+				[
+					"jangseung",
+					39,
+					66
+				],
+				[
+					"lantern",
+					52,
+					26
+				],
+				[
+					"lantern",
+					62,
+					26
+				],
+				[
+					"lantern",
+					24,
+					50
+				],
+				[
+					"cairn",
+					48,
+					36
+				],
+				[
+					"cairn",
+					34,
+					52
+				],
+				[
+					"bones",
+					60,
+					50
+				],
+				[
+					"bones",
+					24,
+					60
+				]
+			],
+			props: {
+				deadtree: 30,
+				pine: 34,
+				maple: 14,
+				spiritTree: 7,
+				rock: 8,
+				stump: 7
+			},
+			density: [.105, .09],
+			edge: {
+				pine: 55,
+				deadtree: 45
+			},
+			decor: {
+				tuft: 52,
+				bush: 40,
+				flower: 8
+			},
+			decorRate: .42
+		},
+		look: {
+			tint: 0xb48aa8,
+			ambient: "souls",
+			sound: "whisper",
+			map: [
+				"#54465a",
+				"#8f7768",
+				"#3d6a7c",
+				"#3a2c40"
+			],
+			veil: {
+				color: 3674172,
+				alpha: .18
+			},
+			redMoon: !0
+		}
+	},
+	{
+		id: "hellgate",
+		name: "지옥문과 사령의 전당",
+		level: [901, 1e3],
+		description: "무너진 사찰 너머로 지옥문이 열렸다. 저승의 군세가 붉은 달 아래 모여든다.",
+		monsters: [
+			{
+				type: "specter",
+				weight: 6,
+				depth: [0, .55]
+			},
+			{
+				type: "fiend",
+				weight: 5,
+				depth: [0, .75]
+			},
+			{
+				type: "reaper",
+				weight: 4,
+				depth: [.2, 1]
+			},
+			{
+				type: "rakshasa",
+				weight: 5,
+				depth: [.4, 1]
+			},
+			{
+				type: "guardian",
+				weight: 4,
+				depth: [.55, 1]
+			}
+		],
+		spawn: {
+			areas: 25,
+			pack: 4,
+			respawnSec: 12,
+			near: 10
+		},
+		midBoss: {
+			type: "rakshasaKing",
+			chance: .04,
+			minKills: 30,
+			cooldownSec: 180,
+			omen: "무너진 전각에서 붉은 불길이 솟구칩니다."
+		},
+		lord: {
+			type: "wraithLord",
+			midBossKills: 3,
+			omen: "지옥문이 열리고 모든 원한이 한곳으로 모여듭니다."
+		},
+		terrain: {
+			seed: 10007,
+			entrance: {
+				x: 40.5,
+				y: 75.5
+			},
+			exit: {
+				x: 40.5,
+				y: 4.5
+			},
+			lanes: [{
+				axis: "y",
+				at: 40,
+				amp: 0,
+				period: 1,
+				half: 2.1,
+				from: 3,
+				to: 77
+			}, {
+				axis: "x",
+				at: 40,
+				amp: 0,
+				period: 1,
+				half: 1.6,
+				from: 10,
+				to: 70
+			}],
+			streams: [],
+			ridges: [{
+				axis: "y",
+				at: 8,
+				from: 20,
+				to: 34
+			}, {
+				axis: "y",
+				at: 71,
+				from: 46,
+				to: 58
+			}],
+			yards: [
+				[
+					30,
+					50,
+					50,
+					62
+				],
+				[
+					28,
+					28,
+					52,
+					46
+				],
+				[
+					28,
+					9,
+					52,
+					21
+				],
+				[
+					12,
+					34,
+					24,
+					48
+				],
+				[
+					56,
+					34,
+					68,
+					48
+				],
+				[
+					14,
+					12,
+					24,
+					22
+				],
+				[
+					56,
+					14,
+					66,
+					24
+				],
+				[
+					14,
+					56,
+					24,
+					66
+				],
+				[
+					56,
+					56,
+					66,
+					66
+				]
+			],
+			buildings: [
+				{
+					type: "pavilion",
+					tx: 32,
+					ty: 31
+				},
+				{
+					type: "pavilion",
+					tx: 48,
+					ty: 31
+				},
+				{
+					type: "ruin",
+					tx: 15,
+					ty: 41
+				},
+				{
+					type: "ruin",
+					tx: 65,
+					ty: 41
+				},
+				{
+					type: "hellGate",
+					tx: 33,
+					ty: 13
+				},
+				{
+					type: "hellGate",
+					tx: 47,
+					ty: 13
+				},
+				{
+					type: "ruin",
+					tx: 19,
+					ty: 17
+				},
+				{
+					type: "pavilion",
+					tx: 61,
+					ty: 19
+				},
+				{
+					type: "ruin",
+					tx: 19,
+					ty: 61
+				},
+				{
+					type: "ruin",
+					tx: 61,
+					ty: 61
+				}
+			],
+			landmarks: [
+				[
+					"pagoda",
+					34,
+					40
+				],
+				[
+					"pagoda",
+					46,
+					40
+				],
+				[
+					"pagoda",
+					35,
+					56
+				],
+				[
+					"pagoda",
+					45,
+					56
+				],
+				[
+					"pagoda",
+					21,
+					45
+				],
+				[
+					"pagoda",
+					59,
+					45
+				],
+				...[
+					[36, 66],
+					[44, 66],
+					[36, 60],
+					[44, 60],
+					[36, 48],
+					[44, 48],
+					[36, 24],
+					[44, 24],
+					[30, 44],
+					[50, 44],
+					[37, 10],
+					[43, 10]
+				].map(([e, t]) => [
+					"brazier",
+					e,
+					t
+				]),
+				...[
+					[31, 51],
+					[49, 51],
+					[31, 61],
+					[49, 61],
+					[29, 36],
+					[51, 36],
+					[29, 20],
+					[51, 20],
+					[13, 47],
+					[67, 35],
+					[57, 47],
+					[23, 35],
+					[15, 21],
+					[65, 57],
+					[23, 57],
+					[57, 23]
+				].map(([e, t]) => [
+					"pillar",
+					e,
+					t
+				]),
+				[
+					"bones",
+					33,
+					53
+				],
+				[
+					"bones",
+					47,
+					58
+				],
+				[
+					"bones",
+					31,
+					38
+				],
+				[
+					"bones",
+					49,
+					42
+				],
+				[
+					"bones",
+					20,
+					38
+				],
+				[
+					"bones",
+					57,
+					60
+				]
+			],
+			props: {
+				deadtree: 30,
+				rock: 26,
+				pillar: 16,
+				bones: 12,
+				stump: 8,
+				stele: 8
+			},
+			density: [.05, .05],
+			edge: {
+				deadtree: 75,
+				pine: 25
+			},
+			decor: {
+				tuft: 78,
+				bush: 22
+			},
+			decorRate: .26
+		},
+		look: {
+			tint: 0xd8948a,
+			ambient: "embers",
+			sound: "hell",
+			map: [
+				"#5c4040",
+				"#a08478",
+				"#7a2a20",
+				"#3f2828"
+			],
+			veil: {
+				color: 4852752,
+				alpha: .2
+			},
+			redMoon: !0
+		}
+	}
+], i = new Map(S.map((e) => [e.id, e])), a = (e) => i.has(e), o = (e) => i.get(e), s = (e) => S.filter((t) => e >= t.level[0]), 
+// src/data/levels.ts
+c = 1e3, l = (e) => (e - 1) * 10 + 1, u = (e) => 1 + (e - 1) / 10, d = (e) => 4 + 1.1 * e ** 1.25, f = {
+	few: 9,
+	many: 1650,
+	curve: 1.6
+};
+function p(e) {
+	return e >= 1e3 ? 0 : Math.round(d(e) * (f.few + f.many * (e / 1e3) ** f.curve));
+}
+// src/data/player.ts
+var m = {
+	radius: .3,
+	speed: 4.2,
+	shootingSpeedRate: .55,
+	attackRange: 6.5,
+	attackCooldown: .55,
+	attackAnimTime: .3,
+	arrowSpeed: 15,
+	arrowRadius: .12,
+	critChance: .15,
+	critRate: 1.6,
+	comboRate: .6,
+	invulnerableTime: .35,
+	outOfCombatDelay: 5,
+	hpRegenRate: .004,
+	hpRegenRateOutOfCombat: .05,
+	mpRegenPerSec: 2.2
+};
+function h(e) {
+	let t = u(e) - 1;
+	return {
+		maxHp: 100 + 18 * t,
+		maxMp: 40 + 5 * t,
+		attack: 14 + 3 * t,
+		defense: 2 + t,
+		attackSpeed: 0,
+		accuracy: 1,
+		critChance: m.critChance,
+		moveSpeed: 0,
+		mpRegen: m.mpRegenPerSec,
+		evasion: 0,
+		penetration: 0,
+		critDamage: m.critRate,
+		skillDamage: 0,
+		comboChance: 0,
+		healing: 0,
+		resist: 0
+	};
+}
+var g = {
+	archer: {
+		id: "archer",
+		name: "궁수",
+		playable: !0,
+		title: "먼 거리의 명사수",
+		description: "멀리서 화살을 쏘아 다가오기 전에 쓰러뜨린다. 몸이 약하므로 거리를 지켜야 한다.",
+		stats: h,
+		gear: {
+			weapon: "bow",
+			quiver: "quiver"
+		},
+		slotLabel: {
+			weapon: "활",
+			quiver: "화살통"
+		},
+		attack: {
+			kind: "shot",
+			range: m.attackRange,
+			cooldown: m.attackCooldown,
+			speed: m.arrowSpeed,
+			radius: m.arrowRadius
+		},
+		attackTime: m.attackAnimTime,
+		attackMoveRate: m.shootingSpeedRate,
+		basicSkill: {
+			name: "관통",
+			mpCost: 12,
+			cooldown: 4,
+			damageRate: 2.2,
+			range: 9,
+			icon: "uiSkill",
+			effect: {
+				kind: "shot",
+				speed: 19,
+				radius: .3
+			}
+		},
+		starter: { items: [
+			["book_heavyShot", 1],
+			["hpPotion", 3],
+			["mpPotion", 2]
+		] },
+		look: {
+			sheet: "archer",
+			upper: "archerUpper",
+			legs: "archerLegs",
+			gear: "hornBow",
+			portrait: "uiPortrait",
+			attackIcon: "uiAttack",
+			weaponIcon: "itWeapon",
+			offhandIcon: "itQuiver",
+			figure: "uiFigureArcher",
+			color: "#7fb0ff"
+		}
+	},
+	swordsman: {
+		id: "swordsman",
+		name: "검객",
+		playable: !0,
+		title: "한 걸음 안의 칼",
+		description: "적의 코앞에서 칼을 휘두른다. 닿는 거리가 짧은 대신 한 번의 피해가 크고 잘 버틴다.",
+		stats: (e) => {
+			let t = u(e) - 1;
+			return {
+				...h(e),
+				maxHp: 135 + 25 * t,
+				maxMp: 34 + 4 * t,
+				attack: 17 + 3.5 * t,
+				defense: 5 + 1.6 * t,
+				evasion: .03
+			};
+		},
+		gear: {
+			weapon: "sword",
+			quiver: "scabbard"
+		},
+		slotLabel: {
+			weapon: "검",
+			quiver: "칼집"
+		},
+		attack: {
+			kind: "slash",
+			cooldown: .6,
+			reach: 1.7,
+			arc: 2.1,
+			windup: .13,
+			splash: {
+				targets: 2,
+				rate: .45
+			},
+			combo: [
+				1,
+				1,
+				1.55
+			],
+			comboReset: 1.4
+		},
+		attackTime: .36,
+		attackMoveRate: .5,
+		basicSkill: {
+			name: "돌진베기",
+			mpCost: 10,
+			cooldown: 4,
+			damageRate: 2,
+			range: 5,
+			icon: "uiLunge",
+			effect: {
+				kind: "lunge",
+				reach: 1.9,
+				arc: 2.2,
+				targets: 3,
+				evade: .25
+			}
+		},
+		starter: {
+			items: [
+				["longsword1", 1],
+				["book_flash", 1],
+				["hpPotion", 5],
+				["mpPotion", 2]
+			],
+			wear: "longsword1"
+		},
+		look: {
+			sheet: "swordsman",
+			upper: "swordsmanUpper",
+			legs: "swordsmanLegs",
+			gear: "ironSword",
+			portrait: "uiPortraitSword",
+			attackIcon: "uiAttackSword",
+			weaponIcon: "itSword",
+			offhandIcon: "itScabbard",
+			figure: "uiFigureSword",
+			color: "#ff9c86"
+		}
+	},
+	taoist: {
+		id: "taoist",
+		name: "도사",
+		playable: !1,
+		title: "부적과 술법",
+		description: "부적으로 귀신을 다스린다. 준비 중인 직업이다."
+	},
+	monk: {
+		id: "monk",
+		name: "승려",
+		playable: !1,
+		title: "염불과 치유",
+		description: "불력으로 몸을 지키고 상처를 낫게 한다. 준비 중인 직업이다."
+	},
+	fighter: {
+		id: "fighter",
+		name: "격투가",
+		playable: !1,
+		title: "맨주먹의 달인",
+		description: "주먹과 발로 쉴 새 없이 몰아친다. 준비 중인 직업이다."
+	}
+};
+Object.keys(g);
+function _(e) {
+	let t = g[e];
+	if (!t.playable) throw Error(`아직 플레이할 수 없는 직업: ${t.name}`);
+	return t;
+}
+var v = (e) => 3 * (e - 1), y = [
+	"str",
+	"agi",
+	"qi",
+	"wis",
+	"kill",
+	"vit"
+], ee = () => ({
+	str: 0,
+	agi: 0,
+	qi: 0,
+	wis: 0,
+	kill: 0,
+	vit: 0
+}), te = (e) => y.reduce((t, n) => t + e[n], 0), ne = {
+	swordsman: "str",
+	archer: "agi",
+	taoist: "qi",
+	monk: "wis",
+	fighter: "kill"
+}, re = 1.3, ie = [
+	{
+		upTo: 200,
+		percent: 100
+	},
+	{
+		upTo: 500,
+		percent: 80
+	},
+	{
+		upTo: 900,
+		percent: 60
+	},
+	{
+		upTo: 1400,
+		percent: 40
+	},
+	{
+		upTo: 1e400,
+		percent: 20
+	}
+];
+function ae(e, t = !1) {
+	let n = 0, r = 0;
+	for (let { upTo: t, percent: i } of ie) n += Math.max(0, Math.min(e, t) - r) * i, r = t;
+	return n / 100 * (t ? re : 1);
+}
+var oe = {
+	attack: .001,
+	penetration: 2e-4,
+	attackSpeed: 5e-4,
+	accuracy: 1e-4,
+	evasion: 12e-5,
+	skillDamage: .0011,
+	maxMp: .0015,
+	mpRegen: .0015,
+	defense: .0012,
+	healing: .001,
+	resist: 6e-4,
+	critChance: 3e-4,
+	critDamage: 8e-4,
+	comboChance: 2e-4,
+	maxHp: .0014,
+	specialtyAttack: 5e-4
+};
+function se(e, t) {
+	let n = ne[e], r = (e) => ae(t[e], e === n), [i, a, o, s, c, l] = y.map(r), u = oe;
+	return {
+		rate: {
+			attack: i * u.attack + r(n) * u.specialtyAttack,
+			defense: s * u.defense,
+			maxHp: l * u.maxHp,
+			maxMp: o * u.maxMp,
+			mpRegen: o * u.mpRegen
+		},
+		add: {
+			penetration: i * u.penetration,
+			attackSpeed: a * u.attackSpeed,
+			accuracy: a * u.accuracy,
+			evasion: a * u.evasion,
+			skillDamage: o * u.skillDamage,
+			healing: s * u.healing,
+			resist: s * u.resist,
+			critChance: c * u.critChance,
+			critDamage: c * u.critDamage,
+			comboChance: c * u.comboChance
+		}
+	};
+}
+var ce = {
+	swordsman: {
+		str: 40,
+		agi: 0,
+		qi: 10,
+		wis: 10,
+		kill: 15,
+		vit: 25
+	},
+	archer: {
+		str: 20,
+		agi: 40,
+		qi: 0,
+		wis: 5,
+		kill: 15,
+		vit: 20
+	},
+	taoist: {
+		str: 0,
+		agi: 0,
+		qi: 45,
+		wis: 15,
+		kill: 15,
+		vit: 25
+	},
+	monk: {
+		str: 15,
+		agi: 0,
+		qi: 20,
+		wis: 40,
+		kill: 0,
+		vit: 25
+	},
+	fighter: {
+		str: 20,
+		agi: 15,
+		qi: 0,
+		wis: 0,
+		kill: 40,
+		vit: 25
+	}
+};
+function le(e, t, n = ee()) {
+	let r = ce[e], i = ee();
+	for (let e = 0; e < t; e++) {
+		let e = null;
+		for (let t of y) r[t] > 0 && (e === null || (n[t] + i[t] + 1) / r[t] < (n[e] + i[e] + 1) / r[e]) && (e = t);
+		i[e]++;
+	}
+	return i;
+}
+var ue = (e) => Object.fromEntries(y.map((t) => [t, e[t]])), de = [
+	"attack",
+	"defense",
+	"maxHp",
+	"maxMp",
+	"attackSpeed",
+	"accuracy",
+	"critChance",
+	"moveSpeed",
+	"mpRegen",
+	"evasion",
+	"penetration",
+	"critDamage",
+	"skillDamage",
+	"comboChance",
+	"healing",
+	"resist"
+], et = .4, tt = .8, nt = {
+	critChance: .75,
+	comboChance: .3,
+	resist: .7
+}, 
+// src/data/skills.ts
+rt = ([e, t], n) => e + (t - e) * n / 100, e = {
+	hit: 0,
+	extra: 0,
+	extraMax: 0
+}, t = {
+	category: "archer",
+	mode: "passive",
+	skillType: "buff",
+	mpCost: 0,
+	cooldown: 0,
+	baseDamage: 0,
+	masterDamage: 0,
+	range: 0,
+	training: {
+		use: 0,
+		...e
+	}
+}, b = {
+	heavyShot: {
+		skillId: "heavyShot",
+		mode: "active",
+		grade: "common",
+		skillName: "이격필살",
+		category: "archer",
+		skillType: "attack",
+		description: "숨을 멈추고 온 힘을 실어 한 발을 쏜다. 익힐수록 강해지고 더 많은 적을 꿰뚫는다.",
+		mpCost: 14,
+		cooldown: 6,
+		baseDamage: 3.2,
+		masterDamage: 4.6,
+		range: 7.5,
+		effect: {
+			kind: "shot",
+			arrows: [1, 1],
+			interval: 0,
+			targets: [1, 4],
+			arrowSpeed: 21,
+			arrowRadius: .2
+		},
+		training: {
+			use: .15,
+			hit: .2,
+			extra: .05,
+			extraMax: .15
+		},
+		unlockCondition: { level: 1 }
+	},
+	volley: {
+		skillId: "volley",
+		mode: "active",
+		grade: "common",
+		skillName: "연환격",
+		category: "archer",
+		skillType: "attack",
+		description: "화살을 고리처럼 이어 쏜다. 익힐수록 이어지는 화살이 늘어난다.",
+		mpCost: 13,
+		cooldown: 7,
+		baseDamage: .95,
+		masterDamage: 1.1,
+		range: 6.5,
+		effect: {
+			kind: "shot",
+			arrows: [4, 7],
+			interval: .09,
+			targets: [1, 1],
+			arrowSpeed: 17,
+			arrowRadius: .12
+		},
+		training: {
+			use: .15,
+			hit: .2,
+			extra: .05,
+			extraMax: .15
+		},
+		unlockCondition: { level: 1 }
+	},
+	waterGuard: {
+		skillId: "waterGuard",
+		mode: "active",
+		grade: "common",
+		skillName: "수벽",
+		category: "archer",
+		skillType: "guard",
+		description: "물결 같은 기운을 둘러 한동안 피해를 대신 받게 한다.",
+		mpCost: 12,
+		cooldown: 20,
+		baseDamage: 0,
+		masterDamage: 0,
+		range: 0,
+		effect: {
+			kind: "shield",
+			duration: 10,
+			absorb: [.2, .45]
+		},
+		training: {
+			use: .8,
+			...e
+		},
+		unlockCondition: { level: 11 }
+	},
+	fullMoon: {
+		skillId: "fullMoon",
+		mode: "active",
+		grade: "rare",
+		skillName: "만월경",
+		category: "archer",
+		skillType: "area",
+		description: "보름달처럼 둥근 기운을 터뜨려 주위의 적을 한꺼번에 친다. 익힐수록 넓어지고 더 많은 적에게 닿는다.",
+		mpCost: 16,
+		cooldown: 9,
+		baseDamage: 1.5,
+		masterDamage: 2,
+		range: 3,
+		effect: {
+			kind: "nova",
+			radius: [3, 4.2],
+			targets: [5, 10]
+		},
+		training: {
+			use: .15,
+			hit: .15,
+			extra: .03,
+			extraMax: .12
+		},
+		unlockCondition: { level: 31 }
+	},
+	skyStep: {
+		skillId: "skyStep",
+		mode: "active",
+		grade: "uncommon",
+		skillName: "비천보",
+		category: "archer",
+		skillType: "move",
+		description: "땅을 박차고 뒤로 물러난다. 물러나는 동안에는 맞지 않는다.",
+		mpCost: 8,
+		cooldown: 7,
+		baseDamage: 0,
+		masterDamage: 0,
+		range: 2,
+		effect: {
+			kind: "dash",
+			distance: [3, 4.5],
+			evade: [.35, .8]
+		},
+		training: {
+			use: .4,
+			...e
+		},
+		unlockCondition: { level: 21 }
+	},
+	calmMind: {
+		skillId: "calmMind",
+		mode: "active",
+		grade: "common",
+		skillName: "도심경",
+		category: "archer",
+		skillType: "heal",
+		description: "고요히 마음을 다스려 HP와 MP 가운데 더 모자란 쪽을 채운다.",
+		mpCost: 6,
+		cooldown: 18,
+		baseDamage: 0,
+		masterDamage: 0,
+		range: 0,
+		effect: {
+			kind: "heal",
+			hp: [.22, .45],
+			mp: [.35, .6]
+		},
+		training: {
+			use: .8,
+			...e
+		},
+		unlockCondition: { level: 11 }
+	},
+	insight: {
+		...t,
+		skillId: "insight",
+		grade: "uncommon",
+		skillName: "심안",
+		description: "마음의 눈으로 적의 빈틈을 본다. 명중률과 치명타 확률이 오른다.",
+		effect: {
+			kind: "passive",
+			add: {
+				accuracy: [.04, .1],
+				critChance: [.06, .16]
+			}
+		},
+		practice: {
+			trigger: "crit",
+			gain: .08,
+			interval: 1.5
+		},
+		unlockCondition: { level: 21 }
+	},
+	arhat: {
+		...t,
+		skillId: "arhat",
+		grade: "rare",
+		skillName: "나한기공",
+		description: "산사에서 전해 온 호흡으로 몸을 단단히 한다. 공격력과 방어력이 오른다.",
+		effect: {
+			kind: "passive",
+			rate: {
+				attack: [.08, .2],
+				defense: [.1, .3]
+			}
+		},
+		practice: {
+			trigger: "hurt",
+			gain: .1,
+			interval: 1.5
+		},
+		unlockCondition: { level: 41 }
+	},
+	swiftHand: {
+		...t,
+		skillId: "swiftHand",
+		grade: "rare",
+		skillName: "속사결",
+		description: "시위를 놓기 전에 다음 화살을 쥔다. 공격속도가 오른다.",
+		effect: {
+			kind: "passive",
+			add: { attackSpeed: [.08, .22] }
+		},
+		practice: {
+			trigger: "hit",
+			gain: .05,
+			interval: 1.5
+		},
+		unlockCondition: { level: 71 }
+	},
+	armorBreak: {
+		...t,
+		skillId: "armorBreak",
+		grade: "rare",
+		skillName: "파갑공",
+		description: "갑옷의 이음매를 꿰뚫는다. 적의 방어력을 일부 무시한다.",
+		effect: {
+			kind: "passive",
+			add: { penetration: [.15, .45] }
+		},
+		practice: {
+			trigger: "pierce",
+			gain: .05,
+			interval: 1.5
+		},
+		unlockCondition: { level: 111 }
+	},
+	flash: {
+		skillId: "flash",
+		mode: "active",
+		grade: "common",
+		skillName: "일섬",
+		category: "swordsman",
+		skillType: "attack",
+		description: "칼집에서 뽑는 순간 이미 베었다. 한 명에게 온 힘을 싣는다.",
+		mpCost: 13,
+		cooldown: 6,
+		baseDamage: 3.9,
+		masterDamage: 5.8,
+		range: 2.2,
+		effect: {
+			kind: "slash",
+			hits: [1, 1],
+			interval: 0,
+			reach: [2.2, 2.6],
+			arc: 1.1,
+			targets: [1, 1],
+			windup: .1
+		},
+		training: {
+			use: .15,
+			hit: .2,
+			extra: .05,
+			extraMax: .15
+		},
+		unlockCondition: { level: 1 }
+	},
+	chainBlade: {
+		skillId: "chainBlade",
+		mode: "active",
+		grade: "common",
+		skillName: "연환검",
+		category: "swordsman",
+		skillType: "attack",
+		description: "칼끝이 고리를 그리며 쉬지 않고 이어진다. 익힐수록 이어지는 검격이 늘어난다.",
+		mpCost: 14,
+		cooldown: 7,
+		baseDamage: 1,
+		masterDamage: 1.2,
+		range: 1.8,
+		effect: {
+			kind: "slash",
+			hits: [3, 6],
+			interval: .16,
+			reach: [1.8, 2],
+			arc: 1.7,
+			targets: [2, 3],
+			windup: .08
+		},
+		training: {
+			use: .15,
+			hit: .2,
+			extra: .05,
+			extraMax: .15
+		},
+		unlockCondition: { level: 1 }
+	},
+	crescent: {
+		skillId: "crescent",
+		mode: "active",
+		grade: "rare",
+		skillName: "반월참",
+		category: "swordsman",
+		skillType: "area",
+		description: "반달 모양의 큰 검격으로 앞을 휩쓴다. 익힐수록 넓어지고 더 많은 적을 벤다.",
+		mpCost: 16,
+		cooldown: 8,
+		baseDamage: 1.8,
+		masterDamage: 2.5,
+		range: 2.8,
+		effect: {
+			kind: "slash",
+			hits: [1, 1],
+			interval: 0,
+			reach: [2.8, 3.6],
+			arc: 3.4,
+			targets: [5, 10],
+			windup: .14
+		},
+		training: {
+			use: .15,
+			hit: .15,
+			extra: .03,
+			extraMax: .12
+		},
+		unlockCondition: { level: 31 }
+	},
+	ironWall: {
+		...t,
+		category: "swordsman",
+		skillId: "ironWall",
+		grade: "uncommon",
+		skillType: "guard",
+		skillName: "철벽심법",
+		description: "숨을 단전에 가라앉혀 몸을 쇠벽처럼 굳힌다. 방어력과 최대 HP가 오른다.",
+		effect: {
+			kind: "passive",
+			rate: {
+				defense: [.2, .55],
+				maxHp: [.06, .18]
+			}
+		},
+		practice: {
+			trigger: "hurt",
+			gain: .1,
+			interval: 1.5
+		},
+		unlockCondition: { level: 11 }
+	},
+	swordAura: {
+		...t,
+		category: "swordsman",
+		skillId: "swordAura",
+		grade: "rare",
+		skillName: "검기집중",
+		description: "흩어진 기운을 칼날에 모은다. 공격력과 치명타 확률이 오른다.",
+		effect: {
+			kind: "passive",
+			add: { critChance: [.05, .14] },
+			rate: { attack: [.08, .22] }
+		},
+		practice: {
+			trigger: "crit",
+			gain: .08,
+			interval: 1.5
+		},
+		unlockCondition: { level: 21 }
+	}
+}, x = Object.keys(b), ot = (e) => x.filter((t) => b[t].category === e), st = [
+	{
+		from: 0,
+		name: "초급"
+	},
+	{
+		from: 20,
+		name: "중급"
+	},
+	{
+		from: 40,
+		name: "숙련"
+	},
+	{
+		from: 60,
+		name: "고급"
+	},
+	{
+		from: 80,
+		name: "달인"
+	},
+	{
+		from: 100,
+		name: "대성"
+	}
+], ct = (e) => e + ((
+// src/systems/text.ts
+function(e) {
+	let t = e.charCodeAt(e.length - 1) - 44032;
+	return t >= 0 && t < 11172 && t % 28 > 0;
+})(e) ? "을" : "를"), lt = ["archer", "swordsman"];
+function n(e, t) {
+	let { hp: n = 1, attack: r = 1, defense: i = 1, reward: a = n } = t, o = e - 1, s = Math.max(0, e - 4) * .9, u = 16 + 3.6 * o - s, f = 2 + 1.3 * o, p = 100 + 20 * o, m = Math.min(c, l(e) + 4), h = function(e) {
+		let [t, n, r] = [
+			.3,
+			.2,
+			.35
+		], i = {
+			offense: 0,
+			defense: 0,
+			hp: 0
+		};
+		for (let a of lt) {
+			let { rate: o, add: s } = se(a, le(a, v(e)));
+			i.offense += (1 + o.attack) * (1 + s.comboChance * .6) * ((1 + n + s.attackSpeed) / (1 + n)) * ((1 + (t + s.critChance) * (.6 + s.critDamage)) / (1 + t * .6)) * (1 + r * s.skillDamage), i.defense += 1 + o.defense, i.hp += 1 + o.maxHp;
+		}
+		let a = lt.length;
+		return {
+			offense: i.offense / a,
+			defense: i.defense / a,
+			hp: i.hp / a
+		};
+	}(m), g = 1 + 1 * Math.min(1, e / 25), _ = (3 + e * .9) * a;
+	return {
+		level: m,
+		maxHp: Math.round(u * (2 + e * .055) * n * h.offense),
+		attack: Math.round((f * h.defense + p * .055 * h.hp) * r * g),
+		defense: Math.round(s * i * h.offense),
+		exp: Math.round(d(m) * a),
+		gold: [Math.round(_ * .65), Math.round(_ * 1.35)]
+	};
+}
+var r = (e, t, n = {}) => ({
+	kind: "melee",
+	range: e,
+	windup: t,
+	rate: 1,
+	...n
+}), C = (e, t, n, r = "ghostFire", i = {}) => ({
+	kind: "shot",
+	range: e,
+	windup: t,
+	rate: 1,
+	speed: n,
+	count: 1,
+	spread: 0,
+	look: r,
+	...i
+}), w = (e, t, n, r = 1.4) => ({
+	kind: "charge",
+	range: e,
+	windup: t,
+	speed: n,
+	rate: r
+}), T = (e, t, n, r = {}) => ({
+	kind: "area",
+	range: e * .85,
+	radius: e,
+	windup: t,
+	rate: n,
+	...r
+}), E = (e, t = .35) => ({
+	kind: "blink",
+	range: e,
+	windup: t,
+	rate: 1
+}), D = (e, t) => ({
+	every: e,
+	move: t
+}), O = {
+	rate: .4,
+	sec: 2
+}, k = {
+	rate: .25,
+	sec: 5
+}, A = {
+	rank: "normal",
+	speed: 2.7,
+	radius: .24,
+	detectRange: 4,
+	leashRange: 10,
+	attackCooldown: 1.4,
+	basic: r(.85, .34),
+	knockback: .3,
+	evasion: .02
+}, j = {
+	rank: "normal",
+	speed: 3.2,
+	radius: .32,
+	detectRange: 5.5,
+	leashRange: 12,
+	attackCooldown: 1.2,
+	basic: r(.95, .32),
+	knockback: .2,
+	evasion: .04
+}, M = {
+	rank: "normal",
+	speed: 2.1,
+	radius: .42,
+	detectRange: 5.5,
+	leashRange: 11,
+	attackCooldown: 1.8,
+	basic: r(1.25, .7),
+	knockback: .05,
+	evasion: 0
+}, N = {
+	rank: "normal",
+	speed: 2.6,
+	radius: .34,
+	detectRange: 6,
+	leashRange: 12,
+	attackCooldown: 1.5,
+	basic: r(1.1, .48),
+	knockback: .12,
+	evasion: .03
+}, dt = {
+	...N,
+	speed: 2.4,
+	detectRange: 7.5,
+	attackCooldown: 2,
+	basic: C(5.8, .62, 9, "enemyArrow")
+}, P = {
+	rank: "normal",
+	speed: 1.9,
+	radius: .3,
+	detectRange: 7,
+	leashRange: 11,
+	attackCooldown: 2.2,
+	basic: C(5, .6, 5),
+	knockback: .15,
+	evasion: .08
+}, F = {
+	rank: "midboss",
+	detectRange: 12,
+	leashRange: 22,
+	knockback: 0,
+	evasion: .03
+}, I = {
+	hp: 9,
+	attack: 1.45,
+	reward: 15
+}, L = {
+	hp: 20,
+	attack: 1.75,
+	reward: 40
+}, R = {
+	below: .4,
+	cooldown: .65
+}, z = {
+	rabbit: {
+		...A,
+		...n(1, { hp: .75 }),
+		name: "토끼",
+		speed: 3
+	},
+	hen: {
+		...A,
+		...n(3, {
+			hp: .8,
+			attack: .9
+		}),
+		name: "닭",
+		speed: 2.5,
+		attackCooldown: 1.1
+	},
+	rat: {
+		...A,
+		...n(5, { hp: .8 }),
+		name: "들쥐",
+		speed: 3.2,
+		evasion: .05
+	},
+	pig: {
+		...A,
+		...n(7, { hp: 1.25 }),
+		name: "돼지",
+		speed: 2.3,
+		radius: .32,
+		knockback: .12
+	},
+	goat: {
+		...A,
+		...n(9, {
+			hp: 1.1,
+			attack: 1.05
+		}),
+		name: "염소",
+		speed: 2.8,
+		radius: .3,
+		basic: r(.95, .42)
+	},
+	fightingCock: {
+		...F,
+		...n(9, {
+			...I,
+			hp: 7,
+			attack: 1.25
+		}),
+		name: "싸움닭 대장",
+		speed: 3.6,
+		radius: .42,
+		attackCooldown: 1.1,
+		basic: r(1.2, .32, {
+			hits: 2,
+			rate: .6
+		}),
+		specials: [D(4, w(5, .6, 9, 1.2))]
+	},
+	blackGoat: {
+		...F,
+		...n(12, {
+			...L,
+			hp: 15,
+			attack: 1.4
+		}),
+		rank: "boss",
+		name: "숲의 우두머리 흑염소",
+		speed: 3,
+		radius: .5,
+		attackCooldown: 1.4,
+		basic: r(1.4, .45),
+		specials: [D(3, w(6, .8, 9, 1.35)), D(5, T(2.4, .9, 1.2))],
+		enrage: R
+	},
+	dhole: {
+		...j,
+		...n(11, { hp: .95 }),
+		name: "들개",
+		speed: 3.4,
+		radius: .3,
+		basic: r(.95, .28),
+		attackCooldown: 1.1,
+		knockback: .22,
+		evasion: .05
+	},
+	boar: {
+		...j,
+		...n(13, {
+			hp: 1.3,
+			attack: 1.05
+		}),
+		name: "멧돼지",
+		speed: 2.7,
+		radius: .36,
+		attackCooldown: 1.6,
+		specials: [D(3, w(4.5, .6, 8))]
+	},
+	ram: {
+		...j,
+		...n(15, {
+			hp: 1.15,
+			attack: 1.1
+		}),
+		name: "사나운 산양",
+		speed: 2.9,
+		basic: r(1, .42),
+		attackCooldown: 1.5,
+		specials: [D(4, w(4, .55, 8.5))]
+	},
+	horse: {
+		...j,
+		...n(17, { hp: 1.35 }),
+		name: "야생마",
+		speed: 3.9,
+		radius: .4,
+		basic: r(1.2, .5),
+		attackCooldown: 1.7,
+		knockback: .08,
+		specials: [D(4, w(5, .5, 10, 1.3))]
+	},
+	bull: {
+		...j,
+		...n(19, {
+			hp: 1.7,
+			attack: 1.2
+		}),
+		name: "황소",
+		speed: 2.4,
+		radius: .44,
+		basic: r(1.25, .6),
+		attackCooldown: 1.9,
+		knockback: 0,
+		specials: [D(3, w(5, .8, 8.5, 1.5))]
+	},
+	madBeast: {
+		...F,
+		...n(19, {
+			...I,
+			hp: 9
+		}),
+		name: "광폭한 멧돼지",
+		speed: 3.6,
+		radius: .5,
+		attackCooldown: 1,
+		basic: r(1.35, .32),
+		specials: [D(3, w(6, .7, 10)), D(5, T(2.2, .8, 1.3))]
+	},
+	bullKing: {
+		...F,
+		...n(22, L),
+		rank: "boss",
+		name: "들판의 우왕",
+		speed: 2.8,
+		radius: .62,
+		attackCooldown: 1.5,
+		basic: r(1.8, .6),
+		specials: [D(3, w(7, .9, 10, 1.6)), D(4, T(3.2, 1.1, 1.4, { slow: O }))],
+		enrage: R,
+		heavy: !0
+	},
+	fox: {
+		...j,
+		...n(21, { hp: .9 }),
+		name: "여우",
+		speed: 3.9,
+		radius: .28,
+		evasion: .09,
+		basic: r(.95, .26),
+		attackCooldown: 1.1
+	},
+	wildcat: {
+		...j,
+		...n(23, {
+			hp: .95,
+			attack: .95
+		}),
+		name: "삵",
+		speed: 3.8,
+		radius: .28,
+		evasion: .08,
+		basic: r(.95, .28, {
+			hits: 2,
+			rate: .62
+		}),
+		stealth: !0
+	},
+	lynx: {
+		...j,
+		...n(25, { hp: 1.1 }),
+		name: "시라소니",
+		speed: 3.7,
+		stealth: !0,
+		basic: r(1, .3),
+		specials: [D(3, w(4, .35, 10, 1.3))]
+	},
+	leopard: {
+		...j,
+		...n(27, {
+			hp: 1.2,
+			attack: 1.1
+		}),
+		name: "표범",
+		speed: 4,
+		radius: .34,
+		stealth: !0,
+		basic: r(1.05, .3, {
+			hits: 2,
+			rate: .65
+		}),
+		specials: [D(4, w(4.5, .35, 11, 1.3))]
+	},
+	eagle: {
+		...j,
+		...n(29, {
+			hp: 1,
+			attack: 1.15
+		}),
+		name: "독수리",
+		speed: 4.2,
+		radius: .32,
+		detectRange: 7.5,
+		evasion: .12,
+		basic: r(1, .34),
+		attackCooldown: 1.6,
+		specials: [D(2, w(5.5, .45, 12, 1.35))]
+	},
+	eagleKing: {
+		...F,
+		...n(29, {
+			...I,
+			hp: 8
+		}),
+		name: "검독수리 왕",
+		speed: 4,
+		radius: .5,
+		attackCooldown: 1.3,
+		evasion: .08,
+		basic: r(1.4, .34, {
+			hits: 2,
+			rate: .65
+		}),
+		specials: [D(3, w(7, .55, 13, 1.4))]
+	},
+	leopardLord: {
+		...F,
+		...n(32, {
+			...L,
+			hp: 18
+		}),
+		rank: "boss",
+		name: "안개 표범의 군주",
+		speed: 4.1,
+		radius: .55,
+		attackCooldown: 1.3,
+		stealth: !0,
+		basic: r(1.6, .34, {
+			hits: 3,
+			rate: .55
+		}),
+		specials: [D(3, w(7, .55, 12, 1.4)), D(4, E(8))],
+		enrage: R
+	},
+	wolf: {
+		...j,
+		...n(31, {
+			hp: 1,
+			attack: 1.05
+		}),
+		name: "늑대",
+		speed: 3.7,
+		basic: r(1, .3)
+	},
+	panther: {
+		...j,
+		...n(33, {
+			hp: 1.05,
+			attack: 1.15
+		}),
+		name: "흑표범",
+		speed: 4,
+		stealth: !0,
+		basic: r(1.05, .3, {
+			hits: 2,
+			rate: .65
+		})
+	},
+	bear: {
+		...j,
+		...n(35, {
+			hp: 1.8,
+			attack: 1.25
+		}),
+		name: "곰",
+		speed: 2.6,
+		radius: .46,
+		knockback: 0,
+		basic: r(1.3, .6),
+		attackCooldown: 1.8,
+		specials: [D(4, T(2.4, .8, .8, {
+			roar: !0,
+			slow: O
+		}))]
+	},
+	tigerling: {
+		...j,
+		...n(37, {
+			hp: 1.4,
+			attack: 1.2
+		}),
+		name: "호랑이",
+		speed: 3.6,
+		radius: .4,
+		basic: r(1.15, .4),
+		specials: [D(3, w(5, .5, 10))]
+	},
+	whiteTiger: {
+		...j,
+		...n(39, {
+			hp: 1.5,
+			attack: 1.25
+		}),
+		name: "백호",
+		speed: 3.7,
+		radius: .42,
+		basic: r(1.2, .4),
+		specials: [D(3, w(5, .5, 10)), D(5, T(2.6, .8, .8, {
+			roar: !0,
+			slow: O
+		}))]
+	},
+	alphaWolf: {
+		...F,
+		...n(39, {
+			...I,
+			hp: 9
+		}),
+		name: "흑랑 우두머리",
+		speed: 4,
+		radius: .5,
+		attackCooldown: 1.1,
+		basic: r(1.5, .34, {
+			hits: 2,
+			rate: .7
+		}),
+		specials: [D(3, w(6, .55, 11)), D(5, T(3.4, .9, .7, {
+			roar: !0,
+			slow: O
+		}))]
+	},
+	sangun: {
+		...F,
+		...n(42, L),
+		rank: "boss",
+		name: "산군",
+		speed: 3.6,
+		radius: .55,
+		attackCooldown: 1.5,
+		basic: r(1.7, .5),
+		specials: [
+			D(3, r(2.2, .9, { rate: 1.5 })),
+			D(4, T(4, 1, .9, {
+				roar: !0,
+				slow: {
+					rate: .5,
+					sec: 2.5
+				}
+			})),
+			D(5, w(7, .6, 12, 1.5))
+		],
+		enrage: R
+	},
+	bandit: {
+		...N,
+		...n(41, { hp: 1.15 }),
+		name: "산적"
+	},
+	thief: {
+		...N,
+		...n(43, { hp: .95 }),
+		name: "도적",
+		speed: 3.3,
+		evasion: .08,
+		attackCooldown: 1.2,
+		basic: r(1, .34, {
+			hits: 2,
+			rate: .6
+		})
+	},
+	banditArcher: {
+		...dt,
+		...n(45, { hp: .9 }),
+		name: "산적 궁수"
+	},
+	thiefAssassin: {
+		...N,
+		...n(47, {
+			hp: 1,
+			attack: 1.2
+		}),
+		name: "도적 자객",
+		speed: 3.5,
+		stealth: !0,
+		evasion: .1,
+		basic: r(1, .32, { poison: {
+			rate: .06,
+			sec: 4
+		} }),
+		specials: [D(3, E(5))]
+	},
+	campGuard: {
+		...N,
+		...n(49, {
+			hp: 1.6,
+			attack: 1.15,
+			defense: 1.3
+		}),
+		name: "산채 무사",
+		speed: 2.3,
+		radius: .4,
+		knockback: 0,
+		basic: r(1.5, .6),
+		attackCooldown: 1.7
+	},
+	banditChief: {
+		...F,
+		...n(49, {
+			...I,
+			hp: 10
+		}),
+		name: "산채 두목",
+		speed: 2.9,
+		radius: .48,
+		attackCooldown: 1.4,
+		basic: r(1.6, .5),
+		specials: [D(3, T(2.8, .9, 1.35)), D(4, w(5.5, .7, 9))]
+	},
+	banditKing: {
+		...F,
+		...n(52, L),
+		rank: "boss",
+		name: "녹림 총두령",
+		speed: 3,
+		radius: .58,
+		attackCooldown: 1.4,
+		basic: r(1.9, .5, {
+			hits: 2,
+			rate: .7
+		}),
+		specials: [
+			D(3, T(3.4, 1, 1.4)),
+			D(4, C(7, .8, 9, "enemyArrow", {
+				count: 5,
+				spread: .2,
+				rate: .8
+			})),
+			D(5, w(7, .7, 10))
+		],
+		enrage: R,
+		heavy: !0
+	},
+	wakoSoldier: {
+		...N,
+		...n(51, { hp: 1.15 }),
+		name: "왜구 병사",
+		basic: r(1.6, .5)
+	},
+	wakoArcher: {
+		...dt,
+		...n(53, { hp: .9 }),
+		name: "왜구 궁수"
+	},
+	ninja: {
+		...dt,
+		...n(55, {
+			hp: .9,
+			attack: .95
+		}),
+		name: "닌자",
+		speed: 3.5,
+		stealth: !0,
+		evasion: .12,
+		attackCooldown: 1.7,
+		basic: C(5, .36, 10, "shuriken", {
+			count: 3,
+			spread: .18,
+			rate: .6
+		}),
+		specials: [D(4, E(6))]
+	},
+	armedAssassin: {
+		...N,
+		...n(56, {
+			hp: 1.05,
+			attack: 1.2
+		}),
+		name: "무장 자객",
+		speed: 3.6,
+		stealth: !0,
+		evasion: .08,
+		basic: r(1.05, .32, {
+			hits: 2,
+			rate: .7
+		})
+	},
+	wakoMonk: {
+		...N,
+		...n(58, {
+			hp: 1.35,
+			attack: 1.1
+		}),
+		name: "일본 승려",
+		speed: 2.4,
+		basic: r(1.6, .6),
+		attackCooldown: 1.8,
+		specials: [D(3, T(2.4, .8, 1.1))]
+	},
+	samurai: {
+		...N,
+		...n(59, {
+			hp: 1.6,
+			attack: 1.25,
+			defense: 1.3
+		}),
+		name: "일본 무사",
+		radius: .4,
+		knockback: 0,
+		basic: r(1.4, .5),
+		specials: [D(3, w(4.5, .6, 10))]
+	},
+	wakoCaptain: {
+		...F,
+		...n(59, {
+			...I,
+			hp: 10
+		}),
+		name: "왜구 대장",
+		speed: 3,
+		radius: .5,
+		attackCooldown: 1.3,
+		basic: r(1.7, .45, {
+			hits: 2,
+			rate: .68
+		}),
+		specials: [D(3, w(6, .6, 11)), D(4, C(7, .7, 9, "enemyArrow", {
+			count: 3,
+			spread: .22,
+			rate: .85
+		}))]
+	},
+	wakoWarlord: {
+		...F,
+		...n(62, L),
+		rank: "boss",
+		name: "침략군 적장",
+		speed: 3.1,
+		radius: .6,
+		attackCooldown: 1.4,
+		basic: r(2, .48, {
+			hits: 2,
+			rate: .72
+		}),
+		specials: [
+			D(3, w(7, .6, 12)),
+			D(4, T(3.6, 1, 1.4)),
+			D(5, C(7.5, .8, 9, "enemyArrow", {
+				count: 7,
+				spread: .2,
+				rate: .75
+			}))
+		],
+		enrage: R,
+		heavy: !0
+	},
+	wraith: {
+		...P,
+		...n(61, { hp: .9 }),
+		name: "원혼"
+	},
+	eggGhost: {
+		...P,
+		...n(63, {
+			hp: 1.1,
+			attack: 1.05
+		}),
+		name: "달걀귀신",
+		speed: 2.6,
+		basic: r(1.1, .5, { curse: k }),
+		attackCooldown: 1.7,
+		detectRange: 6,
+		specials: [D(4, E(6))]
+	},
+	maidenGhost: {
+		...P,
+		...n(65, { hp: 1 }),
+		name: "처녀귀신",
+		speed: 2.2,
+		basic: C(5.2, .6, 5.5, "ghostFire", { slow: O })
+	},
+	nightThief: {
+		...M,
+		...n(67, {
+			hp: 1.05,
+			attack: 1.05
+		}),
+		name: "야광귀",
+		speed: 3.6,
+		radius: .32,
+		evasion: .1,
+		stealth: !0,
+		basic: r(1, .32),
+		attackCooldown: 1.2
+	},
+	tombGuard: {
+		...M,
+		...n(69, {
+			hp: 1.7,
+			attack: 1.2,
+			defense: 1.3
+		}),
+		name: "무덤 호위",
+		speed: 2.2,
+		basic: r(1.5, .65)
+	},
+	wraithElder: {
+		...F,
+		...n(69, I),
+		name: "원혼의 우두머리",
+		speed: 2.4,
+		radius: .42,
+		attackCooldown: 1.7,
+		basic: C(6, .55, 6),
+		specials: [D(3, C(6.5, .9, 5, "ghostFire", {
+			count: 5,
+			spread: .32,
+			rate: .9
+		})), D(4, E(8))]
+	},
+	ruinGuardian: {
+		...F,
+		...n(72, L),
+		rank: "boss",
+		name: "묘역의 수호령",
+		speed: 2.5,
+		radius: .62,
+		attackCooldown: 1.7,
+		basic: r(1.9, .65),
+		specials: [D(3, T(4.2, 1.3, 1.6)), D(4, w(6, .9, 9))],
+		enrage: R,
+		heavy: !0
+	},
+	shade: {
+		...P,
+		...n(71, { hp: .95 }),
+		name: "망령",
+		speed: 2.2,
+		evasion: .12
+	},
+	centipede: {
+		...j,
+		...n(73, {
+			attack: .9,
+			hp: 1.1
+		}),
+		name: "원념 지네",
+		speed: 2.8,
+		basic: r(1.1, .4, { poison: {
+			rate: .08,
+			sec: 4
+		} }),
+		attackCooldown: 1.6
+	},
+	tigerSlave: {
+		...P,
+		...n(75, {
+			hp: 1.05,
+			attack: 1.05
+		}),
+		name: "창귀",
+		speed: 2.8,
+		basic: r(1.1, .4, { curse: k }),
+		attackCooldown: 1.5,
+		specials: [D(3, E(6))]
+	},
+	mountainGhost: {
+		...M,
+		...n(77, {
+			hp: 1.5,
+			attack: 1.2
+		}),
+		name: "산귀",
+		speed: 2.5,
+		basic: r(1.3, .65, { poison: {
+			rate: .06,
+			sec: 4
+		} })
+	},
+	geuseundae: {
+		...P,
+		...n(79, {
+			hp: 1.35,
+			attack: 1.15
+		}),
+		name: "그슨대",
+		speed: 2,
+		basic: C(5.5, .7, 5, "soulFire", { curse: k })
+	},
+	miasmaGhost: {
+		...F,
+		...n(79, {
+			...I,
+			attack: 1.3
+		}),
+		name: "독안개 산귀",
+		speed: 2.7,
+		radius: .5,
+		attackCooldown: 1.6,
+		basic: r(1.5, .55, { poison: {
+			rate: .1,
+			sec: 5
+		} }),
+		specials: [D(3, C(6, .9, 4.5, "venom", {
+			count: 3,
+			spread: .4,
+			rate: .7,
+			poison: {
+				rate: .12,
+				sec: 6
+			}
+		}))]
+	},
+	imugi: {
+		...F,
+		...n(82, L),
+		rank: "boss",
+		name: "계곡의 이무기",
+		speed: 3,
+		radius: .6,
+		attackCooldown: 1.5,
+		basic: r(1.8, .5, { poison: {
+			rate: .08,
+			sec: 4
+		} }),
+		specials: [
+			D(3, C(7, .9, 5, "venom", {
+				count: 7,
+				spread: .3,
+				rate: .7,
+				poison: {
+					rate: .1,
+					sec: 5
+				}
+			})),
+			D(4, w(7, .7, 11)),
+			D(5, T(4, 1.2, 1.4))
+		],
+		enrage: R
+	},
+	dokkaebi: {
+		...M,
+		...n(81, {
+			hp: 1.5,
+			attack: 1.25
+		}),
+		name: "도깨비",
+		speed: 2.4,
+		heavy: !0
+	},
+	darkling: {
+		...P,
+		...n(83, {
+			hp: 1.15,
+			attack: 1.1
+		}),
+		name: "어둑시니",
+		speed: 2.4,
+		stealth: !0,
+		basic: r(1.2, .5, { slow: O }),
+		attackCooldown: 1.6
+	},
+	gumiho: {
+		...j,
+		...n(85, {
+			hp: 1.15,
+			attack: 1.1
+		}),
+		name: "구미호",
+		speed: 3.8,
+		evasion: .12,
+		basic: C(5, .45, 7, "soulFire", { rate: .9 }),
+		attackCooldown: 1.7,
+		specials: [D(3, E(7))]
+	},
+	demon: {
+		...M,
+		...n(87, {
+			hp: 1.5,
+			attack: 1.25
+		}),
+		name: "악귀",
+		speed: 2.7,
+		basic: r(1.3, .6, { curse: k })
+	},
+	dueoksini: {
+		...M,
+		...n(89, {
+			hp: 1.9,
+			attack: 1.35
+		}),
+		name: "두억시니",
+		speed: 2.3,
+		radius: .48,
+		knockback: 0,
+		heavy: !0,
+		specials: [D(3, T(2.4, .9, 1.2, { slow: O }))]
+	},
+	elderFox: {
+		...F,
+		...n(89, {
+			...I,
+			hp: 9
+		}),
+		name: "천년 구미호",
+		speed: 3.9,
+		radius: .48,
+		attackCooldown: 1.4,
+		evasion: .08,
+		basic: C(6, .45, 7.5, "soulFire", {
+			count: 3,
+			spread: .25,
+			rate: .8
+		}),
+		specials: [D(3, E(9)), D(4, C(7, .9, 5, "soulFire", {
+			count: 9,
+			spread: .7,
+			rate: .8,
+			curse: k
+		}))]
+	},
+	dokkaebiKing: {
+		...F,
+		...n(92, L),
+		rank: "boss",
+		name: "도깨비 대왕",
+		speed: 2.8,
+		radius: .64,
+		attackCooldown: 1.5,
+		basic: r(2, .6),
+		specials: [
+			D(3, T(4.2, 1.2, 1.6, { slow: O })),
+			D(4, E(9)),
+			D(5, C(7, 1, 5, "ghostFire", {
+				count: 10,
+				spread: .63,
+				rate: .85
+			}))
+		],
+		enrage: R,
+		heavy: !0
+	},
+	specter: {
+		...P,
+		...n(91, {
+			hp: 1,
+			attack: 1.05
+		}),
+		name: "원귀",
+		speed: 2.4,
+		evasion: .1,
+		basic: C(5.4, .55, 5.5, "soulFire")
+	},
+	fiend: {
+		...j,
+		...n(93, {
+			hp: 1.15,
+			attack: 1.15
+		}),
+		name: "지옥견",
+		speed: 3.8,
+		basic: r(1.05, .3),
+		specials: [D(3, w(5, .4, 11))]
+	},
+	reaper: {
+		...P,
+		...n(95, {
+			hp: 1.25,
+			attack: 1.2
+		}),
+		name: "저승사자",
+		speed: 2.6,
+		basic: C(5.6, .6, 6, "soulFire", { curse: k }),
+		specials: [D(3, E(7))]
+	},
+	rakshasa: {
+		...M,
+		...n(97, {
+			hp: 1.55,
+			attack: 1.3
+		}),
+		name: "나찰",
+		speed: 2.9,
+		basic: r(1.4, .55),
+		specials: [D(4, w(4.5, .6, 9))]
+	},
+	guardian: {
+		...M,
+		...n(99, {
+			hp: 1.9,
+			attack: 1.25,
+			defense: 1.5
+		}),
+		name: "명부 수호령",
+		speed: 2,
+		radius: .45,
+		knockback: 0,
+		heavy: !0
+	},
+	rakshasaKing: {
+		...F,
+		...n(99, {
+			...I,
+			hp: 10
+		}),
+		name: "나찰왕",
+		speed: 3,
+		radius: .55,
+		attackCooldown: 1.6,
+		basic: r(1.6, .55),
+		specials: [D(3, T(3.4, 1.1, 1.4)), D(4, w(6, .7, 10))]
+	},
+	wraithLord: {
+		...F,
+		...n(102, L),
+		rank: "boss",
+		name: "원귀의 군주",
+		speed: 2.7,
+		radius: .5,
+		attackCooldown: 1.5,
+		basic: C(6.5, .5, 6.5, "soulFire", {
+			count: 3,
+			spread: .22
+		}),
+		specials: [
+			D(3, C(7, 1.1, 4.5, "soulFire", {
+				count: 12,
+				spread: Math.PI / 6,
+				rate: .9,
+				curse: k
+			})),
+			D(4, E(9)),
+			D(5, T(4.2, 1.2, 1.5, { slow: O }))
+		],
+		enrage: R
+	}
+}, en = 50, tn = 120;
+function nn(e, t) {
+	let n = Math.max(0, t - e - en), r = Math.max(0, e - t - tn);
+	return {
+		dealt: Math.max(.3, 1 - n * .005),
+		taken: Math.min(1.6, 1 + n * .004),
+		exp: Math.max(.1, 1 - r * .006)
+	};
+}
+// src/data/items.ts
+var rn = {
+	common: {
+		name: "일반",
+		color: "#c9c2b2"
+	},
+	uncommon: {
+		name: "고급",
+		color: "#7fcf82"
+	},
+	rare: {
+		name: "희귀",
+		color: "#6db0ff"
+	},
+	hero: {
+		name: "영웅",
+		color: "#c98bff"
+	},
+	legend: {
+		name: "전설",
+		color: "#ffb040"
+	},
+	unique: {
+		name: "유니크",
+		color: "#3fe0d0"
+	},
+	mythic: {
+		name: "신화",
+		color: "#ff6b5e"
+	}
+}, B = [
+	"weapon",
+	"quiver",
+	"helmet",
+	"armor",
+	"gloves",
+	"shoes",
+	"necklace",
+	"ring"
+], an = {
+	common: null,
+	uncommon: null,
+	rare: "rareBow",
+	hero: "heroBow",
+	legend: "legendBow",
+	unique: "tigerBow",
+	mythic: "legendBow"
+}, V = (e, t, n, r, i, a, o, s, c = {}) => ({
+	id: e,
+	type: "equipment",
+	slot: t,
+	grade: n,
+	level: l(r),
+	price: i,
+	name: a,
+	stats: o,
+	description: s,
+	maxStack: 1,
+	kind: t === "weapon" ? "bow" : t === "quiver" ? "quiver" : null,
+	appearanceId: t === "weapon" ? an[n] : null,
+	weaponEffect: null,
+	unique: !1,
+	enhancementMaxLevel: 10,
+	enhancementBonus: .05,
+	...c
+}), on = [
+	V("bow1", "weapon", "common", 1, 70, "사냥꾼의 목궁", { attack: 3 }, "산골 사냥꾼이 쓰던 튼튼한 나무 활."),
+	V("bow2", "weapon", "uncommon", 3, 220, "흑각궁", {
+		attack: 7,
+		critChance: .02
+	}, "검은 물소 뿔을 덧댄 활."),
+	V("bow3", "weapon", "rare", 6, 1220, "백전노장의 각궁", {
+		attack: 13,
+		critChance: .04,
+		attackSpeed: .05
+	}, "수많은 싸움을 치른 무관이 물려준 활."),
+	V("bow4", "weapon", "hero", 10, 7200, "범 힘줄 활", {
+		attack: 22,
+		critChance: .06,
+		attackSpeed: .08
+	}, "큰 범의 힘줄로 시위를 메웠다."),
+	V("bow5", "weapon", "legend", 15, 28800, "주몽의 활", {
+		attack: 34,
+		critChance: .09,
+		attackSpeed: .12,
+		accuracy: .05
+	}, "활 잘 쏘는 이의 이름이 깃든 활."),
+	V("bow6", "weapon", "mythic", 20, 1e5, "해모수의 천궁", {
+		attack: 52,
+		critChance: .12,
+		attackSpeed: .18,
+		accuracy: .08
+	}, "해를 품은 듯 스스로 빛나는 활."),
+	V("longbow1", "weapon", "common", 1, 40, "초보자 장궁", {
+		attack: 2,
+		accuracy: .02
+	}, "활을 처음 잡는 이에게 알맞은 가벼운 활."),
+	V("longbow15", "weapon", "uncommon", 15, 2100, "산적 토벌 장궁", {
+		attack: 14,
+		critChance: .03
+	}, "관아에서 산적을 치러 가는 군졸에게 내준 활."),
+	V("longbow25", "weapon", "uncommon", 25, 6200, "안개 계곡 장궁", {
+		attack: 21,
+		critChance: .03,
+		accuracy: .03
+	}, "안개 속에서도 살이 곧게 나간다."),
+	V("longbow40", "weapon", "rare", 40, 3e4, "산군의 장궁", {
+		attack: 40,
+		critChance: .05,
+		attackSpeed: .03
+	}, "산군의 숲을 지키던 포수가 남긴 활."),
+	V("longbow50", "weapon", "rare", 50, 52e3, "나찰의 장궁", {
+		attack: 50,
+		critChance: .05,
+		attackSpeed: .04
+	}, "나찰의 뿔로 활고자를 깎았다."),
+	V("quiver1", "quiver", "common", 1, 50, "가죽 화살통", {
+		accuracy: .02,
+		attack: 1
+	}, "거친 소가죽으로 만든 화살통."),
+	V("quiver2", "quiver", "uncommon", 3, 170, "자작나무 화살통", {
+		accuracy: .03,
+		attack: 2,
+		attackSpeed: .03
+	}, "가볍고 물에 젖지 않는다."),
+	V("quiver3", "quiver", "rare", 6, 930, "매깃 화살통", {
+		accuracy: .05,
+		attack: 4,
+		attackSpeed: .06
+	}, "보라매 깃을 단 화살이 담겼다."),
+	V("quiver4", "quiver", "hero", 10, 5700, "번개 맞은 대추나무 전통", {
+		accuracy: .07,
+		attack: 7,
+		attackSpeed: .1
+	}, "벼락 맞은 나무는 삿된 것을 쫓는다."),
+	V("helmet1", "helmet", "common", 1, 45, "패랭이", {
+		defense: 1,
+		maxHp: 6
+	}, "햇볕과 비를 막아 주는 대나무 갓."),
+	V("helmet2", "helmet", "uncommon", 3, 160, "전립", {
+		defense: 2,
+		maxHp: 14
+	}, "군졸이 쓰던 단단한 벙거지."),
+	V("helmet3", "helmet", "rare", 6, 860, "쇠투구", {
+		defense: 3,
+		maxHp: 28,
+		maxMp: 6
+	}, "옻칠한 쇠로 이마를 감쌌다."),
+	V("helmet5", "helmet", "legend", 14, 24e3, "도깨비감투", {
+		defense: 6,
+		maxHp: 60,
+		evasion: .06
+	}, "쓰면 모습이 흐려진다는 감투."),
+	V("armor1", "armor", "common", 1, 65, "누비옷", {
+		defense: 2,
+		maxHp: 10
+	}, "솜을 두껍게 누빈 옷."),
+	V("armor2", "armor", "uncommon", 3, 210, "가죽 찰갑", {
+		defense: 3,
+		maxHp: 24
+	}, "가죽 조각을 엮은 갑옷."),
+	V("armor3", "armor", "rare", 6, 1150, "두정갑", {
+		defense: 6,
+		maxHp: 48
+	}, "안쪽에 쇳조각을 대고 못으로 박은 갑옷."),
+	V("armor4", "armor", "hero", 10, 6900, "용비늘 두정갑", {
+		defense: 10,
+		maxHp: 90,
+		evasion: .02
+	}, "비늘 하나하나에 서늘한 기운이 돈다."),
+	V("gloves1", "gloves", "common", 1, 40, "무명 토시", {
+		attackSpeed: .02,
+		defense: 1
+	}, "활시위에 소매가 걸리지 않게 한다."),
+	V("gloves2", "gloves", "uncommon", 3, 150, "가죽 토시", {
+		attackSpeed: .05,
+		defense: 1
+	}, "손목을 단단히 잡아 준다."),
+	V("gloves3", "gloves", "rare", 6, 830, "옥 깍지 장갑", {
+		attackSpeed: .08,
+		critChance: .03,
+		defense: 2
+	}, "엄지에 옥 깍지가 달렸다."),
+	V("shoes1", "shoes", "common", 1, 40, "짚신", { moveSpeed: .02 }, "가볍지만 금방 닳는다."),
+	V("shoes2", "shoes", "uncommon", 3, 150, "가죽 갖신", {
+		moveSpeed: .04,
+		defense: 1
+	}, "질긴 가죽을 덧댄 신."),
+	V("shoes3", "shoes", "rare", 6, 830, "바람 목화", {
+		moveSpeed: .07,
+		defense: 2,
+		evasion: .03
+	}, "신으면 발걸음이 바람 같다."),
+	V("necklace1", "necklace", "common", 1, 55, "나무 염주", { maxMp: 6 }, "절에서 얻은 소박한 염주."),
+	V("necklace2", "necklace", "uncommon", 3, 180, "옥 목걸이", {
+		maxMp: 12,
+		mpRegen: .3
+	}, "맑은 옥이 마음을 가라앉힌다."),
+	V("necklace3", "necklace", "rare", 6, 990, "산신의 곡옥", {
+		maxMp: 24,
+		mpRegen: .7
+	}, "산신에게 바치던 굽은 옥."),
+	V("ring1", "ring", "common", 1, 55, "구리 가락지", {
+		critChance: .01,
+		attack: 1
+	}, "손때 묻은 구리 가락지."),
+	V("ring2", "ring", "uncommon", 3, 180, "은 가락지", {
+		critChance: .03,
+		attack: 2
+	}, "달빛에 은은히 빛난다."),
+	V("ring3", "ring", "rare", 6, 990, "달무리 가락지", {
+		critChance: .05,
+		attack: 4,
+		evasion: .02
+	}, "달무리가 서린 은백색 가락지."),
+	V("flameBow", "weapon", "hero", 24, 26e3, "폭염의 장궁", {
+		attack: 38,
+		critChance: .05,
+		attackSpeed: .06
+	}, "꺼지지 않는 불씨를 품어 활대가 늘 타오른다.", {
+		appearanceId: "flameBow",
+		weaponEffect: "flameBurst"
+	}),
+	V("beastTusk", "necklace", "rare", 8, 1800, "광폭한 엄니 목걸이", {
+		attack: 6,
+		critChance: .03,
+		maxHp: 30
+	}, "부러진 뒤에도 뜨거운 엄니를 꿰었다.", { unique: !0 }),
+	V("lordNecklace", "necklace", "legend", 18, 38e3, "원혼의 목걸이", {
+		attack: 14,
+		maxMp: 60,
+		mpRegen: 2,
+		critChance: .06
+	}, "들판의 우왕이 목에 걸고 있던, 원혼이 서린 차가운 구슬.", { unique: !0 }),
+	V("venomGloves", "gloves", "hero", 26, 21e3, "독안개 비갑", {
+		attack: 12,
+		attackSpeed: .13,
+		critChance: .05,
+		defense: 8
+	}, "계곡의 독안개가 배어 푸르게 빛난다.", { unique: !0 }),
+	V("whiteTigerBow", "weapon", "legend", 36, 92e3, "백호의 장궁", {
+		attack: 72,
+		critChance: .12,
+		attackSpeed: .1,
+		accuracy: .05
+	}, "산군이 지키던 흰 범의 뼈로 만든 활.", {
+		unique: !0,
+		appearanceId: "tigerBow",
+		weaponEffect: "tigerFang"
+	}),
+	V("rakshasaArmor", "armor", "legend", 44, 98e3, "나찰의 갑옷", {
+		defense: 48,
+		maxHp: 420,
+		attack: 14
+	}, "산채 두목이 보물로 숨겨 둔 갑옷. 나찰의 붉은 비늘이 스스로 아문다.", { unique: !0 }),
+	V("guardianRing", "ring", "mythic", 48, 24e4, "수호자의 반지", {
+		attack: 34,
+		critChance: .12,
+		penetration: .12,
+		defense: 20,
+		maxHp: 200
+	}, "산적이 폐사찰에서 훔쳐 낸, 수호령의 반지.", { unique: !0 }),
+	V("spurRing", "ring", "rare", 6, 1300, "싸움닭의 며느리발톱", {
+		attack: 5,
+		critChance: .04
+	}, "닳을수록 날카로워지는 발톱을 고리에 끼웠다.", { unique: !0 }),
+	V("invaderHelm", "helmet", "legend", 58, 15e4, "왜장의 투구", {
+		defense: 24,
+		maxHp: 260,
+		critChance: .04
+	}, "물리친 왜구 대장에게서 거둔 전리품.", { unique: !0 }),
+	V("mourningBeads", "necklace", "legend", 68, 21e4, "곡소리 염주", {
+		attack: 18,
+		maxMp: 160,
+		mpRegen: 5,
+		critChance: .07
+	}, "굴릴 때마다 먼 곡소리가 들린다.", { unique: !0 }),
+	V("miasmaBoots", "shoes", "legend", 78, 29e4, "독안개 짚신", {
+		moveSpeed: .12,
+		evasion: .07,
+		defense: 16
+	}, "신으면 발소리가 안개에 묻힌다.", { unique: !0 }),
+	V("foxQuiver", "quiver", "legend", 88, 4e5, "구미호 꼬리 전통", {
+		attack: 36,
+		attackSpeed: .13,
+		accuracy: .08
+	}, "아홉 꼬리털로 엮은 화살통.", { unique: !0 }),
+	V("rakshasaCrown", "helmet", "legend", 98, 54e4, "나찰왕의 뿔관", {
+		defense: 40,
+		maxHp: 440,
+		attack: 22
+	}, "부러진 뿔에서 아직 열기가 난다.", { unique: !0 }),
+	V("uForestBow", "weapon", "unique", 10, 24e3, "숲지기의 뿔활", {
+		attack: 28,
+		critChance: .08,
+		attackSpeed: .1
+	}, "검은 염소의 뿔로 만들어 숲이 주인을 알아본다.", { unique: !0 }),
+	V("uFieldArmor", "armor", "unique", 21, 52e3, "우왕의 가죽 갑주", {
+		defense: 26,
+		maxHp: 250,
+		attack: 6
+	}, "어떤 뿔도 뚫지 못한 우왕의 가죽.", { unique: !0 }),
+	V("uValleyGloves", "gloves", "unique", 31, 88e3, "안개 표범의 발톱", {
+		attackSpeed: .15,
+		critChance: .08,
+		attack: 16,
+		defense: 8
+	}, "안개처럼 다가가 번개처럼 할퀸다.", { unique: !0 }),
+	V("uBlackwoodHelm", "helmet", "unique", 41, 13e4, "산군의 두개 투구", {
+		defense: 24,
+		maxHp: 240,
+		critChance: .05
+	}, "쓰면 뭇짐승이 길을 비킨다.", { unique: !0 }),
+	V("uStrongholdCharm", "necklace", "unique", 51, 19e4, "녹림의 호부", {
+		attack: 22,
+		maxMp: 130,
+		mpRegen: 4,
+		critChance: .09
+	}, "녹림을 호령하던 총두령의 신표.", { unique: !0 }),
+	V("uCoastQuiver", "quiver", "unique", 61, 26e4, "승전의 전통", {
+		attack: 32,
+		attackSpeed: .13,
+		accuracy: .08,
+		critChance: .03
+	}, "적장을 물리친 궁수에게만 내리는 화살통.", { unique: !0 }),
+	V("uGravesShoes", "shoes", "unique", 71, 34e4, "수호령의 철혜", {
+		moveSpeed: .13,
+		evasion: .06,
+		defense: 24,
+		maxHp: 160
+	}, "무덤을 지키며 천 년을 걸은 쇠신.", { unique: !0 }),
+	V("uValeRing", "ring", "unique", 81, 45e4, "이무기의 여의주", {
+		attack: 38,
+		critChance: .1,
+		penetration: .09
+	}, "승천하지 못한 한이 푸르게 맺혔다.", { unique: !0 }),
+	V("uGhostwoodBow", "weapon", "unique", 90, 62e4, "도깨비 대왕의 요술활", {
+		attack: 172,
+		critChance: .12,
+		attackSpeed: .12,
+		accuracy: .06
+	}, "쏠 때마다 도깨비불이 터진다.", {
+		unique: !0,
+		appearanceId: "flameBow",
+		weaponEffect: "flameBurst"
+	}),
+	V("uHellBow", "weapon", "unique", 100, 9e5, "명부의 심판", {
+		attack: 196,
+		critChance: .15,
+		attackSpeed: .13,
+		penetration: .08
+	}, "원귀의 군주가 지옥문을 열 때 쓰던 활.", {
+		unique: !0,
+		appearanceId: "tigerBow",
+		weaponEffect: "tigerFang"
+	})
+], sn = [
+	{
+		id: "t2",
+		level: 12,
+		name: "도깨비골",
+		price: 900
+	},
+	{
+		id: "t3",
+		level: 22,
+		name: "안개골",
+		price: 3200
+	},
+	{
+		id: "t4",
+		level: 32,
+		name: "흑림",
+		price: 8500
+	},
+	{
+		id: "t5",
+		level: 42,
+		name: "산사",
+		price: 18e3
+	},
+	{
+		id: "t6",
+		level: 52,
+		name: "수군",
+		price: 3e4
+	},
+	{
+		id: "t7",
+		level: 62,
+		name: "왕릉",
+		price: 46e3
+	},
+	{
+		id: "t8",
+		level: 72,
+		name: "귀문",
+		price: 66e3
+	},
+	{
+		id: "t9",
+		level: 82,
+		name: "귀곡",
+		price: 9e4
+	},
+	{
+		id: "t10",
+		level: 92,
+		name: "명부",
+		price: 12e4
+	}
+], cn = [
+	{
+		grade: "common",
+		prefix: "낡은",
+		power: 1,
+		price: .3,
+		delay: 0
+	},
+	{
+		grade: "uncommon",
+		prefix: "단단한",
+		power: 1.25,
+		price: .6,
+		delay: 1
+	},
+	{
+		grade: "rare",
+		prefix: "정교한",
+		power: 1.6,
+		price: 1.7,
+		delay: 2
+	},
+	{
+		grade: "hero",
+		prefix: "명장의",
+		power: 2.1,
+		price: 5,
+		delay: 4
+	},
+	{
+		grade: "legend",
+		prefix: "천하제일",
+		power: 2.7,
+		price: 14,
+		delay: 6
+	},
+	{
+		grade: "mythic",
+		prefix: "하늘이 내린",
+		power: 3.6,
+		price: 40,
+		delay: 8
+	}
+], ln = {
+	weapon: {
+		noun: "각궁",
+		stats: (e) => ({
+			attack: 3 + e * .55,
+			critChance: .02
+		})
+	},
+	quiver: {
+		noun: "전통",
+		stats: (e) => ({
+			attack: 1 + e * .12,
+			accuracy: .025,
+			attackSpeed: .03
+		})
+	},
+	helmet: {
+		noun: "투구",
+		stats: (e) => ({
+			defense: 1 + e * .12,
+			maxHp: 6 + e * 1.3
+		})
+	},
+	armor: {
+		noun: "찰갑",
+		stats: (e) => ({
+			defense: 2 + e * .22,
+			maxHp: 10 + e * 2.2
+		})
+	},
+	gloves: {
+		noun: "비갑",
+		stats: (e) => ({
+			attackSpeed: .04,
+			critChance: .015,
+			defense: 1 + e * .05
+		})
+	},
+	shoes: {
+		noun: "목화",
+		stats: (e) => ({
+			moveSpeed: .035,
+			evasion: .015,
+			defense: 1 + e * .05
+		})
+	},
+	necklace: {
+		noun: "목걸이",
+		stats: (e) => ({
+			maxMp: 6 + e * .8,
+			mpRegen: .2 + e * .02,
+			attack: e * .05
+		})
+	},
+	ring: {
+		noun: "가락지",
+		stats: (e) => ({
+			critChance: .025,
+			attack: 1 + e * .1,
+			penetration: .015
+		})
+	}
+}, un = /* @__PURE__ */ new Set([
+	"attackSpeed",
+	"accuracy",
+	"critChance",
+	"moveSpeed",
+	"evasion",
+	"penetration"
+]), dn = sn.flatMap((e) => cn.flatMap(({ grade: t, prefix: n, power: r, price: i, delay: a }) => B.map((o) => {
+	let { noun: s, stats: c } = ln[o], l = e.level + a, u = Object.fromEntries(Object.entries(c(e.level)).map(([e, t]) => [e, un.has(e) ? Math.round(t * r * 1e3) / 1e3 : Math.max(1, Math.round(t * r))]));
+	u.mpRegen &&= Math.round(c(e.level).mpRegen * r * 10) / 10;
+	let d = Math.round(e.price * i * (o === "weapon" || o === "armor" ? 1.3 : 1) / 10) * 10;
+	return V(`${e.id}_${o}_${t}`, o, t, l, d, `${n} ${e.name} ${s}`, u, `${e.name}에서 쓰이던 ${s}.`);
+}))), er = [
+	[
+		"bow1",
+		"sword1",
+		"무쇠 환도",
+		"대장간에서 흔히 벼리는 무쇠 칼."
+	],
+	[
+		"bow2",
+		"sword2",
+		"흑피 환도",
+		"검은 물소 가죽으로 자루를 감았다."
+	],
+	[
+		"bow3",
+		"sword3",
+		"백전노장의 환도",
+		"수많은 싸움을 치른 무관이 물려준 칼."
+	],
+	[
+		"bow4",
+		"sword4",
+		"범 이빨 장검",
+		"칼코등이에 큰 범의 송곳니를 박았다."
+	],
+	[
+		"bow5",
+		"sword5",
+		"척준경의 검",
+		"홀로 적진을 가른 무장의 이름이 깃든 검."
+	],
+	[
+		"bow6",
+		"sword6",
+		"해모수의 용광검",
+		"해를 품은 듯 스스로 빛나는 검."
+	],
+	[
+		"longbow1",
+		"longsword1",
+		"초보자 장검",
+		"칼을 처음 잡는 이에게 알맞은 가벼운 검."
+	],
+	[
+		"longbow15",
+		"longsword15",
+		"산적 토벌 장검",
+		"관아에서 산적을 치러 가는 군졸에게 내준 검."
+	],
+	[
+		"longbow25",
+		"longsword25",
+		"안개 계곡 장검",
+		"안개를 베어 길을 연다."
+	],
+	[
+		"longbow40",
+		"longsword40",
+		"산군의 장검",
+		"산군의 숲을 지키던 검객이 남긴 검."
+	],
+	[
+		"longbow50",
+		"longsword50",
+		"나찰의 장검",
+		"나찰의 뿔로 자루를 깎았다."
+	],
+	[
+		"quiver1",
+		"scabbard1",
+		"가죽 칼집",
+		"거친 소가죽으로 만든 칼집."
+	],
+	[
+		"quiver2",
+		"scabbard2",
+		"자작나무 칼집",
+		"가볍고 물에 젖지 않는다."
+	],
+	[
+		"quiver3",
+		"scabbard3",
+		"어피 칼집",
+		"상어 껍질을 입혀 칼이 매끄럽게 뽑힌다."
+	],
+	[
+		"quiver4",
+		"scabbard4",
+		"번개 맞은 대추나무 칼집",
+		"벼락 맞은 나무는 삿된 것을 쫓는다."
+	],
+	[
+		"flameBow",
+		"flameSword",
+		"폭염의 장검",
+		"꺼지지 않는 불씨를 품어 칼날이 늘 타오른다."
+	],
+	[
+		"whiteTigerBow",
+		"whiteTigerSword",
+		"백호의 장검",
+		"산군이 지키던 흰 범의 뼈로 만든 검."
+	],
+	[
+		"foxQuiver",
+		"foxScabbard",
+		"구미호 꼬리 칼집",
+		"아홉 꼬리털로 엮은 칼집."
+	],
+	[
+		"uForestBow",
+		"uForestSword",
+		"숲지기의 뿔검",
+		"검은 염소의 뿔로 만들어 숲이 주인을 알아본다."
+	],
+	[
+		"uCoastQuiver",
+		"uCoastScabbard",
+		"승전의 칼집",
+		"적장을 물리친 검객에게만 내리는 칼집."
+	],
+	[
+		"uGhostwoodBow",
+		"uGhostwoodSword",
+		"도깨비 대왕의 요술검",
+		"벨 때마다 도깨비불이 터진다."
+	],
+	[
+		"uHellBow",
+		"uHellSword",
+		"명부의 단죄",
+		"원귀의 군주가 지옥문을 열 때 쓰던 검."
+	]
+], tr = {
+	rareBow: "rareSword",
+	heroBow: "heroSword",
+	legendBow: "legendSword",
+	flameBow: "flameSword",
+	tigerBow: "tigerSword"
+}, nr = dn.filter((e) => e.kind).map((e) => {
+	let t = e.kind === "bow", [n, r] = t ? ["각궁", "환도"] : ["전통", "칼집"], i = t ? "weapon" : "quiver";
+	return [
+		e.id,
+		e.id.replace(i, t ? "sword" : "scabbard"),
+		e.name.replace(n, r),
+		e.description.replaceAll(n, r)
+	];
+}), rr = [...er, ...nr], ir = new Map([...on, ...dn].map((e) => [e.id, e])), ar = rr.map(([e, t, n, r]) => {
+	let i = ir.get(e);
+	return {
+		...i,
+		id: t,
+		name: n,
+		description: r,
+		stats: { ...i.stats },
+		kind: i.kind === "bow" ? "sword" : "scabbard",
+		appearanceId: i.appearanceId && (tr[i.appearanceId] ?? null)
+	};
+}), or = { swordsman: new Map([...rr.map(([e, t]) => [e, t]), ...Object.entries({
+	heavyShot: "flash",
+	volley: "chainBlade",
+	waterGuard: "ironWall",
+	calmMind: "swordAura",
+	skyStep: "ironWall",
+	insight: "swordAura",
+	fullMoon: "crescent",
+	arhat: "crescent",
+	swiftHand: "flash",
+	armorBreak: "chainBlade"
+}).map(([e, t]) => [`book_${e}`, `book_${t}`])]) }, sr = (e, t) => or[t]?.get(e) ?? e;
+function cr(e, t) {
+	if (e.type === "book") return b[e.skill].category === t;
+	if (e.type !== "equipment" || !e.kind) return !0;
+	let n = g[t];
+	return n.playable && Object.values(n.gear).includes(e.kind);
+}
+var lr = {
+	heavyShot: {
+		price: 90,
+		grade: "common"
+	},
+	volley: {
+		price: 130,
+		grade: "common"
+	},
+	waterGuard: {
+		price: 160,
+		grade: "common"
+	},
+	calmMind: {
+		price: 180,
+		grade: "common"
+	},
+	skyStep: {
+		price: 420,
+		grade: "uncommon"
+	},
+	insight: {
+		price: 460,
+		grade: "uncommon"
+	},
+	fullMoon: {
+		price: 700,
+		grade: "rare"
+	},
+	arhat: {
+		price: 850,
+		grade: "rare"
+	},
+	swiftHand: {
+		price: 1600,
+		grade: "rare"
+	},
+	armorBreak: {
+		price: 2400,
+		grade: "rare"
+	},
+	flash: {
+		price: 90,
+		grade: "common"
+	},
+	chainBlade: {
+		price: 130,
+		grade: "common"
+	},
+	ironWall: {
+		price: 160,
+		grade: "uncommon"
+	},
+	swordAura: {
+		price: 460,
+		grade: "rare"
+	},
+	crescent: {
+		price: 700,
+		grade: "rare"
+	}
+}, ur = x.map((e) => ({
+	id: `book_${e}`,
+	type: "book",
+	maxStack: 99,
+	skill: e,
+	...lr[e],
+	level: b[e].unlockCondition.level,
+	name: `${b[e].skillName} 비법서`,
+	description: `펼쳐 읽으면 ${ct(b[e].skillName)} 영구히 익힌다.`
+})), H = (e, t, n, r, i, a, o) => ({
+	id: e,
+	type: "consumable",
+	grade: r > 1 ? "uncommon" : "common",
+	level: r,
+	price: i,
+	name: a,
+	maxStack: 999,
+	restore: {
+		stat: t,
+		rate: n
+	},
+	description: `${o} 최대 ${t.toUpperCase()}의 ${Math.round(n * 100)}%를 채운다.`
+}), dr = [
+	H("hpPotion", "hp", .4, 1, 12, "HP 회복약", "약초를 달인 탕약."),
+	H("mpPotion", "mp", .5, 1, 14, "MP 회복약", "솔잎과 이슬로 빚었다."),
+	H("hpPotion2", "hp", .7, 191, 60, "산삼탕", "깊은 산의 삼을 오래 고았다."),
+	H("mpPotion2", "mp", .85, 191, 66, "백화 청명주", "백 가지 꽃으로 빚은 맑은 술."),
+	{
+		id: "resetPill",
+		type: "consumable",
+		grade: "rare",
+		level: 1,
+		price: 2e4,
+		name: "환골탈태단",
+		maxStack: 999,
+		restore: null,
+		description: "몸의 기운을 처음으로 되돌리는 단약. 투자한 스텟 포인트를 모두 돌려받는다."
+	}
+], U = (e, t, n, r, i, a = !1) => ({
+	id: e,
+	type: "material",
+	grade: t,
+	level: 1,
+	price: n,
+	name: r,
+	description: i,
+	keep: a,
+	maxStack: 9999
+}), ei = [
+	U("hide", "common", 12, "짐승 가죽", "질기고 따뜻한 가죽. 상점에 팔 수 있다."),
+	U("soulBead", "common", 22, "원혼의 구슬", "차가운 빛이 맴돈다. 상점에 팔 수 있다."),
+	U("horn", "uncommon", 48, "도깨비 뿔 조각", "두드리면 맑은 소리가 난다. 상점에 팔 수 있다."),
+	U("starIron", "rare", 380, "운철 조각", "하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.", !0),
+	U("banditTag", "common", 30, "산적의 호패", "이름이 긁혀 나간 나무패. 상점에 팔 수 있다."),
+	U("venomSac", "common", 60, "독주머니", "약재상이 비싸게 쳐준다. 상점에 팔 수 있다."),
+	U("fiendClaw", "uncommon", 110, "흉수의 발톱", "쇠도 가르는 발톱. 상점에 팔 수 있다."),
+	U("templeShard", "uncommon", 170, "금 간 풍경", "바람이 없어도 울린다. 상점에 팔 수 있다."),
+	U("softFur", "common", 7, "작은 짐승의 털", "솜 대신 옷에 넣는다. 상점에 팔 수 있다."),
+	U("feather", "common", 26, "날카로운 깃털", "화살 깃으로 쓴다. 상점에 팔 수 있다."),
+	U("wakoTag", "common", 72, "왜구의 목패", "관아에 가져가면 토벌의 증거가 된다. 상점에 팔 수 있다."),
+	U("foxBead", "uncommon", 260, "여우 구슬", "손에 쥐면 달콤한 목소리가 들린다. 상점에 팔 수 있다."),
+	U("deathScroll", "uncommon", 320, "명부 조각", "누군가의 이름이 반쯤 지워져 있다. 상점에 팔 수 있다."),
+	U("beastCore", "rare", 520, "준보스의 정수", "강한 기운이 엉긴 구슬. 비싸게 팔 수 있다."),
+	U("lordCore", "hero", 2600, "주인의 정수", "사냥터의 주인이 남긴 기운. 아주 비싸게 팔 수 있다.")
+], ti = (e) => `scroll_${e}`, ni = S.map((e) => ({
+	id: ti(e.id),
+	type: "scroll",
+	maxStack: 99,
+	grade: "hero",
+	level: e.level[0],
+	price: 1e3 + e.level[1] * 12,
+	keep: !0,
+	zone: e.id,
+	boss: e.lord.type,
+	name: `보스소환주문서: ${e.name}`,
+	description: `${e.name}에서 펼치면 ${ct(z[e.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`
+})), W = new Map([
+	...on,
+	...dn,
+	...ar,
+	...ur,
+	...dr,
+	...ni,
+	...ei
+].map((e) => [e.id, e]));
+function G(e) {
+	let t = W.get(e);
+	if (!t) throw Error(`없는 아이템: ${e}`);
+	return t;
+}
+// src/characters/Inventory.ts
+function ri(e) {
+	let t = G(e.itemId), n = 1 + e.enhancementLevel * t.enhancementBonus;
+	return Object.fromEntries(Object.entries(t.stats).map(([e, t]) => [e, t * n]));
+}
+var ii = class {
+	constructor() {
+		this.items = [], this.equipped = Object.fromEntries(B.map((e) => [e, null])), this.nextUid = 1;
+	}
+	get freeSlots() {
+		return 300 - this.items.length;
+	}
+	find(e) {
+		return this.items.find((t) => t.uid === e);
+	}
+	countOf(e) {
+		return this.items.reduce((t, n) => t + (n.itemId === e ? n.count : 0), 0);
+	}
+	canAdd(e, t = 1) {
+		let { maxStack: n } = G(e);
+		return (n === 1 ? 0 : this.items.reduce((t, r) => t + (r.itemId === e ? n - r.count : 0), 0)) + this.freeSlots * n >= t;
+	}
+	add(e, t = 1, n = 0) {
+		if (!Number.isInteger(t) || t < 1 || !this.canAdd(e, t)) return !1;
+		let r = G(e).maxStack, i = t;
+		if (r > 1) for (let t of this.items) {
+			if (t.itemId !== e) continue;
+			let n = Math.min(i, r - t.count);
+			t.count += n, i -= n;
+		}
+		for (; i > 0; i -= r) this.items.push({
+			uid: this.nextUid++,
+			itemId: e,
+			count: Math.min(i, r),
+			enhancementLevel: n
+		});
+		return !0;
+	}
+	remove(e, t = 1) {
+		let n = this.find(e);
+		return !n || !Number.isInteger(t) || t < 1 || t > n.count ? !1 : (n.count -= t, n.count === 0 && (this.items = this.items.filter((e) => e !== n)), !0);
+	}
+	sort() {
+		let e = [];
+		for (let t of this.items) {
+			let { maxStack: n } = G(t.itemId);
+			for (let r of e) {
+				if (n === 1 || t.count === 0 || r.itemId !== t.itemId || r.count >= n) continue;
+				let e = Math.min(t.count, n - r.count);
+				r.count += e, t.count -= e;
+			}
+			t.count > 0 && e.push(t);
+		}
+		let t = [
+			"equipment",
+			"book",
+			"consumable",
+			"scroll",
+			"material"
+		], n = Object.keys(rn);
+		this.items = e.map((e) => ({
+			stack: e,
+			def: G(e.itemId)
+		})).sort((e, r) => t.indexOf(e.def.type) - t.indexOf(r.def.type) || n.indexOf(r.def.grade) - n.indexOf(e.def.grade) || r.def.level - e.def.level || (e.def.type === "equipment" && r.def.type === "equipment" ? B.indexOf(e.def.slot) - B.indexOf(r.def.slot) : 0) || e.def.name.localeCompare(r.def.name, "ko")).map(({ stack: e }) => e);
+	}
+	equip(e) {
+		let t = this.items.findIndex((t) => t.uid === e), n = this.items[t], r = n && G(n.itemId);
+		if (r?.type !== "equipment") return !1;
+		let i = this.equipped[r.slot];
+		return this.items.splice(t, 1, ...i ? [i] : []), this.equipped[r.slot] = n, !0;
+	}
+	unequip(e) {
+		let t = this.equipped[e];
+		return !t || this.freeSlots < 1 ? !1 : (this.equipped[e] = null, this.items.push(t), !0);
+	}
+	bonus() {
+		let e = {};
+		for (let t of B) {
+			let n = this.equipped[t];
+			if (!n) continue;
+			let r = ri(n);
+			for (let t of de) r[t] && (e[t] = (e[t] ?? 0) + r[t]);
+		}
+		return e;
+	}
+}, 
+// src/characters/SkillBook.ts
+ai = class {
+	constructor() {
+		this.states = Object.fromEntries(x.map((e) => [e, {
+			isLearned: !1,
+			autoUseEnabled: !0,
+			mastery: 0,
+			cooldownLeft: 0
+		}])), this.slots = [
+			,
+			,
+			,
+		].fill(null), this.passiveSlots = [
+			,
+			,
+			,
+		].fill(null);
+	}
+	learn(e) {
+		let t = this.states[e];
+		return !t.isLearned && (t.isLearned = !0, !0);
+	}
+	slotsFor(e) {
+		return b[e].mode === "passive" ? this.passiveSlots : this.slots;
+	}
+	isEquipped(e) {
+		return this.slotsFor(e).includes(e);
+	}
+	equip(e, t) {
+		let n = this.slotsFor(e);
+		return !(t in n) || !this.states[e].isLearned || this.isEquipped(e) ? !1 : (n[t] = e, !0);
+	}
+	unequip(e) {
+		let t = this.slotsFor(e), n = t.indexOf(e);
+		return n < 0 ? !1 : (t[n] = null, !0);
+	}
+	passiveBonus() {
+		let e = {
+			add: {},
+			rate: {}
+		};
+		for (let t of this.passiveSlots) {
+			let n = t && b[t].effect;
+			if (n && n.kind === "passive") for (let r of ["add", "rate"]) for (let [i, a] of Object.entries(n[r] ?? {})) e[r][i] = (e[r][i] ?? 0) + rt(a, this.states[t].mastery);
+		}
+		return e;
+	}
+	masteryLevel(e) {
+		return ((e) => st.filter((t) => e >= t.from).length - 1)(this.states[e].mastery);
+	}
+	train(e, t) {
+		let n = this.states[e];
+		if (!n.isLearned || !(t > 0)) return 0;
+		let r = n.mastery;
+		return n.mastery = Math.min(100, Math.round((r + t) * 100) / 100), n.mastery - r;
+	}
+	startCooldown(e) {
+		this.states[e].cooldownLeft = b[e].cooldown;
+	}
+	update(e) {
+		for (let t of x) {
+			let n = this.states[t];
+			n.cooldownLeft > 0 && (n.cooldownLeft = Math.max(0, n.cooldownLeft - e));
+		}
+	}
+}, 
+// src/characters/Player.ts
+oi = .18, si = class {
+	constructor(e, t = "archer") {
+		this.classId = t, this.radius = m.radius, this.facing = {
+			x: 1,
+			y: 1
+		}, this.level = 1, this.exp = 0, this.gold = 0, this.attributes = ee(), this.inventory = new ii(), this.skills = new ai(), this.potionLeft = {
+			hp: 0,
+			mp: 0
+		}, this.poison = null, this.slow = null, this.curse = null, this.shield = null, this.autoAttack = !0, this.attackCooldown = 0, this.skillCooldown = 0, this.castLock = 0, this.animSerial = 0, this.hitSerial = 0, this.gait = {
+			dir: {
+				x: 1,
+				y: 1
+			},
+			speed: 0,
+			travel: 0
+		}, this.moving = !1, this.shootTimer = 0, this.usingSkill = !1, this.hitTimer = 0, this.invulnerable = 0, this.sinceHit = 1e400, this.dash = null, this.name = "", this.pos = { ...e }, this.stats = this.baseStats, this.hp = this.stats.maxHp, this.mp = this.stats.maxMp;
+	}
+	get maxHp() {
+		return this.stats.maxHp;
+	}
+	get dashing() {
+		return this.dash !== null;
+	}
+	get alive() {
+		return this.hp > 0;
+	}
+	get anim() {
+		return this.alive ? this.shootTimer > 0 ? this.usingSkill ? "skill" : "shoot" : this.hitTimer > 0 && !this.moving ? "hit" : this.moving ? "walk" : "idle" : "death";
+	}
+	get baseStats() {
+		return _(this.classId).stats(this.level);
+	}
+	get pointsLeft() {
+		return v(this.level) - te(this.attributes);
+	}
+	refreshStats() {
+		this.stats = this.computeStats(), this.hp = Math.min(this.hp, this.stats.maxHp), this.mp = Math.min(this.mp, this.stats.maxMp);
+	}
+	computeStats(e = this.attributes) {
+		let t = this.baseStats, n = this.inventory.bonus(), { add: r, rate: i } = this.skills.passiveBonus();
+		for (let e of de) t[e] = (t[e] + (n[e] ?? 0) + (r[e] ?? 0)) * (1 + (i[e] ?? 0));
+		let a = se(this.classId, e);
+		for (let [e, n] of Object.entries(a.rate)) t[e] *= 1 + n;
+		for (let [e, n] of Object.entries(a.add)) {
+			let r = e in nt ? nt[e] : 1e400;
+			t[e] = Math.max(t[e], Math.min(r, t[e] + n));
+		}
+		return t.maxHp = Math.round(t.maxHp), t.maxMp = Math.round(t.maxMp), t.penetration = Math.min(tt, t.penetration), t.evasion = Math.min(et, t.evasion), t;
+	}
+	afflict(e, { poison: t, slow: n, curse: r }) {
+		let i = 1 - this.stats.resist;
+		t && this.addPoison(e * i, t), n && (this.slow = {
+			rate: n.rate,
+			left: n.sec * i
+		}), r && (this.curse = {
+			rate: r.rate,
+			left: r.sec * i
+		});
+	}
+	clearAilments() {
+		this.poison = null, this.slow = null, this.curse = null;
+	}
+	addPoison(e, { rate: t, sec: n }) {
+		this.poison = {
+			damage: Math.max(e * t, this.poison?.damage ?? 0),
+			left: n,
+			tick: this.poison?.tick ?? 1
+		};
+	}
+	updatePoison(e) {
+		let { poison: t } = this;
+		if (!t || !this.alive) return 0;
+		t.left -= e, t.tick -= e;
+		let n = 0;
+		return t.tick <= 0 && (t.tick += 1, n = Math.max(1, Math.round(t.damage)), this.hp = Math.max(0, this.hp - n), this.sinceHit = 0), t.left <= 0 && (this.poison = null), n;
+	}
+	restore(e, t) {
+		let n = e === "hp" ? this.maxHp : this.stats.maxMp, r = Math.min(n - this[e], n * t * (e === "hp" ? 1 + this.stats.healing : 1));
+		return this[e] += r, Math.round(r);
+	}
+	moveTo(e, t) {
+		this.pos = { ...e }, this.facing = { ...t }, this.dash = null, this.clearAilments(), this.moving = !1, this.gait.speed = 0, this.invulnerable = Math.max(this.invulnerable, 2);
+	}
+	beginDash(e, t, n, r) {
+		this.dash = {
+			dir: e,
+			speed: t / oi,
+			left: oi
+		}, this.invulnerable = Math.max(this.invulnerable, n), this.shootTimer = 0, this.facing = r;
+	}
+	updateEffects(e) {
+		this.shield && (this.shield.left -= e) <= 0 && (this.shield = null), this.slow && (this.slow.left -= e) <= 0 && (this.slow = null), this.curse && (this.curse.left -= e) <= 0 && (this.curse = null);
+	}
+	update(e, t, n) {
+		let r = { ...this.pos }, i = this.dash !== null;
+		this.advance(e, t, n);
+		let a = {
+			x: this.pos.x - r.x,
+			y: this.pos.y - r.y
+		}, o = Math.hypot(a.x, a.y);
+		this.gait.speed = e > 0 ? o / e : 0, o > 1e-4 && (this.gait.dir = {
+			x: a.x / o,
+			y: a.y / o
+		}), i || (this.gait.travel = this.moving ? this.gait.travel + o : 0);
+	}
+	advance(e, t, n) {
+		if (!this.alive) return;
+		if (this.attackCooldown = Math.max(0, this.attackCooldown - e), this.skillCooldown = Math.max(0, this.skillCooldown - e), this.shootTimer = Math.max(0, this.shootTimer - e), this.hitTimer = Math.max(0, this.hitTimer - e), this.invulnerable = Math.max(0, this.invulnerable - e), this.sinceHit += e, this.castLock = Math.max(0, this.castLock - e), this.updateEffects(e), this.regenerate(e), this.dash) {
+			let { dir: t, speed: r } = this.dash, i = r * Math.min(e, this.dash.left), a = Math.ceil(i / .15);
+			for (let e = 0; e < a; e++) this.pos.x += t.x * i / a, this.pos.y += t.y * i / a, n.resolve(this.pos, this.radius);
+			this.moving = !0, (this.dash.left -= e) <= 0 && (this.dash = null);
+			return;
+		}
+		if (this.moving = t.x !== 0 || t.y !== 0, !this.moving) return;
+		let r = this.shootTimer > 0, i = m.speed * (1 + this.stats.moveSpeed) * (r ? _(this.classId).attackMoveRate : 1) * (1 - (this.slow?.rate ?? 0));
+		this.pos.x += t.x * i * e, this.pos.y += t.y * i * e, n.resolve(this.pos, this.radius), r || (this.facing = { ...t });
+	}
+	regenerate(e) {
+		let t = this.sinceHit >= m.outOfCombatDelay ? m.hpRegenRateOutOfCombat : m.hpRegenRate;
+		this.hp = Math.min(this.maxHp, this.hp + this.maxHp * t * (1 + this.stats.healing) * e), this.mp = Math.min(this.stats.maxMp, this.mp + this.stats.mpRegen * e);
+	}
+	beginAttack(e, t = !1) {
+		this.usingSkill = t, this.facing = { ...e }, this.shootTimer = _(this.classId).attackTime, this.animSerial++;
+	}
+	get vulnerable() {
+		return this.alive && this.invulnerable <= 0;
+	}
+	absorb(e) {
+		if (!this.shield) return 0;
+		let t = Math.min(this.shield.amount, e);
+		return this.shield.amount -= t, this.shield.amount <= 0 && (this.shield = null), t === e && (this.invulnerable = m.invulnerableTime), t;
+	}
+	takeDamage(e) {
+		return this.vulnerable ? (this.hp = Math.max(0, this.hp - e), this.invulnerable = m.invulnerableTime, this.hitTimer = .18, this.sinceHit = 0, this.hitSerial++, !0) : !1;
+	}
+	gainExp(e) {
+		let t = this.level;
+		for (this.exp += e; this.level < 1e3 && this.exp >= p(this.level);) this.exp -= p(this.level), this.level++;
+		return this.level >= 1e3 && (this.exp = 0), this.level > t && (this.refreshStats(), this.hp = this.maxHp, this.mp = this.stats.maxMp), this.level - t;
+	}
+	revive(e) {
+		this.clearAilments(), this.shield = null, this.dash = null, this.castLock = 0, this.refreshStats(), this.pos = { ...e }, this.facing = {
+			x: 1,
+			y: 1
+		}, this.hp = this.maxHp, this.mp = this.stats.maxMp, this.attackCooldown = 0, this.skillCooldown = 0, this.shootTimer = 0, this.hitTimer = 0, this.invulnerable = 2, this.sinceHit = 1e400, this.moving = !1;
+	}
+}, 
+// src/data/loot.ts
+K = {
+	common: .035,
+	uncommon: .022,
+	rare: .004,
+	hero: 2e-4
+}, q = {
+	uncommon: .6,
+	rare: .35,
+	hero: .06,
+	legend: .004
+}, J = {
+	rare: .8,
+	hero: .3,
+	legend: .06
+}, Y = {
+	...J,
+	mythic: .015
+}, X = (e, t) => [{
+	item: "hpPotion",
+	chance: e
+}, {
+	item: "mpPotion",
+	chance: t
+}], Z = (e, t) => ({
+	item: e,
+	chance: t
+}), ci = {
+	rabbit: {
+		gear: K,
+		items: [Z("softFur", .35), ...X(.05, .03)]
+	},
+	hen: {
+		gear: K,
+		items: [Z("feather", .2), ...X(.05, .03)]
+	},
+	rat: {
+		gear: K,
+		items: [
+			Z("softFur", .35),
+			...X(.06, .03),
+			Z("book_volley", .004)
+		]
+	},
+	pig: {
+		gear: K,
+		items: [
+			Z("hide", .3),
+			...X(.07, .03),
+			Z("book_volley", .005),
+			Z("book_skyStep", .003)
+		]
+	},
+	goat: {
+		gear: K,
+		items: [
+			Z("hide", .35),
+			...X(.06, .04),
+			Z("book_waterGuard", .005),
+			Z("book_calmMind", .004)
+		]
+	},
+	dhole: {
+		gear: K,
+		items: [
+			Z("hide", .35),
+			...X(.06, .03),
+			Z("book_skyStep", .004)
+		]
+	},
+	boar: {
+		gear: K,
+		items: [
+			Z("hide", .4),
+			...X(.07, .03),
+			Z("book_waterGuard", .005)
+		]
+	},
+	ram: {
+		gear: K,
+		items: [
+			Z("hide", .4),
+			...X(.06, .04),
+			Z("book_calmMind", .006),
+			Z("starIron", .01)
+		]
+	},
+	horse: {
+		gear: K,
+		items: [
+			Z("hide", .45),
+			...X(.07, .04),
+			Z("book_insight", .006),
+			Z("starIron", .012)
+		]
+	},
+	bull: {
+		gear: K,
+		items: [
+			Z("horn", .3),
+			...X(.1, .05),
+			Z("book_fullMoon", .006),
+			Z("book_arhat", .005),
+			Z("starIron", .015)
+		]
+	},
+	fox: {
+		gear: K,
+		items: [
+			Z("hide", .5),
+			...X(.07, .04),
+			Z("book_insight", .006)
+		]
+	},
+	wildcat: {
+		gear: K,
+		items: [
+			Z("hide", .5),
+			...X(.07, .04),
+			Z("book_fullMoon", .005)
+		]
+	},
+	lynx: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .15),
+			...X(.08, .05),
+			Z("book_arhat", .005),
+			Z("starIron", .015)
+		]
+	},
+	leopard: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .2),
+			...X(.08, .05),
+			Z("book_swiftHand", .004),
+			Z("starIron", .02)
+		]
+	},
+	eagle: {
+		gear: K,
+		items: [
+			Z("feather", .6),
+			...X(.08, .05),
+			Z("book_swiftHand", .004),
+			Z("starIron", .02)
+		]
+	},
+	wolf: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .25),
+			...X(.08, .05),
+			Z("starIron", .02)
+		]
+	},
+	panther: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .3),
+			...X(.08, .05),
+			Z("book_swiftHand", .004),
+			Z("starIron", .02)
+		]
+	},
+	bear: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .4),
+			...X(.1, .05),
+			Z("book_armorBreak", .004),
+			Z("starIron", .025)
+		]
+	},
+	tigerling: {
+		gear: {
+			...K,
+			rare: .006
+		},
+		items: [
+			Z("fiendClaw", .4),
+			...X(.1, .06),
+			Z("starIron", .025)
+		]
+	},
+	whiteTiger: {
+		gear: {
+			...K,
+			rare: .006
+		},
+		items: [
+			Z("fiendClaw", .45),
+			...X(.1, .06),
+			Z("starIron", .03)
+		]
+	},
+	bandit: {
+		gear: K,
+		items: [
+			Z("banditTag", .45),
+			...X(.09, .05),
+			Z("starIron", .02)
+		]
+	},
+	thief: {
+		gear: K,
+		items: [
+			Z("banditTag", .5),
+			...X(.09, .06),
+			Z("starIron", .02)
+		]
+	},
+	banditArcher: {
+		gear: K,
+		items: [
+			Z("feather", .6),
+			...X(.09, .06),
+			Z("starIron", .02)
+		]
+	},
+	thiefAssassin: {
+		gear: K,
+		items: [
+			Z("venomSac", .35),
+			...X(.09, .06),
+			Z("book_armorBreak", .003),
+			Z("starIron", .025)
+		]
+	},
+	campGuard: {
+		gear: {
+			...K,
+			rare: .007
+		},
+		items: [
+			Z("banditTag", .7),
+			...X(.12, .08),
+			Z("starIron", .03)
+		]
+	},
+	wakoSoldier: {
+		gear: K,
+		items: [
+			Z("wakoTag", .4),
+			...X(.1, .06),
+			Z("starIron", .025)
+		]
+	},
+	wakoArcher: {
+		gear: K,
+		items: [
+			Z("wakoTag", .4),
+			...X(.1, .06),
+			Z("starIron", .025)
+		]
+	},
+	ninja: {
+		gear: K,
+		items: [
+			Z("wakoTag", .4),
+			...X(.1, .07),
+			Z("starIron", .025)
+		]
+	},
+	armedAssassin: {
+		gear: K,
+		items: [
+			Z("venomSac", .45),
+			...X(.1, .07),
+			Z("starIron", .025)
+		]
+	},
+	wakoMonk: {
+		gear: K,
+		items: [
+			Z("templeShard", .25),
+			...X(.1, .08),
+			Z("starIron", .03)
+		]
+	},
+	samurai: {
+		gear: {
+			...K,
+			rare: .007
+		},
+		items: [
+			Z("wakoTag", .7),
+			...X(.12, .08),
+			Z("starIron", .035)
+		]
+	},
+	wraith: {
+		gear: K,
+		items: [
+			Z("soulBead", .6),
+			...X(.06, .1),
+			Z("starIron", .025)
+		]
+	},
+	eggGhost: {
+		gear: K,
+		items: [
+			Z("soulBead", .6),
+			...X(.07, .1),
+			Z("starIron", .025)
+		]
+	},
+	maidenGhost: {
+		gear: K,
+		items: [
+			Z("soulBead", .7),
+			...X(.07, .1),
+			Z("starIron", .025)
+		]
+	},
+	nightThief: {
+		gear: K,
+		items: [
+			Z("horn", .6),
+			...X(.1, .07),
+			Z("starIron", .03)
+		]
+	},
+	tombGuard: {
+		gear: {
+			...K,
+			rare: .007
+		},
+		items: [
+			Z("templeShard", .35),
+			...X(.12, .08),
+			Z("starIron", .035)
+		]
+	},
+	shade: {
+		gear: K,
+		items: [
+			Z("soulBead", .7),
+			...X(.07, .11),
+			Z("starIron", .03)
+		]
+	},
+	centipede: {
+		gear: K,
+		items: [
+			Z("venomSac", .6),
+			...X(.1, .06),
+			Z("starIron", .03)
+		]
+	},
+	tigerSlave: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .45),
+			...X(.1, .08),
+			Z("starIron", .03)
+		]
+	},
+	mountainGhost: {
+		gear: K,
+		items: [
+			Z("horn", .7),
+			...X(.11, .07),
+			Z("starIron", .035)
+		]
+	},
+	geuseundae: {
+		gear: {
+			...K,
+			rare: .007
+		},
+		items: [
+			Z("templeShard", .45),
+			...X(.1, .1),
+			Z("starIron", .035)
+		]
+	},
+	dokkaebi: {
+		gear: K,
+		items: [
+			Z("horn", .7),
+			...X(.12, .06),
+			Z("starIron", .035)
+		]
+	},
+	darkling: {
+		gear: K,
+		items: [
+			Z("soulBead", .8),
+			...X(.08, .11),
+			Z("starIron", .03)
+		]
+	},
+	gumiho: {
+		gear: K,
+		items: [
+			Z("foxBead", .3),
+			...X(.1, .1),
+			Z("starIron", .035)
+		]
+	},
+	demon: {
+		gear: K,
+		items: [
+			Z("horn", .8),
+			...X(.11, .07),
+			Z("starIron", .035)
+		]
+	},
+	dueoksini: {
+		gear: {
+			...K,
+			rare: .008
+		},
+		items: [
+			Z("templeShard", .6),
+			...X(.13, .09),
+			Z("starIron", .04)
+		]
+	},
+	specter: {
+		gear: K,
+		items: [
+			Z("deathScroll", .2),
+			...X(.08, .11),
+			Z("starIron", .035)
+		]
+	},
+	fiend: {
+		gear: K,
+		items: [
+			Z("fiendClaw", .7),
+			...X(.1, .06),
+			Z("starIron", .035)
+		]
+	},
+	reaper: {
+		gear: K,
+		items: [
+			Z("deathScroll", .35),
+			...X(.1, .1),
+			Z("starIron", .04)
+		]
+	},
+	rakshasa: {
+		gear: K,
+		items: [
+			Z("templeShard", .6),
+			...X(.12, .08),
+			Z("starIron", .04)
+		]
+	},
+	guardian: {
+		gear: {
+			...K,
+			rare: .008
+		},
+		items: [
+			Z("templeShard", .7),
+			...X(.13, .09),
+			Z("starIron", .045)
+		]
+	},
+	fightingCock: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("spurRing", .12),
+			Z("book_skyStep", .12),
+			Z("book_insight", .12),
+			Z("starIron", .3)
+		]
+	},
+	madBeast: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("beastTusk", .12),
+			Z("book_insight", .12),
+			Z("book_fullMoon", .1),
+			Z("starIron", .4)
+		]
+	},
+	eagleKing: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("venomGloves", .06),
+			Z("flameBow", .03),
+			Z("book_swiftHand", .1),
+			Z("starIron", .5)
+		]
+	},
+	alphaWolf: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("flameBow", .04),
+			Z("book_armorBreak", .12),
+			Z("starIron", .6)
+		]
+	},
+	banditChief: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("rakshasaArmor", .03),
+			Z("flameBow", .03),
+			Z("book_swiftHand", .15),
+			Z("starIron", .7)
+		]
+	},
+	wakoCaptain: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("invaderHelm", .04),
+			Z("starIron", .8)
+		]
+	},
+	wraithElder: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("mourningBeads", .04),
+			Z("starIron", .8)
+		]
+	},
+	miasmaGhost: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("miasmaBoots", .04),
+			Z("starIron", .9)
+		]
+	},
+	elderFox: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("foxQuiver", .04),
+			Z("starIron", .9)
+		]
+	},
+	rakshasaKing: {
+		gear: q,
+		items: [
+			Z("beastCore", 1),
+			Z("rakshasaCrown", .04),
+			Z("starIron", 1)
+		]
+	},
+	blackGoat: {
+		gear: J,
+		items: [
+			Z("lordCore", 1),
+			Z("uForestBow", .12),
+			Z("book_fullMoon", .25),
+			Z("book_arhat", .2),
+			Z("starIron", 1)
+		]
+	},
+	bullKing: {
+		gear: J,
+		items: [
+			Z("lordCore", 1),
+			Z("uFieldArmor", .12),
+			Z("lordNecklace", .1),
+			Z("book_arhat", .3),
+			Z("book_swiftHand", .25),
+			Z("starIron", 1)
+		]
+	},
+	leopardLord: {
+		gear: J,
+		items: [
+			Z("lordCore", 1),
+			Z("uValleyGloves", .12),
+			Z("flameBow", .08),
+			Z("book_armorBreak", .3),
+			Z("starIron", 1)
+		]
+	},
+	sangun: {
+		gear: J,
+		items: [
+			Z("lordCore", 1),
+			Z("uBlackwoodHelm", .12),
+			Z("whiteTigerBow", .08),
+			Z("book_armorBreak", .3),
+			Z("starIron", 1)
+		]
+	},
+	banditKing: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uStrongholdCharm", .12),
+			Z("guardianRing", .05),
+			Z("flameBow", .08),
+			Z("starIron", 1)
+		]
+	},
+	wakoWarlord: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uCoastQuiver", .12),
+			Z("starIron", 1)
+		]
+	},
+	ruinGuardian: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uGravesShoes", .12),
+			Z("starIron", 1)
+		]
+	},
+	imugi: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uValeRing", .12),
+			Z("starIron", 1)
+		]
+	},
+	dokkaebiKing: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uGhostwoodBow", .12),
+			Z("starIron", 1)
+		]
+	},
+	wraithLord: {
+		gear: Y,
+		items: [
+			Z("lordCore", 1),
+			Z("uHellBow", .12),
+			Z("starIron", 1)
+		]
+	}
+}, li = /* @__PURE__ */ new Map();
+function ui(e, t) {
+	let n = `${e}/${t}`, r = li.get(n);
+	return r || li.set(n, r = function(e, t) {
+		let { level: n } = z[e], r = [...W.values()].filter((e) => e.type === "equipment" && cr(e, "archer") && !e.unique && e.weaponEffect === null && e.grade === t), i = Math.max(n + 40, Math.min(...r.map((e) => e.level))), a = r.filter((e) => e.level <= i), o = Math.max(...a.map((e) => e.level));
+		return a.filter((e) => e.level > Math.min(n, o) - 110);
+	}(e, t)), r;
+}
+var di = (e) => e.scrollChance ?? .05;
+function ea(e, t, n = "archer") {
+	let { items: r, gear: i } = ci[e], a = r.filter(({ chance: e }) => t() < e).map(({ item: e }) => e);
+	for (let [n, r] of Object.entries(i)) {
+		if (t() >= r) continue;
+		let i = ui(e, n);
+		i.length && a.push(i[Math.floor(t() * i.length)].id);
+	}
+	return a.map((e) => sr(e, n));
+}
+// src/data/weaponEffects.ts
+var ta = {
+	flameBurst: {
+		name: "화염 폭발",
+		description: "맞은 자리에서 불길이 터져 주위의 적까지 태운다.",
+		chance: .25,
+		cooldown: .8,
+		effect: {
+			kind: "explosion",
+			radius: 2.4,
+			rate: .7,
+			maxTargets: 6
+		}
+	},
+	tigerFang: {
+		name: "범의 송곳니",
+		description: "치명타가 터지면 범이 한 번 더 물어뜯는다.",
+		chance: .6,
+		cooldown: .5,
+		effect: {
+			kind: "critStrike",
+			rate: .8
+		}
+	}
+}, 
+// src/combat/damage.ts
+na = .15, 
+// src/systems/BossDirector.ts
+ra = () => ({
+	kills: 0,
+	bossKills: 0,
+	towardLord: 0
+}), ia = {
+	killSec: 150,
+	hits: 3.5
+}, aa = (e, t, n) => t >= z[e].level - ((e) => Math.max(30, Math.floor(e * .08)))(z[e].level) || n !== void 0 && function(e, t, n) {
+	let r = z[n], { dealt: i, taken: a } = nn(e, r.level), o = Math.max(t.attack * .1, t.attack - r.defense * (1 - t.penetration)) * i * 1.6 * (1 + t.attackSpeed) * (1 + t.critChance * (t.critDamage - 1)), s = Math.max(r.attack * na, r.attack - t.defense) * a;
+	return r.maxHp / o <= ia.killSec && t.maxHp / s >= ia.hits;
+}(t, n, e);
+function oa({ midBoss: e, lord: t }, n, r, i) {
+	let a = n.towardLord >= t.midBossKills && aa(t.type, r, i) ? t.type : e.type;
+	return aa(a, r, i) ? a : null;
+}
+// src/data/shop.ts
+function sa(e, t) {
+	return [...W.values()].filter((n) => n.type === "equipment" && cr(n, "archer") && !n.unique && n.grade === e && n.level >= t).map((e) => e.id);
+}
+[...sa("common", 101)], [
+	...[
+		"bow2",
+		"quiver2",
+		"helmet2",
+		"armor2",
+		"gloves2",
+		"shoes2",
+		"necklace2",
+		"ring2"
+	].map((e) => ({
+		item: e,
+		weight: 10
+	})),
+	...[
+		"bow3",
+		"quiver3",
+		"helmet3",
+		"armor3",
+		"gloves3",
+		"shoes3",
+		"necklace3",
+		"ring3"
+	].map((e) => ({
+		item: e,
+		weight: 7
+	})),
+	...sa("uncommon", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
+		item: e,
+		weight: 3
+	})),
+	...sa("rare", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
+		item: e,
+		weight: 1.6
+	}))
+];
+// src/systems/save.ts
+var ca = 1e12, Q = (e) => typeof e == "object" && !!e && !Array.isArray(e), la = (e) => Array.isArray(e) ? e : [], ua = (e, t, n, r) => typeof e == "number" && Number.isFinite(e) ? Math.min(n, Math.max(t, e)) : r, $ = (e, t, n, r) => Math.floor(ua(e, t, n, r));
+function da(e) {
+	let t = Q(e) && typeof e.itemId == "string" ? W.get(e.itemId) : void 0;
+	if (!t || !Q(e)) return null;
+	let n = t.type === "equipment", r = n ? 1 : $(e.count, 0, t.maxStack, 1);
+	return r < 1 ? null : {
+		itemId: t.id,
+		count: r,
+		enhancementLevel: n ? $(e.enhancementLevel, 0, t.enhancementMaxLevel, 0) : 0
+	};
+}
+function eo(e, t) {
+	e.name = typeof t.name == "string" ? t.name.slice(0, 20) : "", e.level = $(t.level, 1, c, 1), e.exp = $(t.exp, 0, Math.max(0, p(e.level) - 1), 0), e.attributes = function(e, t) {
+		if (typeof e != "object" || !e) return !1;
+		let n = e;
+		return y.every((e) => Number.isSafeInteger(n[e]) && n[e] >= 0) && te(n) <= v(Math.min(t, 1e3));
+	}(t.attributes, e.level) ? ue(t.attributes) : ee(), e.gold = $(t.gold, 0, ca, 0);
+	let { inventory: n, skills: r } = e, i = Q(t.equipped) ? t.equipped : {};
+	for (let e of B) {
+		let t = da(i[e]);
+		t && W.get(t.itemId).slot === e && (n.add(t.itemId, 1, t.enhancementLevel), n.equip(n.items[0].uid));
+	}
+	for (let e of la(t.inventory).slice(0, 300)) {
+		let t = da(e);
+		t && n.add(t.itemId, t.count, t.enhancementLevel);
+	}
+	let a = Q(t.skills) ? t.skills : {}, o = ot(e.classId);
+	for (let e of o) {
+		let t = a[e];
+		Q(t) && (r.states[e].isLearned = t.isLearned === !0, r.states[e].autoUseEnabled = t.autoUseEnabled !== !1, r.states[e].mastery = t.isLearned === !0 ? ua(t.mastery, 0, 100, 0) : 0);
+	}
+	for (let [e, n] of [["slots", r.slots], ["passiveSlots", r.passiveSlots]]) la(t[e]).slice(0, 3).forEach((e, t) => {
+		o.includes(e) && r.slotsFor(e) === n && r.equip(e, t);
+	});
+	Q(t.auto) && typeof t.auto.autoAttack == "boolean" && (e.autoAttack = t.auto.autoAttack), (
+	// src/systems/DevShop.ts
+	function(e) {
+		let { inventory: t } = e, n = !1;
+		for (let r of B) {
+			let i = t.equipped[r];
+			i && G(i.itemId).level > e.level && t.unequip(r) && (n = !0);
+		}
+		n && e.refreshStats();
+	})(e), e.refreshStats(), e.hp = e.maxHp, e.mp = e.stats.maxMp;
+}
+var to = 10, no = .6, ro = 1.6, io = 200, ao = (e) => ({
+	seed: e,
+	no: 0,
+	used: {},
+	ground: [],
+	boss: oo(),
+	credit: to
+}), oo = () => ({
+	active: null,
+	kills: 0,
+	due: !1,
+	cooledFrom: 0
+});
+function so(e) {
+	let [t, n] = [0xdeadbeef, 0x41c6ce57];
+	for (let r = 0; r < e.length; r++) {
+		let i = e.charCodeAt(r);
+		t = Math.imul(t ^ i, 0x9e3779b1), n = Math.imul(n ^ i, 0x5f356495);
+	}
+	return t = Math.imul(t ^ t >>> 16, 0x85ebca6b) ^ Math.imul(n ^ n >>> 13, 0xc2b2ae35), n = Math.imul(n ^ n >>> 16, 0x85ebca6b) ^ Math.imul(t ^ t >>> 13, 0xc2b2ae35), 4294967296 * (2097151 & n) + (t >>> 0);
+}
+function co(e, t, n, r, i) {
+	let { rank: a, gold: [o, s] } = z[t], c = o + Math.floor(i() * (s - o + 1)), l = ea(t, i, r);
+	return a === "midboss" && i() < di(n) && l.push(ti(n.id)), {
+		id: e,
+		gold: c,
+		items: l,
+		boss: a === "normal" && i() < n.midBoss.chance
+	};
+}
+function lo(e, t, { gold: n, items: r }) {
+	let i = z[e], a = i.rank === "normal" ? 1 : 8;
+	return [
+		["exp", Math.max(1, Math.round(i.exp * nn(t, i.level).exp))],
+		...Array.from({ length: a }, (e, t) => ["gold", Math.floor(n / a) + +(t < n % a)]),
+		...r.map((e) => ["item", e])
+	];
+}
+var uo = ({ uid: e, itemId: t, count: n, enhancementLevel: r }) => ({
+	uid: e,
+	itemId: t,
+	count: n,
+	enhancementLevel: r
+});
+function es({ player: e, progress: t, previousZone: n, unlocked: r }, i) {
+	let { inventory: a, skills: o } = e;
+	return {
+		level: e.level,
+		exp: e.exp,
+		gold: e.gold,
+		attributes: { ...e.attributes },
+		inventory: a.items.map(uo),
+		equipped: Object.fromEntries(B.map((e) => [e, a.equipped[e] && uo(a.equipped[e])])),
+		nextUid: a.nextUid,
+		skills: Object.fromEntries(ot(e.classId).map((e) => [e, {
+			isLearned: o.states[e].isLearned,
+			mastery: o.states[e].mastery
+		}])),
+		slots: [...o.slots],
+		passiveSlots: [...o.passiveSlots],
+		zone: i,
+		previousZone: n,
+		unlocked: S.map((e) => e.id).filter((e) => r.has(e)),
+		progress: Object.fromEntries(S.map(({ id: e }) => [e, { ...t[e] }]))
+	};
+}
+function ts(e, t) {
+	let n = Q(e.skills) ? e.skills : {}, r = Object.fromEntries(Object.entries(t.skills).map(([e, t]) => [e, {
+		autoUseEnabled: !0,
+		...Q(n[e]) ? n[e] : {},
+		...t
+	}]));
+	return {
+		...e,
+		...t,
+		skills: r
+	};
+}
+var ns = class {
+	constructor(e, t, n, r) {
+		this.play = e, this.classId = t, this.zone = n, this.rand = r;
+	}
+	at(e, t) {
+		return co(t, e, this.zone(), this.classId, (
+		// src/systems/math.ts
+		function(e) {
+			let t = e >>> 0;
+			return () => {
+				t = t + 0x6d2b79f5 >>> 0;
+				let e = t;
+				return e = Math.imul(e ^ e >>> 15, e | 1), (((e ^= e + Math.imul(e ^ e >>> 7, e | 61)) ^ e >>> 14) >>> 0) / 4294967296;
+			};
+		})(so(`${this.play.seed}/${e}/${t}`)));
+	}
+	take(e, t) {
+		let n = this.play.used[e] ??= [0, []];
+		if (!Number.isInteger(t) || t < n[0] || t >= n[0] + 40 || n[1].includes(t)) return null;
+		let r = this.at(e, t);
+		for (n[1].push(t); n[1].includes(n[0]);) n[1].splice(n[1].indexOf(n[0]), 1), n[0]++;
+		return r;
+	}
+	roll(e) {
+		return {
+			...co(-1, e, this.zone(), this.classId, this.rand),
+			boss: !1
+		};
+	}
+	open(e = {}) {
+		return Object.fromEntries(this.zone().monsters.map(({ type: t }) => {
+			let [n, r] = this.play.used[t] ?? [0, []];
+			return [t, Array.from({ length: 40 }, (e, t) => n + t).filter((n) => n >= (e[t] ?? 0) && !r.includes(n)).map((e) => this.at(t, e))];
+		}));
+	}
+	get edge() {
+		return Object.fromEntries(this.zone().monsters.map(({ type: e }) => [e, (this.play.used[e]?.[0] ?? 0) + 40]));
+	}
+}, rs = (e, t) => typeof t == "string" && Object.prototype.hasOwnProperty.call(e, t), is = class {
+	constructor(e, t, n) {
+		this.state = e, this.play = t, this.o = n, this.progress = Object.fromEntries(S.map((e) => [e.id, ra()])), this.unlocked = /* @__PURE__ */ new Set(), this.previousZone = null, this.changes = {
+			kills: {},
+			exp: 0,
+			gold: {},
+			gained: {},
+			spent: {}
+		}, this.late = [], this.player = new si({
+			x: 0,
+			y: 0
+		}, e.classId), function(e, t) {
+			let { player: n, progress: r, unlocked: i } = e, { inventory: o, skills: s, hp: c, mp: l, autoAttack: u } = n, d = ot(n.classId).map((e) => [e, s.states[e].autoUseEnabled]);
+			for (let e of Object.values(s.states)) Object.assign(e, {
+				isLearned: !1,
+				mastery: 0
+			});
+			s.slots.fill(null), s.passiveSlots.fill(null), o.items = [];
+			for (let e of B) o.equipped[e] = null;
+			eo(n, {
+				...t,
+				inventory: [],
+				equipped: {},
+				auto: null
+			});
+			let f = t.inventory.map(uo), p = t.equipped;
+			o.items = f;
+			for (let e of B) o.equipped[e] = p[e] ? uo(p[e]) : null;
+			o.nextUid = Number(t.nextUid), n.autoAttack = u;
+			for (let [e, t] of d) s.states[e].autoUseEnabled = t;
+			n.refreshStats(), n.hp = Math.min(c, n.maxHp), n.mp = Math.min(l, n.stats.maxMp);
+			let m = Q(t.progress) ? t.progress : {};
+			for (let { id: e } of S) Object.assign(r[e], ra(), m[e]);
+			e.previousZone = a(t.previousZone) ? t.previousZone : null, i.clear();
+			for (let e of t.unlocked) i.add(e);
+		}(this, e), this.player.hp = this.player.maxHp, this.zone = e.zone, t.credit = Math.min(180, t.credit + Math.max(0, n.now - n.before) / 1e3);
+	}
+	result() {
+		return ts(this.state, es(this, this.zone));
+	}
+	get mark() {
+		return ((e, t) => so(JSON.stringify(es(e, t))))(this, this.zone);
+	}
+	apply(e) {
+		return !Array.isArray(e) || !rs(as, e[0]) ? "form" : as[e[0]](this, e);
+	}
+	kill(e, t, n) {
+		let { play: r, o: i, player: a } = this;
+		if (!rs(z, e) || !Number.isSafeInteger(t) || !Number.isSafeInteger(n)) return "form";
+		if (t <= r.no) return "repeat";
+		let s = e, c = z[s].rank === "normal", l = o(this.zone);
+		if (c ? !l.monsters.some((e) => e.type === s) : i.strict && r.boss.active !== s) return c ? "zone" : "boss";
+		let u = i.strict ? function(e, t) {
+			let { stats: n, skills: r, classId: i, inventory: a } = e, { attack: o, basicSkill: s, attackTime: c } = _(i), l = z[t], u = l.rank !== "normal", d = (e) => u ? 1 : e, { dealt: f } = nn(e.level, l.level), p = (e) => Math.max(n.attack * e * .1, n.attack * e * 1.1 - l.defense * (1 - n.penetration)) * f, h = Math.max(c / 2, o.cooldown / (1 + n.attackSpeed)), g = o.kind === "slash" ? p(Math.max(...o.combo)) * (1 + d(o.splash.targets)) / h : p(1) / h, { effect: v } = s;
+			g += p(s.damageRate * (1 + n.skillDamage)) * d(v.kind === "lunge" ? v.targets : 4) / s.cooldown;
+			for (let e of r.slots) {
+				if (!e) continue;
+				let { effect: t, masterDamage: r, cooldown: i } = b[e], a = t.kind === "shot" ? t.arrows[1] * d(t.targets[1]) : t.kind === "slash" ? t.hits[1] * d(t.targets[1]) : t.kind === "nova" ? d(t.targets[1]) : 0;
+				g += p(r * (1 + n.skillDamage)) * a / i;
+			}
+			let y = a.equipped.weapon && G(a.equipped.weapon.itemId).weaponEffect;
+			if (y) {
+				let { effect: e, cooldown: t } = ta[y];
+				g += p(e.rate) * (e.kind === "explosion" ? e.maxTargets : 1) / t;
+			}
+			return g *= (1 + n.critChance * (n.critDamage - 1)) * (1 + n.comboChance * m.comboRate) * ro, Math.max(no, l.maxHp / g);
+		}(a, s) : 0;
+		if (r.credit < u) return "fast";
+		let d = c && n !== -1 ? i.tickets.take(s, n) : i.tickets.roll(s);
+		if (!d && i.strict) return "ticket";
+		if (r.credit -= u, r.no = t, ((e, t, n) => e[t] = (e[t] ?? 0) + n)(this.changes.kills, s, 1), d) {
+			let e = lo(s, a.level, d);
+			n === -1 && this.late.push([r.no, e]), r.ground.push([r.no, [...e]]), r.ground.length > io && r.ground.shift();
+		}
+		let f = this.progress[this.zone];
+		return c ? (f.kills++, r.boss.kills++, r.boss.due = d?.boss ?? !1) : (f.bossKills++, z[s].rank === "boss" ? f.towardLord = 0 : f.towardLord++, this.bossLeft()), null;
+	}
+	bossLeft() {
+		return this.play.boss = {
+			...oo(),
+			cooledFrom: this.o.before
+		}, null;
+	}
+	bossCame(e) {
+		let { boss: t } = this.play, n = o(this.zone);
+		if (e !== n.midBoss.type && e !== n.lord.type) return "boss";
+		if (this.o.strict) {
+			if (t.active || !t.due || t.kills < n.midBoss.minKills) return "boss";
+			if (this.o.now - t.cooledFrom < n.midBoss.cooldownSec * 1e3) return "soon";
+			if (oa(n, this.progress[this.zone], this.player.level, this.player.stats) !== e) return "boss";
+		}
+		return this.play.boss = {
+			...t,
+			active: e,
+			kills: 0,
+			due: !1
+		}, null;
+	}
+	travel(e) {
+		return !a(e) || e === this.zone ? "zone" : (this.previousZone = this.zone, this.zone = e, this.unlocked.add(e), this.play.boss = oo(), null);
+	}
+	pick(e, t) {
+		let n = this.play.ground.find(([t]) => t === e)?.[1], r = n && Number.isInteger(t) ? n[t] : void 0;
+		return !n || !r ? "pick" : this.receive(r) || (n[t] = null, n.every((e) => e === null) && (this.play.ground = this.play.ground.filter(([t]) => t !== e)), null);
+	}
+	receive([e, t]) {
+		let { player: n, changes: r } = this;
+		if (e === "exp") {
+			let e = Math.round(t * this.o.rate);
+			if (r.exp += e, n.gainExp(e) > 0) for (let { id: e } of s(n.level)) this.unlocked.add(e);
+		}
+		return null;
+	}
+}, as = {
+	kill: (e, [, t, n, r]) => e.kill(t, n, r),
+	pick: (e, [, t, n]) => e.pick(t, n),
+	boss: (e, [, t]) => e.bossCame(t),
+	gone: (e) => e.bossLeft(),
+	zone: (e, [, t]) => e.travel(t)
+}, 
+// supabase/functions/play/play.ts
+os = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, ss = 4e3, cs = 2e5, ls = 3, us = (e) => Array.from({ length: 6 }, () => Math.floor(e() * 2 ** 32).toString(36)).join("");
+function ds(e, t, n, r, i) {
+	let a, s = new ns(t, e.classId, () => o(a.zone), i), c = ut(n)?.rate ?? 1;
+	return a = new is(e, t, {
+		now: n,
+		before: r,
+		rate: c,
+		tickets: s,
+		strict: !0
+	}), {
+		ledger: a,
+		tickets: s,
+		rate: c
+	};
+}
+var ec = (e) => ({
+	level: e.level,
+	exp: e.exp,
+	gold: e.gold
+});
+async function tc(e, t, n) {
+	let r = t ?? {};
+	return typeof r.character != "string" || !os.test(r.character) ? { error: "form" } : r.op === "enter" ? nc(e, r.character, n) : r.op === "report" ? rc(e, r.character, r, n) : { error: "form" };
+}
+async function nc(e, t, { rpc: n, rand: r }) {
+	let i = await n("play_enter", {
+		who: e,
+		character_id: t
+	});
+	if (i.error) return { error: i.error };
+	let o = i.play, c = ao(o?.seed ?? us(r));
+	o && (c.used = o.used);
+	let { ledger: l, tickets: u, rate: d } = ds(function(e) {
+		let t = new si({
+			x: 0,
+			y: 0
+		}, e.classId);
+		if (Number.isSafeInteger(e.nextUid)) return e;
+		eo(t, e);
+		let n = a(e.zone) ? e.zone : S[0].id, r = Q(e.progress) ? e.progress : {}, i = Object.fromEntries(S.map(({ id: e }) => [e, {
+			...ra(),
+			...Q(r[e]) ? r[e] : {}
+		}])), o = /* @__PURE__ */ new Set([...Array.isArray(e.unlocked) ? e.unlocked.filter(a) : [], ...s(t.level).map((e) => e.id)]);
+		return ts(e, es({
+			player: t,
+			progress: i,
+			previousZone: a(e.previousZone) ? e.previousZone : null,
+			unlocked: o
+		}, n));
+	}(i.state), c, i.now, i.now, r), f = ec(i.state);
+	c.ground = o?.ground ?? [];
+	for (let [e, t] of [...c.ground]) t.forEach((t, n) => t && l.pick(e, n));
+	c.ground = [];
+	let p = l.result(), m = await n("play_commit", {
+		who: e,
+		character_id: t,
+		play_session: i.session,
+		base_rev: i.rev,
+		base_seq: 0,
+		new_seq: 0,
+		at_ms: i.now,
+		new_state: p,
+		new_play: c,
+		log: {
+			before: f,
+			after: ec(p),
+			changes: l.changes
+		},
+		rejects: null
+	});
+	return m === "ok" ? {
+		session: i.session,
+		now: i.now,
+		rate: d,
+		state: p,
+		tickets: u.open()
+	} : { error: m === "conflict" ? "busy" : m };
+}
+async function rc(e, t, n, { rpc: r, rand: i }) {
+	let a = function(e) {
+		if (!Array.isArray(e) || e.length > 50) return null;
+		let t = 0;
+		for (let n of e) {
+			if (!n || !Number.isSafeInteger(n.n) || n.n < 1 || !Array.isArray(n.events)) return null;
+			t += n.events.length;
+		}
+		return t <= ss ? e : null;
+	}(n.batches);
+	if (!a || typeof n.session != "string" || !os.test(n.session)) return await r("play_reject", {
+		who: e,
+		character_id: t,
+		why: "form",
+		detail: JSON.stringify(n).slice(0, 300)
+	}), { error: "form" };
+	for (let o = 0; o < ls; o++) {
+		let o = await r("play_load", {
+			who: e,
+			character_id: t,
+			play_session: n.session
+		});
+		if (o.error) return { error: o.error };
+		let s = a.filter((e) => e.n > o.seq);
+		if (s.some((e, t) => e.n !== o.seq + 1 + t)) return { error: "order" };
+		let { ledger: c, tickets: l, rate: u } = ds(o.state, o.play, o.now, o.last, i), d = ec(o.state), f = l.edge, p = [];
+		for (let { events: e } of s) for (let t of e) {
+			let e = c.apply(t);
+			e && p.push([e, JSON.stringify(t) ?? ""]);
+		}
+		let m = p.length > 0, h = n.mark === c.mark;
+		!m && !h && s.length > 0 && p.push(["differs", `${String(n.mark)} ${c.mark}`]);
+		let g = !m && h && n.known === o.seq, _ = c.result(), v = o.seq + s.length;
+		if (s.length > 0) {
+			let i = await r("play_commit", {
+				who: e,
+				character_id: t,
+				play_session: n.session,
+				base_rev: o.rev,
+				base_seq: o.seq,
+				new_seq: v,
+				at_ms: o.now,
+				new_state: _,
+				new_play: c.play,
+				log: {
+					before: d,
+					after: ec(_),
+					changes: c.changes
+				},
+				rejects: p
+			});
+			if (i === "conflict") continue;
+			if (i !== "ok") return { error: i };
+		}
+		let y = {
+			seq: v,
+			now: o.now,
+			rate: u,
+			late: c.late
+		};
+		return g ? {
+			...y,
+			tickets: l.open(f)
+		} : {
+			...y,
+			full: {
+				state: _,
+				tickets: l.open(),
+				ground: c.play.ground,
+				boss: c.play.boss.active,
+				no: c.play.no
+			},
+			refused: m
+		};
+	}
+	return { error: "busy" };
+}
+export { cs as MAX_BODY, tc as play };

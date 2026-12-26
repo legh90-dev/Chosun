@@ -1,0 +1,91 @@
+/** 서버가 성장을 정하는 길(play)을 진짜 PostgreSQL에서 확인한다. 사용법: npm run test:play */
+import { startDb } from './db.mjs';
+import { playWith } from './playkit.mjs';
+
+let failed = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  [play] ${name}${detail ? `  (${detail})` : ''}`);
+};
+const reason = (promise) => promise.then(() => null, (e) => e.message);
+const db = await startDb(55435);
+try {
+  const { pool, as, rpc } = db;
+  const play = playWith(db);
+  const person = async (login) => {
+    const { rows: [{ id }] } = await pool.query('insert into auth.users (email) values ($1) returning id', [login]);
+    await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [id, login]);
+    return id;
+  };
+  const make = (who, name, cls = 'archer') => rpc('authenticated', who, 'create_character', { new_name: name, new_class: cls });
+  const row = async (id) => (await pool.query('select * from public.characters where id = $1', [id])).rows[0];
+  const [alice, bob] = [await person('alice'), await person('bobby')];
+  const id = await make(alice, '홍길동');
+  /** 서버 시계를 돌린 것처럼 마지막 보고를 sec초 전으로 옮긴다 */
+  const later = (sec, who = id) => pool.query(`update private.play_sessions set last_at = last_at - make_interval(secs => $2) where character_id = $1`, [who, sec]);
+  const rested = () => pool.query('delete from private.throttle');
+  const kills = (from, count, ticket = from - 1) => Array.from({ length: count }, (_, i) => [['kill', 'rabbit', from + i, ticket + i], ['pick', from + i, 0]]).flat();
+
+  // --- 들어가기 ---
+  const first = await play(alice, { op: 'enter', character: id });
+  check('들어가면 접속 번호, 1레벨 기록, 전리품 표를 받는다', !!first.session && first.state.level === 1 && first.tickets.rabbit.length === 40 && first.state.inventory.every((i) => i.uid > 0));
+  check('비밀 값은 답에 들어 있지 않다', !JSON.stringify(first).includes((await pool.query('select play from private.play_sessions')).rows[0].play.seed));
+  check('남의 캐릭터에는 들어갈 수 없다', (await play(bob, { op: 'enter', character: id })).error === 'missing');
+  const send = (batches, extra = {}) => play(alice, { op: 'report', character: id, session: first.session, known: batches[0].n - 1, batches, ...extra });
+
+  // --- 경험치 ---
+  await later(20);
+  const one = await send([{ n: 1, events: kills(1, 12) }]);
+  const grown = await row(id);
+  check('처치를 보고하면 서버가 경험치를 정해 저장한다', one.seq === 1 && one.full.state.level === grown.level && grown.level > 1 && grown.state.exp === one.full.state.exp, `레벨 ${grown.level}`);
+  const again = await send([{ n: 1, events: kills(1, 12) }]);
+  check('같은 보고를 다시 보내면 더 주지 않고 지금 기록을 돌려준다', again.full.state.exp === grown.state.exp && again.full.state.level === grown.level && (await row(id)).rev === grown.rev);
+  await later(20);
+  const both = await Promise.all(Array.from({ length: 8 }, () => send([{ n: 2, events: kills(13, 5) }])));
+  const { rows: [{ n: logged }] } = await pool.query('select count(*)::int as n from private.play_log where character_id = $1 and seq = 2', [id]);
+  const after = await row(id);
+  check('같은 보고가 여덟 번 동시에 와도 한 번만 처리한다', logged === 1 && after.state.progress.forest.kills === 17 && both.filter((b) => b.error).every((b) => b.error === 'busy'), both.map((b) => b.error ?? 'ok').join());
+  check('건너뛴 번호는 받지 않는다', (await send([{ n: 9, events: [] }])).error === 'order');
+  await later(20);
+  const joined = await send([{ n: 2, events: kills(13, 5) }, { n: 3, events: kills(18, 3) }]);
+  check('답을 잃어 앞의 것까지 다시 보내면 새것만 처리한다', joined.seq === 3 && (await row(id)).state.progress.forest.kills === 20);
+
+  // --- 꾸며 낸 것 ---
+  await rested();
+  const clean = await row(id);
+  const forged = await send([{ n: 4, events: [['exp', 1e9], ['kill', 'imugi', 21, -1], ['pick', 1, 0], { level: 1000 }] }], { level: 1000, gold: 1e9, state: { level: 1000 } });
+  const kept = await row(id);
+  check('꾸며 낸 일과 덧붙인 레벨, 골드는 아무 효과가 없다', forged.refused === true && kept.level === clean.level && kept.state.exp === clean.state.exp && Number(kept.gold) === Number(clean.gold));
+  const { rows: why } = await pool.query('select why from private.play_rejects where character_id = $1 order by id', [id]);
+  check('거절한 까닭이 남는다', ['form', 'boss', 'pick'].every((w) => why.some((r) => r.why === w)), why.map((r) => r.why).join());
+  const flood = await send([{ n: 5, events: kills(100, 300, -400) }]);
+  check('시간에 견주어 너무 많은 처치는 거절한다', (await row(id)).state.progress.forest.kills - kept.state.progress.forest.kills < 30 && flood.refused);
+  for (const [name, body] of [['번호가 글자', { batches: [{ n: 'x', events: [] }] }], ['일이 없음', { batches: [{ n: 6 }] }], ['너무 많음', { batches: [{ n: 6, events: Array(5000).fill(0) }] }], ['접속 번호 없음', { session: null, batches: [] }]]) {
+    check(`형식이 틀린 보고를 거절한다: ${name}`, (await send([{ n: 6, events: [] }], body)).error === 'form');
+  }
+
+  // --- 다른 기기, 정지, 빈도 ---
+  const second = await play(alice, { op: 'enter', character: id });
+  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 6, events: [] }])).error === 'taken_over');
+  check('다시 들어가도 이미 본 표가 새로 뽑히지 않는다', JSON.stringify(second.tickets.rabbit[0]) === JSON.stringify(flood.full.tickets.rabbit[0]));
+  await rested();
+  const rush = await Promise.all(Array.from({ length: 40 }, () => play(alice, { op: 'report', character: id, session: second.session, known: 0, batches: [] })));
+  check('짧은 동안 너무 자주 보내면 늦춘다', rush.some((r) => r.error === 'slow') && rush.some((r) => !r.error), `${rush.filter((r) => r.error === 'slow').length}/40`);
+  await rested();
+  const entering = await Promise.all(Array.from({ length: 12 }, () => play(alice, { op: 'enter', character: id })));
+  check('들어가기도 되풀이하면 늦춘다', entering.some((r) => r.error === 'slow'));
+  await pool.query('update public.profiles set suspended = true where id = $1', [bob]);
+  check('정지된 계정은 들어갈 수 없다', (await play(bob, { op: 'enter', character: id })).error === 'suspended');
+
+  // --- 권한 ---
+  const names = ['play_enter', 'play_load', 'play_commit', 'play_reject'];
+  const { rows: open } = await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
+    where (p.proname = any($1) or p.proname in ('member', 'spend')) and has_function_privilege(r.rolname, p.oid, 'execute')`, [names]);
+  check('새 서버 함수는 회원도 손님도 직접 부를 수 없다', open.length === 0, open.map((o) => o.proname).join());
+  const peeks = await Promise.all(['play_sessions', 'play_log', 'play_rejects', 'throttle'].map((t) => reason(as('authenticated', alice, `select * from private.${t}`))));
+  check('회원은 접속 기억과 기록을 볼 수 없다', peeks.every((p) => /permission denied/.test(p ?? '')));
+} finally {
+  await db.stop();
+}
+console.log(failed ? `${failed}개 실패` : '모두 통과');
+process.exit(failed ? 1 : 0);

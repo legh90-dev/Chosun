@@ -16,6 +16,7 @@ import { recommendedZone, type ZoneId } from '../../src/data/zones';
 import { useItem } from '../../src/systems/actions';
 import { World } from '../../src/systems/World';
 
+declare const process: { argv: string[] };
 const STEP = 1 / 30;
 const LOADOUT: Partial<Record<ClassId, { active: SkillId[]; passive: SkillId[] }>> = {
   archer: { active: ['heavyShot', 'volley', 'fullMoon'], passive: ['insight', 'swiftHand', 'arhat'] },

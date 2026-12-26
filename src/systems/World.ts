@@ -27,6 +27,7 @@ import { Shop } from './Shop';
 import { FlowField } from './FlowField';
 import { dist, type Vec2 } from './math';
 import type { SaveStorage } from './save';
+import type { LedgerEvent, Loot } from '../online/growth';
 
 /** 한 스텝 동안의 조작. move는 지면 기준 방향. */
 export interface PlayerIntent {
@@ -83,6 +84,13 @@ const LUNGE_GAP = 0.45;
 const MAX_STEP = 1 / 30;
 const MAX_FRAME = 0.25;
 
+/** 온라인에서 한 일을 받아 적어 서버로 보내는 것. 전리품도 서버가 정한 것을 여기서 받는다 */
+export interface WorldLedger {
+  record(e: LedgerEvent): void;
+  /** loot이 null이면 서버의 답이 온 뒤 dropLoot로 떨어진다. lucky는 준보스가 나타날 확률에 들었는지 */
+  kill(type: MonsterType, pos: Vec2): { no: number; loot: Loot[] | null; lucky: boolean };
+}
+
 /** 게임 규칙 전체를 진행하는 시뮬레이션. Phaser에 의존하지 않아 단독 테스트가 가능하다. */
 export class World {
   readonly player: Player;
@@ -106,6 +114,8 @@ export class World {
   playerShots: Projectile[] = [];
   monsterShots: Projectile[] = [];
   drops: Drop[] = [];
+  /** 온라인에서만 있다 */
+  ledger: WorldLedger | null = null;
   private events: WorldEvent[] = [];
   /** 가방이 가득 찼다는 알림은 자리가 날 때까지 한 번만 보낸다 */
   private bagWarned = false;
@@ -219,6 +229,7 @@ export class World {
     this.previousZone = from;
     this.unlocked.add(to);
     this.enter(map, at, back ? { x: 0, y: 1 } : { x: 0, y: -1 });
+    this.ledger?.record(['zone', to]);
     this.events.push({ type: 'zoneChanged', from, to });
     return 'ok';
   }
@@ -307,6 +318,7 @@ export class World {
   private removeBoss(gone: Monster | null | undefined): void {
     if (!gone) return;
     this.monsters = this.monsters.filter((m) => m !== gone);
+    this.ledger?.record(['gone']);
     this.events.push({ type: 'bossLeave', monster: gone });
   }
 
@@ -457,6 +469,7 @@ export class World {
 
   private onMonsterDeath(m: Monster): void {
     this.events.push({ type: 'monsterDeath', monster: m });
+    if (this.ledger) return this.onlineDeath(m, this.ledger);
     const [min, max] = m.def.gold;
     const gold = min + Math.floor(this.rand() * (max - min + 1));
     // 보스의 골드는 여러 닢으로 나눠 쏟아진다. 합은 같다.
@@ -469,15 +482,30 @@ export class World {
     if (next) this.summonBoss(next);
   }
 
+  /** 무엇이 나올지는 서버가 정해 둔 것을 따른다. */
+  private onlineDeath(m: Monster, ledger: WorldLedger): void {
+    const { no, loot, lucky } = ledger.kill(m.type, m.pos);
+    if (loot) this.dropLoot(m, no, loot);
+    const next = this.bosses?.onKill(m, this.player.level, this.player.stats, lucky);
+    if (next && this.summonBoss(next)) ledger.record(['boss', next]);
+  }
+
+  /** 온라인의 전리품을 바닥에 떨어뜨린다. from은 떨어지는 자리 */
+  dropLoot(from: Pick<Monster, 'type' | 'pos' | 'def'>, no: number, loot: readonly (Loot | null)[]): void {
+    loot.forEach((l, i) => {
+      if (l) this.drops.push(this.makeDrop(l[0], l[0] === 'item' ? 1 : l[1], from, l[0] === 'item' ? l[1] : undefined, [no, i]));
+    });
+  }
+
   /** 맞을 확률이 100% 이상이면 굴리지 않는다. */
   private misses(hitChance: number): boolean {
     return hitChance < 1 && this.rand() >= hitChance;
   }
 
-  private makeDrop(kind: DropKind, amount: number, m: Monster, itemId?: string): Drop {
+  private makeDrop(kind: DropKind, amount: number, m: Pick<Monster, 'type' | 'pos' | 'def'>, itemId?: string, ref: Drop['ref'] = null): Drop {
     const angle = this.rand() * Math.PI * 2;
     const far = m.def.rank === 'normal' ? 0.6 : 0.8 + this.rand();
-    return new Drop(kind, amount, m.pos, { x: Math.cos(angle) * far, y: Math.sin(angle) * far }, itemId, m.type);
+    return new Drop(kind, amount, m.pos, { x: Math.cos(angle) * far, y: Math.sin(angle) * far }, itemId, m.type, ref);
   }
 
   private damagePlayer(attack: number, by?: Monster, ailments: Ailments = {}): void {
@@ -517,6 +545,7 @@ export class World {
 
   private collect(drop: Drop): void {
     const { player } = this;
+    if (drop.ref) this.ledger?.record(['pick', ...drop.ref]);
     // 모든 전투 경험치는 여기로 들어오므로 배율도 여기서 한 번만 곱한다.
     const amount = drop.kind === 'exp' ? Math.round(drop.amount * this.expRates.final) : drop.amount;
     this.events.push({ type: 'pickup', kind: drop.kind, amount, itemId: drop.itemId, from: drop.source });

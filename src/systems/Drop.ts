@@ -22,6 +22,8 @@ export class Drop {
     readonly itemId = '',
     /** 떨어뜨린 몬스터 */
     readonly source: MonsterType | null = null,
+    /** 온라인에서 어느 처치의 몇 번째 전리품인지 */
+    readonly ref: readonly [no: number, index: number] | null = null,
   ) {
     this.pos = { ...from };
   }

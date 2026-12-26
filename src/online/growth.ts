@@ -1,0 +1,397 @@
+import type { ItemStack } from '../characters/Inventory';
+import { Player } from '../characters/Player';
+import { PLAYER } from '../data/player';
+import { classDef, type ClassId } from '../data/classes';
+import { rollLoot, scrollChance } from '../data/loot';
+import { scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
+import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
+import { SKILLS, skillsOf } from '../data/skills';
+import { WEAPON_EFFECTS } from '../data/weaponEffects';
+import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
+import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
+import { seededRandom } from '../systems/math';
+import { isObject, restorePlayer, type Raw } from '../systems/save';
+
+/**
+ * 온라인의 성장 장부. 기기는 한 일(LedgerEvent)만 보내고, 서버가 자기 기록에 같은 규칙을 적용해 결과를 정한다.
+ * 서버(supabase/functions/play)와 기기(Journal)가 이 파일을 함께 쓰므로 여기에는 화면이나 통신이 들어가지 않는다.
+ * 전투 판정은 기기에 있다. 그래서 정말 잡았는지는 알 수 없고, 잡을 수 있는 만큼인지만 본다.
+ */
+export type LedgerEvent =
+  /** no는 접속한 뒤 몇 번째 처치인지, ticket은 쓴 전리품 표의 번호. 표가 없었으면 -1이고 서버가 답으로 알려 준다 */
+  | ['kill', type: MonsterType, no: number, ticket: number]
+  /** 그 처치의 전리품 가운데 index번째를 주웠다 */
+  | ['pick', no: number, index: number]
+  /** 준보스나 보스가 스스로 나타났다, 떠났다 */
+  | ['boss', type: MonsterType]
+  | ['gone']
+  | ['zone', to: ZoneId];
+
+export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
+/** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
+export interface Ticket {
+  id: number;
+  gold: number;
+  items: string[];
+  boss: boolean;
+}
+/** 접속하는 동안 서버가 기억하는 것 */
+export interface PlayState {
+  /** 전리품을 정하는 비밀 값. 기기로 보내지 않는다 */
+  seed: string;
+  /** 마지막 처치 번호 */
+  no: number;
+  /** 몬스터마다 아직 쓰지 않은 가장 앞의 표와, 그 뒤에서 먼저 쓴 표 */
+  used: Partial<Record<MonsterType, [base: number, ahead: number[]]>>;
+  /** 아직 줍지 않은 전리품 */
+  ground: [no: number, loot: (Loot | null)[]][];
+  /** cooledFrom은 보스가 사라진 때보다 늦지 않은 서버 시각(ms) */
+  boss: { active: MonsterType | null; kills: number; due: boolean; cooledFrom: number };
+  /** 사냥에 쓸 수 있는 시간(초). 서버 시계로만 쌓인다 */
+  credit: number;
+}
+
+/** 몬스터마다 미리 내려 주는 표의 수 */
+export const TICKETS = 40;
+/** 연결이 끊긴 동안의 사냥을 인정하는 최대 시간(초). 기기는 그 전에 멈춘다 */
+export const MAX_CREDIT = 180;
+const START_CREDIT = 10;
+/** 아무리 강해도 한 마리에 드는 시간(초). 잰 가장 빠른 자동사냥은 약 1초다(docs/v0.10.0-phase2-design.md) */
+const FASTEST_KILL = 0.6;
+/** 어림한 최대 피해량에 두는 여유 */
+const DAMAGE_MARGIN = 1.6;
+/** 줍지 않은 것을 기억하는 처치의 수 */
+const MAX_GROUND = 200;
+const MAX_GOLD = 1e12;
+
+export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT });
+const noBoss = (): PlayState['boss'] => ({ active: null, kills: 0, due: false, cooledFrom: 0 });
+
+/** 문자열을 53비트 수로. 비밀을 지키는 용도가 아니라 고르게 흩는 용도다 */
+export function hash(text: string): number {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+
+/** 혼자 하는 게임의 World.onMonsterDeath와 같은 확률로 한 마리분을 정한다 */
+export function rollTicket(id: number, type: MonsterType, zone: ZoneDef, classId: ClassId, rand: () => number): Ticket {
+  const { rank, gold: [min, max] } = MONSTERS[type];
+  const gold = min + Math.floor(rand() * (max - min + 1));
+  const items = rollLoot(type, rand, classId);
+  if (rank === 'midboss' && rand() < scrollChance(zone)) items.push(scrollId(zone.id));
+  return { id, gold, items, boss: rank === 'normal' && rand() < zone.midBoss.chance };
+}
+
+/** 한 마리가 떨어뜨리는 것. 보스의 골드는 여러 닢으로 나뉜다 */
+export function lootOf(type: MonsterType, level: number, { gold, items }: Ticket): Loot[] {
+  const def = MONSTERS[type];
+  const coins = def.rank === 'normal' ? 1 : 8;
+  return [
+    ['exp', Math.max(1, Math.round(def.exp * levelFactor(level, def.level).exp))],
+    ...Array.from({ length: coins }, (_, i): Loot => ['gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0)]),
+    ...items.map((id): Loot => ['item', id]),
+  ];
+}
+
+/** 이 능력치로 그 몬스터 한 마리를 잡는 데 적어도 드는 시간(초). 무리를 한꺼번에 치는 것까지 셈한 넉넉한 어림이다 */
+export function leastSeconds(player: Player, type: MonsterType): number {
+  const { stats, skills, classId, inventory } = player;
+  const { attack, basicSkill, attackTime } = classDef(classId);
+  const def = MONSTERS[type];
+  const alone = def.rank !== 'normal';
+  const crowd = (n: number) => (alone ? 1 : n);
+  const { dealt } = levelFactor(player.level, def.level);
+  const hit = (rate: number) => Math.max(stats.attack * rate * 0.1, stats.attack * rate * 1.1 - def.defense * (1 - stats.penetration)) * dealt;
+  const interval = Math.max(attackTime / 2, attack.cooldown / (1 + stats.attackSpeed));
+  let perSec = attack.kind === 'slash' ? (hit(Math.max(...attack.combo)) * (1 + crowd(attack.splash.targets))) / interval : hit(1) / interval;
+  const { effect } = basicSkill;
+  perSec += (hit(basicSkill.damageRate * (1 + stats.skillDamage)) * crowd(effect.kind === 'lunge' ? effect.targets : 4)) / basicSkill.cooldown;
+  for (const id of skills.slots) {
+    if (!id) continue;
+    const { effect: e, masterDamage, cooldown } = SKILLS[id];
+    const blows = e.kind === 'shot' ? e.arrows[1] * crowd(e.targets[1]) : e.kind === 'slash' ? e.hits[1] * crowd(e.targets[1]) : e.kind === 'nova' ? crowd(e.targets[1]) : 0;
+    perSec += (hit(masterDamage * (1 + stats.skillDamage)) * blows) / cooldown;
+  }
+  const weapon = inventory.equipped.weapon && (itemDef(inventory.equipped.weapon.itemId) as EquipmentItem).weaponEffect;
+  if (weapon) {
+    const { effect: e, cooldown } = WEAPON_EFFECTS[weapon];
+    perSec += (hit(e.rate) * (e.kind === 'explosion' ? e.maxTargets : 1)) / cooldown;
+  }
+  perSec *= (1 + stats.critChance * (stats.critDamage - 1)) * (1 + stats.comboChance * PLAYER.comboRate) * DAMAGE_MARGIN;
+  return Math.max(FASTEST_KILL, def.maxHp / perSec);
+}
+
+/** 장부가 다루는 성장 기록을 가진 것. World도 이 모양이다 */
+export interface Growing {
+  readonly player: Player;
+  readonly progress: Record<ZoneId, ZoneProgress>;
+  previousZone: ZoneId | null;
+  readonly unlocked: Set<ZoneId>;
+}
+const pack = ({ uid, itemId, count, enhancementLevel }: ItemStack) => ({ uid, itemId, count, enhancementLevel });
+
+/** 저장할 성장 기록. 번호(uid)까지 남기는 것이 혼자 하는 게임의 기록과 다르다 */
+export function growthOf({ player, progress, previousZone, unlocked }: Growing, zone: ZoneId): Raw {
+  const { inventory, skills } = player;
+  return {
+    level: player.level, exp: player.exp, gold: player.gold, attributes: { ...player.attributes },
+    inventory: inventory.items.map(pack),
+    equipped: Object.fromEntries(EQUIP_SLOTS.map((s) => [s, inventory.equipped[s] && pack(inventory.equipped[s]!)])),
+    nextUid: inventory.nextUid,
+    skills: Object.fromEntries(skillsOf(player.classId).map((id) => [id, { isLearned: skills.states[id].isLearned, mastery: skills.states[id].mastery }])),
+    slots: [...skills.slots], passiveSlots: [...skills.passiveSlots],
+    zone, previousZone, unlocked: ZONES.map((z) => z.id).filter((id) => unlocked.has(id)),
+    progress: Object.fromEntries(ZONES.map(({ id }) => [id, { ...progress[id] }])),
+  };
+}
+/** 성장만 바꾸고, 무공의 자동 사용처럼 장부가 다루지 않는 설정은 남긴다 */
+function merge(state: Raw, grown: Raw): Raw {
+  const old = isObject(state.skills) ? state.skills : {};
+  const skills = Object.fromEntries(Object.entries(grown.skills as Record<string, object>).map(([id, s]) => [id, { autoUseEnabled: true, ...(isObject(old[id]) ? old[id] : {}), ...s }]));
+  return { ...state, ...grown, skills };
+}
+/** 기기와 서버의 기록이 같은지 견주는 값. 이것으로 무엇을 지급하지는 않는다 */
+export const growthMark = (g: Growing, zone: ZoneId): number => hash(JSON.stringify(growthOf(g, zone)));
+
+/** 기록의 성장을 그대로 옮긴다. 이미 쓰던 캐릭터에도 쓸 수 있고, 그때 HP, MP와 사용 설정은 그대로 둔다. */
+export function loadGrowth(into: Growing, state: Raw): void {
+  const { player, progress, unlocked } = into;
+  const { inventory, skills, hp, mp, autoAttack } = player;
+  const auto = skillsOf(player.classId).map((id) => [id, skills.states[id].autoUseEnabled] as const);
+  for (const s of Object.values(skills.states)) Object.assign(s, { isLearned: false, mastery: 0 });
+  skills.slots.fill(null);
+  skills.passiveSlots.fill(null);
+  inventory.items = [];
+  for (const slot of EQUIP_SLOTS) inventory.equipped[slot] = null;
+  restorePlayer(player, { ...state, inventory: [], equipped: {}, auto: null });
+  const stacks = (state.inventory as ItemStack[]).map(pack);
+  const worn = state.equipped as Partial<Record<EquipSlot, ItemStack | null>>;
+  inventory.items = stacks;
+  for (const slot of EQUIP_SLOTS) inventory.equipped[slot] = worn[slot] ? pack(worn[slot]!) : null;
+  inventory.nextUid = Number(state.nextUid);
+  player.autoAttack = autoAttack;
+  for (const [id, on] of auto) skills.states[id].autoUseEnabled = on;
+  player.refreshStats();
+  player.hp = Math.min(hp, player.maxHp);
+  player.mp = Math.min(mp, player.stats.maxMp);
+  const saved = isObject(state.progress) ? state.progress : {};
+  for (const { id } of ZONES) Object.assign(progress[id], newProgress(), saved[id]);
+  into.previousZone = isZoneId(state.previousZone) ? state.previousZone : null;
+  unlocked.clear();
+  for (const id of state.unlocked as ZoneId[]) unlocked.add(id);
+}
+
+/** DB에서 읽은 기록을 장부가 믿고 쓸 수 있는 꼴로 다듬는다. 번호가 없는 옛 기록에는 번호를 붙인다. */
+export function cleanGrowth(state: Raw): Raw {
+  const player = new Player({ x: 0, y: 0 }, state.classId as ClassId);
+  if (Number.isSafeInteger(state.nextUid)) return state;
+  restorePlayer(player, state);
+  const zone = isZoneId(state.zone) ? state.zone : ZONES[0].id;
+  const saved = isObject(state.progress) ? state.progress : {};
+  const progress = Object.fromEntries(ZONES.map(({ id }) => [id, { ...newProgress(), ...(isObject(saved[id]) ? saved[id] : {}) }])) as Record<ZoneId, ZoneProgress>;
+  const unlocked = new Set([...(Array.isArray(state.unlocked) ? state.unlocked.filter(isZoneId) : []), ...openZones(player.level).map((z) => z.id)]);
+  return merge(state, growthOf({ player, progress, previousZone: isZoneId(state.previousZone) ? state.previousZone : null, unlocked }, zone));
+}
+
+export interface TicketSource {
+  /** 쓸 수 있는 표면 꺼내고, 아니면 null */
+  take(type: MonsterType, id: number): Ticket | null;
+  /** 표 없이 잡은 한 마리분. 기기에서는 아직 알 수 없으므로 null */
+  roll(type: MonsterType): Ticket | null;
+}
+/** 서버의 표. 비밀 값과 번호에서 늘 같은 것이 나오므로 쓴 번호만 기억하면 된다 */
+export class SeededTickets implements TicketSource {
+  constructor(private readonly play: PlayState, private readonly classId: ClassId, private readonly zone: () => ZoneDef, private readonly rand: () => number) {}
+
+  private at(type: MonsterType, id: number): Ticket {
+    return rollTicket(id, type, this.zone(), this.classId, seededRandom(hash(`${this.play.seed}/${type}/${id}`)));
+  }
+
+  take(type: MonsterType, id: number): Ticket | null {
+    const used = (this.play.used[type] ??= [0, []]);
+    if (!Number.isInteger(id) || id < used[0] || id >= used[0] + TICKETS || used[1].includes(id)) return null;
+    const ticket = this.at(type, id);
+    used[1].push(id);
+    while (used[1].includes(used[0])) {
+      used[1].splice(used[1].indexOf(used[0]), 1);
+      used[0]++;
+    }
+    return ticket;
+  }
+
+  roll(type: MonsterType): Ticket {
+    return { ...rollTicket(-1, type, this.zone(), this.classId, this.rand), boss: false };
+  }
+
+  /** 지금 사냥터에서 쓸 수 있는 표. from을 주면 그 번호부터만 */
+  open(from: Partial<Record<MonsterType, number>> = {}): Partial<Record<MonsterType, Ticket[]>> {
+    return Object.fromEntries(this.zone().monsters.map(({ type }) => {
+      const [base, ahead] = this.play.used[type] ?? [0, []];
+      const ids = Array.from({ length: TICKETS }, (_, i) => base + i).filter((id) => id >= (from[type] ?? 0) && !ahead.includes(id));
+      return [type, ids.map((id) => this.at(type, id))];
+    }));
+  }
+
+  /** 다음에 새로 열릴 번호 */
+  get edge(): Partial<Record<MonsterType, number>> {
+    return Object.fromEntries(this.zone().monsters.map(({ type }) => [type, (this.play.used[type]?.[0] ?? 0) + TICKETS]));
+  }
+}
+
+/** 한 번의 보고로 바뀐 것. 기록으로 남긴다 */
+export interface Changes {
+  kills: Record<string, number>;
+  exp: number;
+  gold: Record<string, number>;
+  gained: Record<string, number>;
+  spent: Record<string, number>;
+}
+export interface LedgerOptions {
+  /** 서버 시각(ms) */
+  now: number;
+  /** 바로 전 보고의 서버 시각 */
+  before: number;
+  /** 경험치 배율 */
+  rate: number;
+  tickets: TicketSource;
+  /** 기기가 자기 기록을 다시 맞출 때는 한도를 보지 않는다 */
+  strict: boolean;
+}
+
+const has = (o: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(o, key);
+const bump = (o: Record<string, number>, key: string, by: number) => (o[key] = (o[key] ?? 0) + by);
+
+export class Ledger implements Growing {
+  readonly player: Player;
+  readonly progress = Object.fromEntries(ZONES.map((z) => [z.id, newProgress()])) as Record<ZoneId, ZoneProgress>;
+  readonly unlocked = new Set<ZoneId>();
+  previousZone: ZoneId | null = null;
+  zone: ZoneId;
+  readonly changes: Changes = { kills: {}, exp: 0, gold: {}, gained: {}, spent: {} };
+  /** 표 없이 잡은 것의 전리품. 답에 실어 보낸다 */
+  readonly late: [no: number, loot: Loot[]][] = [];
+
+  constructor(private readonly state: Raw, readonly play: PlayState, private readonly o: LedgerOptions) {
+    this.player = new Player({ x: 0, y: 0 }, state.classId as ClassId);
+    loadGrowth(this, state);
+    this.player.hp = this.player.maxHp;
+    this.zone = state.zone as ZoneId;
+    play.credit = Math.min(MAX_CREDIT, play.credit + Math.max(0, o.now - o.before) / 1000);
+  }
+
+  /** 저장할 기록 전체. 설정처럼 장부가 다루지 않는 것은 그대로 둔다 */
+  result(): Raw {
+    return merge(this.state, growthOf(this, this.zone));
+  }
+
+  get mark(): number {
+    return growthMark(this, this.zone);
+  }
+
+  /** 한 가지 일을 적용한다. 받아들일 수 없으면 아무것도 바꾸지 않고 까닭을 돌려준다. */
+  apply(e: unknown): string | null {
+    if (!Array.isArray(e) || !has(HANDLERS, e[0])) return 'form';
+    return HANDLERS[e[0] as LedgerEvent[0]](this, e);
+  }
+
+  kill(type: unknown, no: unknown, ticketId: unknown): string | null {
+    const { play, o, player } = this;
+    if (!has(MONSTERS, type) || !Number.isSafeInteger(no) || !Number.isSafeInteger(ticketId)) return 'form';
+    if ((no as number) <= play.no) return 'repeat';
+    const kind = type as MonsterType;
+    const normal = MONSTERS[kind].rank === 'normal';
+    const zone = zoneDef(this.zone);
+    if (normal ? !zone.monsters.some((m) => m.type === kind) : o.strict && play.boss.active !== kind) return normal ? 'zone' : 'boss';
+    const cost = o.strict ? leastSeconds(player, kind) : 0;
+    if (play.credit < cost) return 'fast';
+    // 보스의 전리품은 미리 알려 주지 않으므로 표가 없다.
+    const ticket = normal && ticketId !== -1 ? o.tickets.take(kind, ticketId as number) : o.tickets.roll(kind);
+    if (!ticket && o.strict) return 'ticket';
+    play.credit -= cost;
+    play.no = no as number;
+    bump(this.changes.kills, kind, 1);
+    if (ticket) {
+      const loot = lootOf(kind, player.level, ticket);
+      if (ticketId === -1) this.late.push([play.no, loot]);
+      play.ground.push([play.no, [...loot]]);
+      if (play.ground.length > MAX_GROUND) play.ground.shift();
+    }
+    const progress = this.progress[this.zone];
+    if (normal) {
+      progress.kills++;
+      play.boss.kills++;
+      play.boss.due = ticket?.boss ?? false;
+    } else {
+      progress.bossKills++;
+      if (MONSTERS[kind].rank === 'boss') progress.towardLord = 0;
+      else progress.towardLord++;
+      this.bossLeft();
+    }
+    return null;
+  }
+
+  bossLeft(): string | null {
+    // 언제 사라졌는지는 기기만 알므로, 그보다 이를 수 없는 바로 전 보고의 시각을 적는다.
+    this.play.boss = { ...noBoss(), cooledFrom: this.o.before };
+    return null;
+  }
+
+  bossCame(type: unknown): string | null {
+    const { boss } = this.play;
+    const zone = zoneDef(this.zone);
+    if (type !== zone.midBoss.type && type !== zone.lord.type) return 'boss';
+    if (this.o.strict) {
+      if (boss.active || !boss.due || boss.kills < zone.midBoss.minKills) return 'boss';
+      if (this.o.now - boss.cooledFrom < zone.midBoss.cooldownSec * 1000) return 'soon';
+      if (nextBoss(zone, this.progress[this.zone], this.player.level, this.player.stats) !== type) return 'boss';
+    }
+    this.play.boss = { ...boss, active: type as MonsterType, kills: 0, due: false };
+    return null;
+  }
+
+  travel(to: unknown): string | null {
+    if (!isZoneId(to) || to === this.zone) return 'zone';
+    this.previousZone = this.zone;
+    this.zone = to;
+    this.unlocked.add(to);
+    this.play.boss = noBoss();
+    return null;
+  }
+
+  pick(no: unknown, index: unknown): string | null {
+    const loot = this.play.ground.find(([n]) => n === no)?.[1];
+    const one = loot && Number.isInteger(index) ? loot[index as number] : undefined;
+    if (!loot || !one) return 'pick';
+    const failed = this.receive(one);
+    if (failed) return failed;
+    loot[index as number] = null;
+    if (loot.every((l) => l === null)) this.play.ground = this.play.ground.filter(([n]) => n !== no);
+    return null;
+  }
+
+  private receive([kind, value]: Loot): string | null {
+    const { player, changes } = this;
+    if (kind === 'exp') {
+      const amount = Math.round(value * this.o.rate);
+      changes.exp += amount;
+      if (player.gainExp(amount) > 0) for (const { id } of openZones(player.level)) this.unlocked.add(id);
+    }
+    return null;
+  }
+}
+
+const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string | null> = {
+  kill: (l, [, type, no, ticket]) => l.kill(type, no, ticket),
+  pick: (l, [, no, index]) => l.pick(no, index),
+  boss: (l, [, type]) => l.bossCame(type),
+  gone: (l) => l.bossLeft(),
+  zone: (l, [, to]) => l.travel(to),
+};
+export { MAX_GOLD };

@@ -40,6 +40,13 @@ function worthy(level: number, stats: Readonly<Stats>, type: MonsterType): boole
   const hurt = Math.max(boss.attack * MIN_HURT_SHARE, boss.attack - stats.defense) * taken;
   return boss.maxHp / perSec <= WORTHY.killSec && stats.maxHp / hurt >= WORTHY.hits;
 }
+const meets = (type: MonsterType, level: number, stats?: Readonly<Stats>): boolean =>
+  level >= MONSTERS[type].level - levelGapFor(MONSTERS[type].level) || (stats !== undefined && worthy(level, stats, type));
+/** 지금 나타날 차례가 되면 누가 나타나는지. 주인공이 너무 약하면 null */
+export function nextBoss({ midBoss, lord }: ZoneDef, progress: Readonly<ZoneProgress>, level: number, stats?: Readonly<Stats>): MonsterType | null {
+  const type = progress.towardLord >= lord.midBossKills && meets(lord.type, level, stats) ? lord.type : midBoss.type;
+  return meets(type, level, stats) ? type : null;
+}
 /** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */
 const WINS_TO_LEAVE = 2;
 
@@ -64,9 +71,9 @@ export class BossDirector {
     private readonly rand: () => number,
   ) {}
 
-  /** 몬스터가 죽을 때마다 부른다. 이번에 새로 나타날 보스의 종류를 돌려준다. */
-  onKill(m: Monster, playerLevel: number, stats?: Readonly<Stats>): MonsterType | null {
-    const { midBoss, lord } = this.zone;
+  /** 몬스터가 죽을 때마다 부른다. 이번에 새로 나타날 보스의 종류를 돌려준다. lucky는 나타날 확률에 들었는지이며, 온라인에서는 서버가 정한다. */
+  onKill(m: Monster, playerLevel: number, stats?: Readonly<Stats>, lucky?: boolean): MonsterType | null {
+    const { midBoss } = this.zone;
     if (m.def.rank !== 'normal') {
       this.progress.bossKills++;
       if (m.def.rank === 'boss') this.progress.towardLord = 0;
@@ -77,10 +84,8 @@ export class BossDirector {
     this.progress.kills++;
     if (this.active || this.cooldown > 0) return null;
     this.kills++;
-    if (this.kills < midBoss.minKills || this.rand() >= midBoss.chance) return null;
-    const meets = (t: MonsterType) => playerLevel >= MONSTERS[t].level - levelGapFor(MONSTERS[t].level) || (stats !== undefined && worthy(playerLevel, stats, t));
-    const type = this.progress.towardLord >= lord.midBossKills && meets(lord.type) ? lord.type : midBoss.type;
-    return meets(type) ? type : null;
+    if (this.kills < midBoss.minKills || !(lucky ?? this.rand() < midBoss.chance)) return null;
+    return nextBoss(this.zone, this.progress, playerLevel, stats);
   }
 
   /** 주인공이 걸어서 닿는 빈자리에 세운다. 자리가 없으면 null이고 다음 처치 때 다시 굴린다. */

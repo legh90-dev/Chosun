@@ -22,7 +22,8 @@ export function equipmentStats(stack: ItemStack): Partial<Stats> {
 export class Inventory {
   items: ItemStack[] = [];
   readonly equipped: Record<EquipSlot, ItemStack | null> = Object.fromEntries(EQUIP_SLOTS.map((s) => [s, null])) as never;
-  private nextUid = 1;
+  /** 다음에 붙일 번호 */
+  nextUid = 1;
 
   get freeSlots(): number {
     return BAG_SIZE - this.items.length;
