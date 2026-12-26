@@ -175,6 +175,7 @@ try {
 
   // --- 되돌리기 ---
   const undo = readFileSync('supabase/rollback/storage.sql', 'utf8');
+  await pool.query(readFileSync('supabase/rollback/recovery.sql', 'utf8'));
   check('창고에 물건이 있으면 되돌리기가 멈춘다', /남아 있어/.test(await reason(pool.query(undo)) ?? '') && (await stored()).length === 99);
   await wipe();
   const chars = await everything();

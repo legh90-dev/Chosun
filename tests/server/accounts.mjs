@@ -76,7 +76,7 @@ try {
   check('로그인하지 않으면 읽을 수 없고, 로그인해도 표를 직접 고칠 수 없다', tries.every((t) => /permission denied/.test(t ?? '')), tries.filter((t) => !/permission denied/.test(t ?? '')).join('|'));
   const open = (await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
     where n.nspname in ('public', 'private') and has_function_privilege(r.rolname, p.oid, 'execute')`)).rows;
-  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 다섯 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 5, open.map((o) => o.proname).join());
+  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 여섯 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 6, open.map((o) => o.proname).join());
   check('가입용 함수는 회원도 부를 수 없다', /permission denied/.test(await reason(rpc('authenticated', alice, 'signup_finish', { code: 'x', new_login_id: 'x', new_user_id: alice }))));
   const { rows: rls } = await pool.query(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`);
   check('모든 표에 RLS가 켜져 있다', rls.length === 0, rls.map((r) => r.relname).join());

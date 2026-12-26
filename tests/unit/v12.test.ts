@@ -7,7 +7,7 @@ import { DISCIPLINES, SKILLS, SKILL_IDS, fullDrill, mastered, stageOf, trainPerS
 import { carryOver, growthMark, loadGrowth, newPlay } from '../../src/online/growth';
 import { STORAGE_SIZE, applyMoves, readMoves, storageChange, type StorageMove, type StoredItem } from '../../src/online/storage';
 import { ORB_LOOKS } from '../../src/scenes/orbLooks';
-import { restore, snapshot } from '../../src/systems/save';
+import { restore, restorePlayer, snapshot } from '../../src/systems/save';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
 import { seeded } from '../helpers/archerTrace';
 import { FakeServer, playOnline, strong } from '../helpers/ledger';
@@ -274,5 +274,21 @@ describe('계정 공유 창고의 규칙', () => {
     w.player.inventory.sort();
     expect(w.player.inventory.find(-7)).toMatchObject({ id: 'abc', bound: true });
     expect(growthMark(w, s.last.zone)).toBe(s.last.mark);
+  });
+});
+
+describe('다른 이용자에게 보일 외형', () => {
+  it('서버에 저장된 남의 기록에서 직업과 무공만 받아도 단계와 대성, 검기의 모습이 정해진다', () => {
+    let sum = 0;
+    stages.forEach((s, i) => {
+      // 전투력, 골드, 가방처럼 알리지 않아야 할 것은 필요하지 않다
+      const saved = JSON.parse(JSON.stringify({ classId: 'swordsman', skills: { muhyeong: { isLearned: true, drill: sum, uses: sum, hits: 0 } } }));
+      const other = new Player({ x: 0, y: 0 }, saved.classId);
+      restorePlayer(other, saved);
+      expect(other.skills.masteryLevel('muhyeong')).toBe(i);
+      expect(ORB_LOOKS[other.skills.masteryLevel('muhyeong')]).toBe(ORB_LOOKS[i]);
+      expect(mastered(other.classId, other.skills)).toEqual(i === 9 ? ['muhyeong'] : []);
+      sum += s.need;
+    });
   });
 });

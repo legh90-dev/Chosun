@@ -36,14 +36,41 @@ create table private.storage_moves (
   bound boolean not null default false,
   -- 장비의 고유 번호
   item uuid,
+  -- 옮긴 뒤의 캐릭터 rev와 창고 rev. 어느 백업보다 뒤에 옮긴 것인지 가려낸다(20261226000008_recovery.sql)
+  rev int not null,
+  storage_rev int not null,
   primary key (owner, request, n)
 );
 create index on private.storage_moves (owner, item_id, at desc);
+create index on private.storage_moves (character_id, rev);
+
+-- 계정의 캐릭터 모두와 창고를 같은 때에 떠 둔 것. 창고는 캐릭터 백업(character_backups)에 들어가지 않으므로 따로 둔다
+create table private.account_backups (
+  id bigint generated always as identity primary key,
+  owner uuid not null references public.profiles (id) on delete cascade,
+  reason text not null,
+  storage_rev int not null,
+  -- {characters: [{id, rev, state}], items: [storage_items의 줄]}
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index on private.account_backups (owner, created_at desc);
 
 alter table private.storages enable row level security;
 alter table private.storage_items enable row level security;
 alter table private.storage_moves enable row level security;
-revoke all on private.storages, private.storage_items, private.storage_moves from public, anon, authenticated;
+alter table private.account_backups enable row level security;
+revoke all on private.storages, private.storage_items, private.storage_moves, private.account_backups from public, anon, authenticated;
+
+-- 한 문장으로 읽으므로 잠그지 않아도 모두 같은 때의 것이다. 옮기는 도중의 모습은 섞이지 않는다
+create function private.account_state(who uuid) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'characters', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'rev', c.rev, 'state', c.state) order by c.id) from public.characters c where c.owner = who and c.deleted_at is null), '[]'),
+    'items', coalesce((select jsonb_agg(to_jsonb(i) order by i.stored_at, i.id) from private.storage_items i where i.owner = who), '[]'))
+$$;
+create function private.account_backup(who uuid, why text, at_rev int) returns void language sql security definer set search_path = '' as $$
+  insert into private.account_backups (owner, reason, storage_rev, data) values (who, why, at_rev, private.account_state(who))
+$$;
 
 create function private.storage_view(who uuid) returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'itemId', i.item_id, 'count', i.count, 'enhancementLevel', i.level, 'bound', i.bound, 'listed', i.status = 'listed',
@@ -93,6 +120,12 @@ begin
   select c.state into old from public.characters c where c.id = character_id and c.owner = who for update;
   select s.rev into base from private.storages s where s.owner = who for update;
   if base is distinct from storage_rev then return 'conflict'; end if;
+  -- 그날 처음 옮기기 직전에 계정 전체를 백업한다. 오래된 것은 지우되 마지막 셋은 남긴다.
+  if not exists (select 1 from private.account_backups b where b.owner = who and b.reason = 'daily' and b.created_at > now() - interval '20 hours') then
+    perform private.account_backup(who, 'daily', base);
+    delete from private.account_backups b where b.owner = who and b.reason = 'daily' and b.created_at < now() - interval '14 days'
+      and b.id not in (select k.id from private.account_backups k where k.owner = who and k.reason = 'daily' order by k.id desc limit 3);
+  end if;
   before := private.tally(old, who);
   saved := public.play_commit(who, character_id, play_session, base_rev, base_seq, base_seq, at_ms, new_state, new_play, null, null);
   if saved <> 'ok' then return saved; end if;
@@ -115,12 +148,12 @@ begin
   if exists (select 1 from unnest(array['level', 'exp', 'gold', 'equipped', 'attributes']) k where new_state -> k is distinct from old -> k) then raise exception 'unequal'; end if;
   if (select count(*) from private.storage_items i where i.owner = who) > 100 then raise exception 'storage_full'; end if;
 
-  insert into private.storage_moves (owner, request, n, character_id, kind, item_id, count, level, bound, item)
-    select who, storage_commit.request, m.n, storage_commit.character_id, m.v ->> 'kind', m.v ->> 'itemId', (m.v ->> 'count')::int, (m.v ->> 'enhancementLevel')::int, (m.v ->> 'bound')::boolean, (m.v ->> 'item')::uuid
+  insert into private.storage_moves (owner, request, n, character_id, kind, item_id, count, level, bound, item, rev, storage_rev)
+    select who, storage_commit.request, m.n, storage_commit.character_id, m.v ->> 'kind', m.v ->> 'itemId', (m.v ->> 'count')::int, (m.v ->> 'enhancementLevel')::int, (m.v ->> 'bound')::boolean, (m.v ->> 'item')::uuid, base_rev + 1, base + 1
     from jsonb_array_elements(change -> 'moves') with ordinality m (v, n);
   update private.storages s set rev = base + 1 where s.owner = who;
   return 'ok';
 end $$;
 
-revoke execute on function private.storage_view, private.tally, public.storage_load, public.storage_commit from public, anon, authenticated;
+revoke execute on function private.account_state, private.account_backup, private.storage_view, private.tally, public.storage_load, public.storage_commit from public, anon, authenticated;
 grant execute on function public.storage_load, public.storage_commit to service_role;

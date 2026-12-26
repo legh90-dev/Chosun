@@ -179,6 +179,20 @@ try {
   const again1 = await play(bob, { op: 'enter', v: 12, character: old });
   check('관리자가 되살리면 원본으로 돌아가고, 하던 접속은 끝나며, 다시 들어가 이어 할 수 있다', stale.error === 'taken_over' && again1.state.gold === 12345 && totals(again1.state) === totals(phase1));
 
+  // --- 무형검의 수련이 DB에 남는지 ---
+  const [adept, novice] = [await rpc('authenticated', bob, 'create_character', { new_name: '무형수련', new_class: 'swordsman' }), await rpc('authenticated', bob, 'create_character', { new_name: '갓난검객', new_class: 'swordsman' })];
+  await rested();
+  for (const one of [adept, novice]) await play(bob, { op: 'enter', v: 12, character: one });
+  await pool.query(`update public.characters set level = 100, rev = rev + 1, state = state || '{"level": 100, "slots": ["muhyeong", null, null]}' || jsonb_build_object('skills', state -> 'skills' || '{"muhyeong": {"isLearned": true, "autoUseEnabled": true, "mastery": 0, "uses": 499, "hits": 480, "drill": 498}}') where id = $1`, [adept]);
+  const on = await play(bob, { op: 'enter', v: 12, character: adept });
+  const trained = await play(bob, { op: 'report', v: 12, character: adept, session: on.session, known: 0, batches: [{ n: 1, events: [['train', 'muhyeong', 3, 1, 0, 2]] }] });
+  const kept2 = (await row(adept)).state.skills.muhyeong;
+  const seen = (await play(bob, { op: 'enter', v: 12, character: adept })).state.skills.muhyeong;
+  check('무형검의 사용, 명중, 수련이 DB에 저장되고 다시 들어와도 그대로다', !trained.error && [kept2.uses, kept2.hits, kept2.drill].join() === '502,481,500' && JSON.stringify([seen.uses, seen.hits, seen.drill]) === '[502,481,500]', JSON.stringify(kept2));
+  check('같은 계정의 다른 검객에게는 수련이 옮겨지지 않는다', !(await row(novice)).state.skills.muhyeong.drill);
+  const others = await as('authenticated', alice, 'select id from public.characters where id = $1', [adept]);
+  check('다른 회원은 남의 캐릭터 기록을 직접 읽을 수 없다', others.length === 0);
+
   // --- 권한 ---
   const names = ['play_enter', 'play_load', 'play_commit', 'play_reject'];
   const { rows: open } = await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)

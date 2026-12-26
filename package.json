@@ -17,7 +17,8 @@
     "build:play": "node tools/build-play.mjs",
     "test:play": "node --no-warnings tests/server/play.mjs",
     "test:ranking": "node --no-warnings tests/server/ranking.mjs",
-    "test:storage": "node --no-warnings tests/server/storage.mjs"
+    "test:storage": "node --no-warnings tests/server/storage.mjs",
+    "test:recovery": "node --no-warnings tests/server/recovery.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"
