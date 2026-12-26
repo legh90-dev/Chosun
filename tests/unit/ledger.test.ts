@@ -4,7 +4,7 @@ import { BAG_SIZE, ITEMS, RESET_ITEM, bulkSellKind, itemDef } from '../../src/da
 import { MONSTERS } from '../../src/data/monsters';
 import { ZONES } from '../../src/data/zones';
 import { MAX_CREDIT, TICKETS, growthMark, type LedgerEvent } from '../../src/online/growth';
-import { investAttributes, resetAttributes, sortBag, takeOff, useItem } from '../../src/systems/actions';
+import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../../src/systems/actions';
 import { FakeServer, playOnline, starter, strong } from '../helpers/ledger';
 
 /** 서버가 연 첫 표로 토끼를 잡는다 */
@@ -74,7 +74,7 @@ describe('실제 사냥과 서버의 장부', () => {
   it.each(cases)('%s %i레벨: 정상 사냥은 하나도 거절되지 않고 기록이 같다', (cls, level) => {
     const g = playOnline(level === 1 ? starter(cls) : strong(cls, level), level);
     g.world.toggleAutoHunt();
-    g.run(300);
+    g.run(300, 20, () => expect(g.server.last.mark).toBe(growthMark(g.world, g.world.zone!.id)));
     expect(g.server.rejects).toEqual([]);
     expect(g.server.state).toMatchObject({ level: g.world.player.level, exp: g.world.player.exp, gold: g.world.player.gold, inventory: g.world.player.inventory.items, equipped: g.world.player.inventory.equipped, nextUid: g.world.player.inventory.nextUid, progress: g.world.progress });
     expect(g.server.play.no).toBeGreaterThan(30);
@@ -89,6 +89,16 @@ describe('실제 사냥과 서버의 장부', () => {
       expect(low).toBeGreaterThan(5);
     }
   }, 60_000);
+});
+
+describe('능력에 견준 처치 속도', () => {
+  it('1레벨은 지옥문의 몬스터를 사냥 속도로 잡을 수 없다', () => {
+    const s = new FakeServer({ ...starter(), zone: 'hellgate' });
+    const { type } = ZONES.at(-1)!.monsters[0];
+    s.now += 600_000;
+    s.report(Array.from({ length: TICKETS }, (_, i) => ['kill', type, i + 1, i]));
+    expect(s.last.changes.kills[type] ?? 0).toBeLessThanOrEqual(1);
+  });
 });
 
 describe('골드 장부', () => {
@@ -254,4 +264,50 @@ describe('능력치 장부', () => {
     expect(g.server.report([['reset', pill], ['reset', 1]]).rejects).toHaveLength(2);
     expect(g.server.state.attributes).toEqual(plan({ vit: 30 }));
   });
+});
+
+describe('무공 장부', () => {
+  const skilled = () => new FakeServer(strong('archer', 60, 'forest'));
+  const mastery = (s: FakeServer, id: string) => (s.state.skills as Record<string, { mastery: number }>)[id].mastery;
+  it('익힌 무공만, 맞는 칸에만 장착한다', () => {
+    const s = skilled();
+    const before = JSON.stringify([s.state.slots, s.state.passiveSlots]);
+    expect(s.report([['skill', 'skyStep', 0], ['skill', 'flash', 0], ['skill', 'heavyShot', 9], ['skill', 'heavyShot', 0.5], ['skill', 'none', 0], ['skill', '__proto__', 0], ['skill', 'skyStep', -1]]).rejects).toHaveLength(7);
+    expect(JSON.stringify([s.state.slots, s.state.passiveSlots])).toBe(before);
+    expect(s.report([['skill', 'heavyShot', -1], ['skill', 'heavyShot', 2]]).rejects).toEqual([]);
+    expect((s.state.slots as string[])[2]).toBe('heavyShot');
+  });
+  it('숙련도는 재사용 시간 안에서 가능한 만큼만 오른다', () => {
+    const s = skilled();
+    s.report([['skill', 'heavyShot', -1]]);
+    s.now += 61_000;
+    expect(s.report([['train', 'heavyShot', 1, 0, 0, 0]]).rejects[0][0]).toBe('unequipped');
+    s.report([['skill', 'heavyShot', 0]]);
+    const start = mastery(s, 'heavyShot');
+    expect(s.report([['train', 'heavyShot', 999, 0, 0, 0], ['train', 'heavyShot', -1, 0, 0, 0], ['train', 'heavyShot', 1], ['train', 'skyStep', 1, 0, 0, 0], ['train', 'heavyShot', 0, 0, 0, 1], ['train', 'insight', 1, 0, 0, 0]]).rejects.map((r) => r[0]))
+      .toEqual(['fast', 'form', 'form', 'unlearned', 'fast', 'fast']);
+    expect(mastery(s, 'heavyShot')).toBe(start);
+    // 한 시간이 지난 것처럼 되풀이해도 재사용 시간(6초)마다 한 번꼴을 넘지 못한다.
+    let used = 0;
+    for (let t = 0; t < 180; t++) {
+      s.now += 20_000;
+      while (s.report([['train', 'heavyShot', 1, 0, 0, 0]]).rejects.length === 0) used++;
+    }
+    expect(used).toBeLessThanOrEqual(3600 / 6 + 5);
+    expect(used).toBeGreaterThan(3600 / 6 - 5);
+  });
+  it('무공을 바꿔 가며 사냥해도 숙련도가 기기와 같고 거절되지 않는다', () => {
+    const g = playOnline(strong('archer', 200), 4);
+    const { player } = g.world;
+    g.world.toggleAutoHunt();
+    let n = 0;
+    g.run(300, 10, () => {
+      expect(g.server.rejects).toEqual([]);
+      expect(g.server.last.mark).toBe(growthMark(g.world, g.world.zone!.id));
+      if (n++ % 2) equipSkill(player, 'heavyShot', n % 3);
+      else unequipSkill(player, 'heavyShot');
+    });
+    expect(mastery(g.server, 'heavyShot')).toBeGreaterThan(0);
+    expect(mastery(g.server, 'heavyShot')).toBe(player.skills.states.heavyShot.mastery);
+  }, 60_000);
 });

@@ -64,12 +64,14 @@ export function equipSkill(player: Player, id: SkillId, slot: number): UseResult
   if (!player.skills.states[id].isLearned) return 'unlearned';
   if (!player.skills.equip(id, slot)) return 'invalid';
   player.refreshStats();
+  player.record?.(['skill', id, slot]);
   return 'ok';
 }
 
 export function unequipSkill(player: Player, id: SkillId): UseResult {
   if (!player.skills.unequip(id)) return 'invalid';
   player.refreshStats();
+  player.record?.(['skill', id, -1]);
   return 'ok';
 }
 

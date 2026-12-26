@@ -196,3 +196,16 @@ export const AUTO_SKILL = {
   /** HP가 넉넉해도 적이 이만큼 다가오면 방어 무공을 미리 쓴다 */
   guardClose: 2.5,
 };
+
+/** 숙련도가 오르는 까닭: 사용, 첫 명중, 추가 명중, 패시브의 숙련 조건 */
+export const TRAIN_KINDS = ['use', 'hit', 'extra', 'practice'] as const;
+export type TrainKind = (typeof TRAIN_KINDS)[number];
+/** 한 번에 오르는 양(%) */
+export const trainGain = (id: SkillId, kind: TrainKind): number => (kind === 'practice' ? SKILLS[id].practice?.gain ?? 0 : SKILLS[id].training[kind]);
+/** 1초에 아무리 많아도 이만큼 일어난다 */
+export function trainPerSec(id: SkillId, kind: TrainKind): number {
+  const { mode, cooldown, training, practice } = SKILLS[id];
+  if (kind === 'practice') return practice ? 1 / practice.interval : 0;
+  if (mode === 'passive' || training[kind] === 0) return 0;
+  return (kind === 'extra' ? Math.floor(training.extraMax / training.extra + 1e-9) : 1) / cooldown;
+}

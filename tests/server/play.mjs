@@ -111,10 +111,22 @@ try {
   await Promise.all(Array.from({ length: 5 }, () => send([{ n: 12, events: [['invest', plan(1)]] }])));
   check('같은 투자가 다섯 번 동시에 와도 한 번만 된다', (await row(id)).state.attributes.agi === 1, `받은 포인트 ${points}`);
 
+  // --- 무공 ---
+  await rested();
+  const skills = async () => (await row(id)).state.skills.heavyShot;
+  const book = (await row(id)).state.inventory.find((i) => i.itemId === 'book_heavyShot').uid;
+  await send([{ n: 13, events: [['train', 'heavyShot', 1, 0, 0, 0]] }]);
+  check('익히지 않은 무공의 숙련은 거절한다', (await skills()).mastery === 0 && !(await skills()).isLearned);
+  await rested();
+  await Promise.all(Array.from({ length: 4 }, () => send([{ n: 14, events: [['use', book], ['skill', 'heavyShot', 0], ['train', 'heavyShot', 1, 1, 0, 0]] }])));
+  check('비법서로 익혀 장착하고 쓴 만큼 숙련도가 한 번만 오른다', (await skills()).isLearned && (await skills()).mastery === 0.35 && (await row(id)).state.slots[0] === 'heavyShot');
+  await send([{ n: 15, events: [['train', 'heavyShot', 500, 500, 500, 0]] }]);
+  check('재사용 시간으로 불가능한 숙련은 거절한다', (await skills()).mastery === 0.35);
+
   // --- 다른 기기, 정지, 빈도 ---
   await rested();
   const second = await play(alice, { op: 'enter', character: id });
-  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 13, events: [] }])).error === 'taken_over');
+  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 16, events: [] }])).error === 'taken_over');
   check('줍기 전에 끊긴 전리품은 다시 들어올 때 한 번 챙겨 준다', (await bag('gloves1')) === 1 && (await gold()) === had + 7);
   check('다시 들어가도 이미 본 표가 새로 뽑히지 않는다', JSON.stringify(second.tickets.rabbit[0]) === JSON.stringify(flood.full.tickets.rabbit[0]));
   await rested();

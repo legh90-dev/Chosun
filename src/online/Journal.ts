@@ -1,4 +1,5 @@
 import { MONSTERS, type MonsterType } from '../data/monsters';
+import type { SkillId } from '../data/skills';
 import type { World, WorldLedger } from '../systems/World';
 import { lootOf, type LedgerEvent, type Loot, type Ticket, type TicketSource } from './growth';
 
@@ -8,6 +9,8 @@ export type Tickets = Partial<Record<MonsterType, Ticket[]>>;
 export class Journal implements WorldLedger, TicketSource {
   /** 아직 보내지 않은 일 */
   private events: LedgerEvent[] = [];
+  /** 숙련은 무척 잦으므로 무공마다 횟수만 센다 */
+  private readonly trained = new Map<SkillId, Extract<LedgerEvent, ["train", ...unknown[]]>>();
   no = 0;
   tickets: Tickets = {};
   /** 답을 기다리는 처치가 어디서 일어났는지 */
@@ -18,8 +21,22 @@ export class Journal implements WorldLedger, TicketSource {
   constructor(private readonly world: World) {}
 
   record(e: LedgerEvent): void {
+    if (e[0] === 'train') {
+      const sum = this.trained.get(e[1]);
+      if (sum) for (let i = 2; i < e.length; i++) (sum[i] as number) += e[i] as number;
+      else this.trained.set(e[1], [...e]);
+      return this.onRecord(false);
+    }
+    const urgent = !ROUTINE.has(e[0]);
+    // 능력치가 달라질 수 있는 숙련은 그것을 보고 정하는 일보다 먼저 적는다.
+    if (urgent) this.settle();
     this.events.push(e);
-    this.onRecord(!ROUTINE.has(e[0]));
+    this.onRecord(urgent);
+  }
+
+  private settle(): void {
+    this.events.push(...this.trained.values());
+    this.trained.clear();
   }
 
   kill(type: MonsterType, pos: { x: number; y: number }): { no: number; loot: Loot[] | null; lucky: boolean } {
@@ -34,6 +51,7 @@ export class Journal implements WorldLedger, TicketSource {
 
   /** 지금까지 적은 것을 꺼낸다. */
   drain(): LedgerEvent[] {
+    this.settle();
     const { events } = this;
     this.events = [];
     return events;
@@ -51,7 +69,7 @@ export class Journal implements WorldLedger, TicketSource {
   }
 
   get empty(): boolean {
-    return this.events.length === 0;
+    return this.events.length === 0 && this.trained.size === 0;
   }
 
   /** 서버가 새로 연 표를 뒤에 붙인다. */

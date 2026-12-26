@@ -6,11 +6,11 @@ import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
 import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
-import { SKILLS, skillsOf } from '../data/skills';
+import { SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, type SkillId, type TrainKind } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
-import { investAttributes, resetAttributes, sortBag, takeOff, useItem } from '../systems/actions';
+import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
@@ -42,7 +42,11 @@ export type LedgerEvent =
   | ['scroll', uid: number]
   | ['invest', plan: Attributes]
   /** 환골탈태단 */
-  | ['reset', uid: number];
+  | ['reset', uid: number]
+  /** slot번 칸에 장착한다. -1이면 뺀다 */
+  | ['skill', id: SkillId, slot: number]
+  /** 그동안 숙련 조건을 채운 횟수. 오르는 양은 서버가 정한다 */
+  | ['train', id: SkillId, use: number, hit: number, extra: number, practice: number];
 
 export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
 /** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
@@ -66,6 +70,10 @@ export interface PlayState {
   boss: { active: MonsterType | null; kills: number; due: boolean; cooledFrom: number };
   /** 사냥에 쓸 수 있는 시간(초). 서버 시계로만 쌓인다 */
   credit: number;
+  /** '무공/까닭'마다 셀 수 있는 남은 횟수 */
+  train: Record<string, number>;
+  /** 칸에서 뺀 무공과 그때의 서버 시각. 이미 쏜 화살이 뒤늦게 맞을 수 있다 */
+  loose: Partial<Record<SkillId, number>>;
 }
 
 /** 몬스터마다 미리 내려 주는 표의 수 */
@@ -73,6 +81,9 @@ export const TICKETS = 40;
 /** 연결이 끊긴 동안의 사냥을 인정하는 최대 시간(초). 기기는 그 전에 멈춘다 */
 export const MAX_CREDIT = 180;
 const START_CREDIT = 10;
+/** 숙련 횟수를 처음에 인정하는 시간(초). 기기와 서버의 시계 차이와 늦은 답을 메운다 */
+const START_TRAIN = 15;
+const LOOSE_MS = 60_000;
 /** 아무리 강해도 한 마리에 드는 시간(초). 잰 가장 빠른 자동사냥은 약 1초다(docs/v0.10.0-phase2-design.md) */
 const FASTEST_KILL = 0.6;
 /** 어림한 최대 피해량에 두는 여유 */
@@ -80,7 +91,7 @@ const DAMAGE_MARGIN = 1.6;
 /** 줍지 않은 것을 기억하는 처치의 수 */
 const MAX_GROUND = 200;
 
-export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT });
+export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT, train: {}, loose: {} });
 const noBoss = (): PlayState['boss'] => ({ active: null, kills: 0, due: false, cooledFrom: 0 });
 
 /** 문자열을 53비트 수로. 비밀을 지키는 용도가 아니라 고르게 흩는 용도다 */
@@ -309,7 +320,13 @@ export class Ledger implements Growing {
     loadGrowth(this, state);
     this.player.hp = this.player.maxHp;
     this.zone = state.zone as ZoneId;
-    play.credit = Math.min(MAX_CREDIT, play.credit + Math.max(0, o.now - o.before) / 1000);
+    const sec = Math.max(0, o.now - o.before) / 1000;
+    play.credit = Math.min(MAX_CREDIT, play.credit + sec);
+    for (const key of Object.keys(play.train)) {
+      const [id, kind] = key.split('/') as [SkillId, TrainKind];
+      const rate = trainPerSec(id, kind);
+      play.train[key] = Math.min(MAX_CREDIT * rate + 2, play.train[key] + sec * rate);
+    }
   }
 
   /** 저장할 기록 전체. 설정처럼 장부가 다루지 않는 것은 그대로 둔다 */
@@ -485,6 +502,38 @@ export class Ledger implements Growing {
     return null;
   }
 
+  skill(id: unknown, slot: unknown): string | null {
+    if (!has(SKILLS, id) || !Number.isInteger(slot)) return 'form';
+    const { skills } = this.player;
+    const worn = () => [...skills.slots, ...skills.passiveSlots];
+    const before = worn();
+    const result = slot === -1 ? unequipSkill(this.player, id as SkillId) : equipSkill(this.player, id as SkillId, slot as number);
+    if (result !== 'ok') return result;
+    const after = worn();
+    for (const old of before) if (old && !after.includes(old)) this.play.loose[old] = this.o.now;
+    return null;
+  }
+
+  train(id: unknown, counts: unknown[]): string | null {
+    if (!has(SKILLS, id) || counts.length !== TRAIN_KINDS.length || !counts.every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) return 'form';
+    const { player: { skills }, play, o } = this;
+    const skill = id as SkillId;
+    if (!skills.states[skill].isLearned) return 'unlearned';
+    if (o.strict && !skills.isEquipped(skill) && !(o.now - (play.loose[skill] ?? 0) < LOOSE_MS)) return 'unequipped';
+    const left = TRAIN_KINDS.map((kind, i) => {
+      const rate = trainPerSec(skill, kind);
+      return (play.train[`${skill}/${kind}`] ?? (rate > 0 ? START_TRAIN * rate + 2 : 0)) - (counts[i] as number);
+    });
+    if (o.strict && left.some((n) => n < 0)) return 'fast';
+    TRAIN_KINDS.forEach((kind, i) => {
+      if (!counts[i]) return;
+      play.train[`${skill}/${kind}`] = left[i];
+      skills.train(skill, (counts[i] as number) * trainGain(skill, kind));
+    });
+    this.player.refreshStats();
+    return null;
+  }
+
   private receive([kind, value]: Loot): string | null {
     const { player, changes } = this;
     if (kind === 'exp') {
@@ -518,4 +567,6 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   scroll: (l, [, uid]) => l.scroll(uid),
   invest: (l, [, plan]) => l.invest(plan),
   reset: (l, [, uid]) => l.reset(uid),
+  skill: (l, [, id, slot]) => l.skill(id, slot),
+  train: (l, [, id, ...counts]) => l.train(id, counts),
 };

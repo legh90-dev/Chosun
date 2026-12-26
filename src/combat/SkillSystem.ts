@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { classDef } from '../data/classes';
-import { AUTO_SKILL, SKILLS, atMastery, masteryLevel, type MartialArt, type PracticeTrigger, type SkillId, type SkillType } from '../data/skills';
+import { AUTO_SKILL, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { dirTo, dist, type Vec2 } from '../systems/math';
@@ -147,7 +147,7 @@ export class SkillSystem {
       }
     }
     ctx.emit(event);
-    this.train(id, skill.training.use);
+    this.train(id, 'use');
     return 'ok';
   }
 
@@ -155,10 +155,10 @@ export class SkillSystem {
   onHit(cast: Cast, m: Monster): void {
     if (cast.hit.has(m)) return;
     cast.hit.add(m);
-    const { hit, extra, extraMax } = SKILLS[cast.id].training;
+    const { extra, extraMax } = SKILLS[cast.id].training;
     const extras = cast.hit.size - 1;
-    if (extras === 0) this.train(cast.id, hit);
-    else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, extra);
+    if (extras === 0) this.train(cast.id, 'hit');
+    else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, 'extra');
   }
 
   /** 전투 중 trigger가 일어났을 때 장착한 패시브의 숙련도를 올린다. 오른 만큼 능력치도 바로 바뀐다. */
@@ -169,16 +169,17 @@ export class SkillSystem {
       if (!rule || rule.trigger !== trigger || (this.practiceLeft.get(id) ?? 0) > 0) continue;
       this.practiceLeft.set(id, rule.interval);
       const before = skills.states[id].mastery;
-      this.train(id, rule.gain);
+      this.train(id, 'practice');
       if (skills.states[id].mastery > before) this.ctx.player.refreshStats();
     }
   }
 
-  private train(id: SkillId, amount: number): void {
-    const { skills } = this.ctx.player;
+  private train(id: SkillId, how: TrainKind): void {
+    const { skills, record } = this.ctx.player;
     const before = skills.states[id].mastery;
-    const gain = skills.train(id, amount);
+    const gain = skills.train(id, trainGain(id, how));
     if (gain <= 0) return;
+    record?.(['train', id, ...TRAIN_KINDS.map((k) => (k === how ? 1 : 0)) as [number, number, number, number]]);
     const level = skills.masteryLevel(id);
     this.ctx.emit({ type: 'mastery', id, gain, ...(level > masteryLevel(before) ? { level } : {}) });
   }
