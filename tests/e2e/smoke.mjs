@@ -1181,6 +1181,8 @@ try {
     // --- 준보스: 실제 처치 횟수로 출현시키고, 자동사냥에 맡긴다 ---
     const page = await open(PROD_URL, { viewport: { width: 1280, height: 720 } });
     await setLevel(page, 9);
+    // 포인트를 하나도 쓰지 않은 캐릭터는 준보스와 실력이 비슷해, 후퇴하고 준보스가 회복하기를 되풀이할 때가 많다. 추천 비율로 투자한 캐릭터로 본다
+    await page.evaluate(() => { const { player: p } = window.__game.scene.getScene('Game').world; const n = (p.level - 1) * 3; Object.assign(p.attributes, { agi: Math.floor(n * 0.4), str: Math.floor(n * 0.2), vit: Math.floor(n * 0.2), kill: Math.floor(n * 0.15) }); p.refreshStats(); p.hp = p.maxHp; });
     const seen = await page.evaluate(() => {
       // 화면에 보이는 알림과 자동사냥의 대상을 매 프레임 적는다
       const g = window.__game.scene.getScene('Game');
@@ -1497,6 +1499,8 @@ try {
     const widths = [];
     for (let i = 0; i < 4; i++) {
       await page.mouse.click(640, 310);
+      // 누름은 다음 프레임에 처리된다. 화면이 바쁘면 150ms 안에 프레임이 돌지 않을 수 있어 프레임을 센다
+      await page.evaluate(() => new Promise((done) => { const from = window.__game.loop.frame; const look = () => (window.__game.loop.frame > from + 2 ? done() : setTimeout(look, 20)); look(); }));
       await page.waitForTimeout(150);
       widths.push((await inspect(page)).width);
     }
@@ -1810,6 +1814,74 @@ try {
     check('무공 목록에는 검객의 무공만 있다', await page.locator('#menu').innerText().then((t) => ['일섬', '연환검', '반월참'].every((n) => t.includes(n)) && !t.includes('이격필살')));
     await page.screenshot({ path: `${OUT}/a6-sword-skill.png` });
     await page.locator('#menu [data-id="close"]').click();
+    // --- 무형검: 책으로 익히고, 단추로 쓰고, 여섯 단계를 실제로 쏜다 ---
+    await calm(page);
+    await page.evaluate(() => { const { player: p } = window.__game.scene.getScene('Game').world; p.inventory.add('book_muhyeong'); window.__game.scene.getScene('UI').menu.open('bag'); });
+    await page.locator('#menu [data-id="bag-book"]').click();
+    await page.locator('#menu [data-id="item-book_muhyeong"]').first().click();
+    await page.screenshot({ path: `${OUT}/a7a-orb-book.png` });
+    await page.locator('#menu [data-id="use"]').click();
+    check('비법서로 무형검을 익힌다', await page.evaluate(() => window.__game.scene.getScene('Game').world.player.skills.states.muhyeong.isLearned));
+    await page.locator('#menu [data-id="close"]').click();
+    const orbs = await page.evaluate(async () => {
+      const g = window.__game.scene.getScene('Game');
+      const { world: w } = g;
+      const p = w.player;
+      w.spawner.update = () => [];
+      const [m, n] = w.spawner.initial().slice(0, 2);
+      w.monsters = [m, n];
+      for (const x of w.monsters) { x.update = () => undefined; x.maxHp = x.hp = 1e9; }
+      p.skills.equip('muhyeong', 0);
+      const out = [];
+      for (let tier = 0; tier < 6; tier++) {
+        m.pos = { x: p.pos.x, y: p.pos.y - 4 }; n.pos = { x: p.pos.x + 0.5, y: p.pos.y - 4.6 };
+        p.skills.states.muhyeong.mastery = tier * 20; p.skills.states.muhyeong.cooldownLeft = 0; p.castLock = 0; p.mp = p.stats.maxMp; p.hp = p.maxHp;
+        const [a, b, mp] = [m.hp, n.hp, p.mp];
+        w.skills.useSlot(0);
+        const spent = Math.round(mp - p.mp);
+        let [size, charged, most] = [0, false, 0];
+        for (let i = 0; i < 200 && m.hp === a; i++) {
+          await new Promise(requestAnimationFrame);
+          charged ||= !!w.skills.charging;
+          for (const v of g.orbs.flying.values()) size = Math.max(size, v.parts.core.displayWidth);
+          most = Math.max(most, w.playerShots.length);
+        }
+        out.push({ tier, spent, charged, most, hit: m.hp < a, other: n.hp < b, size: Math.round(size) });
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return { out, left: g.orbs.flying.size, spare: g.orbs.spare.length };
+    });
+    check('무형검은 기운을 모아 하나를 쏘고 한 명만 맞히며 MP 30을 쓴다', orbs.out.every((o) => o.charged && o.most === 1 && o.hit && !o.other && o.spent === 30), JSON.stringify(orbs.out));
+    check('여섯 단계의 검기가 갈수록 크게 그려지고, 쓴 그림은 되돌려 다시 쓴다', orbs.out.every((o, i) => i === 0 || o.size > orbs.out[i - 1].size) && orbs.left === 0 && orbs.spare <= 2, JSON.stringify([orbs.out.map((o) => o.size), orbs.spare]));
+    // 대성한 검기 여덟 개를 한꺼번에 되풀이해 쏘아도 그리는 물체가 쌓이지 않고 느려지지 않는다
+    const load = await page.evaluate(async () => {
+      const g = window.__game.scene.getScene('Game');
+      const { world: w } = g;
+      const cost = async (fire) => {
+        // 한 프레임씩 직접 돌려 규칙과 이펙트를 움직이는 시간만 잰다. 칠하는 시간은 GPU가 없는 이 환경에서 뜻이 없다
+        const spent = [];
+        const { game } = g;
+        const update = game.scene.update.bind(game.scene);
+        game.scene.update = (...a) => { const t = performance.now(); update(...a); spent.push(performance.now() - t); };
+        game.loop.sleep();
+        for (let i = 0; i < 180; i++) {
+          if (fire && i % 40 === 0) for (let k = 0; k < 8; k++) w.skills.fire({ id: 'muhyeong', hit: new Set() }, null);
+          game.step(window.clock = (window.clock ?? performance.now()) + 16.7, 16.7);
+        }
+        const objects = g.children.length;
+        delete game.scene.update;
+        game.loop.wake();
+        spent.sort((x, y) => x - y);
+        const at = (r) => +spent[Math.floor(spent.length * r)].toFixed(2);
+        return { mid: at(0.5), high: at(0.95), objects };
+      };
+      const calm = await cost(false);
+      await cost(true);
+      const again = await cost(true);
+      const third = await cost(true);
+      return { calm, again, third };
+    });
+    check('대성한 검기 여덟 개를 되풀이해 쏘아도 그리는 물체가 쌓이지 않고 한 프레임의 계산이 5ms를 넘지 않는다', load.third.objects <= load.again.objects + 15 && load.third.high < 5, JSON.stringify(load));
     // 피격과 사망
     await page.evaluate(() => { const { world: w } = window.__game.scene.getScene('Game'); w.monsters = w.spawner.initial().slice(0, 4); for (const m of w.monsters) m.pos = { x: w.player.pos.x + 0.9, y: w.player.pos.y }; w.player.level = 1; w.player.refreshStats(); w.player.hp = 1; w.monsters.forEach((m) => { m.provoke?.(); m.target = w.player; }); });
     await page.evaluate(() => { const { world: w } = window.__game.scene.getScene('Game'); if (w.player.alive) { const e = w.monsters[0]; for (let i = 0; i < 40 && w.player.alive; i++) w.player.takeDamage(50); } });

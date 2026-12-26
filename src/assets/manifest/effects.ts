@@ -28,6 +28,8 @@ export const EFFECTS = {
   critBurst: fx(150, 150, draw.burst),
   /** 칼이 지나간 초승달. 오른쪽을 향하며 반지름은 92px이다 */
   slashArc: fx(200, 200, draw.softGlow),
+  /** 무형검의 둥근 검기. 가운데 공, 도는 태극과 삼태극, 바깥 고리, 퍼지는 물결을 겹쳐 그린다 */
+  swordOrb: fx(128, 128, draw.softGlow), orbSwirl: fx(128, 128, draw.softGlow), orbTrine: fx(128, 128, draw.softGlow), orbEdge: fx(144, 144, draw.softGlow), orbWave: fx(144, 144, draw.softGlow),
   smoke: fx(64, 64, draw.softGlow),
   shockRing: fx(180, 90, draw.ring),
   pillar: fx(120, 260, draw.pillar),

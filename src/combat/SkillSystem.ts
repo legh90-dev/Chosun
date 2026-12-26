@@ -40,6 +40,15 @@ export class SkillSystem {
   /** 이어서 나갈 화살이나 검격 */
   private volley: { cast: Cast; target: Monster | null; left: number; timer: number; total: number } | null = null;
 
+  /** 기운을 모으는 중인 무공. ratio는 0에서 1로 찬다 */
+  get charging(): { id: SkillId; ratio: number; tier: number } | null {
+    const { volley } = this;
+    const effect = volley && SKILLS[volley.cast.id].effect;
+    if (effect?.kind !== 'shot' || !effect.charge) return null;
+    const { id } = volley!.cast;
+    return { id, ratio: Math.min(1, Math.max(0, 1 - volley!.timer / effect.charge.windup)), tier: this.ctx.player.skills.masteryLevel(id) };
+  }
+
   /** 패시브마다 다음 숙련까지 남은 시간 */
   private readonly practiceLeft = new Map<SkillId, number>();
 
@@ -106,6 +115,15 @@ export class SkillSystem {
       case 'shot': {
         const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map());
         player.attackCooldown = Math.max(player.attackCooldown, attackTime);
+        if (effect.charge) {
+          // 모으는 동안 다른 공격이 끼어들지 않고, 쏘는 순간의 자리에서 다시 겨눈다.
+          const { windup } = effect.charge;
+          player.attackCooldown = Math.max(player.attackCooldown, attackTime + windup);
+          player.castLock += windup;
+          player.beginAttack(aim(player, target), true);
+          this.volley = { cast, target, left: 1, timer: windup, total: 1 };
+          break;
+        }
         this.volley = null;
         this.fire(cast, target);
         const left = Math.round(atMastery(effect.arrows, mastery)) - 1;
@@ -194,12 +212,14 @@ export class SkillSystem {
     const skill = SKILLS[cast.id];
     if (skill.effect.kind !== 'shot') return;
     const { mastery } = player.skills.states[cast.id];
-    const live = target?.alive ? target : findTarget(player.pos, monsters(), skill.range, map());
+    const { charge } = skill.effect;
+    // 모으는 사이에 쓰러졌거나 멀어졌으면 다른 적을 겨눈다.
+    const live = target?.alive && (!charge || dist(player.pos, target.pos) <= skill.range) ? target : findTarget(player.pos, monsters(), skill.range, map());
     const dir = aim(player, live);
     const targets = Math.round(atMastery(skill.effect.targets, mastery));
     player.beginAttack(dir, true);
     shoot(new Projectile({
-      kind: skill.effect.interval > 0 ? 'arrow' : 'piercingArrow',
+      kind: charge?.look ?? (skill.effect.interval > 0 ? 'arrow' : 'piercingArrow'), accel: charge?.accel, tier: masteryLevel(mastery),
       pos: player.pos, dir, speed: skill.effect.arrowSpeed, range: skill.range + 1, radius: skill.effect.arrowRadius,
       attack: player.stats.attack * this.damageRate(skill), pierce: targets > 1, maxTargets: targets, cast,
     }));
@@ -273,7 +293,9 @@ export class SkillSystem {
     const enemyWithin = (range: number) => (this.nearest()?.d ?? Infinity) <= range;
     switch (skill.effect.kind) {
       case 'shot':
-        return attacking && dist(player.pos, hunt.target!.pos) <= skill.range;
+        if (!hunt.target || dist(player.pos, hunt.target.pos) > skill.range) return false;
+        // 칼이 닿기 전에 다가가면서도 쏜다. 사이가 막혔으면 쏘지 않는다.
+        return attacking || (skill.effect.charge !== undefined && hunt.state === 'chase' && this.ctx.map().lineClear(player.pos, hunt.target.pos, 'shot'));
       case 'slash': {
         const reach = atMastery(skill.effect.reach, player.skills.states[skill.skillId].mastery);
         if (!attacking || dist(player.pos, hunt.target!.pos) > reach + hunt.target!.radius) return false;

@@ -1,7 +1,7 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
-import { Ledger, SeededTickets, cleanGrowth, newPlay, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
+import { Ledger, SeededTickets, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -35,14 +35,16 @@ const sums = (s: Raw) => ({ level: s.level, exp: s.exp, gold: s.gold });
 export async function play(who: string, input: unknown, deps: PlayDeps): Promise<object> {
   const body = (input ?? {}) as Record<string, unknown>;
   if (typeof body.character !== 'string' || !UUID.test(body.character)) return { error: 'form' };
-  if (body.op === 'enter') return enter(who, body.character, deps);
+  if (body.op === 'enter') return enter(who, body.character, body.v, deps);
   if (body.op === 'report') return report(who, body.character, body, deps);
   return { error: 'form' };
 }
 
-async function enter(who: string, character: string, { rpc, rand }: PlayDeps): Promise<object> {
+async function enter(who: string, character: string, version: unknown, { rpc, rand }: PlayDeps): Promise<object> {
   const got = await rpc<{ error?: string; session: string; rev: number; state: Raw; play: PlayState | null; now: number }>('play_enter', { who, character_id: character });
   if (got.error) return { error: got.error };
+  // 옛 화면은 새 무공과 비법서를 모른다. 새로 고치게 한다.
+  if (outdated(got.state.classId as ClassId, version)) return { error: 'update' };
   const old = got.play;
   const mem = newPlay(old?.seed ?? seed(rand));
   // 나갔다 들어와도 이미 본 표가 바뀌지 않게 이어서 쓴다.
@@ -105,6 +107,8 @@ async function report(who: string, character: string, body: Record<string, unkno
       if (saved === 'conflict') continue;
       if (saved !== 'ok') return { error: saved };
     }
+    // 옛 화면에서 한 일도 여기까지는 저장한다.
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
     const common = { seq, now: got.now, rate, late: ledger.late, ...(restocked ? { shop: shopOf(ledger.shop) } : {}) };
     if (same) return { ...common, tickets: tickets.open(edge) };
     return { ...common, full: { state, tickets: tickets.open(), ground: ledger.play.ground, boss: ledger.play.boss.active, no: ledger.play.no }, refused };

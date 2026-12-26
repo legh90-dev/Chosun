@@ -13,7 +13,7 @@ const FRONT = 9e5;
 
 const SKILL_TINT: Record<SkillId, number> = {
   heavyShot: 0xff9a5a, volley: 0xffd070, insight: 0xb79cff, waterGuard: 0x7fd4ff, fullMoon: 0xfff0b8, arhat: 0xffc65a, skyStep: 0xa8f0d8, calmMind: 0xb8f29a, swiftHand: 0x9ff0f0, armorBreak: 0xffb48a,
-  flash: 0xfff0d0, chainBlade: 0xffc890, crescent: 0xa8d0ff, ironWall: 0xb8c8e8, swordAura: 0xd0a0ff,
+  flash: 0xfff0d0, chainBlade: 0xffc890, crescent: 0xa8d0ff, muhyeong: 0x9fdcff, ironWall: 0xb8c8e8, swordAura: 0xd0a0ff,
 };
 /** 몬스터가 쏘는 순간의 빛 */
 const SHOT_TINT: Partial<Record<ProjectileKind, number>> = { venom: 0x9be84a, soulFire: 0xd070ff, enemyArrow: 0xffd0a0, shuriken: 0xc8dcff };
@@ -29,6 +29,9 @@ interface FlashOptions {
   rotation?: number;
   additive?: boolean;
   tint?: number;
+  /** 사라지는 동안 옮겨 갈 자리 */
+  toX?: number;
+  toY?: number;
 }
 
 /** 전투와 분위기 이펙트. 입자와 이미지는 모두 재사용하며 게임 규칙에는 영향을 주지 않는다. */
@@ -115,6 +118,12 @@ export class CombatEffects {
     return this.emitters.reduce((n, e) => n + e.getAliveParticleCount(), this.flashes);
   }
 
+  /** 푸른 기운과 불티. gold면 금빛 불티를 쓴다 */
+  shards(count: number, x: number, y: number, gold: boolean): void {
+    this.burst(this.wisps, count, x, y);
+    if (gold) this.burst(this.embers, Math.ceil(count / 2), x, y);
+  }
+
   /** 저사양 모드에서는 입자를 절반만 낸다. */
   private burst(emitter: Emitter, count: number, x: number, y: number): void {
     emitter.explode(settings.lowSpec ? Math.ceil(count / 2) : count, x, y);
@@ -126,7 +135,7 @@ export class CombatEffects {
   }
 
   /** 한 번 번쩍이고 사라지는 그림 */
-  private flash(key: EffectKey, x: number, y: number, o: FlashOptions): void {
+  flash(key: EffectKey, x: number, y: number, o: FlashOptions): void {
     const base = imageScale(this.scene, key);
     const img = this.pool.pop() ?? addImage(this.scene, key);
     this.flashes++;
@@ -134,7 +143,7 @@ export class CombatEffects {
       .setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setDepth(o.depth ?? FRONT)
       .setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(1).setVisible(true).setTint(o.tint ?? 0xffffff);
     this.scene.tweens.add({
-      targets: img, scale: base * (o.to ?? 1), alpha: { from: 1, to: 0, ease: 'Quad.easeIn' }, duration: o.duration, ease: 'Cubic.easeOut',
+      targets: img, scale: base * (o.to ?? 1), alpha: { from: 1, to: 0, ease: 'Quad.easeIn' }, x: o.toX ?? x, y: o.toY ?? y, duration: o.duration, ease: 'Cubic.easeOut',
       onComplete: () => {
         img.setVisible(false);
         this.pool.push(img);

@@ -4,7 +4,7 @@ import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { segmentDistance, type Vec2 } from '../systems/math';
 
-export type ProjectileKind = 'arrow' | 'piercingArrow' | ShotLook;
+export type ProjectileKind = 'arrow' | 'piercingArrow' | 'swordOrb' | ShotLook;
 
 export interface ProjectileInit {
   kind: ProjectileKind;
@@ -17,6 +17,10 @@ export interface ProjectileInit {
   pierce: boolean;
   /** 관통할 수 있는 대상 수. 없으면 제한이 없다 */
   maxTargets?: number;
+  /** 있으면 speed의 0.3배로 나가 초마다 이만큼 빨라지며 speed에 이른다 */
+  accel?: number;
+  /** 무공의 숙련도 단계(0~5). 그림에만 쓴다 */
+  tier?: number;
   /** 무공으로 쏜 화살이면 그 기록 */
   cast?: Cast;
   /** 몬스터가 쏘았으면 그 몬스터와, 맞으면 걸리는 상태 */
@@ -41,7 +45,10 @@ export class Projectile {
   readonly ailments?: Ailments;
   alive = true;
   private readonly maxTargets: number;
-  private readonly speed: number;
+  readonly tier: number;
+  private speed: number;
+  private readonly topSpeed: number;
+  private readonly accel: number;
   private readonly radius: number;
   private remaining: number;
   /** 관통 화살이 같은 적을 두 번 때리지 않게 기록한다 */
@@ -51,7 +58,10 @@ export class Projectile {
     this.kind = init.kind;
     this.pos = { ...init.pos };
     this.dir = { ...init.dir };
-    this.speed = init.speed;
+    this.topSpeed = init.speed;
+    this.accel = init.accel ?? 0;
+    this.speed = this.accel > 0 ? init.speed * 0.3 : init.speed;
+    this.tier = init.tier ?? 0;
     this.remaining = init.range;
     this.radius = init.radius;
     this.attack = init.attack;
@@ -67,6 +77,7 @@ export class Projectile {
    * 이번 스텝에 맞은 대상을 가까운 순서로 돌려준다.
    */
   update<T extends Target>(dt: number, map: CollisionMap, targets: readonly T[]): T[] {
+    if (this.accel > 0) this.speed = Math.min(this.topSpeed, this.speed + this.accel * dt);
     const from = { ...this.pos };
     let step = Math.min(this.speed * dt, this.remaining);
     let stopped = step >= this.remaining;

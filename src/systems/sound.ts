@@ -2,7 +2,7 @@ import type { ZoneDef } from '../data/zones';
 import { settings } from './settings';
 
 /** 효과음. 파일 없이 그때그때 소리를 만들어 낸다 */
-export type SoundId = 'bossSpawn' | 'bossDeath' | 'explosion' | 'fang' | 'slam' | 'loot' | 'greatLoot' | 'travel' | 'bossSummon' | 'roar' | 'blink' | 'swing' | 'heavySwing' | 'drink';
+export type SoundId = 'bossSpawn' | 'bossDeath' | 'explosion' | 'fang' | 'slam' | 'loot' | 'greatLoot' | 'travel' | 'bossSummon' | 'roar' | 'blink' | 'swing' | 'orbCharge' | 'orbShot' | 'orbHit' | 'heavySwing' | 'drink';
 
 let audio: { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null = null;
 const lastPlayed = new Map<SoundId, number>();
@@ -124,6 +124,18 @@ const SOUNDS: Record<SoundId, () => void> = {
     noise(1200, 100, { hold: 0.3, volume: 0.32 });
   },
   // 칼이 바람을 가르는 소리
+  orbCharge: () => {
+    tone('sine', 180, 620, { attack: 0.2, hold: 0.26, volume: 0.12 });
+    noise(500, 2600, { attack: 0.3, hold: 0.14, volume: 0.07 });
+  },
+  orbShot: () => {
+    noise(3800, 420, { attack: 0.01, hold: 0.24, volume: 0.17 });
+    tone('triangle', 760, 210, { hold: 0.26, volume: 0.1 });
+  },
+  orbHit: () => {
+    tone('sine', 240, 62, { hold: 0.26, volume: 0.36 });
+    noise(2600, 260, { hold: 0.16, volume: 0.16 });
+  },
   swing: () => noise(3600, 900, { attack: 0.02, hold: 0.09, volume: 0.09 }),
   heavySwing: () => {
     noise(4600, 500, { attack: 0.03, hold: 0.17, volume: 0.16 });

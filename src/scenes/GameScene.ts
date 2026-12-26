@@ -19,7 +19,7 @@ import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
-import type { OnlineGame } from '../online/OnlineGame';
+import type { OnlineGame, Ranking } from '../online/OnlineGame';
 import type { SaveGame } from '../systems/roster';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
@@ -28,6 +28,7 @@ import { autoQuality, viewport } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
+import { SwordOrbs } from './SwordOrbs';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
@@ -85,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   private closing = false;
   private floating!: FloatingText;
   private effects!: CombatEffects;
+  private orbs!: SwordOrbs;
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
   private anchorMark!: Phaser.GameObjects.Image;
@@ -136,6 +138,7 @@ export class GameScene extends Phaser.Scene {
     this.danger = [];
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
+    this.orbs = new SwordOrbs(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
     this.cameras.main.setZoom(viewport.scale);
@@ -167,6 +170,12 @@ export class GameScene extends Phaser.Scene {
 
   get remote(): boolean {
     return this.saveGame.roster.remote;
+  }
+
+  /** 서버의 랭킹을 묻는 길. 온라인에서만 있다 */
+  get ranking(): ((from: number) => Promise<Ranking>) | null {
+    const { online } = this;
+    return online ? (from) => online.ranking(from) : null;
   }
 
   private get ui(): UIScene {
@@ -299,6 +308,7 @@ export class GameScene extends Phaser.Scene {
     this.syncMonsters();
     this.showDanger();
     this.syncShots();
+    this.orbs.update(deltaMs, this.world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
@@ -369,6 +379,13 @@ export class GameScene extends Phaser.Scene {
       case 'bagFull':
         ui.toast('가방이 가득 찼습니다', '#ffb4a0');
         break;
+      case 'orbHit': {
+        const s = toScreen(e.pos);
+        this.orbs.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, e.tier);
+        if (e.tier >= 3) this.shake(110, e.tier === 5 ? 0.004 : 0.0025);
+        play('orbHit');
+        break;
+      }
       case 'skillUsed': {
         const s = toScreen(e.from);
         this.effects.skill(e.id, s.x, s.y, e.radius);
@@ -544,7 +561,7 @@ export class GameScene extends Phaser.Scene {
   private syncShots(): void {
     const { shots } = this;
     shots.length = 0;
-    shots.push(...this.world.playerShots, ...this.world.monsterShots);
+    for (const list of [this.world.playerShots, this.world.monsterShots]) for (const s of list) if (s.kind !== 'swordOrb') shots.push(s);
     syncViews(
       shots, this.shotViews,
       (shot) => {

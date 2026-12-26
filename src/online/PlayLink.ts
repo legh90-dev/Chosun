@@ -2,7 +2,7 @@ import { MONSTERS, type MonsterType } from '../data/monsters';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
 import { ApiError } from './api';
-import { Ledger, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
+import { Ledger, RULES, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
 import { Journal, type Tickets } from './Journal';
 
 export interface Entered { session: string; now: number; rate: number; state: Raw; tickets: Tickets }
@@ -21,7 +21,7 @@ interface Answer {
 interface Batch { n: number; events: LedgerEvent[]; at: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
-export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected';
+export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected' | 'update';
 
 /** 사냥 보고를 모아 보내는 간격(ms) */
 const EVERY = 20_000;
@@ -137,7 +137,7 @@ export class PlayLink {
   private async exchange(keepalive: boolean): Promise<void> {
     this.lastSent = this.now();
     const known = this.acked;
-    const body = { op: 'report', character: this.character, session: this.entered.session, known, batches: this.queue.map(({ n, events }) => ({ n, events })), mark: growthMark(this.world, this.world.zone!.id), settings: this.settings ? JSON.parse(this.settings) as object : null };
+    const body = { op: 'report', v: RULES, character: this.character, session: this.entered.session, known, batches: this.queue.map(({ n, events }) => ({ n, events })), mark: growthMark(this.world, this.world.zone!.id), settings: this.settings ? JSON.parse(this.settings) as object : null };
     try {
       const answer = await this.call(body, keepalive) as Answer;
       if (this.dead || this.stopped) return;
@@ -150,7 +150,7 @@ export class PlayLink {
       if (!(e instanceof ApiError)) console.error(e);
       if (code === 'network' || code === 'slow' || code === 'busy') return this.onConnection(this.paused ? 'paused' : 'waiting');
       this.dead = true;
-      this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' ? code : 'rejected');
+      this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' || code === 'update' ? code : 'rejected');
     }
   }
 

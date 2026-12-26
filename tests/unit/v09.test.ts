@@ -132,7 +132,12 @@ describe('0.8.0 저장 이전', () => {
       for (const slot of EQUIP_SLOTS) expect(w.player.inventory.equipped[slot]?.itemId ?? null, slot).toBe(a.equipped[slot]?.itemId ?? null);
       expect(save.save()).toBe(true);
       const b = now(s, id);
-      for (const key of ['gold', 'inventory', 'equipped', 'skills', 'slots', 'passiveSlots', 'progress', 'potions', 'auto']) expect(b[key], key).toEqual(a[key]);
+      for (const key of ['gold', 'inventory', 'equipped', 'slots', 'passiveSlots', 'progress', 'potions', 'auto']) expect(b[key], key).toEqual(a[key]);
+      // 뒤에 생긴 무공은 익히지 않은 채로 더해지고, 있던 무공은 그대로다.
+      const { muhyeong, ...known } = b.skills as Record<string, unknown>;
+      expect(known).toEqual(a.skills);
+      if (id === SWORD) expect(muhyeong).toMatchObject({ isLearned: false, mastery: 0 });
+      else expect(muhyeong).toBeUndefined();
       const before = classDef(a.classId).stats(fromOldLevel(a.level));
       expect(w.player.baseStats.attack).toBeGreaterThanOrEqual(before.attack);
       expect(w.player.baseStats.maxHp).toBeGreaterThanOrEqual(before.maxHp);

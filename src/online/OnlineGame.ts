@@ -2,9 +2,13 @@ import type { ClassId } from '../data/classes';
 import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type CreateResult, type RenameResult } from '../systems/roster';
 import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
+import { RULES } from './growth';
 import { PlayLink, type Connection, type Entered, type LostReason } from './PlayLink';
 
 interface Row { id: string; state: object; rev: number; saved_at: string }
+/** 랭킹의 한 줄. 서버는 이 넷과 내 것인지만 알려 준다 */
+export interface RankRow { rank: number; name: string; classId: ClassId; level: number; mine: boolean }
+export interface Ranking { total: number; rows: RankRow[]; mine: RankRow[] }
 interface Profile { login_id: string; role: 'player' | 'admin'; suspended: boolean }
 const LAST_KEY = 'chosun-online-last';
 
@@ -112,11 +116,16 @@ export class OnlineGame implements CharacterActions {
     }
   }
 
+  /** from위부터 쉰 명과, 내 캐릭터 모두의 순위. 너무 잦으면 slow */
+  ranking(from: number): Promise<Ranking> {
+    return this.api.rpc<Ranking>('ranking', { from_rank: from });
+  }
+
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */
   async open(id: string): Promise<void> {
     this.link?.stop();
     this.link = this.playing = null;
-    const entered = await this.api.play<Entered>({ op: 'enter', character: id });
+    const entered = await this.api.play<Entered>({ op: 'enter', v: RULES, character: id });
     this.put({ id, state: entered.state, rev: 0, saved_at: new Date(entered.now).toISOString() });
     this.playing = { id, entered };
     this.offset = entered.now - this.now();

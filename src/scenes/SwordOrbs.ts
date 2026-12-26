@@ -1,0 +1,217 @@
+import type Phaser from 'phaser';
+import type { EffectKey } from '../assets/manifest/effects';
+import { addImage, imageScale } from '../assets/textures';
+import type { Projectile } from '../combat/Projectile';
+import { toScreen } from '../systems/iso';
+import { settings } from '../systems/settings';
+import { play } from '../systems/sound';
+import type { World } from '../systems/World';
+import type { CombatEffects } from './CombatEffects';
+import { ORB_LOOKS, type OrbLook } from './orbLooks';
+
+const BLUE = 0x8fd6ff;
+const PALE = 0xdcf6ff;
+const GOLD = 0xffd98a;
+/** 손 앞에 띄우는 거리(칸)와 높이(px) */
+const AHEAD = 0.75;
+const HEIGHT = 48;
+/** 한꺼번에 살아 있는 이펙트가 이보다 많으면 잔상과 물결을 내지 않는다 */
+const BUSY = 110;
+/** 잔상 하나가 남는 시간(ms)과 간격(px) */
+const GHOST_MS = 210;
+const GHOST_GAP = 26;
+
+/** 공 하나. 고리와 무늬를 겹쳐 서로 다른 빠르기로 돌린다. */
+class OrbView {
+  readonly box: Phaser.GameObjects.Container;
+  private readonly parts: Record<'halo' | 'twin' | 'core' | 'swirl' | 'trine' | 'edge', Phaser.GameObjects.Image>;
+  private readonly unit: Record<string, number> = {};
+  private time = 0;
+  travelled = 0;
+  sinceWave = 0;
+  last = { x: 0, y: 0 };
+
+  constructor(scene: Phaser.Scene) {
+    const make = (key: EffectKey, add: boolean) => {
+      this.unit[key] = imageScale(scene, key);
+      return addImage(scene, key).setBlendMode(add ? 'ADD' : 'NORMAL');
+    };
+    this.parts = { halo: make('glow', true), twin: make('orbEdge', true), core: make('swordOrb', false), swirl: make('orbSwirl', true), trine: make('orbTrine', true), edge: make('orbEdge', true) };
+    const { halo, twin, core, swirl, trine, edge } = this.parts;
+    this.box = scene.add.container(0, 0, [halo, twin, core, swirl, trine, edge]);
+  }
+
+  reset(): void {
+    this.time = this.travelled = this.sinceWave = 0;
+  }
+
+  /** grown은 자란 정도(0~1). 기운을 모으는 동안에는 작고 천천히 돈다 */
+  draw(look: OrbLook, dt: number, grown: number, x: number, y: number, depth: number): void {
+    this.time += dt * (0.4 + 0.6 * grown);
+    const t = this.time * look.spin;
+    const { halo, twin, core, swirl, trine, edge } = this.parts;
+    // 공 그림의 지름은 92px, 고리의 지름은 116px이다.
+    const k = (look.size * (0.18 + 0.82 * grown)) / 92;
+    const pulse = 1 + Math.sin(this.time * 17) * 0.035;
+    core.setScale(this.unit.swordOrb * k * pulse);
+    halo.setScale(this.unit.glow * k * 1.44 * look.haloSize * pulse).setAlpha(look.halo * (0.35 + 0.65 * grown)).setTint(look.gold ? 0xc9e2ff : BLUE);
+    swirl.setVisible(look.pattern !== 'trine').setScale(this.unit.orbSwirl * k * 0.98).setRotation(-t).setAlpha(look.pattern === 'both' ? 0.6 : 0.9).setTint(PALE);
+    trine.setVisible(look.pattern !== 'swirl').setScale(this.unit.orbTrine * k * 0.96).setRotation(t * 1.15).setAlpha(0.95).setTint(look.gold ? 0xfff0c8 : PALE);
+    edge.setVisible(look.edge > 0 && grown > 0.3).setScale(this.unit.orbEdge * k * 0.96).setRotation(t * 1.5).setAlpha(look.edge).setTint(PALE);
+    // 두 번째 고리는 기울어진 궤도처럼 납작해졌다 펴지며 거꾸로 돈다.
+    twin.setVisible(look.twin && grown > 0.55).setScale(this.unit.orbEdge * k * 1.3, this.unit.orbEdge * k * 1.3 * (0.86 + 0.14 * Math.sin(this.time * 7))).setRotation(-t * 0.9).setAlpha(0.75).setTint(look.gold ? GOLD : BLUE);
+    this.box.setPosition(x, y).setDepth(depth).setVisible(true);
+  }
+}
+
+/** 무형검의 기 모으기, 날아가는 검기, 명중. 피해와 판정은 combat/이 정하고 여기서는 그리기만 한다. */
+export class SwordOrbs {
+  private readonly spare: OrbView[] = [];
+  private readonly flying = new Map<Projectile, OrbView>();
+  private charge: OrbView | null = null;
+  private gather = 0;
+
+  constructor(private readonly scene: Phaser.Scene, private readonly effects: CombatEffects) {}
+
+  private take(): OrbView {
+    const view = this.spare.pop() ?? new OrbView(this.scene);
+    view.reset();
+    return view;
+  }
+
+  private give(view: OrbView): void {
+    view.box.setVisible(false);
+    this.spare.push(view);
+  }
+
+  private get busy(): boolean {
+    return this.effects.activeCount > BUSY;
+  }
+
+  update(deltaMs: number, world: World): void {
+    this.drawCharge(deltaMs, world);
+    const live = new Set<Projectile>();
+    for (const shot of world.playerShots) {
+      if (shot.kind !== 'swordOrb') continue;
+      live.add(shot);
+      let view = this.flying.get(shot);
+      if (!view) {
+        // 모으던 공이 그대로 날아간다.
+        view = this.charge ?? this.take();
+        this.charge = null;
+        this.flying.set(shot, view);
+        this.release(shot, view);
+      }
+      this.fly(shot, view, deltaMs);
+    }
+    for (const [shot, view] of this.flying) {
+      if (live.has(shot)) continue;
+      this.flying.delete(shot);
+      this.effects.flash('glow', view.box.x, view.box.y, { from: 0.8, to: 1.7, duration: 170, tint: BLUE });
+      this.give(view);
+    }
+  }
+
+  private drawCharge(deltaMs: number, world: World): void {
+    const { charging } = world.skills;
+    if (!charging) {
+      // 방금 쏘았으면 update가 이어받고, 쓰러지거나 사냥터를 옮겼으면 거둔다.
+      if (this.charge && !world.playerShots.some((s) => s.kind === 'swordOrb' && !this.flying.has(s))) {
+        this.give(this.charge);
+        this.charge = null;
+      }
+      return;
+    }
+    const look = ORB_LOOKS[charging.tier];
+    if (!this.charge) {
+      this.charge = this.take();
+      this.gather = 0;
+      play('orbCharge');
+    }
+    const { pos, facing } = world.player;
+    const at = toScreen({ x: pos.x + facing.x * AHEAD, y: pos.y + facing.y * AHEAD });
+    const [x, y] = [at.x, at.y - HEIGHT];
+    this.charge.draw(look, deltaMs / 1000, charging.ratio ** 1.5, x, y, at.y + 1);
+    // 둘레의 기운이 가운데로 빨려 든다.
+    this.gather -= deltaMs;
+    if (this.gather > 0 || charging.ratio > 0.8 || this.busy) return;
+    this.gather = settings.lowSpec ? 90 : 42;
+    const angle = Math.random() * Math.PI * 2;
+    const r = look.size * 0.6 + 34;
+    const tint = look.gold && Math.random() < 0.4 ? GOLD : BLUE;
+    this.effects.flash('spark', x + Math.cos(angle) * r, y + Math.sin(angle) * r, { from: 1.5, to: 0.5, duration: 230, rotation: angle, toX: x, toY: y, tint, depth: at.y + 2 });
+  }
+
+  private release(shot: Projectile, view: OrbView): void {
+    const look = ORB_LOOKS[shot.tier];
+    const from = toScreen(shot.pos);
+    const d = toScreen(shot.dir);
+    const angle = Math.atan2(d.y, d.x);
+    const [x, y] = [from.x + d.x * AHEAD, from.y + d.y * AHEAD - HEIGHT];
+    view.last = { x, y };
+    play('orbShot');
+    this.effects.flash('orbWave', x, y, { from: look.size / 200, to: look.size / 62, duration: 260, tint: look.gold ? GOLD : PALE });
+    if (this.busy) return;
+    this.effects.flash('spark', x, y, { from: 2.5, to: 2.5 + shot.tier * 0.8, duration: 170, rotation: angle, tint: PALE });
+    this.effects.shards(4 + shot.tier * 2, x, y, look.gold);
+    if (shot.tier >= 4) this.effects.flash('shockRing', from.x, from.y, { from: 0.3, to: shot.tier === 5 ? 1.7 : 1.2, duration: 380, depth: -1e6 + 25, tint: look.gold ? GOLD : BLUE });
+    if (shot.tier === 5) this.effects.flash('critBurst', x, y, { from: 0.4, to: 1.2, duration: 240, tint: 0xbfe6ff });
+  }
+
+  private fly(shot: Projectile, view: OrbView, deltaMs: number): void {
+    const look = ORB_LOOKS[shot.tier];
+    const p = toScreen(shot.pos);
+    const d = toScreen(shot.dir);
+    // 손 앞에서 떠난 공이 실제 자리로 곧 합쳐진다.
+    const ahead = AHEAD * Math.max(0, 1 - view.travelled / 90);
+    const [x, y] = [p.x + d.x * ahead, p.y + d.y * ahead - HEIGHT];
+    view.travelled += Math.hypot(x - view.last.x, y - view.last.y);
+    // 잔상은 지나온 길에 고르게 남긴다. 단계가 높을수록 오래 남아 여럿이 보인다.
+    const gap = Math.hypot(x - view.last.x, y - view.last.y);
+    const most = settings.lowSpec ? Math.ceil(look.ghosts / 2) : look.ghosts;
+    if (gap >= GHOST_GAP) {
+      if (!this.busy) {
+        const count = Math.min(3, Math.floor(gap / GHOST_GAP));
+        for (let i = 0; i < count; i++) {
+          const k = i / count;
+          const [gx, gy] = [view.last.x + (x - view.last.x) * k, view.last.y + (y - view.last.y) * k];
+          const size = look.size / 92;
+          this.effects.flash(shot.tier >= 2 ? 'orbTrine' : 'glow', gx, gy, { from: size * (shot.tier >= 2 ? 0.85 : 0.9), to: size * 0.3, duration: GHOST_MS * (0.5 + most * 0.14), rotation: view.travelled * 0.05 + k, tint: look.gold && i % 2 ? GOLD : BLUE, depth: p.y });
+        }
+        if (shot.tier >= 1 && !settings.lowSpec) this.effects.shards(1, x, y, look.gold);
+      }
+      view.last = { x, y };
+    }
+    view.sinceWave += deltaMs;
+    if (look.wave > 0 && view.sinceWave >= look.wave && !settings.lowSpec && !this.busy) {
+      view.sinceWave = 0;
+      this.effects.flash('orbWave', x, y, { from: look.size / 110, to: look.size / 58, duration: 230, tint: look.gold ? GOLD : BLUE, depth: p.y });
+    }
+    view.draw(look, deltaMs / 1000, 1, x, y, p.y + 1);
+  }
+
+  /** 맞은 자리에 둥근 충격파와 기운의 파편을 낸다. */
+  hit(x: number, y: number, footY: number, tier: number): void {
+    const look = ORB_LOOKS[tier];
+    const size = look.size / 92;
+    this.effects.flash('swordOrb', x, y, { from: size, to: size * 1.7, duration: 170, tint: PALE });
+    // 이펙트가 이미 많으면 가운데 빛과 충격파 하나만 남긴다.
+    const busy = this.busy;
+    for (let i = 0; i < (busy ? 1 : look.rings); i++) {
+      const wave = () => this.effects.flash('orbWave', x, y, { from: size * 0.4, to: size * (1.35 + i * 0.4), duration: 300 + i * 50, tint: look.gold && i % 2 ? GOLD : i ? BLUE : PALE });
+      if (i === 0) wave();
+      else if (!settings.lowSpec) this.scene.time.delayedCall(i * 65, wave);
+    }
+    if (busy) return;
+    const rays = Math.min(settings.lowSpec ? 4 : 10, 3 + tier * 1.4);
+    const turn = Math.random() * 6;
+    for (let i = 0; i < rays; i++) {
+      const a = turn + (i / rays) * Math.PI * 2;
+      const r = look.size * (0.9 + Math.random() * 0.5);
+      this.effects.flash('spark', x, y, { from: 1.4 + tier * 0.25, to: 0.5, duration: 280, rotation: a, toX: x + Math.cos(a) * r, toY: y + Math.sin(a) * r, tint: look.gold && i % 2 ? GOLD : BLUE });
+    }
+    this.effects.shards(look.shards, x, y, look.gold);
+    if (tier >= 2) this.effects.flash('shockRing', x, footY, { from: 0.25, to: 0.5 + tier * 0.22, duration: 380, depth: -1e6 + 25, tint: BLUE });
+    if (tier >= 4) this.effects.flash('pillar', x, footY - 120, { from: 0.4, to: tier === 5 ? 1.05 : 0.7, duration: 460, depth: footY - 1, tint: look.gold ? GOLD : BLUE });
+  }
+}

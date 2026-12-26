@@ -28,7 +28,7 @@ try {
   check('공개 가입으로 바꿔도 초대로 만든 계정, 캐릭터, 초대 기록이 한 글자도 바뀌지 않는다', (await everything()) === before);
   await pool.query(readFileSync('supabase/rollback/open_signup.sql', 'utf8'));
   check('되돌리면 초대 방식이 다시 되고, 기록은 그대로다', (await everything()) === before && (await rpc('service_role', null, 'signup_check', { code, new_login_id: 'someone' })) === 'ok');
-  await db.migrate('20261226000004', '~');
+  await db.migrate('20261226000004', '20261226000006');
   check('초대로 가입한 사람은 그대로 캐릭터에 들어간다', (await rpc('service_role', null, 'play_enter', { who: guest, character_id: hero })).state.level === 11);
 
   // --- 공개 가입 ---
@@ -76,7 +76,7 @@ try {
   check('로그인하지 않으면 읽을 수 없고, 로그인해도 표를 직접 고칠 수 없다', tries.every((t) => /permission denied/.test(t ?? '')), tries.filter((t) => !/permission denied/.test(t ?? '')).join('|'));
   const open = (await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
     where n.nspname in ('public', 'private') and has_function_privilege(r.rolname, p.oid, 'execute')`)).rows;
-  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 네 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 4, open.map((o) => o.proname).join());
+  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 다섯 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 5, open.map((o) => o.proname).join());
   check('가입용 함수는 회원도 부를 수 없다', /permission denied/.test(await reason(rpc('authenticated', alice, 'signup_finish', { code: 'x', new_login_id: 'x', new_user_id: alice }))));
   const { rows: rls } = await pool.query(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`);
   check('모든 표에 RLS가 켜져 있다', rls.length === 0, rls.map((r) => r.relname).join());

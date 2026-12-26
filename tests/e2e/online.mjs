@@ -138,6 +138,43 @@ try {
   check('정상 사냥에서 거절된 것이 없다', (await db.pool.query('select count(*)::int as n from private.play_rejects')).rows[0].n === 0);
   await fund('검은매', 100000);
 
+  // --- 랭킹 ---
+  const { rows: [{ id: rival }] } = await db.pool.query(`with u as (insert into auth.users (email) values ('rival_id@players.chosun-rpg.invalid') returning id) insert into public.profiles (id, login_id) select id, 'rival_id' from u returning id`);
+  await db.pool.query(`insert into public.characters (owner, name, class_id, level, state) select $1, '맞수' || g, case when g % 2 = 0 then 'archer' else 'swordsman' end, 1000 - g, jsonb_build_object('exp', g) from generate_series(1, 60) g`, [rival]);
+  const lines = (page) => page.locator('[data-id="rank-list"] .rank').allTextContents();
+  const asked = [];
+  phone.on('request', (r) => { if (r.url().endsWith('/rpc/ranking')) asked.push(r.postData()); });
+  await phone.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (world.autoHunt.enabled) world.toggleAutoHunt(); window.__game.scene.getScene('UI').menu.open('bag'); });
+  await at(phone, 'tab-rank').click();
+  await phone.locator('[data-id="rank-list"] .rank').first().waitFor({ timeout: 10000 });
+  const first = await lines(phone);
+  check('랭킹은 레벨 순서로 순위, 직업, 이름, 레벨만 보여 준다', first.length === 50 && first[0] === '1검객맞수1Lv.999' && first[1] === '2궁수맞수2Lv.998', first.slice(0, 2).join(' / '));
+  const medals = await phone.locator('[data-id="rank-list"] .rank .place').evaluateAll((all) => all.slice(0, 4).map((e) => getComputedStyle(e).backgroundColor));
+  check('1위부터 3위까지 금, 은, 동으로 빛난다', medals.join() === 'rgb(255, 211, 77),rgb(213, 223, 234),rgb(224, 154, 92),rgba(0, 0, 0, 0)', medals.join());
+  check('목록에 없어도 내 순위가 보인다', /^61검객검은매Lv\.\d+$/.test(await phone.locator('[data-id="rank-me"]').textContent()), await phone.locator('[data-id="rank-me"]').textContent());
+  await phone.screenshot({ path: `${OUT}/online-rank-phone.png` });
+  const fits = (page) => page.evaluate(() => { const stage = document.querySelector('#menu').getBoundingClientRect(); const seen = [...document.querySelectorAll('#menu button, [data-id="rank-list"], [data-id="rank-me"], [data-id="rank-page"]')].filter((e) => !e.closest('[data-id="rank-list"]') || e.dataset.id); return seen.every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= stage.left - 1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && r.top >= -1; }) && [...document.querySelectorAll('#menu .rank')].every((e) => e.scrollWidth <= e.clientWidth + 1); });
+  check('작은 휴대폰 가로 화면에서도 넘치지 않는다', await fits(phone));
+  await phone.locator('[data-id="rank-find"]').click();
+  await phone.locator('[data-id="rank-list"] .rank.mine').waitFor({ timeout: 10000 });
+  check('내 순위로 가면 내 줄이 표시된다', (await lines(phone)).length === 11 && (await phone.locator('[data-id="rank-page"]').textContent()).startsWith('51~61위'), await phone.locator('[data-id="rank-page"]').textContent());
+  const count = asked.length;
+  await phone.locator('[data-id="rank-prev"]').click();
+  await at(phone, 'tab-bag').click();
+  await at(phone, 'tab-rank').click();
+  check('받아 둔 쪽은 서버에 다시 묻지 않는다', asked.length === count && (await lines(phone)).length === 50, `${asked.length}번`);
+  await phone.locator('[data-id="rank-refresh"]').click();
+  await db.pool.query(`update public.characters set level = 1000 where name = '맞수60'`);
+  await phone.waitForTimeout(5200);
+  await phone.locator('[data-id="rank-refresh"]').click();
+  check('새로고침하면 바뀐 순위가 나온다', await until(async () => (await lines(phone))[0] === '1궁수맞수60Lv.1000'), (await lines(phone))[0]);
+  await phone.route('**/rpc/ranking', (r) => r.abort());
+  await phone.waitForTimeout(5200);
+  await phone.locator('[data-id="rank-refresh"]').click();
+  check('불러오지 못하면 알리고 게임은 이어진다', await until(async () => (await phone.locator('#menu').textContent()).includes('불러오지 못했습니다')) && !(await phone.locator('#online-lost').count()));
+  await phone.unroute('**/rpc/ranking');
+  await phone.evaluate(() => window.__game.scene.getScene('UI').menu.close());
+
   // --- 다른 기기 ---
   const tablet = await device(TABLET);
   await at(tablet, 'login-ok').waitFor({ timeout: 40000 });
@@ -208,6 +245,14 @@ try {
   await tablet.reload();
   await at(tablet, 'start').waitFor({ timeout: 40000 });
   check('새로 고쳐도 로그인이 이어지고, 닫는 순간의 기록까지 남는다', await until(async () => (await goldOf('흰매')) === last - one));
+  // 새 판이 나온 뒤에도 켜 두었던 옛 화면
+  await tablet.route(/functions\/v1\/play/, (r) => { const body = r.request().postDataJSON(); delete body.v; return r.continue({ postData: JSON.stringify(body) }); });
+  await at(tablet, 'start').click();
+  check('옛 화면으로 들어오면 새로 열라고 알리고 기록은 그대로다', await until(async () => (await tablet.locator('body').textContent()).includes('게임이 새로워졌습니다'), 20000) && (await goldOf('흰매')) === last - one);
+  await tablet.screenshot({ path: `${OUT}/online-update.png` });
+  await tablet.unroute(/functions\/v1\/play/);
+  await tablet.reload();
+  await at(tablet, 'delete').waitFor({ timeout: 40000 });
   await at(tablet, 'delete').click();
   await at(tablet, 'answer').fill('삭제');
   await at(tablet, 'dialog-ok').click();

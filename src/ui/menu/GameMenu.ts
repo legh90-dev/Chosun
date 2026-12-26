@@ -25,12 +25,13 @@ import { withDirection, withObject } from '../../systems/text';
 import { MAX_GRANT, type DevFilter, type GrantResult } from '../../systems/DevShop';
 import type { ScrollResult, World } from '../../systems/World';
 import { SKILL_ICON, SLOT_ICON, iconUrl, itemIcon } from '../icons';
+import type { RankRow, Ranking } from '../../online/OnlineGame';
 import { gearLines, skillLines } from './describe';
 import { h } from './dom';
 import './menu.css';
 
-export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'dev';
-const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['dev', '개발자 상점']];
+export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'rank' | 'dev';
+const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['rank', '랭킹'], ['dev', '개발자 상점']];
 const SKILL_TABS = Object.entries(SKILL_MODE_LABEL) as [SkillMode, string][];
 const BAG_TABS: ItemType[] = ['equipment', 'book', 'consumable', 'scroll', 'material'];
 const SHOP_TABS: [ShopTab | 'sell', string][] = [['equipment', '장비'], ['book', '무공비법서'], ['goods', '잡화'], ['sell', '판매']];
@@ -43,6 +44,12 @@ const BAG_LOW = 15;
 const LONG_PRESS = 500;
 /** 누른 채 이만큼(px) 움직이면 목록을 미는 것으로 본다 */
 const PRESS_SLOP = 10;
+
+/** 랭킹 한 쪽의 줄 수(DB 함수 ranking과 같다)와, 다시 묻지 않고 보여 주는 시간(ms) */
+const RANK_PAGE = 50;
+const RANK_KEEP = 60_000;
+/** 새로고침을 다시 누를 수 있을 때까지(ms) */
+const RANK_AGAIN = 5000;
 
 type Result = UseResult | BuyResult | ScrollResult | GrantResult;
 const FAIL: Record<Exclude<Result, 'ok'>, string> = {
@@ -69,6 +76,12 @@ export class GameMenu {
   /** 탭마다 고른 무공 */
   private readonly skill: Record<SkillMode, SkillId>;
   private zone: ZoneId | null = null;
+  /** 쪽마다 받아 둔 랭킹. 열쇠는 그 쪽의 첫 순위 */
+  private readonly ranks = new Map<number, { at: number; data: Ranking }>();
+  private rankFrom = 1;
+  private rankState: 'ok' | 'loading' | 'failed' | 'slow' = 'ok';
+  /** 늦게 온 앞의 답을 버리기 위한 번호 */
+  private rankAsk = 0;
   private uid = 0;
   /** 가방에서 보고 있는 쪽. 0부터 센다 */
   private page = 0;
@@ -101,6 +114,8 @@ export class GameMenu {
     private readonly onSwitch: (force: boolean) => Promise<boolean>,
     /** 서버에 저장하는 온라인 게임인지 */
     private readonly remote = false,
+    /** 서버의 랭킹을 묻는다. 온라인이 아니면 없고, 랭킹 탭도 보이지 않는다 */
+    private readonly askRanking: ((from: number) => Promise<Ranking>) | null = null,
   ) {
     const first = (mode: SkillMode) => skillsOf(world.player.classId).find((id) => SKILLS[id].mode === mode)!;
     this.skill = { active: first('active'), passive: first('passive') };
@@ -163,7 +178,7 @@ export class GameMenu {
   }
 
   open(tab: MenuTab): void {
-    if (tab === 'dev' && !this.world.devShop.available) return;
+    if (!this.has(tab)) return;
     this.tab = tab;
     this.page = 0;
     this.dialog = null;
@@ -172,7 +187,21 @@ export class GameMenu {
     this.openedFrame = this.scene.game.loop.frame;
     this.root.classList.add('open');
     this.layout();
-    this.render();
+    this.show();
+  }
+
+  private has(tab: MenuTab): boolean {
+    return tab === 'dev' ? this.world.devShop.available : tab !== 'rank' || this.askRanking !== null;
+  }
+
+  /** 지금 탭을 그린다. 랭킹이면 받아 둔 것이 오래되었을 때만 서버에 묻는다. */
+  private show(): void {
+    if (this.tab !== 'rank') return this.render();
+    const kept = this.ranks.get(this.rankFrom);
+    if (kept && Date.now() - kept.at < RANK_KEEP) {
+      this.rankState = 'ok';
+      this.render();
+    } else void this.loadRanking();
   }
 
   toggle(tab: MenuTab): void {
@@ -219,10 +248,10 @@ export class GameMenu {
     const free = player.inventory.freeSlots;
     const scroll = [...this.root.querySelectorAll('.list, .info')].map((e) => e.scrollTop);
     const key = this.root.dataset.view;
-    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page].join();
-    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), dev: () => this.devTab() }[this.tab]();
+    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankFrom].join();
+    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), rank: () => this.rankTab(), dev: () => this.devTab() }[this.tab]();
     this.root.replaceChildren(
-      h('header', {}, ...TABS.filter(([id]) => id !== 'dev' || devShop.available).map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.page = 0; this.dialog = null; this.picking.stop(); this.render(); } }, label)),
+      h('header', {}, ...TABS.filter(([id]) => this.has(id)).map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.page = 0; this.dialog = null; this.picking.stop(); this.show(); } }, label)),
         h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
       h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`)),
       ...body,
@@ -426,6 +455,70 @@ export class GameMenu {
         : h('div', { class: 'row' }, ...skills.slotsFor(id).map((old, i) => h('button', {
           id: `equip-${i}`, class: 'main', onClick: () => this.done(equipSkill(player, id, i), `${withObject(def.skillName)} ${i + 1}번 칸에 장착했습니다`),
         }, old ? `${i + 1}번 교체` : `${i + 1}번 장착`)))));
+  }
+
+  // --- 랭킹 ---
+
+  private async loadRanking(): Promise<void> {
+    const ask = ++this.rankAsk;
+    const from = this.rankFrom;
+    this.rankState = 'loading';
+    this.render();
+    let state: GameMenu['rankState'] = 'ok';
+    try {
+      this.ranks.set(from, { at: Date.now(), data: await this.askRanking!(from) });
+    } catch (e) {
+      state = (e as { code?: string }).code === 'slow' ? 'slow' : 'failed';
+    }
+    if (ask !== this.rankAsk) return;
+    this.rankState = state;
+    if (this.isOpen && this.tab === 'rank') this.render();
+  }
+
+  private goRank(from: number): void {
+    this.rankFrom = Math.max(1, from);
+    this.show();
+  }
+
+  private refreshRanking(): void {
+    const kept = this.ranks.get(this.rankFrom);
+    if (this.rankState === 'loading' || (kept && Date.now() - kept.at < RANK_AGAIN)) return this.say('방금 새로 고쳤습니다');
+    this.ranks.clear();
+    void this.loadRanking();
+  }
+
+  private rankRow({ rank, name, classId, level, mine }: RankRow): HTMLElement {
+    const { look, name: job } = classDef(classId);
+    return h('div', { class: `rank${rank <= 3 ? ` top top${rank}` : ''}${mine ? ' mine' : ''}` },
+      h('b', { class: 'place' }, rank.toLocaleString()), h('span', { class: 'job', style: `color:${look.color}` }, job), h('span', { class: 'who' }, name), h('span', { class: 'lv' }, `Lv.${level}`));
+  }
+
+  private rankTab(): HTMLElement[] {
+    // 새로 받는 동안에는 받아 둔 것을 그대로 보여 준다.
+    const data = this.ranks.get(this.rankFrom)?.data;
+    const total = data?.total ?? 0;
+    const waiting = this.rankState === 'loading';
+    const message = { ok: '', loading: '순위를 불러오고 있습니다', slow: '너무 자주 물었습니다. 잠시 뒤에 다시 해 주세요', failed: '순위를 불러오지 못했습니다. 잠시 뒤에 새로고침을 눌러 주세요' }[this.rankState];
+    const now = data?.mine.find((r) => r.name === this.world.player.name);
+    const others = data?.mine.filter((r) => r !== now) ?? [];
+    const pageOf = (rank: number) => Math.floor((rank - 1) / RANK_PAGE) * RANK_PAGE + 1;
+    return [h('div', { class: 'body' },
+      h('div', { class: 'side' },
+        h('div', { class: 'rank head' }, h('span', { class: 'place' }, '순위'), h('span', { class: 'job' }, '직업'), h('span', { class: 'who' }, '캐릭터명'), h('span', { class: 'lv' }, '레벨')),
+        h('div', { id: 'rank-list', class: 'list' }, ...(data?.rows ?? []).map((r) => this.rankRow(r)), message && !data && h('p', { id: 'rank-note', class: 'dim' }, message), data && data.rows.length === 0 && h('p', { class: 'dim' }, '이 순위에는 아직 아무도 없습니다')),
+        h('div', { class: 'pager' },
+          h('button', { id: 'rank-prev', disabled: this.rankFrom === 1, onClick: () => this.goRank(this.rankFrom - RANK_PAGE) }, '◀'),
+          h('span', { id: 'rank-page' }, total ? `${this.rankFrom.toLocaleString()}~${Math.min(total, this.rankFrom + RANK_PAGE - 1).toLocaleString()}위 / ${total.toLocaleString()}명` : ''),
+          h('button', { id: 'rank-next', disabled: this.rankFrom + RANK_PAGE > total, onClick: () => this.goRank(this.rankFrom + RANK_PAGE) }, '▶'))),
+      h('div', { class: 'info ranks' },
+        h('h3', {}, '내 캐릭터'),
+        now ? h('div', { id: 'rank-me' }, this.rankRow(now)) : h('p', { class: 'dim' }, data ? '이 캐릭터의 순위를 찾지 못했습니다' : ''),
+        others.length > 0 && h('h3', {}, '내 다른 캐릭터'), ...others.map((r) => this.rankRow(r)),
+        h('p', { class: 'dim' }, '레벨이 높은 순서이며, 같으면 그 레벨에서 모은 경험치를 봅니다. 사냥한 결과는 약 20초마다 서버에 저장된 뒤 반영됩니다.'),
+        message && data && !waiting && h('p', { class: 'warn' }, message),
+        h('div', { class: 'actions' },
+          now && h('button', { id: 'rank-find', disabled: pageOf(now.rank) === this.rankFrom, onClick: () => this.goRank(pageOf(now.rank)) }, '내 순위로 가기'),
+          h('button', { id: 'rank-refresh', class: 'main', disabled: waiting, onClick: () => this.refreshRanking() }, waiting ? '불러오는 중' : '새로고침'))))];
   }
 
   // --- 인벤토리 ---

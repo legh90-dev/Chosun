@@ -6,6 +6,9 @@ const shaft = (g, x0, x1, w) => { stroke(g, poly([[x0, 0], [x1, 0]], false), '#2
 const star = (g, n, r0, r1, w, color, seed) => { const r = rng(seed); g.fillStyle = color; for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2 + (r() - 0.5) * 0.4, l = r1 * (0.55 + r() * 0.45), p = w * (0.6 + r() * 0.7); g.fill(poly([[cos(a) * l, sin(a) * l], [cos(a + 1.57) * p, sin(a + 1.57) * p], [cos(a + 3.14) * r0, sin(a + 3.14) * r0], [cos(a - 1.57) * p, sin(a - 1.57) * p]])); } };
 const ringBand = (g, rx, ry, color, w, blur) => { g.shadowColor = color; g.shadowBlur = blur * 3; stroke(g, ellipse(0, 0, rx, ry), color, w); stroke(g, ellipse(0, 0, rx, ry), color, w * 0.6); g.shadowBlur = 0; };
 
+/** 가운데로 말려 드는 기운의 갈래. 태극(둘)과 삼태극(셋)의 물결을 따른다 */
+export const orbArms = (g, arms, r, width, alpha) => { for (let k = 0; k < arms; k++) { g.save(); g.rotate((k * PI * 2) / arms); const a = [], b = []; for (let i = 0; i <= 48; i++) { const t = i / 48, q = t * 2.7, d = 3 + (r - 3) * t, w = sin(PI * Math.pow(t, 0.8)) * width * 0.5; a.push([cos(q) * d - sin(q) * w, sin(q) * d + cos(q) * w]); b.unshift([cos(q) * d + sin(q) * w * 0.35, sin(q) * d - cos(q) * w * 0.35]); } g.shadowColor = `rgba(255,255,255,${alpha})`; g.shadowBlur = 10; g.fillStyle = `rgba(255,255,255,${alpha * 0.8})`; g.fill(poly([...a, ...b])); g.restore(); } g.shadowBlur = 0; };
+
 const DRAW = {
   arrow(g) { g.fillStyle = grad(g, [[0, 'rgba(190,225,255,0)'], [1, 'rgba(215,238,255,.75)']], -48, 0, 22, 0); g.fill(poly([[-48, 0], [22, -3.2], [22, 3.2]])); shaft(g, 2, 36, 1.8); },
   piercingArrow(g) {
@@ -39,6 +42,23 @@ const DRAW = {
     const crescent = (r, w, from, to, c) => { const a = [], b = []; for (let i = 0; i <= 60; i++) { const t = i / 60, q = from + (to - from) * t, k = Math.pow(sin(PI * Math.pow(t, 1.5)), 0.8) * w; a.push([cos(q) * r, sin(q) * r]); b.unshift([cos(q) * (r - k), sin(q) * (r - k)]); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
 for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1.7) + 1.5, -1.38 + i * 0.022, 1.24 - i * 0.004, `rgba(255,255,255,${0.05 + i * 0.012})`);
   },
+  // 무형검: 안에서 밝고 가장자리로 갈수록 짙어지다, 테두리에서 다시 빛나는 기운의 공
+  swordOrb(g) {
+    glow(g, 0, 0, 63, 'rgba(70,160,255,.6)');
+    g.fillStyle = grad(g, [[0, 'rgba(240,252,255,.96)'], [0.26, 'rgba(150,218,255,.86)'], [0.62, 'rgba(56,128,232,.74)'], [0.9, 'rgba(22,58,160,.8)'], [1, 'rgba(90,180,255,.7)']], -5, -7, 0, 0, 46); g.fill(ellipse(0, 0, 46, 46));
+    g.save(); g.clip(ellipse(0, 0, 46, 46)); const r = rng(23); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = 12 + r() * 32, sweep = 0.7 + r() * 1.3, p = []; for (let k = 0; k <= 14; k++) { const t = k / 14, q = a + t * sweep, e = d * (1 - t * 0.28); p.push([cos(q) * e, sin(q) * e]); } stroke(g, poly(p, false), `rgba(${130 + r() * 90 | 0},${205 + r() * 50 | 0},255,${0.12 + r() * 0.22})`, 0.8 + r() * 2.6); }
+    g.fillStyle = grad(g, [[0, 'rgba(130,220,255,0)'], [0.76, 'rgba(130,220,255,0)'], [1, 'rgba(180,238,255,.8)']], -5, -7, 0, 0, 50); g.fillRect(-46, -46, 92, 92); g.restore();
+    glow(g, -4, -6, 20, 'rgba(255,255,255,.75)');
+  },
+  orbSwirl(g) { orbArms(g, 2, 45, 27, 0.95); },
+  orbTrine(g) { orbArms(g, 3, 46, 17, 1); },
+  // 온전한 원에 칼날 같은 꼬리 셋을 얹어, 어느 순간에 보아도 둥글다
+  orbEdge(g) {
+    g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = 9; stroke(g, ellipse(0, 0, 58, 58), 'rgba(255,255,255,.6)', 2); g.shadowBlur = 0;
+    for (let k = 0; k < 3; k++) { g.save(); g.rotate((k * PI * 2) / 3); const a = [], b = []; for (let i = 0; i <= 40; i++) { const t = i / 40, q = t * 1.9, w = Math.pow(t, 1.6) * 10 * (t > 0.9 ? (1 - t) * 10 : 1); a.push([cos(q) * (58 + w * 0.75), sin(q) * (58 + w * 0.75)]); b.unshift([cos(q) * (58 - w * 0.55), sin(q) * (58 - w * 0.55)]); } g.fillStyle = 'rgba(255,255,255,.88)'; g.fill(poly([...a, ...b])); g.restore(); }
+  },
+  orbWave(g) { g.shadowColor = '#fff'; g.shadowBlur = 16; stroke(g, ellipse(0, 0, 60, 60), 'rgba(255,255,255,.95)', 4); stroke(g, ellipse(0, 0, 60, 60), 'rgba(255,255,255,.7)', 2); g.shadowBlur = 0; stroke(g, ellipse(0, 0, 51, 51), 'rgba(255,255,255,.32)', 1.4); },
   smoke(g) { const r = rng(6); for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 17, s = 8 + r() * 9; glow(g, cos(a) * d, sin(a) * d, s, `rgba(${220 + r() * 35 | 0},${225 + r() * 30 | 0},255,.32)`); } },
   shockRing(g) { ringBand(g, 78, 37, 'rgba(255,206,110,.9)', 5, 9); ringBand(g, 70, 32, 'rgba(255,250,225,.9)', 1.6, 4); },
   pillar(g) { g.fillStyle = grad(g, [[0, 'rgba(255,226,140,0)'], [0.75, 'rgba(255,214,110,.55)'], [1, 'rgba(255,240,190,.9)']], 0, -130, 0, 118); g.fill(poly([[-22, -130], [22, -130], [42, 112], [0, 124], [-42, 112]])); g.globalCompositeOperation = 'destination-in'; g.fillStyle = grad(g, [[0, 'rgba(0,0,0,0)'], [0.3, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']], -46, 0, 46, 0); g.fillRect(-60, -130, 120, 260); g.globalCompositeOperation = 'source-over'; const r = rng(3); for (let i = 0; i < 26; i++) glow(g, (r() - 0.5) * 70, (r() - 0.5) * 230, 2 + r() * 5, 'rgba(255,250,215,.95)'); },

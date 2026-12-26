@@ -439,8 +439,8 @@ describe('검객의 전투', () => {
     expect(w.player.skillCooldown).toBeGreaterThan(3);
   });
 
-  it('전용 무공 다섯 가지가 저마다 다르게 듣는다', () => {
-    expect(skillsOf('swordsman').map((id) => SKILLS[id].skillName)).toEqual(['일섬', '연환검', '반월참', '철벽심법', '검기집중']);
+  it('전용 무공들이 저마다 다르게 듣는다', () => {
+    expect(skillsOf('swordsman').map((id) => SKILLS[id].skillName)).toEqual(['일섬', '연환검', '반월참', '무형검', '철벽심법', '검기집중']);
     const cast = (id: SkillId, at: [number, number][], mastery = 0) => {
       const w = worldOf('swordsman');
       dummies(w, at);

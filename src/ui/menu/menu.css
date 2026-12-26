@@ -162,3 +162,21 @@
 #menu .attr small.dim { font-size: 13.5px; }
 #menu .attr .line:nth-child(2) { flex-wrap: wrap; gap: 0 10px; }
 #menu .attr .line small:last-child { white-space: nowrap; margin-left: auto; }
+
+/* 랭킹 */
+#menu .rank { display: grid; grid-template-columns: 52px 48px 1fr auto; align-items: center; gap: 6px; min-height: 42px; padding: 4px 12px 4px 8px; margin-bottom: 4px; background: #2a1b12; border: 1px solid #4b3825; border-radius: 4px; font-variant-numeric: tabular-nums; }
+#menu .rank.head { min-height: 30px; margin: 0; padding-right: 20px; background: none; border-color: transparent; color: #a8967a; font-size: 14px; }
+#menu .rank .place { text-align: center; }
+#menu .rank .job { font-size: 15px; }
+#menu .rank .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menu .rank .lv { color: #ffe9b8; white-space: nowrap; }
+#menu .rank.head .lv { color: inherit; }
+#menu .rank.mine { background: #3d3115; border-color: #ffdf94; }
+#menu .rank.top { min-height: 50px; border-color: var(--medal); background: linear-gradient(90deg, color-mix(in srgb, var(--medal) 34%, #2a1b12), #2a1b12 70%); }
+#menu .rank.top .place { justify-self: center; width: 34px; height: 34px; line-height: 32px; border-radius: 50%; background: var(--medal); color: #2a1808; font-size: 18px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45), 0 0 8px var(--medal); }
+#menu .rank.top .who { color: var(--medal); font-size: 18px; }
+#menu .rank.top1 { --medal: #ffd34d; }
+#menu .rank.top2 { --medal: #d5dfea; }
+#menu .rank.top3 { --medal: #e09a5c; }
+#menu .rank.top.mine { box-shadow: 0 0 0 1px #ffdf94; }
+#menu .ranks .rank { grid-template-columns: 46px 40px 1fr auto; padding: 4px 8px 4px 4px; margin: 0; }

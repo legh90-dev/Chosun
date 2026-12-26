@@ -13,6 +13,7 @@ export function skillLines(id: SkillId, mastery: number): [label: string, value:
   const damage = (): [string, string] => ['피해', `공격력의 ${percent(atMastery([s.baseDamage, s.masterDamage], mastery))}`];
   switch (e.kind) {
     case 'shot': {
+      if (e.charge) return [damage(), ['대상', '한 명'], ['사거리', `${digit(s.range)}칸`], ['기 모으기', `${e.charge.windup}초`]];
       const arrows = Math.round(atMastery(e.arrows, mastery));
       return [damage(), ...(e.interval > 0 ? [['화살', `${arrows}발`] as [string, string]] : [['꿰뚫는 적', `${Math.round(atMastery(e.targets, mastery))}명`] as [string, string]])];
     }

@@ -222,7 +222,7 @@ const COUNTERPARTS: Partial<Record<ClassId, ReadonlyMap<string, string>>> = {
     ...SWORD_PAIRS.map(([from, id]): [string, string] => [from, id]),
     ...(Object.entries({
       heavyShot: 'flash', volley: 'chainBlade', waterGuard: 'ironWall', calmMind: 'swordAura', skyStep: 'ironWall', insight: 'swordAura',
-      fullMoon: 'crescent', arhat: 'crescent', swiftHand: 'flash', armorBreak: 'chainBlade',
+      fullMoon: 'crescent', arhat: 'crescent', swiftHand: 'muhyeong', armorBreak: 'chainBlade',
     }) as [SkillId, SkillId][]).map(([from, to]): [string, string] => [`book_${from}`, `book_${to}`]),
   ]),
 };
@@ -255,7 +255,7 @@ const BOOK: Record<SkillId, { price: number; grade: Grade }> = {
   heavyShot: { price: 90, grade: 'common' }, volley: { price: 130, grade: 'common' }, waterGuard: { price: 160, grade: 'common' }, calmMind: { price: 180, grade: 'common' },
   skyStep: { price: 420, grade: 'uncommon' }, insight: { price: 460, grade: 'uncommon' }, fullMoon: { price: 700, grade: 'rare' }, arhat: { price: 850, grade: 'rare' },
   swiftHand: { price: 1600, grade: 'rare' }, armorBreak: { price: 2400, grade: 'rare' },
-  flash: { price: 90, grade: 'common' }, chainBlade: { price: 130, grade: 'common' }, ironWall: { price: 160, grade: 'uncommon' }, swordAura: { price: 460, grade: 'rare' }, crescent: { price: 700, grade: 'rare' },
+  flash: { price: 90, grade: 'common' }, chainBlade: { price: 130, grade: 'common' }, ironWall: { price: 160, grade: 'uncommon' }, swordAura: { price: 460, grade: 'rare' }, crescent: { price: 700, grade: 'rare' }, muhyeong: { price: 1600, grade: 'rare' },
 };
 const BOOKS: BookItem[] = SKILL_IDS.map((skill) => ({
   id: `book_${skill}`, type: 'book', maxStack: 99, skill, ...BOOK[skill], level: SKILLS[skill].unlockCondition.level,

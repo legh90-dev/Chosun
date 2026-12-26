@@ -7,7 +7,7 @@ import type { SkillId } from '../data/skills';
 export const SKILL_ICON: Record<SkillId, UiKey> = {
   heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
   fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind', swiftHand: 'skSwiftHand', armorBreak: 'skArmorBreak',
-  flash: 'skFlash', chainBlade: 'skChainBlade', crescent: 'skCrescent', ironWall: 'skIronWall', swordAura: 'skSwordAura',
+  flash: 'skFlash', chainBlade: 'skChainBlade', crescent: 'skCrescent', muhyeong: 'skMuhyeong', ironWall: 'skIronWall', swordAura: 'skSwordAura',
 };
 export const SLOT_ICON: Record<EquipSlot, UiKey> = {
   weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',

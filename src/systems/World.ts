@@ -53,6 +53,8 @@ export type WorldEvent =
   | WeaponEffectEvent
   | SlashEvent
   | PotionEvent
+  /** 둥근 검기가 적에게 맞았다. tier는 숙련도 단계 */
+  | { type: 'orbHit'; pos: Vec2; dir: Vec2; tier: number }
   | { type: 'areaStrike'; pos: Vec2; radius: number; roar: boolean }
   /** 몬스터가 순간이동했다 */
   | { type: 'blink'; from: Vec2; to: Vec2 }
@@ -434,7 +436,10 @@ export class World {
   private updateShots(dt: number): void {
     const { collision } = this.map;
     for (const shot of this.playerShots) {
-      for (const m of shot.update(dt, collision, this.monsters)) this.damageMonster(m, shot.attack, shot.dir, shot.cast || shot.kind !== 'arrow' ? 'skill' : 'basic', shot.cast);
+      for (const m of shot.update(dt, collision, this.monsters)) {
+        const landed = this.damageMonster(m, shot.attack, shot.dir, shot.cast || shot.kind !== 'arrow' ? 'skill' : 'basic', shot.cast);
+        if (landed && shot.kind === 'swordOrb') this.events.push({ type: 'orbHit', pos: { ...m.pos }, dir: shot.dir, tier: shot.tier });
+      }
     }
     for (const shot of this.monsterShots) {
       if (shot.update(dt, collision, [this.player]).length > 0) this.damagePlayer(shot.attack, shot.source, shot.ailments);
@@ -443,13 +448,13 @@ export class World {
     this.monsterShots = this.monsterShots.filter((s) => s.alive);
   }
 
-  /** source가 basic일 때만 무기의 특수 효과가 일어난다. 효과가 준 피해는 빗나가지 않고 다른 효과를 부르지 않는다. */
-  private damageMonster(m: Monster, attack: number, dir: Vec2, source: 'basic' | 'skill' | 'effect', cast?: Cast): void {
-    if (!m.alive) return;
+  /** source가 basic일 때만 무기의 특수 효과가 일어난다. 효과가 준 피해는 빗나가지 않고 다른 효과를 부르지 않는다. 맞았으면 true */
+  private damageMonster(m: Monster, attack: number, dir: Vec2, source: 'basic' | 'skill' | 'effect', cast?: Cast): boolean {
+    if (!m.alive) return false;
     const { accuracy, critChance, critDamage, comboChance, penetration } = this.player.stats;
     if (source !== 'effect' && this.misses(accuracy - m.def.evasion)) {
       this.events.push({ type: 'miss', target: 'monster', pos: { ...m.pos } });
-      return;
+      return false;
     }
     const crit = source !== 'effect' && this.rand() < critChance;
     // 저주에 걸렸거나 상대가 훨씬 강하면 피해가 준다.
@@ -469,6 +474,7 @@ export class World {
     // 연속 공격은 이미 맞은 적을 한 번 더 친다. 이어서 또 일어나지는 않는다.
     else if (source !== 'effect' && comboChance > 0 && this.rand() < comboChance) this.damageMonster(m, attack * PLAYER.comboRate, dir, 'effect');
     if (source === 'basic') this.weaponEffects.onBasicHit(m, crit, dir);
+    return true;
   }
 
   private onMonsterDeath(m: Monster): void {

@@ -18,6 +18,14 @@ import { isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
 
 /**
+ * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다.
+ * 직업마다 필요한 번호를 따로 두어, 바뀌지 않은 직업은 하던 화면에서 그대로 이어 한다.
+ */
+export const RULES = 11;
+const NEEDS: Partial<Record<ClassId, number>> = { swordsman: 11 };
+export const outdated = (classId: ClassId, version: unknown): boolean => (Number.isSafeInteger(version) ? (version as number) : 0) < (NEEDS[classId] ?? 0);
+
+/**
  * 온라인의 성장 장부. 기기는 한 일(LedgerEvent)만 보내고, 서버가 자기 기록에 같은 규칙을 적용해 결과를 정한다.
  * 서버(supabase/functions/play)와 기기(Journal)가 이 파일을 함께 쓰므로 여기에는 화면이나 통신이 들어가지 않는다.
  * 전투 판정은 기기에 있다. 그래서 정말 잡았는지는 알 수 없고, 잡을 수 있는 만큼인지만 본다.

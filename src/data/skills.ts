@@ -6,17 +6,20 @@ export type Scale = readonly [start: number, master: number];
 export const atMastery = ([start, master]: Scale, mastery: number): number => start + ((master - start) * mastery) / 100;
 
 export type SkillId = 'heavyShot' | 'volley' | 'fullMoon' | 'waterGuard' | 'skyStep' | 'calmMind' | 'insight' | 'arhat' | 'swiftHand' | 'armorBreak'
-  | 'flash' | 'chainBlade' | 'crescent' | 'ironWall' | 'swordAura';
+  | 'flash' | 'chainBlade' | 'crescent' | 'muhyeong' | 'ironWall' | 'swordAura';
 /** 액티브는 눌러서 쓰고, 패시브는 장착한 동안 늘 적용된다 */
 export type SkillMode = 'active' | 'passive';
 export type SkillType = 'attack' | 'buff' | 'guard' | 'area' | 'move' | 'heal';
 /** 무공을 익힐 수 있는 직업 */
 export type SkillCategory = ClassId;
 
+/** 쏘기 전에 기운을 모은다. windup은 모으는 시간(초), accel은 쏜 뒤 빨라지는 정도(칸/초²). look은 날아가는 것의 모양 */
+export interface Charge { windup: number; accel: number; look: 'swordOrb' }
+
 /** 무공이 실제로 하는 일. 새 무공은 되도록 이 가운데 하나를 골라 수치만 정한다. */
 export type SkillEffect =
   /** 화살을 쏜다. 한 발이 targets명까지 꿰뚫는다 */
-  | { kind: 'shot'; arrows: Scale; interval: number; targets: Scale; arrowSpeed: number; arrowRadius: number }
+  | { kind: 'shot'; arrows: Scale; interval: number; targets: Scale; arrowSpeed: number; arrowRadius: number; charge?: Charge }
   /** 칼을 hits번 휘둘러, 휘두를 때마다 부채꼴 안의 적을 targets명까지 벤다 */
   | { kind: 'slash'; hits: Scale; interval: number; reach: Scale; arc: number; targets: Scale; windup: number }
   /** 주위의 적을 가까운 순서로 targets명까지 친다 */
@@ -148,6 +151,13 @@ export const SKILLS: Record<SkillId, MartialArt> = {
     mpCost: 16, cooldown: 8, baseDamage: 1.8, masterDamage: 2.5, range: 2.8,
     effect: { kind: 'slash', hits: [1, 1], interval: 0, reach: [2.8, 3.6], arc: 3.4, targets: [5, 10], windup: 0.14 },
     training: { use: 0.15, hit: 0.15, extra: 0.03, extraMax: 0.12 }, unlockCondition: { level: 31 },
+  },
+  muhyeong: {
+    skillId: 'muhyeong', mode: 'active', grade: 'rare', skillName: '무형검', category: 'swordsman', skillType: 'attack',
+    description: '내공을 앞으로 모아 둥근 검기를 빚고, 돌려 쏘아 보낸다. 먼 곳의 한 명에게만 닿는다.',
+    mpCost: 30, cooldown: 5, baseDamage: 2.5, masterDamage: 3.7, range: 6.5,
+    effect: { kind: 'shot', arrows: [1, 1], interval: 0, targets: [1, 1], arrowSpeed: 19, arrowRadius: 0.26, charge: { windup: 0.45, accel: 60, look: 'swordOrb' } },
+    training: { use: 0.15, hit: 0.2, extra: 0, extraMax: 0 }, unlockCondition: { level: 71 },
   },
   ironWall: {
     ...PASSIVE, category: 'swordsman', skillId: 'ironWall', grade: 'uncommon', skillType: 'guard', skillName: '철벽심법',

@@ -37,7 +37,7 @@ export const UI_IMAGES = {
   // 무공
   skHeavyShot: skill('#b3482c'), skVolley: skill('#b3842f'), skInsight: skill('#6450a4'), skWaterGuard: skill('#3581a8'),
   skFullMoon: skill('#d9c88c'), skArhat: skill('#a3702c'), skSkyStep: skill('#478a76'), skCalmMind: skill('#5d8546'), skSwiftHand: skill('#3f8f9c'), skArmorBreak: skill('#8a5a5a'), skEmpty: skill('rgba(40,36,44,.7)'),
-  skFlash: skill('#b3402c'), skChainBlade: skill('#b3702f'), skCrescent: skill('#4a68a4'), skIronWall: skill('#5f6a80'), skSwordAura: skill('#7048a4'),
+  skFlash: skill('#b3402c'), skChainBlade: skill('#b3702f'), skCrescent: skill('#4a68a4'), skMuhyeong: skill('#3f86c4'), skIronWall: skill('#5f6a80'), skSwordAura: skill('#7048a4'),
   // 아이템
   itSword: item('#9aa6b8'), itScabbard: item('#5a3428'), itFlameSword: item('#e0672a'), itTigerSword: item('#dfe6ee'), itUniqueSword: item('#3fe0d0'), itHpPotion2: item('#e8602c'), itMpPotion2: item('#7a5ae0'),
   itWeapon: item('#a9743c'), itQuiver: item('#8a5a30'), itHelmet: item('#6f7a8c'), itArmor: item('#9a3a34'),
