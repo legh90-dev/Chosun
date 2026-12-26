@@ -137,6 +137,9 @@ try {
   const entering = await Promise.all(Array.from({ length: 12 }, () => play(alice, { op: 'enter', character: id })));
   check('들어가기도 되풀이하면 늦춘다', entering.some((r) => r.error === 'slow'));
   await pool.query('update public.profiles set suspended = true where id = $1', [bob]);
+  const { rows: [{ id: stranger }] } = await pool.query(`insert into auth.users (email) values ('stranger@example.invalid') returning id`);
+  check('초대 없이 만든 계정은 들어가기도 보고도 캐릭터 만들기도 할 수 없다', (await play(stranger, { op: 'enter', character: id })).error === 'not_member'
+    && (await play(stranger, { op: 'report', character: id, session: second.session, known: 0, batches: [] })).error === 'not_member' && (await reason(make(stranger, '낯선이'))) === 'not_member');
   check('정지된 계정은 들어갈 수 없다', (await play(bob, { op: 'enter', character: id })).error === 'suspended');
 
   // --- Phase 1에 저장된 기록의 보존과 복구 ---
