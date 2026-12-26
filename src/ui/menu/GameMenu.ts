@@ -99,6 +99,8 @@ export class GameMenu {
     private readonly onTravel: (to: ZoneId) => void,
     /** 저장하고 캐릭터 선택 화면으로 나간다. 저장하지 못했으면 나가지 않고 false를 돌려준다 */
     private readonly onSwitch: (force: boolean) => Promise<boolean>,
+    /** 서버에 저장하는 온라인 게임인지 */
+    private readonly remote = false,
   ) {
     const first = (mode: SkillMode) => skillsOf(world.player.classId).find((id) => SKILLS[id].mode === mode)!;
     this.skill = { active: first('active'), passive: first('passive') };
@@ -357,7 +359,7 @@ export class GameMenu {
   private switchCharacter(force: boolean): void {
     void this.onSwitch(force).then((left) => {
       if (left) return;
-      this.confirm('저장하지 못했습니다', [h('p', { class: 'warn' }, '지금 나가면 마지막으로 저장한 뒤의 진행 상황이 사라집니다.'), h('p', { class: 'dim' }, '브라우저의 저장 공간을 비운 뒤 다시 해 보세요.')], '그래도 나가기', () => this.switchCharacter(true));
+      this.confirm('저장하지 못했습니다', [h('p', { class: 'warn' }, '지금 나가면 마지막으로 저장한 뒤의 진행 상황이 사라집니다.'), h('p', { class: 'dim' }, this.remote ? '인터넷 연결을 확인한 뒤 다시 해 보세요.' : '브라우저의 저장 공간을 비운 뒤 다시 해 보세요.')], '그래도 나가기', () => this.switchCharacter(true));
     });
   }
 

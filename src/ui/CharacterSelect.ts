@@ -3,14 +3,14 @@ import type { UiKey } from '../assets/manifest/ui';
 import { CLASSES, CLASS_IDS, isPlayable, type ClassId } from '../data/classes';
 import { STAT_LABEL, combatPower, formatStat, type Stats } from '../data/stats';
 import { zoneDef } from '../data/zones';
-import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
+import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CharacterActions, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
 import { iconUrl } from './icons';
 import { h } from './menu/dom';
 import './select.css';
 
 const NAME_FAIL: Record<Exclude<CreateResult, { ok: true }>['reason'], string> = {
   name: '이름은 한글, 영문, 숫자로 2~10자여야 합니다', duplicate: '이미 쓰고 있는 이름입니다', full: '빈 슬롯이 없습니다',
-  class: '아직 고를 수 없는 직업입니다', storage: '저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요',
+  class: '아직 고를 수 없는 직업입니다', server: '서버에 저장하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요', storage: '저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요',
 };
 /** 지우기 전에 직접 입력해야 하는 말 */
 const DELETE_WORD = '삭제';
@@ -35,12 +35,17 @@ export class CharacterSelect {
   private warning = '';
   private dialog: HTMLElement | null = null;
   private started = false;
+  /** 서버의 답을 기다리는 중. 두 번 눌러도 한 번만 보낸다 */
+  private working = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly roster: Roster,
     private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string },
     private readonly onStart: (id: string) => void,
+    private readonly actions: CharacterActions = roster,
+    /** 온라인에서 제목 줄에 보일 계정과 로그아웃 */
+    private readonly account: { loginId: string; signOut: () => void } | null = null,
   ) {
     this.root.id = 'select';
     this.root.append(this.stage);
@@ -89,7 +94,8 @@ export class CharacterSelect {
   private render(): void {
     const scroll = this.stage.querySelector('.list')?.scrollTop ?? 0;
     this.stage.replaceChildren(
-      h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`)),
+      h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`),
+        this.account && h('span', { class: 'account' }, this.account.loginId, h('button', { id: 'sign-out', onClick: this.account.signOut }, '로그아웃'))),
       ...this.notices(),
       h('div', { class: 'cols' }, ...(this.making ? this.makeView(this.making) : this.listView())),
     );
@@ -202,8 +208,13 @@ export class CharacterSelect {
         h('div', { class: 'actions' }, this.list.length > 0 && h('button', { id: 'cancel', onClick: () => { this.making = null; this.render(); } }, '돌아가기'), h('button', { id: 'make', class: 'main', onClick: () => this.make(id) }, '만들기')))];
   }
 
-  private make(classId: ClassId): void {
-    const result = this.roster.create(this.typed, classId);
+  private async make(classId: ClassId): Promise<void> {
+    if (this.working) return;
+    this.working = true;
+    const answer = this.actions.create(this.typed, classId);
+    // 기기에 저장할 때는 기다리지 않고 바로 이어 간다.
+    const result = answer instanceof Promise ? await answer : answer;
+    this.working = false;
     if (!result.ok) {
       this.warning = NAME_FAIL[result.reason];
       this.render();
@@ -218,7 +229,7 @@ export class CharacterSelect {
   // --- 확인 창 ---
 
   /** 글자를 입력받는 창. act가 문장을 돌려주면 그 문장을 보여 주고 닫지 않는다. */
-  private prompt(title: string, body: HTMLElement[], value: string, verb: string, act: (text: string) => string | null): void {
+  private prompt(title: string, body: HTMLElement[], value: string, verb: string, act: (text: string) => string | null | Promise<string | null>): void {
     const input = h('input', { id: 'answer' });
     Object.assign(input, { type: 'text', value, maxLength: 10, autocomplete: 'off', spellcheck: false });
     input.setAttribute('aria-label', title);
@@ -228,9 +239,13 @@ export class CharacterSelect {
     const ok = h('button', { id: 'dialog-ok', class: 'main' }, verb);
     ok.type = 'submit';
     const form = h('form', {}, h('h2', {}, title), ...body, input, warn, h('div', { class: 'row' }, cancel, ok));
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const failed = act(input.value.trim());
+      if (this.working) return;
+      this.working = true;
+      const answer = act(input.value.trim());
+      const failed = answer instanceof Promise ? await answer : answer;
+      this.working = false;
       if (failed !== null) {
         warn.textContent = failed;
         return;
@@ -249,8 +264,8 @@ export class CharacterSelect {
   }
 
   private askName(c: CharacterInfo): void {
-    this.prompt('이름 바꾸기', [h('p', { class: 'dim' }, '한글, 영문, 숫자로 2~10자')], c.name, '바꾸기', (text) => {
-      const result = this.roster.rename(c.id, text);
+    this.prompt('이름 바꾸기', [h('p', { class: 'dim' }, '한글, 영문, 숫자로 2~10자')], c.name, '바꾸기', async (text) => {
+      const result = await this.actions.rename(c.id, text);
       return result === 'ok' ? null : NAME_FAIL[result];
     });
   }
@@ -268,9 +283,9 @@ export class CharacterSelect {
     const who = c.classId ? `${c.name} (Lv.${c.level} ${CLASSES[c.classId].name})` : c.name;
     this.prompt('캐릭터 삭제', [
       h('p', {}, who), h('p', { class: 'warn' }, '레벨, 장비, 아이템, 골드, 무공이 모두 사라지며 되돌릴 수 없습니다.'), h('p', { class: 'dim' }, `지우려면 아래에 '${DELETE_WORD}'라고 입력하세요.`),
-    ], '', '삭제', (text) => {
+    ], '', '삭제', async (text) => {
       if (text !== DELETE_WORD) return `'${DELETE_WORD}'라고 정확히 입력해야 지워집니다`;
-      return this.roster.remove(c.id) ? null : NAME_FAIL.storage;
+      return (await this.actions.remove(c.id)) ? null : this.actions === this.roster ? NAME_FAIL.storage : NAME_FAIL.server;
     });
   }
 }

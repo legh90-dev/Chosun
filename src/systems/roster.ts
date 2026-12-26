@@ -90,7 +90,7 @@ export interface Conversion {
   from: number;
   to: number;
 }
-export type CreateResult = { ok: true; id: string } | { ok: false; reason: 'full' | 'name' | 'duplicate' | 'class' | 'storage' };
+export type CreateResult = { ok: true; id: string } | { ok: false; reason: 'full' | 'name' | 'duplicate' | 'class' | 'storage' | 'server' };
 
 const parse = (text: string): unknown => {
   try {
@@ -124,12 +124,37 @@ function written(data: Raw): string {
   return JSON.stringify([data.level, data.exp, data.gold, Object.entries(total).sort(([a], [b]) => (a < b ? -1 : 1)), three(data.slots), three(data.passiveSlots)]);
 }
 
+/** 갓 만든 캐릭터의 기록 */
+export function starterState(name: string, classId: ClassId): Raw {
+  const { starter } = classDef(classId);
+  const worn = starter.wear;
+  return {
+    version: SAVE_VERSION, name, classId, level: 1, exp: 0, gold: 0,
+    inventory: starter.items.filter(([item]) => item !== worn).map(([itemId, count]) => ({ itemId, count, enhancementLevel: 0 })),
+    equipped: worn ? { [(itemDef(worn) as { slot: string }).slot]: { itemId: worn, count: 1, enhancementLevel: 0 } } : {},
+  };
+}
+
+/** 선택 화면이 캐릭터를 바꾸는 일. 서버가 정하는 온라인에서는 답을 기다려야 한다 */
+export interface CharacterActions {
+  create(name: string, classId: ClassId): CreateResult | Promise<CreateResult>;
+  rename(id: string, name: string): RenameResult | Promise<RenameResult>;
+  remove(id: string): boolean | Promise<boolean>;
+}
+export type RenameResult = 'ok' | 'name' | 'duplicate' | 'storage' | 'server';
+
 /** 계정이 가진 캐릭터의 목록. 만들고, 지우고, 기록을 읽고 쓴다. 다른 창에서 바꾼 것을 덮지 않도록 쓰기 전에 늘 다시 읽는다. */
-export class Roster {
+export class Roster implements CharacterActions {
   readonly storage: CharacterStorage;
   /** false면 게임을 끌 때 기록이 사라진다 */
   readonly persistent: boolean;
   private readonly backedUp = new Map<string, number>();
+  /** 저장한 것이 끝까지 남았는지 기다린다. 기기에 쓰는 동안에는 늘 곧바로 끝나 있다 */
+  flush: () => Promise<boolean> = async () => true;
+  /** 창을 닫거나 다른 앱으로 넘어가는 순간. 밀린 저장을 답을 기다리지 않고 보낸다 */
+  hurry: () => void = () => undefined;
+  /** 기록을 서버에 두는지. 안내 문구가 달라진다 */
+  remote = false;
 
   constructor(storage: CharacterStorage | null, private readonly now: () => number = Date.now) {
     let usable = storage;
@@ -302,16 +327,10 @@ export class Roster {
     if (this.full) return { ok: false, reason: 'full' };
     const bad = this.checkName(clean);
     if (bad) return { ok: false, reason: bad };
-    const { starter } = classDef(classId);
     const { ids } = this;
     let id = `c${this.now().toString(36)}`;
     while (ids.includes(id)) id += 'x';
-    const worn = starter.wear;
-    const data: Raw = {
-      version: SAVE_VERSION, name: clean, classId, level: 1, exp: 0, gold: 0,
-      inventory: starter.items.filter(([item]) => item !== worn).map(([itemId, count]) => ({ itemId, count, enhancementLevel: 0 })),
-      equipped: worn ? { [(itemDef(worn) as { slot: string }).slot]: { itemId: worn, count: 1, enhancementLevel: 0 } } : {},
-    };
+    const data = starterState(clean, classId);
     if (!this.write(id, data) || !this.writeIndex({ order: [...ids, id], last: id })) {
       this.discard(id);
       return { ok: false, reason: 'storage' };

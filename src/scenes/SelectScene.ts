@@ -2,11 +2,14 @@ import Phaser from 'phaser';
 import type { Account } from '../systems/authority';
 import type { Conversion, ImportResult, Roster } from '../systems/roster';
 import { CharacterSelect } from '../ui/CharacterSelect';
+import type { OnlineGame } from '../online/OnlineGame';
 import type { EnterSceneData } from './EnterScene';
 
 export interface SelectSceneData {
   account: Account;
   roster: Roster;
+  /** 온라인 게임이면 로그인한 계정 */
+  online?: OnlineGame;
   /** 이번 실행에서 v0.7.1 기록을 옮긴 결과 */
   imported: ImportResult;
   /** 이번 실행에서 새 레벨 체계로 옮긴 캐릭터 */
@@ -28,11 +31,11 @@ export class SelectScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { account, roster, imported, converted = [], notice } = this.entry;
+    const { account, roster, online, imported, converted = [], notice } = this.entry;
     const screen = new CharacterSelect(this, roster, { imported, converted, notice }, (id) => {
-      const data: EnterSceneData = { account, roster, id };
+      const data: EnterSceneData = { account, roster, online, id };
       this.scene.start('Enter', data);
-    });
+    }, online, online && { loginId: online.profile.login_id, signOut: () => void online.signOut().finally(() => location.reload()) });
     this.scale.on(Phaser.Scale.Events.RESIZE, screen.layout, screen);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, screen.layout, screen);

@@ -5,6 +5,20 @@
 
 Phaser 3 · TypeScript · Vite
 
+
+## 온라인 버전 (v0.10.0, 개발 중)
+
+가족과 지인이 로그인해서 하는 버전이다. 설계는 `docs/v0.10.0-architecture.md`에 있다. 혼자 하는 기존 게임은 그대로 따로 빌드된다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `npm run build:online` | 온라인 버전을 `dist-online`에 빌드. `.env.online`에 서버 주소와 공개 키가 있어야 한다 |
+| `npm run test:server` | 서버 규칙(`supabase/`)을 진짜 PostgreSQL에서 확인 |
+| `npm run test:online` | 두 기기로 가입, 저장, 끊김, 이어 하기를 브라우저에서 확인. Supabase 대신 흉내 서버를 쓴다 |
+
+끝난 것: 초대 코드 가입, 로그인, 캐릭터 서버 저장(Phase 1). 아직 없는 것: 서버의 보상 검증, 장터, 월드보스, 배포.
+**Phase 2 전까지는 기기가 보낸 성장 기록을 형식만 확인하고 믿으므로 지인을 초대하지 않는다.**
+
 ## 실행
 
 ```bash

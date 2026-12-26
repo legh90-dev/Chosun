@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,12 +10,16 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/smoke.mjs",
-    "balance": "node tools/balance/run.mjs"
+    "balance": "node tools/balance/run.mjs",
+    "build:online": "tsc --noEmit && vite build --mode online",
+    "test:server": "node --experimental-strip-types --no-warnings tests/server/accounts.mjs",
+    "test:online": "node --experimental-strip-types --no-warnings tests/e2e/online.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"
   },
   "devDependencies": {
+    "pg": "^8.23.1",
     "typescript": "5.9",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

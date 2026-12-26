@@ -97,7 +97,7 @@ export class SettingsPanel extends Panel {
       parts.push(out, this.text(-70, ACCOUNT_Y, '로그아웃', 17, '#efe3c8').setOrigin(0.5));
     }
     let y = ACCOUNT_Y + 46;
-    if (roles.length < 2) {
+    if (account.takesCodes && roles.length < 2) {
       parts.push(...this.createRow({ label: '인증 코드', active: () => true, value: () => '입력', next: () => askCode(account) }, y));
       y += 46;
     }

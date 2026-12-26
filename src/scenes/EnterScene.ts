@@ -9,6 +9,7 @@ import type { Account } from '../systems/authority';
 import { loadTimes } from '../systems/perf';
 import { SaveGame, type Roster } from '../systems/roster';
 import { World } from '../systems/World';
+import type { OnlineGame } from '../online/OnlineGame';
 import type { GameSceneData } from './GameScene';
 import { loadingBar } from './loadingBar';
 import type { SelectSceneData } from './SelectScene';
@@ -16,6 +17,7 @@ import type { SelectSceneData } from './SelectScene';
 export interface EnterSceneData {
   account: Account;
   roster: Roster;
+  online?: OnlineGame;
   /** 고른 캐릭터 */
   id: string;
 }
@@ -40,11 +42,17 @@ export class EnterScene extends Phaser.Scene {
 
   private async enter(show: (ratio: number) => void): Promise<void> {
     const start = performance.now();
-    const { account, roster, id } = this.entry;
+    const { account, roster, online, id } = this.entry;
     const giveUp = (notice: string) => {
-      const data: SelectSceneData = { account, roster, imported: 'none', notice };
+      const data: SelectSceneData = { account, roster, online, imported: 'none', notice };
       this.scene.start('Select', data);
     };
+    // 다른 기기에서 이어 온 것일 수 있으므로 들어갈 때마다 서버의 최신 기록을 받는다.
+    try {
+      await online?.open(id);
+    } catch {
+      return giveUp('서버에서 캐릭터를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.');
+    }
     // 능력치와 무공이 직업마다 다르므로, 직업을 알아낸 뒤에 게임 세계를 만든다.
     const found = roster.read(id);
     if (!('data' in found)) return giveUp('이 캐릭터의 기록을 읽지 못했습니다. 기록은 지우지 않고 그대로 두었습니다.');
@@ -71,7 +79,7 @@ export class EnterScene extends Phaser.Scene {
       }),
     ]);
     loadTimes.zone = performance.now() - start;
-    const data: GameSceneData = { world, account, saveGame, loaded };
+    const data: GameSceneData = { world, account, online, saveGame, loaded };
     this.scene.start('Game', data);
   }
 }

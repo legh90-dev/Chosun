@@ -19,6 +19,7 @@ import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
+import type { OnlineGame } from '../online/OnlineGame';
 import type { SaveGame } from '../systems/roster';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
@@ -58,6 +59,7 @@ export interface GameSceneData {
   saveGame: SaveGame;
   /** recovered는 상한 기록 대신 바로 전 기록으로 시작한 것 */
   loaded: 'loaded' | 'recovered';
+  online?: OnlineGame;
 }
 
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
@@ -66,6 +68,7 @@ export class GameScene extends Phaser.Scene {
   private account!: Account;
   controls!: Controls;
   private saveGame!: SaveGame;
+  private online?: OnlineGame;
   private loaded!: GameSceneData['loaded'];
   private zoneView!: ZoneView;
   private playerView!: PlayerView;
@@ -78,6 +81,8 @@ export class GameScene extends Phaser.Scene {
   private listeners!: AbortController;
   /** 캐릭터 선택 화면으로 나가는 중 */
   private leaving = false;
+  /** 나가기 전에 저장이 끝나기를 기다리는 중 */
+  private closing = false;
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private ring!: Phaser.GameObjects.Image;
@@ -108,11 +113,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data: GameSceneData): void {
+    this.online = undefined;
     Object.assign(this, data);
     // 캐릭터를 바꾸면 같은 화면 객체를 다시 쓰므로 지난 캐릭터의 것을 비운다.
     for (const views of [this.monsterViews, this.shotViews, this.dropViews, this.masteryGains]) views.clear();
     for (const list of [this.shots, this.spareImages, this.nearMonsters]) list.length = 0;
-    this.paused = this.traveling = this.leaving = this.saveWarned = false;
+    this.paused = this.traveling = this.leaving = this.closing = this.saveWarned = false;
     this.saveTimer = this.masteryTimer = this.swings = 0;
     this.pickupLine.at = 0;
     this.listeners = new AbortController();
@@ -145,13 +151,21 @@ export class GameScene extends Phaser.Scene {
     });
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
     const { signal } = this.listeners;
-    window.addEventListener('pagehide', () => this.persist(), { signal });
+    const persistNow = () => {
+      this.persist();
+      this.saveGame.roster.hurry();
+    };
+    window.addEventListener('pagehide', persistNow, { signal });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.persist();
+      if (document.hidden) persistNow();
       pauseSound(document.hidden);
     }, { signal });
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
+  }
+
+  get remote(): boolean {
+    return this.saveGame.roster.remote;
   }
 
   private get ui(): UIScene {
@@ -206,9 +220,14 @@ export class GameScene extends Phaser.Scene {
    * force면 저장하지 못했어도 나간다.
    */
   async leave(force = false): Promise<boolean> {
-    if (this.leaving || this.traveling) return true;
+    if (this.leaving || this.closing || this.traveling) return true;
     this.world.shop.refresh();
-    if (!this.saveGame.save() && !force) return false;
+    const saved = this.saveGame.save();
+    // 서버에 저장하는 동안에는 답이 올 때까지 멈춰 둔다. 그사이 얻은 것이 사라지지 않게 한다.
+    this.closing = true;
+    const kept = saved && (await this.saveGame.roster.flush());
+    this.closing = false;
+    if (!kept && !force) return false;
     this.leaving = true;
     this.ui.beginLeave();
     const zone = this.world.zone!.id;
@@ -222,7 +241,7 @@ export class GameScene extends Phaser.Scene {
     for (const key of new Set([this.weapon, this.weaponWanted])) if (key !== gear) unloadSheet(this, key);
     this.listeners.abort();
     setAmbience(null);
-    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, imported: 'none' };
+    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, online: this.online, imported: 'none' };
     this.scene.stop('UI');
     this.scene.start('Select', data);
     return true;
@@ -258,7 +277,7 @@ export class GameScene extends Phaser.Scene {
       this.persist();
     }
     tickAmbience(deltaMs / 1000);
-    if (this.paused || this.traveling || this.leaving) return;
+    if (this.paused || this.traveling || this.leaving || this.closing) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
 
