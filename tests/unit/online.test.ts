@@ -1,5 +1,6 @@
 import SQL from '../../supabase/migrations/20261226000001_accounts.sql?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noteServerTime, serverTimes, serverTimeText } from '../../src/systems/perf';
 import { signup, type SignupDeps } from '../../supabase/functions/signup/signup';
 import * as server from '../../supabase/functions/signup/signup';
 import { CLASS_IDS, isPlayable } from '../../src/data/classes';
@@ -54,6 +55,19 @@ describe('가입', () => {
     const broken = deps({ finish: async () => { throw new Error('x'); } });
     expect(await signup(good, broken)).toBe('server');
     expect(broken.deleteUser).toHaveBeenCalledWith('u1');
+  });
+});
+
+describe('서버 응답 시간', () => {
+  it('실패는 시간에 섞지 않고 따로 센다', () => {
+    serverTimes.all.length = 0;
+    serverTimes.failed = 0;
+    expect(serverTimeText()).toBe('기록 없음  (실패 0번)');
+    for (const ms of [300, 100, 200]) noteServerTime(ms, true);
+    noteServerTime(15000, false);
+    expect(serverTimeText()).toBe('200ms  (3번 중간 200ms, 최대 300ms, 실패 1번)');
+    for (let i = 0; i < 300; i++) noteServerTime(50, true);
+    expect(serverTimes.all.length).toBe(200);
   });
 });
 

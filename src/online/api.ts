@@ -1,3 +1,5 @@
+import { noteServerTime } from '../systems/perf';
+
 /** Supabase와 주고받는 가장 얇은 층. 로그인 상태를 지키고, 실패를 짧은 낱말로 바꾼다. */
 export interface ApiConfig {
   url: string;
@@ -64,14 +66,18 @@ export class Api {
   }
 
   private async send(path: string, init: RequestInit, token: string | null): Promise<{ status: number; body: unknown }> {
+    const began = performance.now();
+    const timed = path === PLAY;
     try {
       const response = await fetch(this.config.url + path, {
         ...init, signal: AbortSignal.timeout(TIMEOUT),
         headers: { apikey: this.config.key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       const text = await response.text();
+      if (timed) noteServerTime(performance.now() - began, response.ok);
       return { status: response.status, body: text ? JSON.parse(text) : null };
     } catch {
+      if (timed) noteServerTime(0, false);
       throw new ApiError('network');
     }
   }

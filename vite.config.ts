@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
   return {
   // 상대 경로로 빌드해 어떤 하위 경로에 올려도 실행되게 한다.
   base: './',
+  // 어느 커밋이 올라갔는지 성능 표시에 보인다. Vercel이 빌드할 때 넣어 준다.
+  define: { __COMMIT__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || '로컬') },
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   // Phaser 자체가 1MB를 넘으므로 경고 기준만 올린다.

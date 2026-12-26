@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import type { GameScene } from '../scenes/GameScene';
-import { loadTimes, textureMegabytes } from '../systems/perf';
+import { loadTimes, serverTimeText, textureMegabytes } from '../systems/perf';
 import { viewport } from '../systems/viewport';
 import type { World } from '../systems/World';
 
+/** 빌드한 커밋. vite.config.ts가 넣는다 */
+declare const __COMMIT__: string;
 const INTERVAL = 1000;
 const { Events } = Phaser.Core;
 
@@ -127,6 +129,7 @@ export class PerfMonitor {
       `화면       ${game.scale.width}x${game.scale.height}  배율 ${viewport.scale.toFixed(2)}`,
       `렌더러     ${webgl ? 'WebGL' : 'Canvas'}`,
       `GPU        ${this.gpuName()}`,
+      ...(import.meta.env.VITE_ONLINE_URL ? [`서버 응답  ${serverTimeText()}`, `버전       ${__COMMIT__}`] : []),
     ].join('\n');
   }
 

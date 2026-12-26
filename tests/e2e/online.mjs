@@ -167,6 +167,8 @@ try {
   await inGame(tablet);
   const last = await goldOf('흰매');
   await buy(tablet, 1);
+  await tablet.evaluate(() => window.__game.scene.getScene('UI').monitor.toggle());
+  check('성능 표시에 서버 응답 시간과 버전이 나온다', await until(async () => /서버 응답 +\d+ms +\(\d+번 중간 \d+ms.*\n버전 +\S+/.test((await tablet.locator('#perf').textContent()) ?? '')), await tablet.locator('#perf').textContent());
   await tablet.reload();
   await at(tablet, 'start').waitFor({ timeout: 40000 });
   check('새로 고쳐도 로그인이 이어지고, 닫는 순간의 기록까지 남는다', await until(async () => (await goldOf('흰매')) === last - one));
