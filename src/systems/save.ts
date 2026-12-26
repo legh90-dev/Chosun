@@ -7,7 +7,8 @@ import { BAG_SIZE, EQUIP_SLOTS, ITEMS, type EquipmentItem, type Grade } from '..
 import { LEVEL_STEP, MAX_LEVEL, expToNext, fromOldLevel } from '../data/levels';
 import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
 import { VITALS } from '../data/potions';
-import { SKILL_SLOTS, skillsOf, type SkillId } from '../data/skills';
+import { SKILL_SLOTS, skillsOf, type SkillId, DISCIPLINES, fullDrill } from '../data/skills';
+import type { SkillState } from '../characters/SkillBook';
 import { ZONES, isZoneId } from '../data/zones';
 import { enforceLevel } from './DevShop';
 import type { Shop } from './Shop';
@@ -83,7 +84,7 @@ export function snapshot({ player, shop, autoHunt, potions, progress, zone, prev
     equipped: Object.fromEntries(EQUIP_SLOTS.map((s) => [s, inventory.equipped[s] && strip(inventory.equipped[s])])),
     skills: Object.fromEntries(skillsOf(player.classId).map((id) => {
       const { isLearned, autoUseEnabled, mastery } = skills.states[id];
-      return [id, { isLearned, autoUseEnabled, mastery }];
+      return [id, { isLearned, autoUseEnabled, mastery, ...drillOf(id, skills.states[id]) }];
     })),
     slots: [...skills.slots],
     passiveSlots: [...skills.passiveSlots],
@@ -96,6 +97,9 @@ export function snapshot({ player, shop, autoHunt, potions, progress, zone, prev
     shop: { nextRefresh: shop.nextRefresh, random: shop.random.map((r) => ({ ...r })) },
   };
 }
+
+/** 수련하는 무공의 횟수. 다른 무공의 기록에는 넣지 않는다 */
+export const drillOf = (id: SkillId, { uses, hits, drill }: SkillState): Raw => (DISCIPLINES[id] ? { uses, hits, drill } : {});
 
 export const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -142,7 +146,11 @@ export function restorePlayer(player: Player, data: Raw): void {
     if (!isObject(s)) continue;
     skills.states[id].isLearned = s.isLearned === true;
     skills.states[id].autoUseEnabled = s.autoUseEnabled !== false;
-    skills.states[id].mastery = s.isLearned === true ? number(s.mastery, 0, 100, 0) : 0;
+    const stages = DISCIPLINES[id];
+    skills.states[id].mastery = s.isLearned === true && !stages ? number(s.mastery, 0, 100, 0) : 0;
+    if (!stages || s.isLearned !== true) continue;
+    const uses = integer(s.uses, 0, Number.MAX_SAFE_INTEGER, 0);
+    Object.assign(skills.states[id], { uses, hits: integer(s.hits, 0, uses, 0), drill: integer(s.drill, 0, Math.min(uses, fullDrill(stages)), 0) });
   }
   for (const [key, slots] of [['slots', skills.slots], ['passiveSlots', skills.passiveSlots]] as const) {
     list(data[key]).slice(0, SKILL_SLOTS).forEach((v, i) => {

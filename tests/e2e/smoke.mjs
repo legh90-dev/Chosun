@@ -1833,9 +1833,9 @@ try {
       for (const x of w.monsters) { x.update = () => undefined; x.maxHp = x.hp = 1e9; }
       p.skills.equip('muhyeong', 0);
       const out = [];
-      for (let tier = 0; tier < 6; tier++) {
+      for (let tier = 0; tier < 10; tier++) {
         m.pos = { x: p.pos.x, y: p.pos.y - 4 }; n.pos = { x: p.pos.x + 0.5, y: p.pos.y - 4.6 };
-        p.skills.states.muhyeong.mastery = tier * 20; p.skills.states.muhyeong.cooldownLeft = 0; p.castLock = 0; p.mp = p.stats.maxMp; p.hp = p.maxHp;
+        p.skills.states.muhyeong.drill = [0, 500, 2000, 6000, 15000, 75000, 195000, 375000, 615000, 950000][tier]; p.skills.states.muhyeong.cooldownLeft = 0; p.castLock = 0; p.mp = p.stats.maxMp; p.hp = p.maxHp;
         const [a, b, mp] = [m.hp, n.hp, p.mp];
         w.skills.useSlot(0);
         const spent = Math.round(mp - p.mp);
@@ -1851,8 +1851,24 @@ try {
       }
       return { out, left: g.orbs.flying.size, spare: g.orbs.spare.length };
     });
+    // --- 무공 창의 단계와 대성의 표시 ---
+    const stageText = async (state) => {
+      await page.evaluate((s) => { const g = window.__game.scene.getScene('Game'); Object.assign(g.world.player.skills.states.muhyeong, s); window.__game.scene.getScene('UI').menu.open('skill'); }, state);
+      await page.locator('#menu [data-id="skill-muhyeong"]').click();
+      await page.waitForTimeout(400);
+      return Object.fromEntries(await page.locator('#menu [data-id^="stage"]').evaluateAll((all) => all.map((e) => [e.dataset.id, e.lastElementChild?.textContent ?? e.textContent])));
+    };
+    const sixth = await stageText({ uses: 81234, hits: 80000, drill: 78420 });
+    await page.screenshot({ path: `${OUT}/a11-stage.png` });
+    const sheet = await page.locator('#menu .info').textContent();
+    check('무공 창에 단계, 숙련도, 다음 단계, 공격력, 사용과 명중 횟수가 나온다', sheet.includes('6단계 · 심화') && sixth['stage-drill'] === '3,420 / 120,000' && sixth['stage-next'] === '7단계 · 고수' && sixth['stage-rate'] === '315%' && sixth['stage-next-rate'] === '330%' && sixth['stage-uses'] === '81,234회' && sixth['stage-hits'] === '80,000회', JSON.stringify(sixth));
+    check('대성하기 전에는 발밑의 표시가 없다', await page.evaluate(() => !window.__game.scene.getScene('Game').honor.box.visible));
+    const tenth = await stageText({ uses: 1e6, hits: 99e4, drill: 950000 });
+    await page.screenshot({ path: `${OUT}/a12-mastered.png` });
+    check('대성하면 무공 창과 캐릭터의 발밑에 표시된다', tenth['stage-drill'] === '끝까지 수련함' && !('stage-next' in tenth) && (await page.locator('#menu .stage.mastered').count()) === 1 && (await page.evaluate(() => window.__game.scene.getScene('Game').honor.box.visible)));
+    await page.evaluate(() => window.__game.scene.getScene('UI').menu.close());
     check('무형검은 기운을 모아 하나를 쏘고 한 명만 맞히며 MP 30을 쓴다', orbs.out.every((o) => o.charged && o.most === 1 && o.hit && !o.other && o.spent === 30), JSON.stringify(orbs.out));
-    check('여섯 단계의 검기가 갈수록 크게 그려지고, 쓴 그림은 되돌려 다시 쓴다', orbs.out.every((o, i) => i === 0 || o.size > orbs.out[i - 1].size) && orbs.left === 0 && orbs.spare <= 2, JSON.stringify([orbs.out.map((o) => o.size), orbs.spare]));
+    check('열 단계의 검기가 갈수록 크게 그려지고, 쓴 그림은 되돌려 다시 쓴다', orbs.out.every((o, i) => i === 0 || o.size > orbs.out[i - 1].size) && orbs.left === 0 && orbs.spare <= 2, JSON.stringify([orbs.out.map((o) => o.size), orbs.spare]));
     // 대성한 검기 여덟 개를 한꺼번에 되풀이해 쏘아도 그리는 물체가 쌓이지 않고 느려지지 않는다
     const load = await page.evaluate(async () => {
       const g = window.__game.scene.getScene('Game');

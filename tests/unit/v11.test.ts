@@ -5,9 +5,8 @@ import { itemDef, itemFor, usableBy } from '../../src/data/items';
 import { rollLoot } from '../../src/data/loot';
 import { MONSTER_TYPES_FOR_TEST } from '../helpers/monsters';
 import { fixedGoods, randomPool } from '../../src/data/shop';
-import { MASTERY_LEVELS, SKILLS, skillsOf } from '../../src/data/skills';
+import { DISCIPLINES, SKILLS, fullDrill, skillsOf } from '../../src/data/skills';
 import { RULES, leastSeconds, outdated } from '../../src/online/growth';
-import { ORB_LOOKS } from '../../src/scenes/orbLooks';
 import { useItem } from '../../src/systems/actions';
 import { MemoryStorage, Roster, charKey } from '../../src/systems/roster';
 import { restorePlayer, snapshot } from '../../src/systems/save';
@@ -27,7 +26,7 @@ function sword(at: [number, number][], mastery = 0): World {
   player.refreshStats();
   player.autoAttack = false;
   player.skills.learn('muhyeong');
-  player.skills.states.muhyeong.mastery = mastery;
+  player.skills.states.muhyeong.drill = mastery ? fullDrill(DISCIPLINES.muhyeong!) : 0;
   player.skills.equip('muhyeong', 0);
   player.mp = player.stats.maxMp;
   w.monsters.splice(at.length);
@@ -60,7 +59,7 @@ describe('무형검', () => {
     expect(skillsOf('archer')).not.toContain('muhyeong');
     const book = itemDef('book_muhyeong');
     expect([usableBy(book, 'swordsman'), usableBy(book, 'archer')]).toEqual([true, false]);
-    for (const [classId, level, result] of [['archer', 1000, 'class'], ['swordsman', 70, 'level'], ['swordsman', 71, 'ok']] as const) {
+    for (const [classId, level, result] of [['archer', 1000, 'class'], ['swordsman', 99, 'level'], ['swordsman', 100, 'ok']] as const) {
       const p = new Player({ x: 0, y: 0 }, classId);
       p.level = level;
       p.inventory.add('book_muhyeong');
@@ -88,8 +87,8 @@ describe('무형검', () => {
     expect(w.monsters.filter((m) => m.hp < 1e7)).toHaveLength(1);
   });
 
-  it('공격력의 250%이고, 대성하면 370%다', () => {
-    for (const [mastery, rate] of [[0, 2.5], [100, 3.7]] as const) {
+  it('공격력의 250%이고, 대성하면 400%다', () => {
+    for (const [mastery, rate] of [[0, 2.5], [100, 4]] as const) {
       const w = sword([[3, 0]], mastery);
       const { attack, skillDamage } = w.player.stats;
       const [hit] = hits(run(w, 1.2, CAST)) as Extract<WorldEvent, { type: 'damage' }>[];
@@ -164,12 +163,6 @@ describe('무형검', () => {
     for (const step of [1 / 144, 1 / 30, 1 / 8]) expect(hits(run(sword([[4, 0]]), 1.5, CAST, step))).toHaveLength(1);
   });
 
-  it('한 번 쓰면 사용과 명중으로 숙련도가 0.35% 오른다', () => {
-    const w = sword([[3, 0], [3.2, 0.3]]);
-    run(w, 1.5, CAST);
-    expect(w.player.skills.states.muhyeong.mastery).toBe(0.35);
-  });
-
   it('자동사냥에서 다가가면서 쏘고, 끄면 쓰지 않는다', () => {
     const w = sword([[5, 0]]);
     w.toggleAutoHunt();
@@ -207,20 +200,9 @@ describe('무형검', () => {
       player.mp = player.stats.maxMp;
       kills += run(w, 1).filter((e) => e.type === 'monsterDeath').length;
     }
-    expect(player.skills.states.muhyeong.mastery).toBeGreaterThan(1);
+    expect(player.skills.states.muhyeong.drill).toBeGreaterThan(3);
     expect(kills).toBeGreaterThan(5);
     expect(kills * before).toBeLessThan(40);
-  });
-
-  it('숙련도 여섯 단계의 모습이 모두 다르고 갈수록 커지고 빨라진다', () => {
-    expect(ORB_LOOKS).toHaveLength(MASTERY_LEVELS.length);
-    for (let i = 1; i < ORB_LOOKS.length; i++) {
-      const [a, b] = [ORB_LOOKS[i - 1], ORB_LOOKS[i]];
-      for (const key of ['size', 'spin', 'halo', 'ghosts', 'shards'] as const) expect(b[key], `${key} ${i}`).toBeGreaterThan(a[key]);
-      for (const key of ['edge', 'rings'] as const) expect(b[key]).toBeGreaterThanOrEqual(a[key]);
-      const kinds = (l: typeof a) => JSON.stringify([l.pattern, l.edge > 0, l.twin, l.wave > 0, l.gold]);
-      expect(kinds(b)).not.toBe(kinds(a));
-    }
   });
 });
 
@@ -239,7 +221,7 @@ describe('0.11.0 전의 기록', () => {
     for (const [id, s] of Object.entries(old.skills)) expect(saved.skills[id].mastery).toBe(s.mastery);
     expect(saved.skills.muhyeong).toMatchObject({ isLearned: false, mastery: 0 });
   });
-  it('옛 화면의 검객만 새로 열게 하고 궁수는 그대로 둔다', () => {
-    expect([outdated('swordsman', undefined), outdated('swordsman', 10), outdated('swordsman', RULES), outdated('archer', undefined)]).toEqual([true, true, false, false]);
+  it('옛 화면은 새로 열게 한다. 창고로 어느 직업의 아이템이든 받을 수 있기 때문이다', () => {
+    expect([outdated('swordsman', undefined), outdated('swordsman', 10), outdated('swordsman', RULES), outdated('archer', 11), outdated('archer', RULES)]).toEqual([true, true, false, true, false]);
   });
 });

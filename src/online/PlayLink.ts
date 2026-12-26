@@ -4,6 +4,7 @@ import type { World } from '../systems/World';
 import { ApiError } from './api';
 import { Ledger, RULES, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
 import { Journal, type Tickets } from './Journal';
+import type { MoveResult, StorageMove, StoredItem } from './storage';
 
 export interface Entered { session: string; now: number; rate: number; state: Raw; tickets: Tickets }
 interface Answer {
@@ -18,6 +19,7 @@ interface Answer {
   full?: { state: Raw; tickets: Tickets; ground: PlayState['ground']; boss: MonsterType | null; no: number };
   refused?: boolean;
 }
+export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 interface Batch { n: number; events: LedgerEvent[]; at: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -31,6 +33,9 @@ const RETRY = 5000;
 /** 이만큼 답을 받지 못하면 사냥을 멈춘다. 서버가 인정하는 시간(growth.ts의 MAX_CREDIT)보다 짧아야 한다 */
 export const PAUSE_AFTER = 100_000;
 const LOW_TICKETS = 12;
+/** 창고의 답을 잃었을 때 같은 요청을 다시 묻는 횟수와 간격(ms) */
+const ASKS = 3;
+const ASK_AGAIN = 1500;
 
 /** 플레이하는 캐릭터 하나와 서버를 잇는다. 한 일을 번호를 붙여 보내고, 다르면 서버의 기록으로 맞춘다. */
 export class PlayLink {
@@ -47,6 +52,8 @@ export class PlayLink {
   private lastSent = 0;
   private lastAsk = 0;
   private stopped = false;
+  /** 끝내 답을 받지 못해 옮겨졌는지 모르는 창고 요청 */
+  private unsure: { request: string; moves: readonly StorageMove[] } | null = null;
   dead = false;
   /** 서버 시각 - 기기 시각 */
   offset: number;
@@ -146,11 +153,58 @@ export class PlayLink {
       this.onConnection('ok');
     } catch (e) {
       if (this.dead || this.stopped) return;
-      const code = e instanceof ApiError ? e.code : 'server';
-      if (!(e instanceof ApiError)) console.error(e);
-      if (code === 'network' || code === 'slow' || code === 'busy') return this.onConnection(this.paused ? 'paused' : 'waiting');
-      this.dead = true;
-      this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' || code === 'update' ? code : 'rejected');
+      if (!this.fail(e)) this.onConnection(this.paused ? 'paused' : 'waiting');
+    }
+  }
+
+  /** 다시 해 볼 수 없는 실패면 끝내고 true */
+  private fail(e: unknown): boolean {
+    const code = e instanceof ApiError ? e.code : 'server';
+    if (!(e instanceof ApiError)) console.error(e);
+    if (code === 'network' || code === 'slow' || code === 'busy') return false;
+    this.dead = true;
+    this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' || code === 'update' ? code : 'rejected');
+    return true;
+  }
+
+  /**
+   * 계정 공유 창고를 보거나(moves가 빔) 옮긴다. 옮기는 일은 서버가 하고, 기기는 돌려받은 기록으로 맞출 뿐이다.
+   * 그때까지 한 일을 먼저 보내고, 답이 올 때까지 다른 보고를 보내지 않는다. 끝내 답이 없으면 ApiError를 던진다.
+   */
+  async storage(moves: readonly StorageMove[]): Promise<StorageAnswer> {
+    while (this.sending) await this.sending;
+    if (moves.length > 0) await this.send();
+    if (this.dead || this.stopped) throw new ApiError('signed_out');
+    if (moves.length > 0 && this.queue.length > 0) throw new ApiError('network');
+    // 다른 창고 요청이 먼저 자리를 잡았으면 그다음에 한다.
+    if (this.sending) return this.storage(moves);
+    const work = (async () => {
+      if (this.unsure) await this.askStorage(this.unsure);
+      return this.askStorage({ request: crypto.randomUUID(), moves });
+    })();
+    const held = work.then(() => undefined, () => undefined).finally(() => {
+      if (this.sending === held) this.sending = null;
+      if (this.queue.length > 0 || !this.journal.empty) this.schedule(EVERY);
+    });
+    this.sending = held;
+    return work;
+  }
+
+  private async askStorage(ask: { request: string; moves: readonly StorageMove[] }): Promise<StorageAnswer> {
+    if (ask.moves.length > 0) this.unsure = ask;
+    for (let i = 1; ; i++) {
+      try {
+        const answer = await this.call({ op: 'storage', v: RULES, character: this.character, session: this.entered.session, ...ask }, false) as Answer & StorageAnswer;
+        this.unsure = null;
+        if (answer.full && !this.dead && !this.stopped) {
+          this.offset = answer.now - this.now();
+          this.accept(answer, this.acked);
+        }
+        return { result: answer.result, storage: answer.storage };
+      } catch (e) {
+        if (this.dead || this.stopped || this.fail(e) || i >= ASKS) throw e instanceof ApiError ? e : new ApiError('server');
+        await new Promise((done) => setTimeout(done, ASK_AGAIN));
+      }
     }
   }
 

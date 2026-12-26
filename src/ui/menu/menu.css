@@ -88,7 +88,7 @@
 #menu .drops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 15px; line-height: 1.25; }
 #menu .drops span { display: flex; align-items: center; gap: 6px; }
 #menu .drops img { width: 30px; height: 30px; flex: none; }
-#menu .gauge { height: 12px; background: #0b0705; border: 1px solid #6d5130; border-radius: 6px; overflow: hidden; }
+#menu .gauge { flex: none; height: 12px; background: #0b0705; border: 1px solid #6d5130; border-radius: 6px; overflow: hidden; }
 #menu .gauge i { display: block; height: 100%; background: linear-gradient(90deg, #a8622a, #ffd97c); }
 #menu table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
 #menu th { color: #a8967a; font-weight: 600; }
@@ -180,3 +180,21 @@
 #menu .rank.top3 { --medal: #e09a5c; }
 #menu .rank.top.mine { box-shadow: 0 0 0 1px #ffdf94; }
 #menu .ranks .rank { grid-template-columns: 46px 40px 1fr auto; padding: 4px 8px 4px 4px; margin: 0; }
+
+/* 무형검의 단계 */
+#menu .stage { padding: 8px 12px; border: 1px solid #5b9fc4; border-radius: 4px; background: #14242d; color: #cdeeff; font-size: 19px; text-align: center; }
+#menu .stage small { display: block; font-size: 14px; }
+#menu .stage.mastered { border: 3px double #ffd97c; background: linear-gradient(100deg, #4a3410, #7d5b1a, #4a3410); color: #fff0c0; text-shadow: 0 0 8px #ffb52e; }
+
+/* 계정 공유 창고 */
+#menu .store-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 14px 0; }
+#menu .store-title b { font-size: 20px; color: #ffe9b8; }
+#menu .store-title small { margin-left: auto; font-size: 14px; }
+/* 낮은 화면에서는 목록이 두 줄 넘게 보이도록 위쪽을 줄인다. 가방의 수는 단추에 나온다 */
+#menu.short[data-view^="storage"] .purse, #menu.short[data-view^="storage"] .store-title small { display: none; }
+#menu.short[data-view^="storage"] :is(.tabs, .filters) { padding-top: 6px; }
+#menu.short[data-view^="storage"] .tabs button { min-height: 44px; }
+#menu.short[data-view^="storage"] .filters > * { height: 44px; }
+#menu.short[data-view^="storage"] .body { padding-top: 8px; }
+/* 칸 단추 셋은 한 줄을 다 써야 글자가 잘리지 않는다 */
+#menu.short .info .actions > .row:has(> :nth-child(3)) { flex: 1 0 100%; padding: 0; }

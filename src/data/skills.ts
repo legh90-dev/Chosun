@@ -155,9 +155,10 @@ export const SKILLS: Record<SkillId, MartialArt> = {
   muhyeong: {
     skillId: 'muhyeong', mode: 'active', grade: 'rare', skillName: '무형검', category: 'swordsman', skillType: 'attack',
     description: '내공을 앞으로 모아 둥근 검기를 빚고, 돌려 쏘아 보낸다. 먼 곳의 한 명에게만 닿는다.',
-    mpCost: 30, cooldown: 5, baseDamage: 2.5, masterDamage: 3.7, range: 6.5,
+    mpCost: 30, cooldown: 5, baseDamage: 2.5, masterDamage: 4, range: 6.5,
     effect: { kind: 'shot', arrows: [1, 1], interval: 0, targets: [1, 1], arrowSpeed: 19, arrowRadius: 0.26, charge: { windup: 0.45, accel: 60, look: 'swordOrb' } },
-    training: { use: 0.15, hit: 0.2, extra: 0, extraMax: 0 }, unlockCondition: { level: 71 },
+    // 숙련도(%)가 아니라 아래 DISCIPLINES의 수련 횟수로 자란다.
+    training: { use: 0, ...NO_HIT }, unlockCondition: { level: 100 },
   },
   ironWall: {
     ...PASSIVE, category: 'swordsman', skillId: 'ironWall', grade: 'uncommon', skillType: 'guard', skillName: '철벽심법',
@@ -172,6 +173,34 @@ export const SKILLS: Record<SkillId, MartialArt> = {
     practice: { trigger: 'crit', gain: 0.08, interval: 1.5 }, unlockCondition: { level: 21 },
   },
 };
+
+/** 숙련도(%) 대신 실제로 쓴 횟수로 오래 갈고닦는 무공. 캐릭터의 레벨과는 상관없다 */
+export interface Stage {
+  name: string;
+  /** 다음 단계까지 이 단계에서 채울 수련. 마지막 단계는 0 */
+  need: number;
+  /** 공격력에 곱하는 배율 */
+  rate: number;
+}
+/** 필요한 수련을 정한 근거는 docs/v0.12.0-mastery-storage.md에 있다 */
+export const DISCIPLINES: Partial<Record<SkillId, readonly Stage[]>> = {
+  muhyeong: [
+    { name: '입문', need: 500, rate: 2.5 }, { name: '초식', need: 1500, rate: 2.6 }, { name: '숙련', need: 4000, rate: 2.7 }, { name: '정교', need: 9000, rate: 2.85 }, { name: '완성', need: 60_000, rate: 3 },
+    { name: '심화', need: 120_000, rate: 3.15 }, { name: '고수', need: 180_000, rate: 3.3 }, { name: '절정', need: 240_000, rate: 3.5 }, { name: '극의', need: 335_000, rate: 3.7 }, { name: '대성', need: 0, rate: 4 },
+  ],
+};
+/** 수련 횟수가 이른 단계. index는 0부터, gained는 이 단계에서 채운 만큼 */
+export function stageOf(stages: readonly Stage[], drill: number): { index: number; gained: number } {
+  let index = 0;
+  let gained = drill;
+  while (index < stages.length - 1 && gained >= stages[index].need) gained -= stages[index++].need;
+  return { index, gained };
+}
+/** 끝 단계에 이른 무공 */
+export const mastered = (classId: ClassId, skills: { masteryLevel(id: SkillId): number }): SkillId[] => skillsOf(classId).filter((id) => DISCIPLINES[id] && skills.masteryLevel(id) === DISCIPLINES[id].length - 1);
+/** 대성까지의 수련. 그 뒤로는 더 세지 않는다 */
+export const fullDrill = (stages: readonly Stage[]): number => stages.reduce((sum, s) => sum + s.need, 0);
+
 export const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
 /** 그 직업이 익힐 수 있는 무공 */
 export const skillsOf = (classId: ClassId): SkillId[] => SKILL_IDS.filter((id) => SKILLS[id].category === classId);
@@ -215,6 +244,8 @@ export const trainGain = (id: SkillId, kind: TrainKind): number => (kind === 'pr
 /** 1초에 아무리 많아도 이만큼 일어난다 */
 export function trainPerSec(id: SkillId, kind: TrainKind): number {
   const { mode, cooldown, training, practice } = SKILLS[id];
+  // 수련하는 무공은 쏜 것, 맞힌 것, 실전에서 쏜 것(practice)을 센다. 모두 재사용 시간보다 잦을 수 없다.
+  if (DISCIPLINES[id]) return kind === 'extra' ? 0 : 1 / cooldown;
   if (kind === 'practice') return practice ? 1 / practice.interval : 0;
   if (mode === 'passive' || training[kind] === 0) return 0;
   return (kind === 'extra' ? Math.floor(training.extraMax / training.extra + 1e-9) : 1) / cooldown;

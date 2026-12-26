@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,7 +16,8 @@
     "test:online": "node --experimental-strip-types --no-warnings tests/e2e/online.mjs",
     "build:play": "node tools/build-play.mjs",
     "test:play": "node --no-warnings tests/server/play.mjs",
-    "test:ranking": "node --no-warnings tests/server/ranking.mjs"
+    "test:ranking": "node --no-warnings tests/server/ranking.mjs",
+    "test:storage": "node --no-warnings tests/server/storage.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

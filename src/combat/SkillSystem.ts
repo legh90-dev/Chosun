@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { classDef } from '../data/classes';
-import { AUTO_SKILL, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
+import { AUTO_SKILL, DISCIPLINES, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { dirTo, dist, type Vec2 } from '../systems/math';
@@ -165,7 +165,7 @@ export class SkillSystem {
       }
     }
     ctx.emit(event);
-    this.train(id, 'use');
+    if (!DISCIPLINES[id]) this.train(id, 'use');
     return 'ok';
   }
 
@@ -173,6 +173,7 @@ export class SkillSystem {
   onHit(cast: Cast, m: Monster): void {
     if (cast.hit.has(m)) return;
     cast.hit.add(m);
+    if (DISCIPLINES[cast.id]) return this.drill(cast.id, 0, cast.hit.size === 1 ? 1 : 0, 0);
     const { extra, extraMax } = SKILLS[cast.id].training;
     const extras = cast.hit.size - 1;
     if (extras === 0) this.train(cast.id, 'hit');
@@ -192,6 +193,14 @@ export class SkillSystem {
     }
   }
 
+  /** 쓴 횟수를 센다. 화면에는 알리지 않고 무공 창에서만 보여 준다. */
+  private drill(id: SkillId, uses: number, hits: number, real: number): void {
+    if (uses + hits === 0) return;
+    const { skills, record } = this.ctx.player;
+    skills.practice(id, uses, hits, real);
+    record?.(['train', id, uses, hits, 0, real]);
+  }
+
   private train(id: SkillId, how: TrainKind): void {
     const { skills, record } = this.ctx.player;
     const before = skills.states[id].mastery;
@@ -204,7 +213,7 @@ export class SkillSystem {
 
   private damageRate(skill: MartialArt): number {
     const { skills, stats } = this.ctx.player;
-    return atMastery([skill.baseDamage, skill.masterDamage], skills.states[skill.skillId].mastery) * (1 + stats.skillDamage);
+    return skills.damageRate(skill.skillId) * (1 + stats.skillDamage);
   }
 
   private fire(cast: Cast, target: Monster | null): void {
@@ -219,10 +228,12 @@ export class SkillSystem {
     const targets = Math.round(atMastery(skill.effect.targets, mastery));
     player.beginAttack(dir, true);
     shoot(new Projectile({
-      kind: charge?.look ?? (skill.effect.interval > 0 ? 'arrow' : 'piercingArrow'), accel: charge?.accel, tier: masteryLevel(mastery),
+      kind: charge?.look ?? (skill.effect.interval > 0 ? 'arrow' : 'piercingArrow'), accel: charge?.accel, tier: player.skills.masteryLevel(cast.id),
       pos: player.pos, dir, speed: skill.effect.arrowSpeed, range: skill.range + 1, radius: skill.effect.arrowRadius,
       attack: player.stats.attack * this.damageRate(skill), pierce: targets > 1, maxTargets: targets, cast,
     }));
+    // 쏘는 순간에 센다. 겨눌 적이 있었던 것만 실전 수련이다.
+    if (DISCIPLINES[cast.id]) this.drill(cast.id, 1, 0, live ? 1 : 0);
   }
 
   /** 한 번 휘두른다. 이어 벨 때는 두 동작을 번갈아 쓰고 마지막은 크게 휘두른다. */

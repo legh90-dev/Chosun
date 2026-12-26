@@ -20,6 +20,8 @@ import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
 import { loadTimes } from '../systems/perf';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
+import type { StorageAnswer } from '../online/PlayLink';
+import type { StorageMove } from '../online/storage';
 import type { SaveGame } from '../systems/roster';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
@@ -29,6 +31,8 @@ import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
 import { SwordOrbs } from './SwordOrbs';
+import { HonorAura } from './HonorAura';
+import { ORB_LOOKS } from './orbLooks';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
@@ -92,6 +96,7 @@ export class GameScene extends Phaser.Scene {
   private anchorMark!: Phaser.GameObjects.Image;
   /** 수벽이 남아 있는 동안 몸을 감싸는 빛 */
   private aura!: Phaser.GameObjects.Image;
+  private honor!: HonorAura;
   /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽이 한 쌍 */
   private danger!: Phaser.GameObjects.Image[][];
   private saveWarned = false;
@@ -139,6 +144,7 @@ export class GameScene extends Phaser.Scene {
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
     this.orbs = new SwordOrbs(this, this.effects);
+    this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
     this.cameras.main.setZoom(viewport.scale);
@@ -176,6 +182,12 @@ export class GameScene extends Phaser.Scene {
   get ranking(): ((from: number) => Promise<Ranking>) | null {
     const { online } = this;
     return online ? (from) => online.ranking(from) : null;
+  }
+
+  /** 계정 공유 창고. 온라인에서만 있다 */
+  get storage(): ((moves: readonly StorageMove[]) => Promise<StorageAnswer>) | null {
+    const { online } = this;
+    return online ? (moves) => online.accountStorage(moves) : null;
   }
 
   private get ui(): UIScene {
@@ -299,6 +311,7 @@ export class GameScene extends Phaser.Scene {
     this.playerView.update(null);
     const { sprite } = this.playerView;
     this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
+    this.honor.update(deltaMs, this.world.player, sprite.x, sprite.y);
     this.aura.setVisible(this.world.player.shield !== null);
     if (this.aura.visible) this.aura.setPosition(sprite.x, sprite.y - 42).setDepth(sprite.y + 1).setScale(2.1 + Math.sin(_time / 180) * 0.12);
     this.showMasteryGains(deltaMs, sprite.x, sprite.y);
@@ -382,7 +395,7 @@ export class GameScene extends Phaser.Scene {
       case 'orbHit': {
         const s = toScreen(e.pos);
         this.orbs.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, e.tier);
-        if (e.tier >= 3) this.shake(110, e.tier === 5 ? 0.004 : 0.0025);
+        if (ORB_LOOKS[e.tier].shake) this.shake(110, ORB_LOOKS[e.tier].shake);
         play('orbHit');
         break;
       }

@@ -21,10 +21,14 @@ const BUSY = 110;
 const GHOST_MS = 210;
 const GHOST_GAP = 26;
 
+/** 둘레를 도는 작은 기운의 최대 수 */
+const MOTES = 6;
+
 /** 공 하나. 고리와 무늬를 겹쳐 서로 다른 빠르기로 돌린다. */
 class OrbView {
   readonly box: Phaser.GameObjects.Container;
-  private readonly parts: Record<'halo' | 'twin' | 'core' | 'swirl' | 'trine' | 'edge', Phaser.GameObjects.Image>;
+  private readonly parts: Record<'halo' | 'twin' | 'core' | 'swirl' | 'trine' | 'edge' | 'runes', Phaser.GameObjects.Image>;
+  private readonly motes: Phaser.GameObjects.Image[];
   private readonly unit: Record<string, number> = {};
   private time = 0;
   travelled = 0;
@@ -36,9 +40,10 @@ class OrbView {
       this.unit[key] = imageScale(scene, key);
       return addImage(scene, key).setBlendMode(add ? 'ADD' : 'NORMAL');
     };
-    this.parts = { halo: make('glow', true), twin: make('orbEdge', true), core: make('swordOrb', false), swirl: make('orbSwirl', true), trine: make('orbTrine', true), edge: make('orbEdge', true) };
-    const { halo, twin, core, swirl, trine, edge } = this.parts;
-    this.box = scene.add.container(0, 0, [halo, twin, core, swirl, trine, edge]);
+    this.parts = { halo: make('glow', true), twin: make('orbEdge', true), core: make('swordOrb', false), swirl: make('orbSwirl', true), trine: make('orbTrine', true), edge: make('orbEdge', true), runes: make('orbRunes', true) };
+    this.motes = Array.from({ length: MOTES }, () => make('swordOrb', true));
+    const { halo, twin, core, swirl, trine, edge, runes } = this.parts;
+    this.box = scene.add.container(0, 0, [halo, runes, twin, core, swirl, trine, edge, ...this.motes]);
   }
 
   reset(): void {
@@ -49,17 +54,25 @@ class OrbView {
   draw(look: OrbLook, dt: number, grown: number, x: number, y: number, depth: number): void {
     this.time += dt * (0.4 + 0.6 * grown);
     const t = this.time * look.spin;
-    const { halo, twin, core, swirl, trine, edge } = this.parts;
+    const { halo, twin, core, swirl, trine, edge, runes } = this.parts;
     // 공 그림의 지름은 92px, 고리의 지름은 116px이다.
     const k = (look.size * (0.18 + 0.82 * grown)) / 92;
     const pulse = 1 + Math.sin(this.time * 17) * 0.035;
     core.setScale(this.unit.swordOrb * k * pulse);
     halo.setScale(this.unit.glow * k * 1.44 * look.haloSize * pulse).setAlpha(look.halo * (0.35 + 0.65 * grown)).setTint(look.gold ? 0xc9e2ff : BLUE);
-    swirl.setVisible(look.pattern !== 'trine').setScale(this.unit.orbSwirl * k * 0.98).setRotation(-t).setAlpha(look.pattern === 'both' ? 0.6 : 0.9).setTint(PALE);
-    trine.setVisible(look.pattern !== 'swirl').setScale(this.unit.orbTrine * k * 0.96).setRotation(t * 1.15).setAlpha(0.95).setTint(look.gold ? 0xfff0c8 : PALE);
-    edge.setVisible(look.edge > 0 && grown > 0.3).setScale(this.unit.orbEdge * k * 0.96).setRotation(t * 1.5).setAlpha(look.edge).setTint(PALE);
+    swirl.setVisible(look.pattern === 'swirl' || look.pattern === 'both').setScale(this.unit.orbSwirl * k * 0.98).setRotation(-t).setAlpha(look.pattern === 'both' ? 0.6 : 0.9).setTint(PALE);
+    trine.setVisible(look.pattern === 'trine' || look.pattern === 'both').setScale(this.unit.orbTrine * k * 0.96).setRotation(t * 1.15).setAlpha(0.95).setTint(look.gold ? 0xfff0c8 : PALE);
+    edge.setVisible(look.edge > 0 && grown > 0.3).setScale(this.unit.orbEdge * k * 0.96 * look.edgeSize).setRotation(t * 1.5).setAlpha(look.edge).setTint(PALE);
     // 두 번째 고리는 기울어진 궤도처럼 납작해졌다 펴지며 거꾸로 돈다.
     twin.setVisible(look.twin && grown > 0.55).setScale(this.unit.orbEdge * k * 1.3, this.unit.orbEdge * k * 1.3 * (0.86 + 0.14 * Math.sin(this.time * 7))).setRotation(-t * 0.9).setAlpha(0.75).setTint(look.gold ? GOLD : BLUE);
+    // 팔괘는 공보다 천천히 돌아 무늬가 읽힌다. 그림의 지름은 180px이다.
+    runes.setVisible(look.runes && grown > 0.4).setScale(this.unit.orbRunes * k * 0.92 * (0.6 + 0.4 * grown)).setRotation(this.time * 1.6).setAlpha(0.95).setTint(GOLD);
+    this.motes.forEach((mote, i) => {
+      if (i >= look.motes || grown < 0.5) return void mote.setVisible(false);
+      const a = (i / look.motes) * Math.PI * 2 + t * 0.7;
+      const r = look.size * 0.82;
+      mote.setVisible(true).setPosition(Math.cos(a) * r, Math.sin(a) * r).setScale(this.unit.swordOrb * (0.13 + 0.04 * Math.sin(this.time * 9 + i))).setTint(look.gold && i % 2 ? GOLD : PALE);
+    });
     this.box.setPosition(x, y).setDepth(depth).setVisible(true);
   }
 }
@@ -152,10 +165,12 @@ export class SwordOrbs {
     play('orbShot');
     this.effects.flash('orbWave', x, y, { from: look.size / 200, to: look.size / 62, duration: 260, tint: look.gold ? GOLD : PALE });
     if (this.busy) return;
-    this.effects.flash('spark', x, y, { from: 2.5, to: 2.5 + shot.tier * 0.8, duration: 170, rotation: angle, tint: PALE });
-    this.effects.shards(4 + shot.tier * 2, x, y, look.gold);
-    if (shot.tier >= 4) this.effects.flash('shockRing', from.x, from.y, { from: 0.3, to: shot.tier === 5 ? 1.7 : 1.2, duration: 380, depth: -1e6 + 25, tint: look.gold ? GOLD : BLUE });
-    if (shot.tier === 5) this.effects.flash('critBurst', x, y, { from: 0.4, to: 1.2, duration: 240, tint: 0xbfe6ff });
+    this.effects.flash('spark', x, y, { from: 2.5, to: 2.5 + look.rays * 0.35, duration: 170, rotation: angle, tint: PALE });
+    this.effects.shards(Math.ceil(look.shards / 2), x, y, look.gold);
+    if (look.launch) this.effects.flash('shockRing', from.x, from.y, { from: 0.3, to: look.launch, duration: 380, depth: -1e6 + 25, tint: look.gold ? GOLD : BLUE });
+    if (!look.runes) return;
+    this.effects.flash('critBurst', x, y, { from: 0.4, to: 1.2, duration: 240, tint: 0xbfe6ff });
+    this.effects.flash('orbRunes', x, y, { from: 0.5, to: 1.7, duration: 420, tint: GOLD });
   }
 
   private fly(shot: Projectile, view: OrbView, deltaMs: number): void {
@@ -176,9 +191,9 @@ export class SwordOrbs {
           const k = i / count;
           const [gx, gy] = [view.last.x + (x - view.last.x) * k, view.last.y + (y - view.last.y) * k];
           const size = look.size / 92;
-          this.effects.flash(shot.tier >= 2 ? 'orbTrine' : 'glow', gx, gy, { from: size * (shot.tier >= 2 ? 0.85 : 0.9), to: size * 0.3, duration: GHOST_MS * (0.5 + most * 0.14), rotation: view.travelled * 0.05 + k, tint: look.gold && i % 2 ? GOLD : BLUE, depth: p.y });
+          this.effects.flash(look.ghost, gx, gy, { from: size * 0.88, to: size * 0.3, duration: GHOST_MS * (0.5 + most * 0.12), rotation: view.travelled * 0.05 + k, tint: look.gold && i % 2 ? GOLD : BLUE, depth: p.y });
         }
-        if (shot.tier >= 1 && !settings.lowSpec) this.effects.shards(1, x, y, look.gold);
+        if (look.spray && !settings.lowSpec) this.effects.shards(look.spray, x, y, look.gold);
       }
       view.last = { x, y };
     }
@@ -203,15 +218,16 @@ export class SwordOrbs {
       else if (!settings.lowSpec) this.scene.time.delayedCall(i * 65, wave);
     }
     if (busy) return;
-    const rays = Math.min(settings.lowSpec ? 4 : 10, 3 + tier * 1.4);
+    const rays = settings.lowSpec ? Math.min(4, look.rays) : look.rays;
     const turn = Math.random() * 6;
     for (let i = 0; i < rays; i++) {
       const a = turn + (i / rays) * Math.PI * 2;
       const r = look.size * (0.9 + Math.random() * 0.5);
-      this.effects.flash('spark', x, y, { from: 1.4 + tier * 0.25, to: 0.5, duration: 280, rotation: a, toX: x + Math.cos(a) * r, toY: y + Math.sin(a) * r, tint: look.gold && i % 2 ? GOLD : BLUE });
+      this.effects.flash('spark', x, y, { from: 1.2 + look.rays * 0.13, to: 0.5, duration: 280, rotation: a, toX: x + Math.cos(a) * r, toY: y + Math.sin(a) * r, tint: look.gold && i % 2 ? GOLD : BLUE });
     }
     this.effects.shards(look.shards, x, y, look.gold);
-    if (tier >= 2) this.effects.flash('shockRing', x, footY, { from: 0.25, to: 0.5 + tier * 0.22, duration: 380, depth: -1e6 + 25, tint: BLUE });
-    if (tier >= 4) this.effects.flash('pillar', x, footY - 120, { from: 0.4, to: tier === 5 ? 1.05 : 0.7, duration: 460, depth: footY - 1, tint: look.gold ? GOLD : BLUE });
+    if (look.quake) this.effects.flash('shockRing', x, footY, { from: 0.25, to: look.quake, duration: 380, depth: -1e6 + 25, tint: BLUE });
+    if (look.runes) this.effects.flash('orbRunes', x, y, { from: 0.4, to: 1.9, duration: 520, rotation: turn, tint: GOLD });
+    if (look.pillar) this.effects.flash('pillar', x, footY - 120, { from: 0.4, to: look.pillar, duration: 460, depth: footY - 1, tint: look.gold ? GOLD : BLUE });
   }
 }

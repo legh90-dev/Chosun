@@ -257,6 +257,106 @@ try {
   await at(tablet, 'answer').fill('삭제');
   await at(tablet, 'dialog-ok').click();
   check('캐릭터를 지우면 목록이 빈다', await until(async () => (await tablet.locator('#select [data-id="start"]').count()) === 0 && !(await row('흰매'))));
+
+  // --- 계정 공유 창고 ---
+  const make = async (page, name, cls) => {
+    await at(page, `class-${cls}`).click();
+    await at(page, 'name').fill(name);
+    await at(page, 'make').click();
+    await at(page, 'start').waitFor({ timeout: 20000 });
+  };
+  const held = async (name, item) => (await row(name)).state.inventory.filter((i) => i.itemId === item).reduce((n, i) => n + i.count, 0);
+  const stored = async (item) => (await db.pool.query('select coalesce(sum(count), 0)::int as n from private.storage_items where item_id = $1', [item])).rows[0].n;
+  const note = (page) => page.locator('#menu .note').textContent();
+  const small = await device(PHONE);
+  await at(small, 'login-other').click({ timeout: 40000 });
+  await fill(small, { id: 'chang_go', password: 'password1', again: 'password1' });
+  await small.waitForSelector('#select .stage', { timeout: 20000 });
+  await make(small, '창고활', 'archer');
+  await at(small, 'start').click();
+  await inGame(small);
+  await small.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (world.autoHunt.enabled) world.toggleAutoHunt(); window.__game.scene.getScene('Game').leave(); });
+  await at(small, 'start').waitFor({ timeout: 20000 });
+  // 여러 종류를 가진 가방으로 시작한다. 기기가 아니라 DB에서 바꾸는 것이다
+  const things = [['longsword1', 1], ['hide', 300], ['hpPotion', 40], ['book_muhyeong', 1]];
+  await db.pool.query(`update public.characters set state = state || $1::jsonb where name = '창고활'`, [JSON.stringify({ nextUid: 100, inventory: things.map(([itemId, n], i) => ({ uid: i + 1, itemId, count: n, enhancementLevel: 0 })) })]);
+  await at(small, 'start').click();
+  await inGame(small);
+  await small.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (world.autoHunt.enabled) world.toggleAutoHunt(); window.__game.scene.getScene('UI').menu.open('storage'); });
+  check('창고 창에 이름과 보관한 칸, 빈칸이 보인다', await until(async () => (await at(small, 'store-count').textContent()) === '보관 0/100칸, 빈칸 100') && (await small.locator('.store-title b').textContent()) === '계정 공유 창고');
+  await at(small, 'store-in').click();
+  await at(small, 'store-hide').click();
+  await at(small, 'store-go').click();
+  await small.locator('#dialog [data-id="one"], [data-id="one"]').first().click();
+  await at(small, 'plus-many').click();
+  await small.screenshot({ path: `${OUT}/online-store-count-phone.png` });
+  await at(small, 'ok').click();
+  check('수량을 골라 넣으면 서버의 가방에서 창고로 옮겨진다', await until(async () => (await stored('hide')) === 11 && (await held('창고활', 'hide')) === 289), `${await stored('hide')}개`);
+  check('옮긴 결과를 알려 준다', await until(async () => (await note(small)).includes('11개 창고에 넣었습니다')), await note(small));
+  await at(small, 'store-longsword1').click();
+  await at(small, 'store-many').click();
+  for (const item of ['longsword1', 'book_muhyeong', 'hpPotion']) await at(small, `store-${item}`).click();
+  await small.screenshot({ path: `${OUT}/online-store-many-phone.png` });
+  const inside = await small.evaluate(() => { const m = document.querySelector('#menu').getBoundingClientRect(); return [...document.querySelectorAll('#menu > :not(.body) button, #menu .filters > *, #menu .info button')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.bottom <= innerHeight + 1; }); });
+  check('작은 휴대폰 가로 화면에서 창고의 단추가 넘치지 않는다', inside);
+  await at(small, 'store-go').click();
+  check('여러 칸을 한 번에 넣는다. 다른 직업의 무기도 들어간다', await until(async () => (await stored('longsword1')) === 1 && (await stored('book_muhyeong')) === 1 && (await stored('hpPotion')) === 40));
+  // 서버는 처리했는데 답이 사라진 경우
+  await at(small, 'store-end').click();
+  let cut = 0;
+  await small.route(/functions\/v1\/play/, async (r) => { if (r.request().postDataJSON().op !== 'storage' || cut++) return r.continue(); await r.fetch(); await r.abort(); });
+  await at(small, 'store-hide').click();
+  await at(small, 'store-go').click();
+  await at(small, 'ok').click();
+  check('답이 끊기면 같은 요청을 다시 물어 한 번만 옮긴다', await until(async () => cut > 1 && (await stored('hide')) === 300 && (await note(small)).includes('넣었습니다')) && (await held('창고활', 'hide')) === 0, `요청 ${cut}번`);
+  await small.unroute(/functions\/v1\/play/);
+  check('기기의 가방이 서버와 같다', await until(async () => (await player(small)).bag === (await row('창고활')).state.inventory.length));
+  await small.evaluate(() => window.__game.scene.getScene('UI').menu.close());
+  await small.evaluate(() => window.__game.scene.getScene('Game').leave());
+  await at(small, 'start').waitFor({ timeout: 20000 });
+
+  // 같은 계정의 다른 직업이 꺼낸다
+  const wide = await device(TABLET);
+  await at(wide, 'login-ok').waitFor({ timeout: 40000 });
+  await fill(wide, { id: 'chang_go', password: 'password1' });
+  await at(wide, 'start').waitFor({ timeout: 20000 });
+  await at(wide, 'new').click();
+  await make(wide, '창고검', 'swordsman');
+  await at(wide, 'start').click();
+  await inGame(wide);
+  await wide.evaluate(() => window.__game.scene.getScene('UI').menu.open('storage'));
+  await at(wide, 'store-book_muhyeong').click({ timeout: 10000 });
+  await wide.screenshot({ path: `${OUT}/online-store-tablet.png` });
+  const swords = await held('창고검', 'longsword1');
+  await at(wide, 'store-go').click();
+  await until(async () => (await held('창고검', 'book_muhyeong')) === 1);
+  await at(wide, 'store-longsword1').click();
+  await at(wide, 'store-go').click();
+  check('사냥하는 동안에도 다른 캐릭터가 넣은 비법서와 검을 꺼낸다', await until(async () => (await held('창고검', 'book_muhyeong')) === 1 && (await held('창고검', 'longsword1')) === swords + 1 && (await stored('longsword1')) === 0));
+  await at(wide, 'store-search').fill('가죽');
+  check('이름으로 찾는다', (await wide.locator('[data-id="store-list"] .cell').count()) === 1);
+  await at(wide, 'store-search').fill('');
+  await at(wide, 'store-type').selectOption('consumable');
+  check('종류로 고른다', await until(async () => (await wide.locator('[data-id="store-list"] .cell').count()) === 1));
+  await at(wide, 'store-type').selectOption('');
+  await at(wide, 'store-order').selectOption('recentOut');
+  await wide.locator('[data-id="store-list"] .cell').nth(1).waitFor({ timeout: 5000 });
+  check('정렬을 바꿀 수 있다', (await wide.locator('[data-id="store-list"] .cell').count()) === 2);
+  // 연결이 아예 끊긴 경우
+  await wide.route(/functions\/v1\/play/, (r) => r.abort());
+  await at(wide, 'store-hide').click();
+  await at(wide, 'store-go').click();
+  await at(wide, 'ok').click();
+  check('연결이 끊겨 있으면 알리고 다시 불러오게 한다', await until(async () => (await at(wide, 'store-retry').count()) === 1, 20000) && (await stored('hide')) === 300);
+  await wide.unroute(/functions\/v1\/play/);
+  await at(wide, 'store-retry').click();
+  check('다시 불러오면 이어서 쓸 수 있다', await until(async () => (await at(wide, 'store-retry').count()) === 0));
+  check('창고를 쓰는 동안 거절되거나 어긋난 기록이 없다', (await db.pool.query(`select count(*)::int as n from private.play_rejects r join public.characters c on c.id = r.character_id where c.name like '창고%'`)).rows[0].n === 0, JSON.stringify((await db.pool.query(`select why, detail from private.play_rejects r join public.characters c on c.id = r.character_id where c.name like '창고%'`)).rows));
+  const heads = await wide.evaluate(() => { const b = [...document.querySelectorAll('#menu header button')].map((e) => e.getBoundingClientRect()); return b.every((r) => r.height >= 40) && b.at(-1).right <= innerWidth + 1; });
+  check('탭이 일곱 개여도 머리줄이 넘치지 않는다', heads);
+  await wide.context().close();
+  await small.context().close();
+
   await at(tablet, 'sign-out').click();
   await at(tablet, 'login-ok').waitFor({ timeout: 40000 });
   check('로그아웃하면 로그인 화면으로 돌아가고, 기기에 로그인 정보가 없다', await tablet.evaluate(() => localStorage.getItem('chosun-online-session') === null));

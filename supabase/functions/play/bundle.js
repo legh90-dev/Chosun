@@ -1,14 +1,14 @@
 // src/data/events.ts
-var rt = [
+var ee = [
 	1,
 	2,
 	3,
 	5
-], it = [];
-function en(e, t = it) {
-	return t.filter((t) => rt.includes(t.rate) && !(t.start && e < Date.parse(t.start)) && !(t.end && e >= Date.parse(t.end))).reduce((e, t) => e && e.rate >= t.rate ? e : t, null);
+], te = [];
+function lt(e, t = te) {
+	return t.filter((t) => ee.includes(t.rate) && !(t.start && e < Date.parse(t.start)) && !(t.end && e >= Date.parse(t.end))).reduce((e, t) => e && e.rate >= t.rate ? e : t, null);
 }
-var S = [
+var C = [
 	{
 		id: "forest",
 		name: "작은 동물의 숲",
@@ -2720,7 +2720,7 @@ var S = [
 			redMoon: !0
 		}
 	}
-], i = new Map(S.map((e) => [e.id, e])), a = (e) => i.has(e), o = (e) => i.get(e), s = (e) => S.filter((t) => e >= t.level[0]), 
+], i = new Map(C.map((e) => [e.id, e])), a = (e) => i.has(e), o = (e) => i.get(e), s = (e) => C.filter((t) => e >= t.level[0]), 
 // src/data/levels.ts
 c = 1e3, l = (e) => (e - 1) * 10 + 1, u = (e) => 1 + (e - 1) / 10, d = (e) => 4 + 1.1 * e ** 1.25, f = {
 	few: 9,
@@ -2935,170 +2935,8 @@ function _(e) {
 	if (!t.playable) throw Error(`아직 플레이할 수 없는 직업: ${t.name}`);
 	return t;
 }
-var v = (e) => 3 * (e - 1), y = [
-	"str",
-	"agi",
-	"qi",
-	"wis",
-	"kill",
-	"vit"
-], b = () => ({
-	str: 0,
-	agi: 0,
-	qi: 0,
-	wis: 0,
-	kill: 0,
-	vit: 0
-}), ee = (e) => y.reduce((t, n) => t + e[n], 0), te = {
-	swordsman: "str",
-	archer: "agi",
-	taoist: "qi",
-	monk: "wis",
-	fighter: "kill"
-}, ne = 1.3, re = [
-	{
-		upTo: 200,
-		percent: 100
-	},
-	{
-		upTo: 500,
-		percent: 80
-	},
-	{
-		upTo: 900,
-		percent: 60
-	},
-	{
-		upTo: 1400,
-		percent: 40
-	},
-	{
-		upTo: 1e400,
-		percent: 20
-	}
-];
-function ie(e, t = !1) {
-	let n = 0, r = 0;
-	for (let { upTo: t, percent: i } of re) n += Math.max(0, Math.min(e, t) - r) * i, r = t;
-	return n / 100 * (t ? ne : 1);
-}
-var ae = {
-	attack: .001,
-	penetration: 2e-4,
-	attackSpeed: 5e-4,
-	accuracy: 1e-4,
-	evasion: 12e-5,
-	skillDamage: .0011,
-	maxMp: .0015,
-	mpRegen: .0015,
-	defense: .0012,
-	healing: .001,
-	resist: 6e-4,
-	critChance: 3e-4,
-	critDamage: 8e-4,
-	comboChance: 2e-4,
-	maxHp: .0014,
-	specialtyAttack: 5e-4
-};
-function oe(e, t) {
-	let n = te[e], r = (e) => ie(t[e], e === n), [i, a, o, s, c, l] = y.map(r), u = ae;
-	return {
-		rate: {
-			attack: i * u.attack + r(n) * u.specialtyAttack,
-			defense: s * u.defense,
-			maxHp: l * u.maxHp,
-			maxMp: o * u.maxMp,
-			mpRegen: o * u.mpRegen
-		},
-		add: {
-			penetration: i * u.penetration,
-			attackSpeed: a * u.attackSpeed,
-			accuracy: a * u.accuracy,
-			evasion: a * u.evasion,
-			skillDamage: o * u.skillDamage,
-			healing: s * u.healing,
-			resist: s * u.resist,
-			critChance: c * u.critChance,
-			critDamage: c * u.critDamage,
-			comboChance: c * u.comboChance
-		}
-	};
-}
-var se = {
-	swordsman: {
-		str: 40,
-		agi: 0,
-		qi: 10,
-		wis: 10,
-		kill: 15,
-		vit: 25
-	},
-	archer: {
-		str: 20,
-		agi: 40,
-		qi: 0,
-		wis: 5,
-		kill: 15,
-		vit: 20
-	},
-	taoist: {
-		str: 0,
-		agi: 0,
-		qi: 45,
-		wis: 15,
-		kill: 15,
-		vit: 25
-	},
-	monk: {
-		str: 15,
-		agi: 0,
-		qi: 20,
-		wis: 40,
-		kill: 0,
-		vit: 25
-	},
-	fighter: {
-		str: 20,
-		agi: 15,
-		qi: 0,
-		wis: 0,
-		kill: 40,
-		vit: 25
-	}
-};
-function ce(e, t, n = b()) {
-	let r = se[e], i = b();
-	for (let e = 0; e < t; e++) {
-		let e = null;
-		for (let t of y) r[t] > 0 && (e === null || (n[t] + i[t] + 1) / r[t] < (n[e] + i[e] + 1) / r[e]) && (e = t);
-		i[e]++;
-	}
-	return i;
-}
-var le = (e) => Object.fromEntries(y.map((t) => [t, e[t]])), ue = [
-	"attack",
-	"defense",
-	"maxHp",
-	"maxMp",
-	"attackSpeed",
-	"accuracy",
-	"critChance",
-	"moveSpeed",
-	"mpRegen",
-	"evasion",
-	"penetration",
-	"critDamage",
-	"skillDamage",
-	"comboChance",
-	"healing",
-	"resist"
-], de = .4, et = .8, tt = {
-	critChance: .75,
-	comboChance: .3,
-	resist: .7
-}, 
 // src/data/skills.ts
-nt = ([e, t], n) => e + (t - e) * n / 100, e = {
+var v = ([e, t], n) => e + (t - e) * n / 100, e = {
 	hit: 0,
 	extra: 0,
 	extraMax: 0
@@ -3115,7 +2953,7 @@ nt = ([e, t], n) => e + (t - e) * n / 100, e = {
 		use: 0,
 		...e
 	}
-}, x = {
+}, y = {
 	heavyShot: {
 		skillId: "heavyShot",
 		mode: "active",
@@ -3447,7 +3285,7 @@ nt = ([e, t], n) => e + (t - e) * n / 100, e = {
 		mpCost: 30,
 		cooldown: 5,
 		baseDamage: 2.5,
-		masterDamage: 3.7,
+		masterDamage: 4,
 		range: 6.5,
 		effect: {
 			kind: "shot",
@@ -3463,12 +3301,10 @@ nt = ([e, t], n) => e + (t - e) * n / 100, e = {
 			}
 		},
 		training: {
-			use: .15,
-			hit: .2,
-			extra: 0,
-			extraMax: 0
+			use: 0,
+			...e
 		},
-		unlockCondition: { level: 71 }
+		unlockCondition: { level: 100 }
 	},
 	ironWall: {
 		...t,
@@ -3511,7 +3347,58 @@ nt = ([e, t], n) => e + (t - e) * n / 100, e = {
 		},
 		unlockCondition: { level: 21 }
 	}
-}, at = Object.keys(x), ot = (e) => at.filter((t) => x[t].category === e), st = [
+}, b = { muhyeong: [
+	{
+		name: "입문",
+		need: 500,
+		rate: 2.5
+	},
+	{
+		name: "초식",
+		need: 1500,
+		rate: 2.6
+	},
+	{
+		name: "숙련",
+		need: 4e3,
+		rate: 2.7
+	},
+	{
+		name: "정교",
+		need: 9e3,
+		rate: 2.85
+	},
+	{
+		name: "완성",
+		need: 6e4,
+		rate: 3
+	},
+	{
+		name: "심화",
+		need: 12e4,
+		rate: 3.15
+	},
+	{
+		name: "고수",
+		need: 18e4,
+		rate: 3.3
+	},
+	{
+		name: "절정",
+		need: 24e4,
+		rate: 3.5
+	},
+	{
+		name: "극의",
+		need: 335e3,
+		rate: 3.7
+	},
+	{
+		name: "대성",
+		need: 0,
+		rate: 4
+	}
+] }, ne = (e) => e.reduce((e, t) => e + t.need, 0), re = Object.keys(y), ie = (e) => re.filter((t) => y[t].category === e), ae = [
 	{
 		from: 0,
 		name: "초급"
@@ -3536,22 +3423,162 @@ nt = ([e, t], n) => e + (t - e) * n / 100, e = {
 		from: 100,
 		name: "대성"
 	}
-], ct = [
+], oe = [
 	"use",
 	"hit",
 	"extra",
 	"practice"
 ];
-function lt(e, t) {
-	let { mode: n, cooldown: r, training: i, practice: a } = x[e];
-	return t === "practice" ? a ? 1 / a.interval : 0 : n === "passive" || i[t] === 0 ? 0 : (t === "extra" ? Math.floor(i.extraMax / i.extra + 1e-9) : 1) / r;
+function se(e, t) {
+	let { mode: n, cooldown: r, training: i, practice: a } = y[e];
+	return b[e] ? t === "extra" ? 0 : 1 / r : t === "practice" ? a ? 1 / a.interval : 0 : n === "passive" || i[t] === 0 ? 0 : (t === "extra" ? Math.floor(i.extraMax / i.extra + 1e-9) : 1) / r;
 }
-var ut = (e) => e + ((
+var ce = (e) => e + ((
 // src/systems/text.ts
 function(e) {
 	let t = e.charCodeAt(e.length - 1) - 44032;
 	return t >= 0 && t < 11172 && t % 28 > 0;
-})(e) ? "을" : "를"), dt = ["archer", "swordsman"];
+})(e) ? "을" : "를"), le = (e) => 3 * (e - 1), x = [
+	"str",
+	"agi",
+	"qi",
+	"wis",
+	"kill",
+	"vit"
+], S = () => ({
+	str: 0,
+	agi: 0,
+	qi: 0,
+	wis: 0,
+	kill: 0,
+	vit: 0
+}), ue = (e) => x.reduce((t, n) => t + e[n], 0), de = {
+	swordsman: "str",
+	archer: "agi",
+	taoist: "qi",
+	monk: "wis",
+	fighter: "kill"
+}, et = 1.3, tt = [
+	{
+		upTo: 200,
+		percent: 100
+	},
+	{
+		upTo: 500,
+		percent: 80
+	},
+	{
+		upTo: 900,
+		percent: 60
+	},
+	{
+		upTo: 1400,
+		percent: 40
+	},
+	{
+		upTo: 1e400,
+		percent: 20
+	}
+];
+function nt(e, t = !1) {
+	let n = 0, r = 0;
+	for (let { upTo: t, percent: i } of tt) n += Math.max(0, Math.min(e, t) - r) * i, r = t;
+	return n / 100 * (t ? et : 1);
+}
+var rt = {
+	attack: .001,
+	penetration: 2e-4,
+	attackSpeed: 5e-4,
+	accuracy: 1e-4,
+	evasion: 12e-5,
+	skillDamage: .0011,
+	maxMp: .0015,
+	mpRegen: .0015,
+	defense: .0012,
+	healing: .001,
+	resist: 6e-4,
+	critChance: 3e-4,
+	critDamage: 8e-4,
+	comboChance: 2e-4,
+	maxHp: .0014,
+	specialtyAttack: 5e-4
+};
+function it(e, t) {
+	let n = de[e], r = (e) => nt(t[e], e === n), [i, a, o, s, c, l] = x.map(r), u = rt;
+	return {
+		rate: {
+			attack: i * u.attack + r(n) * u.specialtyAttack,
+			defense: s * u.defense,
+			maxHp: l * u.maxHp,
+			maxMp: o * u.maxMp,
+			mpRegen: o * u.mpRegen
+		},
+		add: {
+			penetration: i * u.penetration,
+			attackSpeed: a * u.attackSpeed,
+			accuracy: a * u.accuracy,
+			evasion: a * u.evasion,
+			skillDamage: o * u.skillDamage,
+			healing: s * u.healing,
+			resist: s * u.resist,
+			critChance: c * u.critChance,
+			critDamage: c * u.critDamage,
+			comboChance: c * u.comboChance
+		}
+	};
+}
+var at = {
+	swordsman: {
+		str: 40,
+		agi: 0,
+		qi: 10,
+		wis: 10,
+		kill: 15,
+		vit: 25
+	},
+	archer: {
+		str: 20,
+		agi: 40,
+		qi: 0,
+		wis: 5,
+		kill: 15,
+		vit: 20
+	},
+	taoist: {
+		str: 0,
+		agi: 0,
+		qi: 45,
+		wis: 15,
+		kill: 15,
+		vit: 25
+	},
+	monk: {
+		str: 15,
+		agi: 0,
+		qi: 20,
+		wis: 40,
+		kill: 0,
+		vit: 25
+	},
+	fighter: {
+		str: 20,
+		agi: 15,
+		qi: 0,
+		wis: 0,
+		kill: 40,
+		vit: 25
+	}
+};
+function ot(e, t, n = S()) {
+	let r = at[e], i = S();
+	for (let e = 0; e < t; e++) {
+		let e = null;
+		for (let t of x) r[t] > 0 && (e === null || (n[t] + i[t] + 1) / r[t] < (n[e] + i[e] + 1) / r[e]) && (e = t);
+		i[e]++;
+	}
+	return i;
+}
+var st = (e) => Object.fromEntries(x.map((t) => [t, e[t]])), ct = ["archer", "swordsman"];
 function n(e, t) {
 	let { hp: n = 1, attack: r = 1, defense: i = 1, reward: a = n } = t, o = e - 1, s = Math.max(0, e - 4) * .9, u = 16 + 3.6 * o - s, f = 2 + 1.3 * o, p = 100 + 20 * o, m = Math.min(c, l(e) + 4), h = function(e) {
 		let [t, n, r] = [
@@ -3563,11 +3590,11 @@ function n(e, t) {
 			defense: 0,
 			hp: 0
 		};
-		for (let a of dt) {
-			let { rate: o, add: s } = oe(a, ce(a, v(e)));
+		for (let a of ct) {
+			let { rate: o, add: s } = it(a, ot(a, le(e)));
 			i.offense += (1 + o.attack) * (1 + s.comboChance * .6) * ((1 + n + s.attackSpeed) / (1 + n)) * ((1 + (t + s.critChance) * (.6 + s.critDamage)) / (1 + t * .6)) * (1 + r * s.skillDamage), i.defense += 1 + o.defense, i.hp += 1 + o.maxHp;
 		}
-		let a = dt.length;
+		let a = ct.length;
 		return {
 			offense: i.offense / a,
 			defense: i.defense / a,
@@ -3589,7 +3616,7 @@ var r = (e, t, n = {}) => ({
 	windup: t,
 	rate: 1,
 	...n
-}), C = (e, t, n, r = "ghostFire", i = {}) => ({
+}), w = (e, t, n, r = "ghostFire", i = {}) => ({
 	kind: "shot",
 	range: e,
 	windup: t,
@@ -3599,34 +3626,34 @@ var r = (e, t, n = {}) => ({
 	spread: 0,
 	look: r,
 	...i
-}), w = (e, t, n, r = 1.4) => ({
+}), T = (e, t, n, r = 1.4) => ({
 	kind: "charge",
 	range: e,
 	windup: t,
 	speed: n,
 	rate: r
-}), T = (e, t, n, r = {}) => ({
+}), E = (e, t, n, r = {}) => ({
 	kind: "area",
 	range: e * .85,
 	radius: e,
 	windup: t,
 	rate: n,
 	...r
-}), E = (e, t = .35) => ({
+}), D = (e, t = .35) => ({
 	kind: "blink",
 	range: e,
 	windup: t,
 	rate: 1
-}), D = (e, t) => ({
+}), O = (e, t) => ({
 	every: e,
 	move: t
-}), O = {
+}), k = {
 	rate: .4,
 	sec: 2
-}, k = {
+}, A = {
 	rate: .25,
 	sec: 5
-}, A = {
+}, ut = {
 	rank: "normal",
 	speed: 2.7,
 	radius: .24,
@@ -3666,12 +3693,12 @@ var r = (e, t, n = {}) => ({
 	basic: r(1.1, .48),
 	knockback: .12,
 	evasion: .03
-}, tn = {
+}, dt = {
 	...N,
 	speed: 2.4,
 	detectRange: 7.5,
 	attackCooldown: 2,
-	basic: C(5.8, .62, 9, "enemyArrow")
+	basic: w(5.8, .62, 9, "enemyArrow")
 }, P = {
 	rank: "normal",
 	speed: 1.9,
@@ -3679,7 +3706,7 @@ var r = (e, t, n = {}) => ({
 	detectRange: 7,
 	leashRange: 11,
 	attackCooldown: 2.2,
-	basic: C(5, .6, 5),
+	basic: w(5, .6, 5),
 	knockback: .15,
 	evasion: .08
 }, F = {
@@ -3701,13 +3728,13 @@ var r = (e, t, n = {}) => ({
 	cooldown: .65
 }, z = {
 	rabbit: {
-		...A,
+		...ut,
 		...n(1, { hp: .75 }),
 		name: "토끼",
 		speed: 3
 	},
 	hen: {
-		...A,
+		...ut,
 		...n(3, {
 			hp: .8,
 			attack: .9
@@ -3717,14 +3744,14 @@ var r = (e, t, n = {}) => ({
 		attackCooldown: 1.1
 	},
 	rat: {
-		...A,
+		...ut,
 		...n(5, { hp: .8 }),
 		name: "들쥐",
 		speed: 3.2,
 		evasion: .05
 	},
 	pig: {
-		...A,
+		...ut,
 		...n(7, { hp: 1.25 }),
 		name: "돼지",
 		speed: 2.3,
@@ -3732,7 +3759,7 @@ var r = (e, t, n = {}) => ({
 		knockback: .12
 	},
 	goat: {
-		...A,
+		...ut,
 		...n(9, {
 			hp: 1.1,
 			attack: 1.05
@@ -3757,7 +3784,7 @@ var r = (e, t, n = {}) => ({
 			hits: 2,
 			rate: .6
 		}),
-		specials: [D(4, w(5, .6, 9, 1.2))]
+		specials: [O(4, T(5, .6, 9, 1.2))]
 	},
 	blackGoat: {
 		...F,
@@ -3772,7 +3799,7 @@ var r = (e, t, n = {}) => ({
 		radius: .5,
 		attackCooldown: 1.4,
 		basic: r(1.4, .45),
-		specials: [D(3, w(6, .8, 9, 1.35)), D(5, T(2.4, .9, 1.2))],
+		specials: [O(3, T(6, .8, 9, 1.35)), O(5, E(2.4, .9, 1.2))],
 		enrage: R
 	},
 	dhole: {
@@ -3796,7 +3823,7 @@ var r = (e, t, n = {}) => ({
 		speed: 2.7,
 		radius: .36,
 		attackCooldown: 1.6,
-		specials: [D(3, w(4.5, .6, 8))]
+		specials: [O(3, T(4.5, .6, 8))]
 	},
 	ram: {
 		...j,
@@ -3808,7 +3835,7 @@ var r = (e, t, n = {}) => ({
 		speed: 2.9,
 		basic: r(1, .42),
 		attackCooldown: 1.5,
-		specials: [D(4, w(4, .55, 8.5))]
+		specials: [O(4, T(4, .55, 8.5))]
 	},
 	horse: {
 		...j,
@@ -3819,7 +3846,7 @@ var r = (e, t, n = {}) => ({
 		basic: r(1.2, .5),
 		attackCooldown: 1.7,
 		knockback: .08,
-		specials: [D(4, w(5, .5, 10, 1.3))]
+		specials: [O(4, T(5, .5, 10, 1.3))]
 	},
 	bull: {
 		...j,
@@ -3833,7 +3860,7 @@ var r = (e, t, n = {}) => ({
 		basic: r(1.25, .6),
 		attackCooldown: 1.9,
 		knockback: 0,
-		specials: [D(3, w(5, .8, 8.5, 1.5))]
+		specials: [O(3, T(5, .8, 8.5, 1.5))]
 	},
 	madBeast: {
 		...F,
@@ -3846,7 +3873,7 @@ var r = (e, t, n = {}) => ({
 		radius: .5,
 		attackCooldown: 1,
 		basic: r(1.35, .32),
-		specials: [D(3, w(6, .7, 10)), D(5, T(2.2, .8, 1.3))]
+		specials: [O(3, T(6, .7, 10)), O(5, E(2.2, .8, 1.3))]
 	},
 	bullKing: {
 		...F,
@@ -3857,7 +3884,7 @@ var r = (e, t, n = {}) => ({
 		radius: .62,
 		attackCooldown: 1.5,
 		basic: r(1.8, .6),
-		specials: [D(3, w(7, .9, 10, 1.6)), D(4, T(3.2, 1.1, 1.4, { slow: O }))],
+		specials: [O(3, T(7, .9, 10, 1.6)), O(4, E(3.2, 1.1, 1.4, { slow: k }))],
 		enrage: R,
 		heavy: !0
 	},
@@ -3894,7 +3921,7 @@ var r = (e, t, n = {}) => ({
 		speed: 3.7,
 		stealth: !0,
 		basic: r(1, .3),
-		specials: [D(3, w(4, .35, 10, 1.3))]
+		specials: [O(3, T(4, .35, 10, 1.3))]
 	},
 	leopard: {
 		...j,
@@ -3910,7 +3937,7 @@ var r = (e, t, n = {}) => ({
 			hits: 2,
 			rate: .65
 		}),
-		specials: [D(4, w(4.5, .35, 11, 1.3))]
+		specials: [O(4, T(4.5, .35, 11, 1.3))]
 	},
 	eagle: {
 		...j,
@@ -3925,7 +3952,7 @@ var r = (e, t, n = {}) => ({
 		evasion: .12,
 		basic: r(1, .34),
 		attackCooldown: 1.6,
-		specials: [D(2, w(5.5, .45, 12, 1.35))]
+		specials: [O(2, T(5.5, .45, 12, 1.35))]
 	},
 	eagleKing: {
 		...F,
@@ -3942,7 +3969,7 @@ var r = (e, t, n = {}) => ({
 			hits: 2,
 			rate: .65
 		}),
-		specials: [D(3, w(7, .55, 13, 1.4))]
+		specials: [O(3, T(7, .55, 13, 1.4))]
 	},
 	leopardLord: {
 		...F,
@@ -3960,7 +3987,7 @@ var r = (e, t, n = {}) => ({
 			hits: 3,
 			rate: .55
 		}),
-		specials: [D(3, w(7, .55, 12, 1.4)), D(4, E(8))],
+		specials: [O(3, T(7, .55, 12, 1.4)), O(4, D(8))],
 		enrage: R
 	},
 	wolf: {
@@ -3999,9 +4026,9 @@ var r = (e, t, n = {}) => ({
 		knockback: 0,
 		basic: r(1.3, .6),
 		attackCooldown: 1.8,
-		specials: [D(4, T(2.4, .8, .8, {
+		specials: [O(4, E(2.4, .8, .8, {
 			roar: !0,
-			slow: O
+			slow: k
 		}))]
 	},
 	tigerling: {
@@ -4014,7 +4041,7 @@ var r = (e, t, n = {}) => ({
 		speed: 3.6,
 		radius: .4,
 		basic: r(1.15, .4),
-		specials: [D(3, w(5, .5, 10))]
+		specials: [O(3, T(5, .5, 10))]
 	},
 	whiteTiger: {
 		...j,
@@ -4026,9 +4053,9 @@ var r = (e, t, n = {}) => ({
 		speed: 3.7,
 		radius: .42,
 		basic: r(1.2, .4),
-		specials: [D(3, w(5, .5, 10)), D(5, T(2.6, .8, .8, {
+		specials: [O(3, T(5, .5, 10)), O(5, E(2.6, .8, .8, {
 			roar: !0,
-			slow: O
+			slow: k
 		}))]
 	},
 	alphaWolf: {
@@ -4045,9 +4072,9 @@ var r = (e, t, n = {}) => ({
 			hits: 2,
 			rate: .7
 		}),
-		specials: [D(3, w(6, .55, 11)), D(5, T(3.4, .9, .7, {
+		specials: [O(3, T(6, .55, 11)), O(5, E(3.4, .9, .7, {
 			roar: !0,
-			slow: O
+			slow: k
 		}))]
 	},
 	sangun: {
@@ -4060,15 +4087,15 @@ var r = (e, t, n = {}) => ({
 		attackCooldown: 1.5,
 		basic: r(1.7, .5),
 		specials: [
-			D(3, r(2.2, .9, { rate: 1.5 })),
-			D(4, T(4, 1, .9, {
+			O(3, r(2.2, .9, { rate: 1.5 })),
+			O(4, E(4, 1, .9, {
 				roar: !0,
 				slow: {
 					rate: .5,
 					sec: 2.5
 				}
 			})),
-			D(5, w(7, .6, 12, 1.5))
+			O(5, T(7, .6, 12, 1.5))
 		],
 		enrage: R
 	},
@@ -4090,7 +4117,7 @@ var r = (e, t, n = {}) => ({
 		})
 	},
 	banditArcher: {
-		...tn,
+		...dt,
 		...n(45, { hp: .9 }),
 		name: "산적 궁수"
 	},
@@ -4108,7 +4135,7 @@ var r = (e, t, n = {}) => ({
 			rate: .06,
 			sec: 4
 		} }),
-		specials: [D(3, E(5))]
+		specials: [O(3, D(5))]
 	},
 	campGuard: {
 		...N,
@@ -4135,7 +4162,7 @@ var r = (e, t, n = {}) => ({
 		radius: .48,
 		attackCooldown: 1.4,
 		basic: r(1.6, .5),
-		specials: [D(3, T(2.8, .9, 1.35)), D(4, w(5.5, .7, 9))]
+		specials: [O(3, E(2.8, .9, 1.35)), O(4, T(5.5, .7, 9))]
 	},
 	banditKing: {
 		...F,
@@ -4150,13 +4177,13 @@ var r = (e, t, n = {}) => ({
 			rate: .7
 		}),
 		specials: [
-			D(3, T(3.4, 1, 1.4)),
-			D(4, C(7, .8, 9, "enemyArrow", {
+			O(3, E(3.4, 1, 1.4)),
+			O(4, w(7, .8, 9, "enemyArrow", {
 				count: 5,
 				spread: .2,
 				rate: .8
 			})),
-			D(5, w(7, .7, 10))
+			O(5, T(7, .7, 10))
 		],
 		enrage: R,
 		heavy: !0
@@ -4168,12 +4195,12 @@ var r = (e, t, n = {}) => ({
 		basic: r(1.6, .5)
 	},
 	wakoArcher: {
-		...tn,
+		...dt,
 		...n(53, { hp: .9 }),
 		name: "왜구 궁수"
 	},
 	ninja: {
-		...tn,
+		...dt,
 		...n(55, {
 			hp: .9,
 			attack: .95
@@ -4183,12 +4210,12 @@ var r = (e, t, n = {}) => ({
 		stealth: !0,
 		evasion: .12,
 		attackCooldown: 1.7,
-		basic: C(5, .36, 10, "shuriken", {
+		basic: w(5, .36, 10, "shuriken", {
 			count: 3,
 			spread: .18,
 			rate: .6
 		}),
-		specials: [D(4, E(6))]
+		specials: [O(4, D(6))]
 	},
 	armedAssassin: {
 		...N,
@@ -4215,7 +4242,7 @@ var r = (e, t, n = {}) => ({
 		speed: 2.4,
 		basic: r(1.6, .6),
 		attackCooldown: 1.8,
-		specials: [D(3, T(2.4, .8, 1.1))]
+		specials: [O(3, E(2.4, .8, 1.1))]
 	},
 	samurai: {
 		...N,
@@ -4228,7 +4255,7 @@ var r = (e, t, n = {}) => ({
 		radius: .4,
 		knockback: 0,
 		basic: r(1.4, .5),
-		specials: [D(3, w(4.5, .6, 10))]
+		specials: [O(3, T(4.5, .6, 10))]
 	},
 	wakoCaptain: {
 		...F,
@@ -4244,7 +4271,7 @@ var r = (e, t, n = {}) => ({
 			hits: 2,
 			rate: .68
 		}),
-		specials: [D(3, w(6, .6, 11)), D(4, C(7, .7, 9, "enemyArrow", {
+		specials: [O(3, T(6, .6, 11)), O(4, w(7, .7, 9, "enemyArrow", {
 			count: 3,
 			spread: .22,
 			rate: .85
@@ -4263,9 +4290,9 @@ var r = (e, t, n = {}) => ({
 			rate: .72
 		}),
 		specials: [
-			D(3, w(7, .6, 12)),
-			D(4, T(3.6, 1, 1.4)),
-			D(5, C(7.5, .8, 9, "enemyArrow", {
+			O(3, T(7, .6, 12)),
+			O(4, E(3.6, 1, 1.4)),
+			O(5, w(7.5, .8, 9, "enemyArrow", {
 				count: 7,
 				spread: .2,
 				rate: .75
@@ -4287,17 +4314,17 @@ var r = (e, t, n = {}) => ({
 		}),
 		name: "달걀귀신",
 		speed: 2.6,
-		basic: r(1.1, .5, { curse: k }),
+		basic: r(1.1, .5, { curse: A }),
 		attackCooldown: 1.7,
 		detectRange: 6,
-		specials: [D(4, E(6))]
+		specials: [O(4, D(6))]
 	},
 	maidenGhost: {
 		...P,
 		...n(65, { hp: 1 }),
 		name: "처녀귀신",
 		speed: 2.2,
-		basic: C(5.2, .6, 5.5, "ghostFire", { slow: O })
+		basic: w(5.2, .6, 5.5, "ghostFire", { slow: k })
 	},
 	nightThief: {
 		...M,
@@ -4331,12 +4358,12 @@ var r = (e, t, n = {}) => ({
 		speed: 2.4,
 		radius: .42,
 		attackCooldown: 1.7,
-		basic: C(6, .55, 6),
-		specials: [D(3, C(6.5, .9, 5, "ghostFire", {
+		basic: w(6, .55, 6),
+		specials: [O(3, w(6.5, .9, 5, "ghostFire", {
 			count: 5,
 			spread: .32,
 			rate: .9
-		})), D(4, E(8))]
+		})), O(4, D(8))]
 	},
 	ruinGuardian: {
 		...F,
@@ -4347,7 +4374,7 @@ var r = (e, t, n = {}) => ({
 		radius: .62,
 		attackCooldown: 1.7,
 		basic: r(1.9, .65),
-		specials: [D(3, T(4.2, 1.3, 1.6)), D(4, w(6, .9, 9))],
+		specials: [O(3, E(4.2, 1.3, 1.6)), O(4, T(6, .9, 9))],
 		enrage: R,
 		heavy: !0
 	},
@@ -4380,9 +4407,9 @@ var r = (e, t, n = {}) => ({
 		}),
 		name: "창귀",
 		speed: 2.8,
-		basic: r(1.1, .4, { curse: k }),
+		basic: r(1.1, .4, { curse: A }),
 		attackCooldown: 1.5,
-		specials: [D(3, E(6))]
+		specials: [O(3, D(6))]
 	},
 	mountainGhost: {
 		...M,
@@ -4405,7 +4432,7 @@ var r = (e, t, n = {}) => ({
 		}),
 		name: "그슨대",
 		speed: 2,
-		basic: C(5.5, .7, 5, "soulFire", { curse: k })
+		basic: w(5.5, .7, 5, "soulFire", { curse: A })
 	},
 	miasmaGhost: {
 		...F,
@@ -4421,7 +4448,7 @@ var r = (e, t, n = {}) => ({
 			rate: .1,
 			sec: 5
 		} }),
-		specials: [D(3, C(6, .9, 4.5, "venom", {
+		specials: [O(3, w(6, .9, 4.5, "venom", {
 			count: 3,
 			spread: .4,
 			rate: .7,
@@ -4444,7 +4471,7 @@ var r = (e, t, n = {}) => ({
 			sec: 4
 		} }),
 		specials: [
-			D(3, C(7, .9, 5, "venom", {
+			O(3, w(7, .9, 5, "venom", {
 				count: 7,
 				spread: .3,
 				rate: .7,
@@ -4453,8 +4480,8 @@ var r = (e, t, n = {}) => ({
 					sec: 5
 				}
 			})),
-			D(4, w(7, .7, 11)),
-			D(5, T(4, 1.2, 1.4))
+			O(4, T(7, .7, 11)),
+			O(5, E(4, 1.2, 1.4))
 		],
 		enrage: R
 	},
@@ -4477,7 +4504,7 @@ var r = (e, t, n = {}) => ({
 		name: "어둑시니",
 		speed: 2.4,
 		stealth: !0,
-		basic: r(1.2, .5, { slow: O }),
+		basic: r(1.2, .5, { slow: k }),
 		attackCooldown: 1.6
 	},
 	gumiho: {
@@ -4489,9 +4516,9 @@ var r = (e, t, n = {}) => ({
 		name: "구미호",
 		speed: 3.8,
 		evasion: .12,
-		basic: C(5, .45, 7, "soulFire", { rate: .9 }),
+		basic: w(5, .45, 7, "soulFire", { rate: .9 }),
 		attackCooldown: 1.7,
-		specials: [D(3, E(7))]
+		specials: [O(3, D(7))]
 	},
 	demon: {
 		...M,
@@ -4501,7 +4528,7 @@ var r = (e, t, n = {}) => ({
 		}),
 		name: "악귀",
 		speed: 2.7,
-		basic: r(1.3, .6, { curse: k })
+		basic: r(1.3, .6, { curse: A })
 	},
 	dueoksini: {
 		...M,
@@ -4514,7 +4541,7 @@ var r = (e, t, n = {}) => ({
 		radius: .48,
 		knockback: 0,
 		heavy: !0,
-		specials: [D(3, T(2.4, .9, 1.2, { slow: O }))]
+		specials: [O(3, E(2.4, .9, 1.2, { slow: k }))]
 	},
 	elderFox: {
 		...F,
@@ -4527,16 +4554,16 @@ var r = (e, t, n = {}) => ({
 		radius: .48,
 		attackCooldown: 1.4,
 		evasion: .08,
-		basic: C(6, .45, 7.5, "soulFire", {
+		basic: w(6, .45, 7.5, "soulFire", {
 			count: 3,
 			spread: .25,
 			rate: .8
 		}),
-		specials: [D(3, E(9)), D(4, C(7, .9, 5, "soulFire", {
+		specials: [O(3, D(9)), O(4, w(7, .9, 5, "soulFire", {
 			count: 9,
 			spread: .7,
 			rate: .8,
-			curse: k
+			curse: A
 		}))]
 	},
 	dokkaebiKing: {
@@ -4549,9 +4576,9 @@ var r = (e, t, n = {}) => ({
 		attackCooldown: 1.5,
 		basic: r(2, .6),
 		specials: [
-			D(3, T(4.2, 1.2, 1.6, { slow: O })),
-			D(4, E(9)),
-			D(5, C(7, 1, 5, "ghostFire", {
+			O(3, E(4.2, 1.2, 1.6, { slow: k })),
+			O(4, D(9)),
+			O(5, w(7, 1, 5, "ghostFire", {
 				count: 10,
 				spread: .63,
 				rate: .85
@@ -4569,7 +4596,7 @@ var r = (e, t, n = {}) => ({
 		name: "원귀",
 		speed: 2.4,
 		evasion: .1,
-		basic: C(5.4, .55, 5.5, "soulFire")
+		basic: w(5.4, .55, 5.5, "soulFire")
 	},
 	fiend: {
 		...j,
@@ -4580,7 +4607,7 @@ var r = (e, t, n = {}) => ({
 		name: "지옥견",
 		speed: 3.8,
 		basic: r(1.05, .3),
-		specials: [D(3, w(5, .4, 11))]
+		specials: [O(3, T(5, .4, 11))]
 	},
 	reaper: {
 		...P,
@@ -4590,8 +4617,8 @@ var r = (e, t, n = {}) => ({
 		}),
 		name: "저승사자",
 		speed: 2.6,
-		basic: C(5.6, .6, 6, "soulFire", { curse: k }),
-		specials: [D(3, E(7))]
+		basic: w(5.6, .6, 6, "soulFire", { curse: A }),
+		specials: [O(3, D(7))]
 	},
 	rakshasa: {
 		...M,
@@ -4602,7 +4629,7 @@ var r = (e, t, n = {}) => ({
 		name: "나찰",
 		speed: 2.9,
 		basic: r(1.4, .55),
-		specials: [D(4, w(4.5, .6, 9))]
+		specials: [O(4, T(4.5, .6, 9))]
 	},
 	guardian: {
 		...M,
@@ -4628,7 +4655,7 @@ var r = (e, t, n = {}) => ({
 		radius: .55,
 		attackCooldown: 1.6,
 		basic: r(1.6, .55),
-		specials: [D(3, T(3.4, 1.1, 1.4)), D(4, w(6, .7, 10))]
+		specials: [O(3, E(3.4, 1.1, 1.4)), O(4, T(6, .7, 10))]
 	},
 	wraithLord: {
 		...F,
@@ -4638,25 +4665,25 @@ var r = (e, t, n = {}) => ({
 		speed: 2.7,
 		radius: .5,
 		attackCooldown: 1.5,
-		basic: C(6.5, .5, 6.5, "soulFire", {
+		basic: w(6.5, .5, 6.5, "soulFire", {
 			count: 3,
 			spread: .22
 		}),
 		specials: [
-			D(3, C(7, 1.1, 4.5, "soulFire", {
+			O(3, w(7, 1.1, 4.5, "soulFire", {
 				count: 12,
 				spread: Math.PI / 6,
 				rate: .9,
-				curse: k
+				curse: A
 			})),
-			D(4, E(9)),
-			D(5, T(4.2, 1.2, 1.5, { slow: O }))
+			O(4, D(9)),
+			O(5, E(4.2, 1.2, 1.5, { slow: k }))
 		],
 		enrage: R
 	}
-}, nn = 50, rn = 120;
-function an(e, t) {
-	let n = Math.max(0, t - e - nn), r = Math.max(0, e - t - rn);
+}, en = 50, tn = 120;
+function nn(e, t) {
+	let n = Math.max(0, t - e - en), r = Math.max(0, e - t - tn);
 	return {
 		dealt: Math.max(.3, 1 - n * .005),
 		taken: Math.min(1.6, 1 + n * .004),
@@ -4664,7 +4691,7 @@ function an(e, t) {
 	};
 }
 // src/data/items.ts
-var on = {
+var rn = {
 	common: {
 		name: "일반",
 		color: "#c9c2b2"
@@ -4702,7 +4729,7 @@ var on = {
 	"shoes",
 	"necklace",
 	"ring"
-], sn = {
+], an = {
 	common: null,
 	uncommon: null,
 	rare: "rareBow",
@@ -4722,13 +4749,13 @@ var on = {
 	description: s,
 	maxStack: 1,
 	kind: t === "weapon" ? "bow" : t === "quiver" ? "quiver" : null,
-	appearanceId: t === "weapon" ? sn[n] : null,
+	appearanceId: t === "weapon" ? an[n] : null,
 	weaponEffect: null,
 	unique: !1,
 	enhancementMaxLevel: 10,
 	enhancementBonus: .05,
 	...c
-}), cn = [
+}), on = [
 	V("bow1", "weapon", "common", 1, 70, "사냥꾼의 목궁", { attack: 3 }, "산골 사냥꾼이 쓰던 튼튼한 나무 활."),
 	V("bow2", "weapon", "uncommon", 3, 220, "흑각궁", {
 		attack: 7,
@@ -5019,7 +5046,7 @@ var on = {
 		appearanceId: "tigerBow",
 		weaponEffect: "tigerFang"
 	})
-], ln = [
+], sn = [
 	{
 		id: "t2",
 		level: 12,
@@ -5074,7 +5101,7 @@ var on = {
 		name: "명부",
 		price: 12e4
 	}
-], un = [
+], cn = [
 	{
 		grade: "common",
 		prefix: "낡은",
@@ -5117,7 +5144,7 @@ var on = {
 		price: 40,
 		delay: 8
 	}
-], dn = {
+], ln = {
 	weapon: {
 		noun: "각궁",
 		stats: (e) => ({
@@ -5179,19 +5206,19 @@ var on = {
 			penetration: .015
 		})
 	}
-}, er = /* @__PURE__ */ new Set([
+}, un = /* @__PURE__ */ new Set([
 	"attackSpeed",
 	"accuracy",
 	"critChance",
 	"moveSpeed",
 	"evasion",
 	"penetration"
-]), tr = ln.flatMap((e) => un.flatMap(({ grade: t, prefix: n, power: r, price: i, delay: a }) => B.map((o) => {
-	let { noun: s, stats: c } = dn[o], l = e.level + a, u = Object.fromEntries(Object.entries(c(e.level)).map(([e, t]) => [e, er.has(e) ? Math.round(t * r * 1e3) / 1e3 : Math.max(1, Math.round(t * r))]));
+]), dn = sn.flatMap((e) => cn.flatMap(({ grade: t, prefix: n, power: r, price: i, delay: a }) => B.map((o) => {
+	let { noun: s, stats: c } = ln[o], l = e.level + a, u = Object.fromEntries(Object.entries(c(e.level)).map(([e, t]) => [e, un.has(e) ? Math.round(t * r * 1e3) / 1e3 : Math.max(1, Math.round(t * r))]));
 	u.mpRegen &&= Math.round(c(e.level).mpRegen * r * 10) / 10;
 	let d = Math.round(e.price * i * (o === "weapon" || o === "armor" ? 1.3 : 1) / 10) * 10;
 	return V(`${e.id}_${o}_${t}`, o, t, l, d, `${n} ${e.name} ${s}`, u, `${e.name}에서 쓰이던 ${s}.`);
-}))), nr = [
+}))), er = [
 	[
 		"bow1",
 		"sword1",
@@ -5324,13 +5351,13 @@ var on = {
 		"명부의 단죄",
 		"원귀의 군주가 지옥문을 열 때 쓰던 검."
 	]
-], rr = {
+], tr = {
 	rareBow: "rareSword",
 	heroBow: "heroSword",
 	legendBow: "legendSword",
 	flameBow: "flameSword",
 	tigerBow: "tigerSword"
-}, ir = tr.filter((e) => e.kind).map((e) => {
+}, nr = dn.filter((e) => e.kind).map((e) => {
 	let t = e.kind === "bow", [n, r] = t ? ["각궁", "환도"] : ["전통", "칼집"], i = t ? "weapon" : "quiver";
 	return [
 		e.id,
@@ -5338,8 +5365,8 @@ var on = {
 		e.name.replace(n, r),
 		e.description.replaceAll(n, r)
 	];
-}), ar = [...nr, ...ir], or = new Map([...cn, ...tr].map((e) => [e.id, e])), sr = ar.map(([e, t, n, r]) => {
-	let i = or.get(e);
+}), rr = [...er, ...nr], ir = new Map([...on, ...dn].map((e) => [e.id, e])), ar = rr.map(([e, t, n, r]) => {
+	let i = ir.get(e);
 	return {
 		...i,
 		id: t,
@@ -5347,9 +5374,9 @@ var on = {
 		description: r,
 		stats: { ...i.stats },
 		kind: i.kind === "bow" ? "sword" : "scabbard",
-		appearanceId: i.appearanceId && (rr[i.appearanceId] ?? null)
+		appearanceId: i.appearanceId && (tr[i.appearanceId] ?? null)
 	};
-}), cr = { swordsman: new Map([...ar.map(([e, t]) => [e, t]), ...Object.entries({
+}), or = { swordsman: new Map([...rr.map(([e, t]) => [e, t]), ...Object.entries({
 	heavyShot: "flash",
 	volley: "chainBlade",
 	waterGuard: "ironWall",
@@ -5360,14 +5387,14 @@ var on = {
 	arhat: "crescent",
 	swiftHand: "muhyeong",
 	armorBreak: "chainBlade"
-}).map(([e, t]) => [`book_${e}`, `book_${t}`])]) }, lr = (e, t) => cr[t]?.get(e) ?? e;
-function ur(e, t) {
-	if (e.type === "book") return x[e.skill].category === t;
+}).map(([e, t]) => [`book_${e}`, `book_${t}`])]) }, sr = (e, t) => or[t]?.get(e) ?? e;
+function cr(e, t) {
+	if (e.type === "book") return y[e.skill].category === t;
 	if (e.type !== "equipment" || !e.kind) return !0;
 	let n = g[t];
 	return n.playable && Object.values(n.gear).includes(e.kind);
 }
-var dr = {
+var lr = {
 	heavyShot: {
 		price: 90,
 		grade: "common"
@@ -5432,16 +5459,16 @@ var dr = {
 		price: 1600,
 		grade: "rare"
 	}
-}, ei = at.map((e) => ({
+}, ur = re.map((e) => ({
 	id: `book_${e}`,
 	type: "book",
 	maxStack: 99,
 	skill: e,
-	...dr[e],
-	level: x[e].unlockCondition.level,
-	name: `${x[e].skillName} 비법서`,
-	description: `펼쳐 읽으면 ${ut(x[e].skillName)} 영구히 익힌다.`
-})), ti = "resetPill", ni = (e, t, n, r, i, a, o) => ({
+	...lr[e],
+	level: y[e].unlockCondition.level,
+	name: `${y[e].skillName} 비법서`,
+	description: `펼쳐 읽으면 ${ce(y[e].skillName)} 영구히 익힌다.`
+})), dr = "resetPill", ei = (e, t, n, r, i, a, o) => ({
 	id: e,
 	type: "consumable",
 	grade: r > 1 ? "uncommon" : "common",
@@ -5454,13 +5481,13 @@ var dr = {
 		rate: n
 	},
 	description: `${o} 최대 ${t.toUpperCase()}의 ${Math.round(n * 100)}%를 채운다.`
-}), ri = [
-	ni("hpPotion", "hp", .4, 1, 12, "HP 회복약", "약초를 달인 탕약."),
-	ni("mpPotion", "mp", .5, 1, 14, "MP 회복약", "솔잎과 이슬로 빚었다."),
-	ni("hpPotion2", "hp", .7, 191, 60, "산삼탕", "깊은 산의 삼을 오래 고았다."),
-	ni("mpPotion2", "mp", .85, 191, 66, "백화 청명주", "백 가지 꽃으로 빚은 맑은 술."),
+}), ti = [
+	ei("hpPotion", "hp", .4, 1, 12, "HP 회복약", "약초를 달인 탕약."),
+	ei("mpPotion", "mp", .5, 1, 14, "MP 회복약", "솔잎과 이슬로 빚었다."),
+	ei("hpPotion2", "hp", .7, 191, 60, "산삼탕", "깊은 산의 삼을 오래 고았다."),
+	ei("mpPotion2", "mp", .85, 191, 66, "백화 청명주", "백 가지 꽃으로 빚은 맑은 술."),
 	{
-		id: ti,
+		id: dr,
 		type: "consumable",
 		grade: "rare",
 		level: 1,
@@ -5480,7 +5507,7 @@ var dr = {
 	description: i,
 	keep: a,
 	maxStack: 9999
-}), ii = [
+}), ni = [
 	H("hide", "common", 12, "짐승 가죽", "질기고 따뜻한 가죽. 상점에 팔 수 있다."),
 	H("soulBead", "common", 22, "원혼의 구슬", "차가운 빛이 맴돈다. 상점에 팔 수 있다."),
 	H("horn", "uncommon", 48, "도깨비 뿔 조각", "두드리면 맑은 소리가 난다. 상점에 팔 수 있다."),
@@ -5496,8 +5523,8 @@ var dr = {
 	H("deathScroll", "uncommon", 320, "명부 조각", "누군가의 이름이 반쯤 지워져 있다. 상점에 팔 수 있다."),
 	H("beastCore", "rare", 520, "준보스의 정수", "강한 기운이 엉긴 구슬. 비싸게 팔 수 있다."),
 	H("lordCore", "hero", 2600, "주인의 정수", "사냥터의 주인이 남긴 기운. 아주 비싸게 팔 수 있다.")
-], ai = (e) => `scroll_${e}`, oi = S.map((e) => ({
-	id: ai(e.id),
+], ri = (e) => `scroll_${e}`, ii = C.map((e) => ({
+	id: ri(e.id),
 	type: "scroll",
 	maxStack: 99,
 	grade: "hero",
@@ -5507,28 +5534,53 @@ var dr = {
 	zone: e.id,
 	boss: e.lord.type,
 	name: `보스소환주문서: ${e.name}`,
-	description: `${e.name}에서 펼치면 ${ut(z[e.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`
+	description: `${e.name}에서 펼치면 ${ce(z[e.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`
 })), U = new Map([
-	...cn,
-	...tr,
-	...sr,
-	...ei,
-	...ri,
-	...oi,
-	...ii
+	...on,
+	...dn,
+	...ar,
+	...ur,
+	...ti,
+	...ii,
+	...ni
 ].map((e) => [e.id, e]));
 function W(e) {
 	let t = U.get(e);
 	if (!t) throw Error(`없는 아이템: ${e}`);
 	return t;
 }
-var si = .3, ci = (e) => e.keep ? "never" : e.type === "book" || !["common", "uncommon"].includes(e.grade) ? "precious" : "normal";
+var ai = .3, oi = (e) => e.keep ? "never" : e.type === "book" || !["common", "uncommon"].includes(e.grade) ? "precious" : "normal", si = [
+	"attack",
+	"defense",
+	"maxHp",
+	"maxMp",
+	"attackSpeed",
+	"accuracy",
+	"critChance",
+	"moveSpeed",
+	"mpRegen",
+	"evasion",
+	"penetration",
+	"critDamage",
+	"skillDamage",
+	"comboChance",
+	"healing",
+	"resist"
+], ci = .4, li = .8, ui = {
+	critChance: .75,
+	comboChance: .3,
+	resist: .7
+}, 
 // src/characters/Inventory.ts
-function li(e) {
+di = ({ id: e, bound: t }) => ({
+	...e ? { id: e } : {},
+	...t ? { bound: t } : {}
+});
+function ea(e) {
 	let t = W(e.itemId), n = 1 + e.enhancementLevel * t.enhancementBonus;
 	return Object.fromEntries(Object.entries(t.stats).map(([e, t]) => [e, t * n]));
 }
-var ui = class {
+var ta = class {
 	constructor() {
 		this.items = [], this.equipped = Object.fromEntries(B.map((e) => [e, null])), this.nextUid = 1;
 	}
@@ -5541,23 +5593,36 @@ var ui = class {
 	countOf(e) {
 		return this.items.reduce((t, n) => t + (n.itemId === e ? n.count : 0), 0);
 	}
-	canAdd(e, t = 1) {
-		let { maxStack: n } = W(e);
-		return (n === 1 ? 0 : this.items.reduce((t, r) => t + (r.itemId === e ? n - r.count : 0), 0)) + this.freeSlots * n >= t;
+	canAdd(e, t = 1, n = !1) {
+		let { maxStack: r } = W(e);
+		return (r === 1 ? 0 : this.items.reduce((t, i) => t + (i.itemId === e && !!i.bound === n ? r - i.count : 0), 0)) + this.freeSlots * r >= t;
 	}
 	add(e, t = 1, n = 0) {
-		if (!Number.isInteger(t) || t < 1 || !this.canAdd(e, t)) return !1;
-		let r = W(e).maxStack, i = t;
-		if (r > 1) for (let t of this.items) {
-			if (t.itemId !== e) continue;
-			let n = Math.min(i, r - t.count);
-			t.count += n, i -= n;
-		}
-		for (; i > 0; i -= r) this.items.push({
-			uid: this.nextUid++,
+		return this.insert({
 			itemId: e,
-			count: Math.min(i, r),
+			count: t,
 			enhancementLevel: n
+		}, () => this.nextUid++);
+	}
+	put(e) {
+		let t = Object.values(this.equipped).flatMap((e) => e ?? []), n = Math.min(0, ...[...this.items, ...t].map((e) => e.uid));
+		return this.insert(e, () => --n);
+	}
+	insert(e, t) {
+		let { itemId: n, count: r, enhancementLevel: i, bound: a = !1 } = e;
+		if (!Number.isInteger(r) || r < 1 || !this.canAdd(n, r, a)) return !1;
+		let o = W(n).maxStack, s = r;
+		if (o > 1) for (let e of this.items) {
+			if (e.itemId !== n || !!e.bound !== a) continue;
+			let t = Math.min(s, o - e.count);
+			e.count += t, s -= t;
+		}
+		for (; s > 0; s -= o) this.items.push({
+			uid: t(),
+			itemId: n,
+			count: Math.min(s, o),
+			enhancementLevel: i,
+			...di(e)
 		});
 		return !0;
 	}
@@ -5570,7 +5635,7 @@ var ui = class {
 		for (let t of this.items) {
 			let { maxStack: n } = W(t.itemId);
 			for (let r of e) {
-				if (n === 1 || t.count === 0 || r.itemId !== t.itemId || r.count >= n) continue;
+				if (n === 1 || t.count === 0 || r.itemId !== t.itemId || !!r.bound != !!t.bound || r.count >= n) continue;
 				let e = Math.min(t.count, n - r.count);
 				r.count += e, t.count -= e;
 			}
@@ -5582,7 +5647,7 @@ var ui = class {
 			"consumable",
 			"scroll",
 			"material"
-		], n = Object.keys(on);
+		], n = Object.keys(rn);
 		this.items = e.map((e) => ({
 			stack: e,
 			def: W(e.itemId)
@@ -5603,19 +5668,22 @@ var ui = class {
 		for (let t of B) {
 			let n = this.equipped[t];
 			if (!n) continue;
-			let r = li(n);
-			for (let t of ue) r[t] && (e[t] = (e[t] ?? 0) + r[t]);
+			let r = ea(n);
+			for (let t of si) r[t] && (e[t] = (e[t] ?? 0) + r[t]);
 		}
 		return e;
 	}
 }, 
 // src/characters/SkillBook.ts
-di = class {
+na = class {
 	constructor() {
-		this.states = Object.fromEntries(at.map((e) => [e, {
+		this.states = Object.fromEntries(re.map((e) => [e, {
 			isLearned: !1,
 			autoUseEnabled: !0,
 			mastery: 0,
+			uses: 0,
+			hits: 0,
+			drill: 0,
 			cooldownLeft: 0
 		}])), this.slots = [
 			,
@@ -5632,7 +5700,7 @@ di = class {
 		return !t.isLearned && (t.isLearned = !0, !0);
 	}
 	slotsFor(e) {
-		return x[e].mode === "passive" ? this.passiveSlots : this.slots;
+		return y[e].mode === "passive" ? this.passiveSlots : this.slots;
 	}
 	isEquipped(e) {
 		return this.slotsFor(e).includes(e);
@@ -5651,13 +5719,29 @@ di = class {
 			rate: {}
 		};
 		for (let t of this.passiveSlots) {
-			let n = t && x[t].effect;
-			if (n && n.kind === "passive") for (let r of ["add", "rate"]) for (let [i, a] of Object.entries(n[r] ?? {})) e[r][i] = (e[r][i] ?? 0) + nt(a, this.states[t].mastery);
+			let n = t && y[t].effect;
+			if (n && n.kind === "passive") for (let r of ["add", "rate"]) for (let [i, a] of Object.entries(n[r] ?? {})) e[r][i] = (e[r][i] ?? 0) + v(a, this.states[t].mastery);
 		}
 		return e;
 	}
 	masteryLevel(e) {
-		return ((e) => st.filter((t) => e >= t.from).length - 1)(this.states[e].mastery);
+		let t = b[e];
+		return t ? function(e, t) {
+			let n = 0, r = t;
+			for (; n < e.length - 1 && r >= e[n].need;) r -= e[n++].need;
+			return {
+				index: n,
+				gained: r
+			};
+		}(t, this.states[e].drill).index : ((e) => ae.filter((t) => e >= t.from).length - 1)(this.states[e].mastery);
+	}
+	practice(e, t, n, r) {
+		let i = this.states[e];
+		i.uses += t, i.hits = Math.min(i.uses, i.hits + n), i.drill = Math.min(ne(b[e]), i.drill + r);
+	}
+	damageRate(e) {
+		let { baseDamage: t, masterDamage: n } = y[e];
+		return b[e]?.[this.masteryLevel(e)].rate ?? v([t, n], this.states[e].mastery);
 	}
 	train(e, t) {
 		let n = this.states[e];
@@ -5666,22 +5750,22 @@ di = class {
 		return n.mastery = Math.min(100, Math.round((r + t) * 100) / 100), n.mastery - r;
 	}
 	startCooldown(e) {
-		this.states[e].cooldownLeft = x[e].cooldown;
+		this.states[e].cooldownLeft = y[e].cooldown;
 	}
 	update(e) {
-		for (let t of at) {
+		for (let t of re) {
 			let n = this.states[t];
 			n.cooldownLeft > 0 && (n.cooldownLeft = Math.max(0, n.cooldownLeft - e));
 		}
 	}
 }, 
 // src/characters/Player.ts
-ea = .18, ta = class {
+ra = .18, ia = class {
 	constructor(e, t = "archer") {
 		this.classId = t, this.radius = m.radius, this.facing = {
 			x: 1,
 			y: 1
-		}, this.level = 1, this.exp = 0, this.gold = 0, this.attributes = b(), this.inventory = new ui(), this.skills = new di(), this.potionLeft = {
+		}, this.level = 1, this.exp = 0, this.gold = 0, this.attributes = S(), this.inventory = new ta(), this.skills = new na(), this.potionLeft = {
 			hp: 0,
 			mp: 0
 		}, this.poison = null, this.slow = null, this.curse = null, this.shield = null, this.record = null, this.autoAttack = !0, this.attackCooldown = 0, this.skillCooldown = 0, this.castLock = 0, this.animSerial = 0, this.hitSerial = 0, this.gait = {
@@ -5709,21 +5793,21 @@ ea = .18, ta = class {
 		return _(this.classId).stats(this.level);
 	}
 	get pointsLeft() {
-		return v(this.level) - ee(this.attributes);
+		return le(this.level) - ue(this.attributes);
 	}
 	refreshStats() {
 		this.stats = this.computeStats(), this.hp = Math.min(this.hp, this.stats.maxHp), this.mp = Math.min(this.mp, this.stats.maxMp);
 	}
 	computeStats(e = this.attributes) {
 		let t = this.baseStats, n = this.inventory.bonus(), { add: r, rate: i } = this.skills.passiveBonus();
-		for (let e of ue) t[e] = (t[e] + (n[e] ?? 0) + (r[e] ?? 0)) * (1 + (i[e] ?? 0));
-		let a = oe(this.classId, e);
+		for (let e of si) t[e] = (t[e] + (n[e] ?? 0) + (r[e] ?? 0)) * (1 + (i[e] ?? 0));
+		let a = it(this.classId, e);
 		for (let [e, n] of Object.entries(a.rate)) t[e] *= 1 + n;
 		for (let [e, n] of Object.entries(a.add)) {
-			let r = e in tt ? tt[e] : 1e400;
+			let r = e in ui ? ui[e] : 1e400;
 			t[e] = Math.max(t[e], Math.min(r, t[e] + n));
 		}
-		return t.maxHp = Math.round(t.maxHp), t.maxMp = Math.round(t.maxMp), t.penetration = Math.min(et, t.penetration), t.evasion = Math.min(de, t.evasion), t;
+		return t.maxHp = Math.round(t.maxHp), t.maxMp = Math.round(t.maxMp), t.penetration = Math.min(li, t.penetration), t.evasion = Math.min(ci, t.evasion), t;
 	}
 	afflict(e, { poison: t, slow: n, curse: r }) {
 		let i = 1 - this.stats.resist;
@@ -5762,8 +5846,8 @@ ea = .18, ta = class {
 	beginDash(e, t, n, r) {
 		this.dash = {
 			dir: e,
-			speed: t / ea,
-			left: ea
+			speed: t / ra,
+			left: ra
 		}, this.invulnerable = Math.max(this.invulnerable, n), this.shootTimer = 0, this.facing = r;
 	}
 	updateEffects(e) {
@@ -5824,13 +5908,13 @@ ea = .18, ta = class {
 	}
 }, 
 // src/data/autoHunt.ts
-na = [
+aa = [
 	20,
 	50,
 	100
 ], 
 // src/data/potions.ts
-ra = ["hp", "mp"], ia = (e) => [...U.values()].filter((t) => t.type === "consumable" && t.restore?.stat === e), 
+oa = ["hp", "mp"], sa = (e) => [...U.values()].filter((t) => t.type === "consumable" && t.restore?.stat === e), 
 // src/data/loot.ts
 G = {
 	common: .035,
@@ -5842,168 +5926,168 @@ G = {
 	rare: .35,
 	hero: .06,
 	legend: .004
-}, q = {
+}, ca = {
 	rare: .8,
 	hero: .3,
 	legend: .06
-}, J = {
-	...q,
+}, q = {
+	...ca,
 	mythic: .015
-}, Y = (e, t) => [{
+}, J = (e, t) => [{
 	item: "hpPotion",
 	chance: e
 }, {
 	item: "mpPotion",
 	chance: t
-}], X = (e, t) => ({
+}], Y = (e, t) => ({
 	item: e,
 	chance: t
-}), aa = {
+}), la = {
 	rabbit: {
 		gear: G,
-		items: [X("softFur", .35), ...Y(.05, .03)]
+		items: [Y("softFur", .35), ...J(.05, .03)]
 	},
 	hen: {
 		gear: G,
-		items: [X("feather", .2), ...Y(.05, .03)]
+		items: [Y("feather", .2), ...J(.05, .03)]
 	},
 	rat: {
 		gear: G,
 		items: [
-			X("softFur", .35),
-			...Y(.06, .03),
-			X("book_volley", .004)
+			Y("softFur", .35),
+			...J(.06, .03),
+			Y("book_volley", .004)
 		]
 	},
 	pig: {
 		gear: G,
 		items: [
-			X("hide", .3),
-			...Y(.07, .03),
-			X("book_volley", .005),
-			X("book_skyStep", .003)
+			Y("hide", .3),
+			...J(.07, .03),
+			Y("book_volley", .005),
+			Y("book_skyStep", .003)
 		]
 	},
 	goat: {
 		gear: G,
 		items: [
-			X("hide", .35),
-			...Y(.06, .04),
-			X("book_waterGuard", .005),
-			X("book_calmMind", .004)
+			Y("hide", .35),
+			...J(.06, .04),
+			Y("book_waterGuard", .005),
+			Y("book_calmMind", .004)
 		]
 	},
 	dhole: {
 		gear: G,
 		items: [
-			X("hide", .35),
-			...Y(.06, .03),
-			X("book_skyStep", .004)
+			Y("hide", .35),
+			...J(.06, .03),
+			Y("book_skyStep", .004)
 		]
 	},
 	boar: {
 		gear: G,
 		items: [
-			X("hide", .4),
-			...Y(.07, .03),
-			X("book_waterGuard", .005)
+			Y("hide", .4),
+			...J(.07, .03),
+			Y("book_waterGuard", .005)
 		]
 	},
 	ram: {
 		gear: G,
 		items: [
-			X("hide", .4),
-			...Y(.06, .04),
-			X("book_calmMind", .006),
-			X("starIron", .01)
+			Y("hide", .4),
+			...J(.06, .04),
+			Y("book_calmMind", .006),
+			Y("starIron", .01)
 		]
 	},
 	horse: {
 		gear: G,
 		items: [
-			X("hide", .45),
-			...Y(.07, .04),
-			X("book_insight", .006),
-			X("starIron", .012)
+			Y("hide", .45),
+			...J(.07, .04),
+			Y("book_insight", .006),
+			Y("starIron", .012)
 		]
 	},
 	bull: {
 		gear: G,
 		items: [
-			X("horn", .3),
-			...Y(.1, .05),
-			X("book_fullMoon", .006),
-			X("book_arhat", .005),
-			X("starIron", .015)
+			Y("horn", .3),
+			...J(.1, .05),
+			Y("book_fullMoon", .006),
+			Y("book_arhat", .005),
+			Y("starIron", .015)
 		]
 	},
 	fox: {
 		gear: G,
 		items: [
-			X("hide", .5),
-			...Y(.07, .04),
-			X("book_insight", .006)
+			Y("hide", .5),
+			...J(.07, .04),
+			Y("book_insight", .006)
 		]
 	},
 	wildcat: {
 		gear: G,
 		items: [
-			X("hide", .5),
-			...Y(.07, .04),
-			X("book_fullMoon", .005)
+			Y("hide", .5),
+			...J(.07, .04),
+			Y("book_fullMoon", .005)
 		]
 	},
 	lynx: {
 		gear: G,
 		items: [
-			X("fiendClaw", .15),
-			...Y(.08, .05),
-			X("book_arhat", .005),
-			X("starIron", .015)
+			Y("fiendClaw", .15),
+			...J(.08, .05),
+			Y("book_arhat", .005),
+			Y("starIron", .015)
 		]
 	},
 	leopard: {
 		gear: G,
 		items: [
-			X("fiendClaw", .2),
-			...Y(.08, .05),
-			X("book_swiftHand", .004),
-			X("starIron", .02)
+			Y("fiendClaw", .2),
+			...J(.08, .05),
+			Y("book_swiftHand", .004),
+			Y("starIron", .02)
 		]
 	},
 	eagle: {
 		gear: G,
 		items: [
-			X("feather", .6),
-			...Y(.08, .05),
-			X("book_swiftHand", .004),
-			X("starIron", .02)
+			Y("feather", .6),
+			...J(.08, .05),
+			Y("book_swiftHand", .004),
+			Y("starIron", .02)
 		]
 	},
 	wolf: {
 		gear: G,
 		items: [
-			X("fiendClaw", .25),
-			...Y(.08, .05),
-			X("starIron", .02)
+			Y("fiendClaw", .25),
+			...J(.08, .05),
+			Y("starIron", .02)
 		]
 	},
 	panther: {
 		gear: G,
 		items: [
-			X("fiendClaw", .3),
-			...Y(.08, .05),
-			X("book_swiftHand", .004),
-			X("starIron", .02)
+			Y("fiendClaw", .3),
+			...J(.08, .05),
+			Y("book_swiftHand", .004),
+			Y("starIron", .02)
 		]
 	},
 	bear: {
 		gear: G,
 		items: [
-			X("fiendClaw", .4),
-			...Y(.1, .05),
-			X("book_armorBreak", .004),
-			X("starIron", .025)
+			Y("fiendClaw", .4),
+			...J(.1, .05),
+			Y("book_armorBreak", .004),
+			Y("starIron", .025)
 		]
 	},
 	tigerling: {
@@ -6012,9 +6096,9 @@ G = {
 			rare: .006
 		},
 		items: [
-			X("fiendClaw", .4),
-			...Y(.1, .06),
-			X("starIron", .025)
+			Y("fiendClaw", .4),
+			...J(.1, .06),
+			Y("starIron", .025)
 		]
 	},
 	whiteTiger: {
@@ -6023,42 +6107,42 @@ G = {
 			rare: .006
 		},
 		items: [
-			X("fiendClaw", .45),
-			...Y(.1, .06),
-			X("starIron", .03)
+			Y("fiendClaw", .45),
+			...J(.1, .06),
+			Y("starIron", .03)
 		]
 	},
 	bandit: {
 		gear: G,
 		items: [
-			X("banditTag", .45),
-			...Y(.09, .05),
-			X("starIron", .02)
+			Y("banditTag", .45),
+			...J(.09, .05),
+			Y("starIron", .02)
 		]
 	},
 	thief: {
 		gear: G,
 		items: [
-			X("banditTag", .5),
-			...Y(.09, .06),
-			X("starIron", .02)
+			Y("banditTag", .5),
+			...J(.09, .06),
+			Y("starIron", .02)
 		]
 	},
 	banditArcher: {
 		gear: G,
 		items: [
-			X("feather", .6),
-			...Y(.09, .06),
-			X("starIron", .02)
+			Y("feather", .6),
+			...J(.09, .06),
+			Y("starIron", .02)
 		]
 	},
 	thiefAssassin: {
 		gear: G,
 		items: [
-			X("venomSac", .35),
-			...Y(.09, .06),
-			X("book_armorBreak", .003),
-			X("starIron", .025)
+			Y("venomSac", .35),
+			...J(.09, .06),
+			Y("book_armorBreak", .003),
+			Y("starIron", .025)
 		]
 	},
 	campGuard: {
@@ -6067,49 +6151,49 @@ G = {
 			rare: .007
 		},
 		items: [
-			X("banditTag", .7),
-			...Y(.12, .08),
-			X("starIron", .03)
+			Y("banditTag", .7),
+			...J(.12, .08),
+			Y("starIron", .03)
 		]
 	},
 	wakoSoldier: {
 		gear: G,
 		items: [
-			X("wakoTag", .4),
-			...Y(.1, .06),
-			X("starIron", .025)
+			Y("wakoTag", .4),
+			...J(.1, .06),
+			Y("starIron", .025)
 		]
 	},
 	wakoArcher: {
 		gear: G,
 		items: [
-			X("wakoTag", .4),
-			...Y(.1, .06),
-			X("starIron", .025)
+			Y("wakoTag", .4),
+			...J(.1, .06),
+			Y("starIron", .025)
 		]
 	},
 	ninja: {
 		gear: G,
 		items: [
-			X("wakoTag", .4),
-			...Y(.1, .07),
-			X("starIron", .025)
+			Y("wakoTag", .4),
+			...J(.1, .07),
+			Y("starIron", .025)
 		]
 	},
 	armedAssassin: {
 		gear: G,
 		items: [
-			X("venomSac", .45),
-			...Y(.1, .07),
-			X("starIron", .025)
+			Y("venomSac", .45),
+			...J(.1, .07),
+			Y("starIron", .025)
 		]
 	},
 	wakoMonk: {
 		gear: G,
 		items: [
-			X("templeShard", .25),
-			...Y(.1, .08),
-			X("starIron", .03)
+			Y("templeShard", .25),
+			...J(.1, .08),
+			Y("starIron", .03)
 		]
 	},
 	samurai: {
@@ -6118,41 +6202,41 @@ G = {
 			rare: .007
 		},
 		items: [
-			X("wakoTag", .7),
-			...Y(.12, .08),
-			X("starIron", .035)
+			Y("wakoTag", .7),
+			...J(.12, .08),
+			Y("starIron", .035)
 		]
 	},
 	wraith: {
 		gear: G,
 		items: [
-			X("soulBead", .6),
-			...Y(.06, .1),
-			X("starIron", .025)
+			Y("soulBead", .6),
+			...J(.06, .1),
+			Y("starIron", .025)
 		]
 	},
 	eggGhost: {
 		gear: G,
 		items: [
-			X("soulBead", .6),
-			...Y(.07, .1),
-			X("starIron", .025)
+			Y("soulBead", .6),
+			...J(.07, .1),
+			Y("starIron", .025)
 		]
 	},
 	maidenGhost: {
 		gear: G,
 		items: [
-			X("soulBead", .7),
-			...Y(.07, .1),
-			X("starIron", .025)
+			Y("soulBead", .7),
+			...J(.07, .1),
+			Y("starIron", .025)
 		]
 	},
 	nightThief: {
 		gear: G,
 		items: [
-			X("horn", .6),
-			...Y(.1, .07),
-			X("starIron", .03)
+			Y("horn", .6),
+			...J(.1, .07),
+			Y("starIron", .03)
 		]
 	},
 	tombGuard: {
@@ -6161,41 +6245,41 @@ G = {
 			rare: .007
 		},
 		items: [
-			X("templeShard", .35),
-			...Y(.12, .08),
-			X("starIron", .035)
+			Y("templeShard", .35),
+			...J(.12, .08),
+			Y("starIron", .035)
 		]
 	},
 	shade: {
 		gear: G,
 		items: [
-			X("soulBead", .7),
-			...Y(.07, .11),
-			X("starIron", .03)
+			Y("soulBead", .7),
+			...J(.07, .11),
+			Y("starIron", .03)
 		]
 	},
 	centipede: {
 		gear: G,
 		items: [
-			X("venomSac", .6),
-			...Y(.1, .06),
-			X("starIron", .03)
+			Y("venomSac", .6),
+			...J(.1, .06),
+			Y("starIron", .03)
 		]
 	},
 	tigerSlave: {
 		gear: G,
 		items: [
-			X("fiendClaw", .45),
-			...Y(.1, .08),
-			X("starIron", .03)
+			Y("fiendClaw", .45),
+			...J(.1, .08),
+			Y("starIron", .03)
 		]
 	},
 	mountainGhost: {
 		gear: G,
 		items: [
-			X("horn", .7),
-			...Y(.11, .07),
-			X("starIron", .035)
+			Y("horn", .7),
+			...J(.11, .07),
+			Y("starIron", .035)
 		]
 	},
 	geuseundae: {
@@ -6204,41 +6288,41 @@ G = {
 			rare: .007
 		},
 		items: [
-			X("templeShard", .45),
-			...Y(.1, .1),
-			X("starIron", .035)
+			Y("templeShard", .45),
+			...J(.1, .1),
+			Y("starIron", .035)
 		]
 	},
 	dokkaebi: {
 		gear: G,
 		items: [
-			X("horn", .7),
-			...Y(.12, .06),
-			X("starIron", .035)
+			Y("horn", .7),
+			...J(.12, .06),
+			Y("starIron", .035)
 		]
 	},
 	darkling: {
 		gear: G,
 		items: [
-			X("soulBead", .8),
-			...Y(.08, .11),
-			X("starIron", .03)
+			Y("soulBead", .8),
+			...J(.08, .11),
+			Y("starIron", .03)
 		]
 	},
 	gumiho: {
 		gear: G,
 		items: [
-			X("foxBead", .3),
-			...Y(.1, .1),
-			X("starIron", .035)
+			Y("foxBead", .3),
+			...J(.1, .1),
+			Y("starIron", .035)
 		]
 	},
 	demon: {
 		gear: G,
 		items: [
-			X("horn", .8),
-			...Y(.11, .07),
-			X("starIron", .035)
+			Y("horn", .8),
+			...J(.11, .07),
+			Y("starIron", .035)
 		]
 	},
 	dueoksini: {
@@ -6247,41 +6331,41 @@ G = {
 			rare: .008
 		},
 		items: [
-			X("templeShard", .6),
-			...Y(.13, .09),
-			X("starIron", .04)
+			Y("templeShard", .6),
+			...J(.13, .09),
+			Y("starIron", .04)
 		]
 	},
 	specter: {
 		gear: G,
 		items: [
-			X("deathScroll", .2),
-			...Y(.08, .11),
-			X("starIron", .035)
+			Y("deathScroll", .2),
+			...J(.08, .11),
+			Y("starIron", .035)
 		]
 	},
 	fiend: {
 		gear: G,
 		items: [
-			X("fiendClaw", .7),
-			...Y(.1, .06),
-			X("starIron", .035)
+			Y("fiendClaw", .7),
+			...J(.1, .06),
+			Y("starIron", .035)
 		]
 	},
 	reaper: {
 		gear: G,
 		items: [
-			X("deathScroll", .35),
-			...Y(.1, .1),
-			X("starIron", .04)
+			Y("deathScroll", .35),
+			...J(.1, .1),
+			Y("starIron", .04)
 		]
 	},
 	rakshasa: {
 		gear: G,
 		items: [
-			X("templeShard", .6),
-			...Y(.12, .08),
-			X("starIron", .04)
+			Y("templeShard", .6),
+			...J(.12, .08),
+			Y("starIron", .04)
 		]
 	},
 	guardian: {
@@ -6290,211 +6374,211 @@ G = {
 			rare: .008
 		},
 		items: [
-			X("templeShard", .7),
-			...Y(.13, .09),
-			X("starIron", .045)
+			Y("templeShard", .7),
+			...J(.13, .09),
+			Y("starIron", .045)
 		]
 	},
 	fightingCock: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("spurRing", .12),
-			X("book_skyStep", .12),
-			X("book_insight", .12),
-			X("starIron", .3)
+			Y("beastCore", 1),
+			Y("spurRing", .12),
+			Y("book_skyStep", .12),
+			Y("book_insight", .12),
+			Y("starIron", .3)
 		]
 	},
 	madBeast: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("beastTusk", .12),
-			X("book_insight", .12),
-			X("book_fullMoon", .1),
-			X("starIron", .4)
+			Y("beastCore", 1),
+			Y("beastTusk", .12),
+			Y("book_insight", .12),
+			Y("book_fullMoon", .1),
+			Y("starIron", .4)
 		]
 	},
 	eagleKing: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("venomGloves", .06),
-			X("flameBow", .03),
-			X("book_swiftHand", .1),
-			X("starIron", .5)
+			Y("beastCore", 1),
+			Y("venomGloves", .06),
+			Y("flameBow", .03),
+			Y("book_swiftHand", .1),
+			Y("starIron", .5)
 		]
 	},
 	alphaWolf: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("flameBow", .04),
-			X("book_armorBreak", .12),
-			X("starIron", .6)
+			Y("beastCore", 1),
+			Y("flameBow", .04),
+			Y("book_armorBreak", .12),
+			Y("starIron", .6)
 		]
 	},
 	banditChief: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("rakshasaArmor", .03),
-			X("flameBow", .03),
-			X("book_swiftHand", .15),
-			X("starIron", .7)
+			Y("beastCore", 1),
+			Y("rakshasaArmor", .03),
+			Y("flameBow", .03),
+			Y("book_swiftHand", .15),
+			Y("starIron", .7)
 		]
 	},
 	wakoCaptain: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("invaderHelm", .04),
-			X("starIron", .8)
+			Y("beastCore", 1),
+			Y("invaderHelm", .04),
+			Y("starIron", .8)
 		]
 	},
 	wraithElder: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("mourningBeads", .04),
-			X("starIron", .8)
+			Y("beastCore", 1),
+			Y("mourningBeads", .04),
+			Y("starIron", .8)
 		]
 	},
 	miasmaGhost: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("miasmaBoots", .04),
-			X("starIron", .9)
+			Y("beastCore", 1),
+			Y("miasmaBoots", .04),
+			Y("starIron", .9)
 		]
 	},
 	elderFox: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("foxQuiver", .04),
-			X("starIron", .9)
+			Y("beastCore", 1),
+			Y("foxQuiver", .04),
+			Y("starIron", .9)
 		]
 	},
 	rakshasaKing: {
 		gear: K,
 		items: [
-			X("beastCore", 1),
-			X("rakshasaCrown", .04),
-			X("starIron", 1)
+			Y("beastCore", 1),
+			Y("rakshasaCrown", .04),
+			Y("starIron", 1)
 		]
 	},
 	blackGoat: {
-		gear: q,
+		gear: ca,
 		items: [
-			X("lordCore", 1),
-			X("uForestBow", .12),
-			X("book_fullMoon", .25),
-			X("book_arhat", .2),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uForestBow", .12),
+			Y("book_fullMoon", .25),
+			Y("book_arhat", .2),
+			Y("starIron", 1)
 		]
 	},
 	bullKing: {
-		gear: q,
+		gear: ca,
 		items: [
-			X("lordCore", 1),
-			X("uFieldArmor", .12),
-			X("lordNecklace", .1),
-			X("book_arhat", .3),
-			X("book_swiftHand", .25),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uFieldArmor", .12),
+			Y("lordNecklace", .1),
+			Y("book_arhat", .3),
+			Y("book_swiftHand", .25),
+			Y("starIron", 1)
 		]
 	},
 	leopardLord: {
-		gear: q,
+		gear: ca,
 		items: [
-			X("lordCore", 1),
-			X("uValleyGloves", .12),
-			X("flameBow", .08),
-			X("book_armorBreak", .3),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uValleyGloves", .12),
+			Y("flameBow", .08),
+			Y("book_armorBreak", .3),
+			Y("starIron", 1)
 		]
 	},
 	sangun: {
-		gear: q,
+		gear: ca,
 		items: [
-			X("lordCore", 1),
-			X("uBlackwoodHelm", .12),
-			X("whiteTigerBow", .08),
-			X("book_armorBreak", .3),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uBlackwoodHelm", .12),
+			Y("whiteTigerBow", .08),
+			Y("book_armorBreak", .3),
+			Y("starIron", 1)
 		]
 	},
 	banditKing: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uStrongholdCharm", .12),
-			X("guardianRing", .05),
-			X("flameBow", .08),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uStrongholdCharm", .12),
+			Y("guardianRing", .05),
+			Y("flameBow", .08),
+			Y("starIron", 1)
 		]
 	},
 	wakoWarlord: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uCoastQuiver", .12),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uCoastQuiver", .12),
+			Y("starIron", 1)
 		]
 	},
 	ruinGuardian: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uGravesShoes", .12),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uGravesShoes", .12),
+			Y("starIron", 1)
 		]
 	},
 	imugi: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uValeRing", .12),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uValeRing", .12),
+			Y("starIron", 1)
 		]
 	},
 	dokkaebiKing: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uGhostwoodBow", .12),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uGhostwoodBow", .12),
+			Y("starIron", 1)
 		]
 	},
 	wraithLord: {
-		gear: J,
+		gear: q,
 		items: [
-			X("lordCore", 1),
-			X("uHellBow", .12),
-			X("starIron", 1)
+			Y("lordCore", 1),
+			Y("uHellBow", .12),
+			Y("starIron", 1)
 		]
 	}
-}, oa = /* @__PURE__ */ new Map();
-function sa(e, t) {
-	let n = `${e}/${t}`, r = oa.get(n);
-	return r || oa.set(n, r = function(e, t) {
-		let { level: n } = z[e], r = [...U.values()].filter((e) => e.type === "equipment" && ur(e, "archer") && !e.unique && e.weaponEffect === null && e.grade === t), i = Math.max(n + 40, Math.min(...r.map((e) => e.level))), a = r.filter((e) => e.level <= i), o = Math.max(...a.map((e) => e.level));
+}, ua = /* @__PURE__ */ new Map();
+function da(e, t) {
+	let n = `${e}/${t}`, r = ua.get(n);
+	return r || ua.set(n, r = function(e, t) {
+		let { level: n } = z[e], r = [...U.values()].filter((e) => e.type === "equipment" && cr(e, "archer") && !e.unique && e.weaponEffect === null && e.grade === t), i = Math.max(n + 40, Math.min(...r.map((e) => e.level))), a = r.filter((e) => e.level <= i), o = Math.max(...a.map((e) => e.level));
 		return a.filter((e) => e.level > Math.min(n, o) - 110);
 	}(e, t)), r;
 }
-var ca = (e) => e.scrollChance ?? .05;
-function la(e, t, n = "archer") {
-	let { items: r, gear: i } = aa[e], a = r.filter(({ chance: e }) => t() < e).map(({ item: e }) => e);
+var eo = (e) => e.scrollChance ?? .05;
+function to(e, t, n = "archer") {
+	let { items: r, gear: i } = la[e], a = r.filter(({ chance: e }) => t() < e).map(({ item: e }) => e);
 	for (let [n, r] of Object.entries(i)) {
 		if (t() >= r) continue;
-		let i = sa(e, n);
+		let i = da(e, n);
 		i.length && a.push(i[Math.floor(t() * i.length)].id);
 	}
-	return a.map((e) => lr(e, n));
+	return a.map((e) => sr(e, n));
 }
 // src/data/weaponEffects.ts
-var ua = {
+var no = {
 	flameBurst: {
 		name: "화염 폭발",
 		description: "맞은 자리에서 불길이 터져 주위의 적까지 태운다.",
@@ -6519,30 +6603,30 @@ var ua = {
 	}
 }, 
 // src/combat/damage.ts
-da = .15, 
+ro = .15, 
 // src/systems/BossDirector.ts
-eo = () => ({
+io = () => ({
 	kills: 0,
 	bossKills: 0,
 	towardLord: 0
-}), to = {
+}), ao = {
 	killSec: 150,
 	hits: 3.5
-}, no = (e, t, n) => t >= z[e].level - ((e) => Math.max(30, Math.floor(e * .08)))(z[e].level) || n !== void 0 && function(e, t, n) {
-	let r = z[n], { dealt: i, taken: a } = an(e, r.level), o = Math.max(t.attack * .1, t.attack - r.defense * (1 - t.penetration)) * i * 1.6 * (1 + t.attackSpeed) * (1 + t.critChance * (t.critDamage - 1)), s = Math.max(r.attack * da, r.attack - t.defense) * a;
-	return r.maxHp / o <= to.killSec && t.maxHp / s >= to.hits;
+}, oo = (e, t, n) => t >= z[e].level - ((e) => Math.max(30, Math.floor(e * .08)))(z[e].level) || n !== void 0 && function(e, t, n) {
+	let r = z[n], { dealt: i, taken: a } = nn(e, r.level), o = Math.max(t.attack * .1, t.attack - r.defense * (1 - t.penetration)) * i * 1.6 * (1 + t.attackSpeed) * (1 + t.critChance * (t.critDamage - 1)), s = Math.max(r.attack * ro, r.attack - t.defense) * a;
+	return r.maxHp / o <= ao.killSec && t.maxHp / s >= ao.hits;
 }(t, n, e);
-function ro({ midBoss: e, lord: t }, n, r, i) {
-	let a = n.towardLord >= t.midBossKills && no(t.type, r, i) ? t.type : e.type;
-	return no(a, r, i) ? a : null;
+function so({ midBoss: e, lord: t }, n, r, i) {
+	let a = n.towardLord >= t.midBossKills && oo(t.type, r, i) ? t.type : e.type;
+	return oo(a, r, i) ? a : null;
 }
 // src/systems/actions.ts
-function io(e, t, n = !1) {
+function co(e, t, n = !1) {
 	let r = e.inventory.find(t);
 	if (!r) return "invalid";
 	if (!e.alive) return "dead";
 	let i = W(r.itemId);
-	if (!ur(i, e.classId)) return "class";
+	if (!cr(i, e.classId)) return "class";
 	if (e.level < i.level && !n) return "level";
 	switch (i.type) {
 		case "equipment": return e.inventory.equip(t), e.refreshStats(), e.record?.(["use", t]), "ok";
@@ -6557,15 +6641,15 @@ function io(e, t, n = !1) {
 	}
 }
 // src/data/shop.ts
-var ao = [
+var lo = [
 	"common",
 	"uncommon",
 	"rare"
 ];
-function oo(e, t) {
-	return [...U.values()].filter((n) => n.type === "equipment" && ur(n, "archer") && !n.unique && n.grade === e && n.level >= t).map((e) => e.id);
+function uo(e, t) {
+	return [...U.values()].filter((n) => n.type === "equipment" && cr(n, "archer") && !n.unique && n.grade === e && n.level >= t).map((e) => e.id);
 }
-var so = {
+var es = {
 	equipment: [
 		"longbow1",
 		"bow1",
@@ -6580,7 +6664,7 @@ var so = {
 		"shoes1",
 		"necklace1",
 		"ring1",
-		...oo("common", 101)
+		...uo("common", 101)
 	],
 	book: [
 		"book_heavyShot",
@@ -6593,9 +6677,9 @@ var so = {
 		"mpPotion",
 		"hpPotion2",
 		"mpPotion2",
-		ti
+		dr
 	]
-}, Z = {
+}, X = {
 	refreshMs: 18e5,
 	count: {
 		equipment: 4,
@@ -6631,11 +6715,11 @@ var so = {
 				item: e,
 				weight: 7
 			})),
-			...oo("uncommon", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
+			...uo("uncommon", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
 				item: e,
 				weight: 3
 			})),
-			...oo("rare", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
+			...uo("rare", 101).filter((e) => !e.startsWith("longbow")).map((e) => ({
 				item: e,
 				weight: 1.6
 			}))
@@ -6671,43 +6755,56 @@ var so = {
 			weight: 1
 		}]
 	}
-}, co = (e, t) => [...new Set(so[e].map((e) => lr(e, t)))], 
+}, ts = (e, t) => [...new Set(es[e].map((e) => sr(e, t)))], 
 // src/systems/save.ts
-lo = 1e12, Q = (e) => typeof e == "object" && !!e && !Array.isArray(e), uo = (e) => Array.isArray(e) ? e : [], es = (e, t, n, r) => typeof e == "number" && Number.isFinite(e) ? Math.min(n, Math.max(t, e)) : r, $ = (e, t, n, r) => Math.floor(es(e, t, n, r));
-function ts(e) {
-	let t = Q(e) && typeof e.itemId == "string" ? U.get(e.itemId) : void 0;
-	if (!t || !Q(e)) return null;
-	let n = t.type === "equipment", r = n ? 1 : $(e.count, 0, t.maxStack, 1);
+ns = 1e12, rs = (e, { uses: t, hits: n, drill: r }) => b[e] ? {
+	uses: t,
+	hits: n,
+	drill: r
+} : {}, Z = (e) => typeof e == "object" && !!e && !Array.isArray(e), is = (e) => Array.isArray(e) ? e : [], as = (e, t, n, r) => typeof e == "number" && Number.isFinite(e) ? Math.min(n, Math.max(t, e)) : r, Q = (e, t, n, r) => Math.floor(as(e, t, n, r));
+function os(e) {
+	let t = Z(e) && typeof e.itemId == "string" ? U.get(e.itemId) : void 0;
+	if (!t || !Z(e)) return null;
+	let n = t.type === "equipment", r = n ? 1 : Q(e.count, 0, t.maxStack, 1);
 	return r < 1 ? null : {
 		itemId: t.id,
 		count: r,
-		enhancementLevel: n ? $(e.enhancementLevel, 0, t.enhancementMaxLevel, 0) : 0
+		enhancementLevel: n ? Q(e.enhancementLevel, 0, t.enhancementMaxLevel, 0) : 0
 	};
 }
-function ns(e, t) {
-	e.name = typeof t.name == "string" ? t.name.slice(0, 20) : "", e.level = $(t.level, 1, c, 1), e.exp = $(t.exp, 0, Math.max(0, p(e.level) - 1), 0), e.attributes = function(e, t) {
+function ss(e, t) {
+	e.name = typeof t.name == "string" ? t.name.slice(0, 20) : "", e.level = Q(t.level, 1, c, 1), e.exp = Q(t.exp, 0, Math.max(0, p(e.level) - 1), 0), e.attributes = function(e, t) {
 		if (typeof e != "object" || !e) return !1;
 		let n = e;
-		return y.every((e) => Number.isSafeInteger(n[e]) && n[e] >= 0) && ee(n) <= v(Math.min(t, 1e3));
-	}(t.attributes, e.level) ? le(t.attributes) : b(), e.gold = $(t.gold, 0, lo, 0);
-	let { inventory: n, skills: r } = e, i = Q(t.equipped) ? t.equipped : {};
+		return x.every((e) => Number.isSafeInteger(n[e]) && n[e] >= 0) && ue(n) <= le(Math.min(t, 1e3));
+	}(t.attributes, e.level) ? st(t.attributes) : S(), e.gold = Q(t.gold, 0, ns, 0);
+	let { inventory: n, skills: r } = e, i = Z(t.equipped) ? t.equipped : {};
 	for (let e of B) {
-		let t = ts(i[e]);
+		let t = os(i[e]);
 		t && U.get(t.itemId).slot === e && (n.add(t.itemId, 1, t.enhancementLevel), n.equip(n.items[0].uid));
 	}
-	for (let e of uo(t.inventory).slice(0, 300)) {
-		let t = ts(e);
+	for (let e of is(t.inventory).slice(0, 300)) {
+		let t = os(e);
 		t && n.add(t.itemId, t.count, t.enhancementLevel);
 	}
-	let a = Q(t.skills) ? t.skills : {}, o = ot(e.classId);
+	let a = Z(t.skills) ? t.skills : {}, o = ie(e.classId);
 	for (let e of o) {
 		let t = a[e];
-		Q(t) && (r.states[e].isLearned = t.isLearned === !0, r.states[e].autoUseEnabled = t.autoUseEnabled !== !1, r.states[e].mastery = t.isLearned === !0 ? es(t.mastery, 0, 100, 0) : 0);
+		if (!Z(t)) continue;
+		r.states[e].isLearned = t.isLearned === !0, r.states[e].autoUseEnabled = t.autoUseEnabled !== !1;
+		let n = b[e];
+		if (r.states[e].mastery = t.isLearned === !0 && !n ? as(t.mastery, 0, 100, 0) : 0, !n || t.isLearned !== !0) continue;
+		let i = Q(t.uses, 0, 2 ** 53 - 1, 0);
+		Object.assign(r.states[e], {
+			uses: i,
+			hits: Q(t.hits, 0, i, 0),
+			drill: Q(t.drill, 0, Math.min(i, ne(n)), 0)
+		});
 	}
-	for (let [e, n] of [["slots", r.slots], ["passiveSlots", r.passiveSlots]]) uo(t[e]).slice(0, 3).forEach((e, t) => {
+	for (let [e, n] of [["slots", r.slots], ["passiveSlots", r.passiveSlots]]) is(t[e]).slice(0, 3).forEach((e, t) => {
 		o.includes(e) && r.slotsFor(e) === n && r.equip(e, t);
 	});
-	Q(t.auto) && typeof t.auto.autoAttack == "boolean" && (e.autoAttack = t.auto.autoAttack), (
+	Z(t.auto) && typeof t.auto.autoAttack == "boolean" && (e.autoAttack = t.auto.autoAttack), (
 	// src/systems/DevShop.ts
 	function(e) {
 		let { inventory: t } = e, n = !1;
@@ -6718,38 +6815,38 @@ function ns(e, t) {
 		n && e.refreshStats();
 	})(e), e.refreshStats(), e.hp = e.maxHp, e.mp = e.stats.maxMp;
 }
-function rs(e, t) {
-	let n = Q(t) ? t : {};
-	e.random = uo(n.random).flatMap((e) => {
-		if (!Q(e) || !(e.tab in Z.pool) || !ao.includes(U.get(e.itemId)?.grade)) return [];
-		let t = $(e.price, 1, lo, U.get(e.itemId).price);
+function cs(e, t) {
+	let n = Z(t) ? t : {};
+	e.random = is(n.random).flatMap((e) => {
+		if (!Z(e) || !(e.tab in X.pool) || !lo.includes(U.get(e.itemId)?.grade)) return [];
+		let t = Q(e.price, 1, ns, U.get(e.itemId).price);
 		return [{
 			tab: e.tab,
 			itemId: e.itemId,
 			price: t,
 			sold: e.sold === !0
 		}];
-	}), e.nextRefresh = e.random.length ? es(n.nextRefresh, 0, 2 ** 53 - 1, 0) : 0;
+	}), e.nextRefresh = e.random.length ? as(n.nextRefresh, 0, 2 ** 53 - 1, 0) : 0;
 }
 // src/systems/Shop.ts
-var is = class {
+var ls = class {
 	constructor(e, t, n = Date.now) {
 		this.player = e, this.rand = t, this.now = n, this.random = [], this.nextRefresh = 0, this.askServer = null;
 	}
 	refresh() {
 		let e = this.now();
-		return this.askServer ? (e >= this.nextRefresh && this.askServer(), !1) : (this.nextRefresh = Math.min(this.nextRefresh, e + Z.refreshMs), e < this.nextRefresh ? !1 : (this.nextRefresh = e + Z.refreshMs, this.random = Object.keys(Z.pool).flatMap((e) => this.pick(e)), !0));
+		return this.askServer ? (e >= this.nextRefresh && this.askServer(), !1) : (this.nextRefresh = Math.min(this.nextRefresh, e + X.refreshMs), e < this.nextRefresh ? !1 : (this.nextRefresh = e + X.refreshMs, this.random = Object.keys(X.pool).flatMap((e) => this.pick(e)), !0));
 	}
 	pick(e) {
 		let t = function(e, t) {
 			let n = /* @__PURE__ */ new Map();
-			for (let { item: r, weight: i } of Z.pool[e]) n.set(lr(r, t), (n.get(lr(r, t)) ?? 0) + i);
+			for (let { item: r, weight: i } of X.pool[e]) n.set(sr(r, t), (n.get(sr(r, t)) ?? 0) + i);
 			return [...n].map(([e, t]) => ({
 				item: e,
 				weight: t
 			}));
-		}(e, this.player.classId), [n, r] = Z.priceRate, i = [];
-		for (; i.length < Z.count[e] && t.length > 0;) {
+		}(e, this.player.classId), [n, r] = X.priceRate, i = [];
+		for (; i.length < X.count[e] && t.length > 0;) {
 			let a = this.rand() * t.reduce((e, t) => e + t.weight, 0), o = t.findIndex((e) => (a -= e.weight) < 0), [{ item: s }] = t.splice(o < 0 ? t.length - 1 : o, 1);
 			i.push({
 				tab: e,
@@ -6762,7 +6859,7 @@ var is = class {
 	}
 	offers(e) {
 		return {
-			fixed: co(e, this.player.classId).map((e) => ({
+			fixed: ts(e, this.player.classId).map((e) => ({
 				itemId: e,
 				price: W(e).price,
 				index: null,
@@ -6780,7 +6877,7 @@ var is = class {
 		let { player: n } = this;
 		if (!Number.isInteger(t) || t < 1) return "invalid";
 		if (e.index === null) {
-			if (!Object.keys(Z.pool).some((t) => co(t, n.classId).includes(e.itemId))) return "invalid";
+			if (!Object.keys(X.pool).some((t) => ts(t, n.classId).includes(e.itemId))) return "invalid";
 		} else {
 			let n = this.random[e.index];
 			if (!n || n.itemId !== e.itemId || n.price !== e.price || t !== 1) return "invalid";
@@ -6812,7 +6909,7 @@ var is = class {
 	trade(e, t) {
 		let n = this.player.inventory.find(e);
 		if (!n || W(n.itemId).keep) return 0;
-		let r = ((e) => Math.max(1, Math.floor(e.price * si)))(W(n.itemId)) * t;
+		let r = ((e) => Math.max(1, Math.floor(e.price * ai)))(W(n.itemId)) * t;
 		return this.player.inventory.remove(e, t) ? (this.player.gold += r, r) : 0;
 	}
 	sellMany(e, t = !1) {
@@ -6821,7 +6918,7 @@ var is = class {
 		for (let { uid: r, count: i } of e) {
 			let e = n.find(r);
 			if (!e || !Number.isInteger(i) || i < 1 || i > e.count) return null;
-			let a = ci(W(e.itemId));
+			let a = oi(W(e.itemId));
 			if (a === "never" || a === "precious" && !t) return null;
 		}
 		let [r, i] = [0, 0];
@@ -6837,22 +6934,30 @@ var is = class {
 	}
 }, 
 // src/online/growth.ts
-as = { swordsman: 11 }, os = (e, t) => (Number.isSafeInteger(t) ? t : 0) < (as[e] ?? 0), ss = 10, cs = 15, ls = 6e4, us = .6, ds = 1.6, ec = 200, tc = (e) => ({
+us = {
+	archer: 12,
+	swordsman: 12
+}, ds = (e, t) => (Number.isSafeInteger(t) ? t : 0) < (us[e] ?? 0), ec = 10, tc = 15, nc = 6e4, rc = .6, ic = 1.6, $ = {
+	start: 60,
+	normal: 6,
+	boss: 60,
+	max: 600
+}, ac = 200, oc = (e) => ({
 	seed: e,
 	no: 0,
 	used: {},
 	ground: [],
-	boss: nc(),
-	credit: ss,
+	boss: sc(),
+	credit: ec,
 	train: {},
 	loose: {}
-}), nc = () => ({
+}), sc = () => ({
 	active: null,
 	kills: 0,
 	due: !1,
 	cooledFrom: 0
 });
-function rc(e) {
+function cc(e) {
 	let [t, n] = [0xdeadbeef, 0x41c6ce57];
 	for (let r = 0; r < e.length; r++) {
 		let i = e.charCodeAt(r);
@@ -6860,59 +6965,61 @@ function rc(e) {
 	}
 	return t = Math.imul(t ^ t >>> 16, 0x85ebca6b) ^ Math.imul(n ^ n >>> 13, 0xc2b2ae35), n = Math.imul(n ^ n >>> 16, 0x85ebca6b) ^ Math.imul(t ^ t >>> 13, 0xc2b2ae35), 4294967296 * (2097151 & n) + (t >>> 0);
 }
-function ic(e, t, n, r, i) {
-	let { rank: a, gold: [o, s] } = z[t], c = o + Math.floor(i() * (s - o + 1)), l = la(t, i, r);
-	return a === "midboss" && i() < ca(n) && l.push(ai(n.id)), {
+function lc(e, t, n, r, i) {
+	let { rank: a, gold: [o, s] } = z[t], c = o + Math.floor(i() * (s - o + 1)), l = to(t, i, r);
+	return a === "midboss" && i() < eo(n) && l.push(ri(n.id)), {
 		id: e,
 		gold: c,
 		items: l,
 		boss: a === "normal" && i() < n.midBoss.chance
 	};
 }
-function ac(e, t, { gold: n, items: r }) {
+function uc(e, t, { gold: n, items: r }) {
 	let i = z[e], a = i.rank === "normal" ? 1 : 8;
 	return [
-		["exp", Math.max(1, Math.round(i.exp * an(t, i.level).exp))],
+		["exp", Math.max(1, Math.round(i.exp * nn(t, i.level).exp))],
 		...Array.from({ length: a }, (e, t) => ["gold", Math.floor(n / a) + +(t < n % a)]),
 		...r.map((e) => ["item", e])
 	];
 }
-var oc = ({ uid: e, itemId: t, count: n, enhancementLevel: r }) => ({
-	uid: e,
-	itemId: t,
-	count: n,
-	enhancementLevel: r
-}), sc = ({ nextRefresh: e, random: t }) => ({
+var dc = (e) => ({
+	uid: e.uid,
+	itemId: e.itemId,
+	count: e.count,
+	enhancementLevel: e.enhancementLevel,
+	...di(e)
+}), el = ({ nextRefresh: e, random: t }) => ({
 	nextRefresh: e,
 	random: t.map((e) => ({ ...e }))
 });
-function cc({ player: e, shop: t, progress: n, previousZone: r, unlocked: i }, a) {
+function tl({ player: e, shop: t, progress: n, previousZone: r, unlocked: i }, a) {
 	let { inventory: o, skills: s } = e;
 	return {
 		level: e.level,
 		exp: e.exp,
 		gold: e.gold,
 		attributes: { ...e.attributes },
-		inventory: o.items.map(oc),
-		equipped: Object.fromEntries(B.map((e) => [e, o.equipped[e] && oc(o.equipped[e])])),
+		inventory: o.items.map(dc),
+		equipped: Object.fromEntries(B.map((e) => [e, o.equipped[e] && dc(o.equipped[e])])),
 		nextUid: o.nextUid,
-		skills: Object.fromEntries(ot(e.classId).map((e) => [e, {
+		skills: Object.fromEntries(ie(e.classId).map((e) => [e, {
 			isLearned: s.states[e].isLearned,
-			mastery: s.states[e].mastery
+			mastery: s.states[e].mastery,
+			...rs(e, s.states[e])
 		}])),
 		slots: [...s.slots],
 		passiveSlots: [...s.passiveSlots],
 		zone: a,
 		previousZone: r,
-		unlocked: S.map((e) => e.id).filter((e) => i.has(e)),
-		progress: Object.fromEntries(S.map(({ id: e }) => [e, { ...n[e] }])),
-		shop: sc(t)
+		unlocked: C.map((e) => e.id).filter((e) => i.has(e)),
+		progress: Object.fromEntries(C.map(({ id: e }) => [e, { ...n[e] }])),
+		shop: el(t)
 	};
 }
-function lc(e, t) {
-	let n = Q(e.skills) ? e.skills : {}, r = Object.fromEntries(Object.entries(t.skills).map(([e, t]) => [e, {
+function nl(e, t) {
+	let n = Z(e.skills) ? e.skills : {}, r = Object.fromEntries(Object.entries(t.skills).map(([e, t]) => [e, {
 		autoUseEnabled: !0,
-		...Q(n[e]) ? n[e] : {},
+		...Z(n[e]) ? n[e] : {},
 		...t
 	}]));
 	return {
@@ -6921,47 +7028,47 @@ function lc(e, t) {
 		skills: r
 	};
 }
-function uc(e, t) {
-	if (!Q(t)) return e;
+function rl(e, t) {
+	if (!Z(t)) return e;
 	let [n, r, i] = [
 		t.auto,
 		t.potions,
 		t.autoUse
-	].map((e) => Q(e) ? e : {}), a = Q(e.skills) ? e.skills : {};
+	].map((e) => Z(e) ? e : {}), a = Z(e.skills) ? e.skills : {};
 	return {
 		...e,
 		auto: {
-			...Q(e.auto) ? e.auto : {},
+			...Z(e.auto) ? e.auto : {},
 			...((e, t) => Object.fromEntries(t.filter((t) => typeof e[t] == "boolean").map((t) => [t, e[t]])))(n, [
 				"returnToAnchor",
 				"bossPriority",
 				"bossRetreat",
 				"autoAttack"
 			]),
-			...na.some((e) => e === n.huntingRadius) ? { huntingRadius: n.huntingRadius } : {}
+			...aa.some((e) => e === n.huntingRadius) ? { huntingRadius: n.huntingRadius } : {}
 		},
 		potions: {
-			...Q(e.potions) ? e.potions : {},
-			...Object.fromEntries(ra.flatMap((e) => {
+			...Z(e.potions) ? e.potions : {},
+			...Object.fromEntries(oa.flatMap((e) => {
 				let t = r[e];
-				return Q(t) && typeof t.on == "boolean" && ia(e).some((e) => e.id === t.item) ? [[e, {
+				return Z(t) && typeof t.on == "boolean" && sa(e).some((e) => e.id === t.item) ? [[e, {
 					on: t.on,
 					item: t.item
 				}]] : [];
 			}))
 		},
-		skills: Object.fromEntries(Object.entries(a).map(([e, t]) => [e, typeof i[e] == "boolean" && Q(t) ? {
+		skills: Object.fromEntries(Object.entries(a).map(([e, t]) => [e, typeof i[e] == "boolean" && Z(t) ? {
 			...t,
 			autoUseEnabled: i[e]
 		} : t]))
 	};
 }
-var dc = class {
+var il = class {
 	constructor(e, t, n, r) {
 		this.play = e, this.classId = t, this.zone = n, this.rand = r;
 	}
 	at(e, t) {
-		return ic(t, e, this.zone(), this.classId, (
+		return lc(t, e, this.zone(), this.classId, (
 		// src/systems/math.ts
 		function(e) {
 			let t = e >>> 0;
@@ -6970,7 +7077,7 @@ var dc = class {
 				let e = t;
 				return e = Math.imul(e ^ e >>> 15, e | 1), (((e ^= e + Math.imul(e ^ e >>> 7, e | 61)) ^ e >>> 14) >>> 0) / 4294967296;
 			};
-		})(rc(`${this.play.seed}/${e}/${t}`)));
+		})(cc(`${this.play.seed}/${e}/${t}`)));
 	}
 	take(e, t) {
 		let n = this.play.used[e] ??= [0, []];
@@ -6981,7 +7088,7 @@ var dc = class {
 	}
 	roll(e) {
 		return {
-			...ic(-1, e, this.zone(), this.classId, this.rand),
+			...lc(-1, e, this.zone(), this.classId, this.rand),
 			boss: !1
 		};
 	}
@@ -6994,92 +7101,95 @@ var dc = class {
 	get edge() {
 		return Object.fromEntries(this.zone().monsters.map(({ type: e }) => [e, (this.play.used[e]?.[0] ?? 0) + 40]));
 	}
-}, el = (e, t) => typeof t == "string" && Object.prototype.hasOwnProperty.call(e, t), tl = (e, t, n) => e[t] = (e[t] ?? 0) + n, nl = class {
+}, al = (e, t) => typeof t == "string" && Object.prototype.hasOwnProperty.call(e, t), ol = (e, t, n) => e[t] = (e[t] ?? 0) + n, sl = class {
 	constructor(e, t, n) {
-		this.state = e, this.play = t, this.o = n, this.progress = Object.fromEntries(S.map((e) => [e.id, eo()])), this.unlocked = /* @__PURE__ */ new Set(), this.previousZone = null, this.changes = {
+		this.state = e, this.play = t, this.o = n, this.progress = Object.fromEntries(C.map((e) => [e.id, io()])), this.unlocked = /* @__PURE__ */ new Set(), this.previousZone = null, this.changes = {
 			kills: {},
 			exp: 0,
 			gold: {},
 			gained: {},
 			spent: {}
-		}, this.late = [], this.player = new ta({
+		}, this.late = [], this.player = new ia({
 			x: 0,
 			y: 0
-		}, e.classId), this.shop = new is(this.player, n.rand, () => n.now), function(e, t) {
-			let { player: n, progress: r, unlocked: i } = e, { inventory: o, skills: s, hp: c, mp: l, autoAttack: u } = n, d = ot(n.classId).map((e) => [e, s.states[e].autoUseEnabled]);
+		}, e.classId), this.shop = new ls(this.player, n.rand, () => n.now), function(e, t) {
+			let { player: n, progress: r, unlocked: i } = e, { inventory: o, skills: s, hp: c, mp: l, autoAttack: u } = n, d = ie(n.classId).map((e) => [e, s.states[e].autoUseEnabled]);
 			for (let e of Object.values(s.states)) Object.assign(e, {
 				isLearned: !1,
-				mastery: 0
+				mastery: 0,
+				uses: 0,
+				hits: 0,
+				drill: 0
 			});
 			s.slots.fill(null), s.passiveSlots.fill(null), o.items = [];
 			for (let e of B) o.equipped[e] = null;
-			ns(n, {
+			ss(n, {
 				...t,
 				inventory: [],
 				equipped: {},
 				auto: null
 			});
-			let f = t.inventory.map(oc), p = t.equipped;
+			let f = t.inventory.map(dc), p = t.equipped;
 			o.items = f;
-			for (let e of B) o.equipped[e] = p[e] ? oc(p[e]) : null;
+			for (let e of B) o.equipped[e] = p[e] ? dc(p[e]) : null;
 			o.nextUid = Number(t.nextUid), n.autoAttack = u;
 			for (let [e, t] of d) s.states[e].autoUseEnabled = t;
-			n.refreshStats(), n.hp = Math.min(c, n.maxHp), n.mp = Math.min(l, n.stats.maxMp), rs(e.shop, t.shop);
-			let m = Q(t.progress) ? t.progress : {};
-			for (let { id: e } of S) Object.assign(r[e], eo(), m[e]);
+			n.refreshStats(), n.hp = Math.min(c, n.maxHp), n.mp = Math.min(l, n.stats.maxMp), cs(e.shop, t.shop);
+			let m = Z(t.progress) ? t.progress : {};
+			for (let { id: e } of C) Object.assign(r[e], io(), m[e]);
 			e.previousZone = a(t.previousZone) ? t.previousZone : null, i.clear();
 			for (let e of t.unlocked) i.add(e);
 		}(this, e), this.player.hp = this.player.maxHp, this.zone = e.zone;
 		let r = Math.max(0, n.now - n.before) / 1e3;
 		t.credit = Math.min(180, t.credit + r);
 		for (let e of Object.keys(t.train)) {
-			let [n, i] = e.split("/"), a = lt(n, i);
+			let [n, i] = e.split("/"), a = se(n, i);
 			t.train[e] = Math.min(180 * a + 2, t.train[e] + r * a);
 		}
 	}
 	result() {
-		return lc(this.state, cc(this, this.zone));
+		return nl(this.state, tl(this, this.zone));
 	}
 	get mark() {
-		return ((e, t) => rc(JSON.stringify(cc(e, t))))(this, this.zone);
+		return ((e, t) => cc(JSON.stringify(tl(e, t))))(this, this.zone);
 	}
 	apply(e) {
-		return !Array.isArray(e) || !el(rl, e[0]) ? "form" : rl[e[0]](this, e);
+		return !Array.isArray(e) || !al(cl, e[0]) ? "form" : cl[e[0]](this, e);
 	}
 	kill(e, t, n) {
 		let { play: r, o: i, player: a } = this;
-		if (!el(z, e) || !Number.isSafeInteger(t) || !Number.isSafeInteger(n)) return "form";
+		if (!al(z, e) || !Number.isSafeInteger(t) || !Number.isSafeInteger(n)) return "form";
 		if (t <= r.no) return "repeat";
 		let s = e, c = z[s].rank === "normal", l = o(this.zone);
 		if (c ? !l.monsters.some((e) => e.type === s) : i.strict && r.boss.active !== s) return c ? "zone" : "boss";
 		let u = i.strict ? function(e, t) {
-			let { stats: n, skills: r, classId: i, inventory: a } = e, { attack: o, basicSkill: s, attackTime: c } = _(i), l = z[t], u = l.rank !== "normal", d = (e) => u ? 1 : e, { dealt: f } = an(e.level, l.level), p = (e) => Math.max(n.attack * e * .1, n.attack * e * 1.1 - l.defense * (1 - n.penetration)) * f, h = Math.max(c / 2, o.cooldown / (1 + n.attackSpeed)), g = o.kind === "slash" ? p(Math.max(...o.combo)) * (1 + d(o.splash.targets)) / h : p(1) / h, { effect: v } = s;
+			let { stats: n, skills: r, classId: i, inventory: a } = e, { attack: o, basicSkill: s, attackTime: c } = _(i), l = z[t], u = l.rank !== "normal", d = (e) => u ? 1 : e, { dealt: f } = nn(e.level, l.level), p = (e) => Math.max(n.attack * e * .1, n.attack * e * 1.1 - l.defense * (1 - n.penetration)) * f, h = Math.max(c / 2, o.cooldown / (1 + n.attackSpeed)), g = o.kind === "slash" ? p(Math.max(...o.combo)) * (1 + d(o.splash.targets)) / h : p(1) / h, { effect: v } = s;
 			g += p(s.damageRate * (1 + n.skillDamage)) * d(v.kind === "lunge" ? v.targets : 4) / s.cooldown;
 			for (let e of r.slots) {
 				if (!e) continue;
-				let { effect: t, masterDamage: r, cooldown: i } = x[e], a = t.kind === "shot" ? t.arrows[1] * d(t.targets[1]) : t.kind === "slash" ? t.hits[1] * d(t.targets[1]) : t.kind === "nova" ? d(t.targets[1]) : 0;
+				let { effect: t, masterDamage: r, cooldown: i } = y[e], a = t.kind === "shot" ? t.arrows[1] * d(t.targets[1]) : t.kind === "slash" ? t.hits[1] * d(t.targets[1]) : t.kind === "nova" ? d(t.targets[1]) : 0;
 				g += p(r * (1 + n.skillDamage)) * a / i;
 			}
-			let y = a.equipped.weapon && W(a.equipped.weapon.itemId).weaponEffect;
-			if (y) {
-				let { effect: e, cooldown: t } = ua[y];
+			let ee = a.equipped.weapon && W(a.equipped.weapon.itemId).weaponEffect;
+			if (ee) {
+				let { effect: e, cooldown: t } = no[ee];
 				g += p(e.rate) * (e.kind === "explosion" ? e.maxTargets : 1) / t;
 			}
-			return g *= (1 + n.critChance * (n.critDamage - 1)) * (1 + n.comboChance * m.comboRate) * ds, Math.max(us, l.maxHp / g);
+			return g *= (1 + n.critChance * (n.critDamage - 1)) * (1 + n.comboChance * m.comboRate) * ic, Math.max(rc, l.maxHp / g);
 		}(a, s) : 0;
 		if (r.credit < u) return "fast";
 		let d = c && n !== -1 ? i.tickets.take(s, n) : i.tickets.roll(s);
 		if (!d && i.strict) return "ticket";
-		if (r.credit -= u, r.no = t, tl(this.changes.kills, s, 1), d) {
-			let e = ac(s, a.level, d);
-			n === -1 && this.late.push([r.no, e]), r.ground.push([r.no, [...e]]), r.ground.length > ec && r.ground.shift();
+		if (r.credit -= u, r.no = t, r.proof = Math.min($.max, (r.proof ?? $.start) + (c ? $.normal : $.boss)), ol(this.changes.kills, s, 1), d) {
+			let e = uc(s, a.level, d);
+			n === -1 && this.late.push([r.no, e]), r.ground.push([r.no, [...e]]), r.ground.length > ac && r.ground.shift();
 		}
 		let f = this.progress[this.zone];
 		return c ? (f.kills++, r.boss.kills++, r.boss.due = d?.boss ?? !1) : (f.bossKills++, z[s].rank === "boss" ? f.towardLord = 0 : f.towardLord++, this.bossLeft()), null;
 	}
 	bossLeft() {
 		return this.play.boss = {
-			...nc(),
+			...sc(),
 			cooledFrom: this.o.before
 		}, null;
 	}
@@ -7089,7 +7199,7 @@ var dc = class {
 		if (this.o.strict) {
 			if (t.active || !t.due || t.kills < n.midBoss.minKills) return "boss";
 			if (this.o.now - t.cooledFrom < n.midBoss.cooldownSec * 1e3) return "soon";
-			if (ro(n, this.progress[this.zone], this.player.level, this.player.stats) !== e) return "boss";
+			if (so(n, this.progress[this.zone], this.player.level, this.player.stats) !== e) return "boss";
 		}
 		return this.play.boss = {
 			...t,
@@ -7099,17 +7209,17 @@ var dc = class {
 		}, null;
 	}
 	travel(e) {
-		return !a(e) || e === this.zone ? "zone" : (this.previousZone = this.zone, this.zone = e, this.unlocked.add(e), this.play.boss = nc(), null);
+		return !a(e) || e === this.zone ? "zone" : (this.previousZone = this.zone, this.zone = e, this.unlocked.add(e), this.play.boss = sc(), null);
 	}
 	pick(e, t, n = !0) {
 		let r = this.play.ground.find(([t]) => t === e)?.[1], i = r && Number.isInteger(t) ? r[t] : void 0;
 		return !r || !i ? "pick" : (n ? this.receive(i) : null) || (r[t] = null, r.every((e) => e === null) && (this.play.ground = this.play.ground.filter(([t]) => t !== e)), null);
 	}
 	earn(e, t) {
-		tl(this.changes.gold, e, t);
+		ol(this.changes.gold, e, t);
 	}
 	moved(e, t) {
-		tl(t > 0 ? this.changes.gained : this.changes.spent, e, Math.abs(t));
+		ol(t > 0 ? this.changes.gained : this.changes.spent, e, Math.abs(t));
 	}
 	buy(e, t, n, r) {
 		if (typeof e != "string" || !U.has(e) || n !== null && !Number.isInteger(n)) return "form";
@@ -7136,7 +7246,7 @@ var dc = class {
 	use(e) {
 		let t = this.player.inventory.find(e), n = t && W(t.itemId).type;
 		if (!t || n !== "equipment" && n !== "book") return "item";
-		let r = io(this.player, t.uid);
+		let r = co(this.player, t.uid);
 		return r === "ok" ? (n === "book" && this.moved(t.itemId, -1), null) : r;
 	}
 	drink(e) {
@@ -7158,11 +7268,11 @@ var dc = class {
 		return t === "ok" ? null : t;
 	}
 	invest(e) {
-		return Q(e) ? function(e, t, n) {
-			let r = ee(t);
-			if (r < 1 || r > e.pointsLeft || !y.every((e) => Number.isSafeInteger(t[e]) && t[e] >= 0)) return "invalid";
-			let i = e.attributes, a = b();
-			for (let e of y) a[e] = i[e] + t[e];
+		return Z(e) ? function(e, t, n) {
+			let r = ue(t);
+			if (r < 1 || r > e.pointsLeft || !x.every((e) => Number.isSafeInteger(t[e]) && t[e] >= 0)) return "invalid";
+			let i = e.attributes, a = S();
+			for (let e of x) a[e] = i[e] + t[e];
 			return e.attributes = a, e.refreshStats(), n() ? (e.record?.(["invest", { ...t }]), "ok") : (e.attributes = i, e.refreshStats(), "storage");
 		}(this.player, e, () => !0) === "ok" ? null : "points" : "form";
 	}
@@ -7171,14 +7281,14 @@ var dc = class {
 			let { inventory: r } = e, i = r.find(t), a = i && W(i.itemId);
 			if (!i || a?.type !== "consumable" || a.restore) return "invalid";
 			if (!e.alive) return "dead";
-			if (ee(e.attributes) === 0) return "unspent";
+			if (ue(e.attributes) === 0) return "unspent";
 			let o = e.attributes, [s, c] = [r.items, i.count], { hp: l, mp: u } = e;
-			return e.attributes = b(), r.remove(t), e.refreshStats(), n() ? (e.record?.(["reset", t]), "ok") : (e.attributes = o, i.count = c, r.items = s, e.refreshStats(), e.hp = l, e.mp = u, "storage");
+			return e.attributes = S(), r.remove(t), e.refreshStats(), n() ? (e.record?.(["reset", t]), "ok") : (e.attributes = o, i.count = c, r.items = s, e.refreshStats(), e.hp = l, e.mp = u, "storage");
 		}(this.player, e, () => !0);
 		return n === "ok" ? (this.moved(t, -1), null) : n;
 	}
 	skill(e, t) {
-		if (!el(x, e) || !Number.isInteger(t)) return "form";
+		if (!al(y, e) || !Number.isInteger(t)) return "form";
 		let { skills: n } = this.player, r = () => [...n.slots, ...n.passiveSlots], i = r(), a = t === -1 ? function(e, t) {
 			return e.skills.unequip(t) ? (e.refreshStats(), e.record?.([
 				"skill",
@@ -7198,17 +7308,24 @@ var dc = class {
 		return null;
 	}
 	train(e, t) {
-		if (!el(x, e) || t.length !== ct.length || !t.every((e) => Number.isSafeInteger(e) && e >= 0)) return "form";
+		if (!al(y, e) || t.length !== oe.length || !t.every((e) => Number.isSafeInteger(e) && e >= 0)) return "form";
 		let { player: { skills: n }, play: r, o: i } = this, a = e;
 		if (!n.states[a].isLearned) return "unlearned";
-		if (i.strict && !n.isEquipped(a) && !(i.now - (r.loose[a] ?? 0) < ls)) return "unequipped";
-		let o = ct.map((e, n) => {
-			let i = lt(a, e);
-			return (r.train[`${a}/${e}`] ?? (i > 0 ? cs * i + 2 : 0)) - t[n];
+		if (i.strict && !n.isEquipped(a) && !(i.now - (r.loose[a] ?? 0) < nc)) return "unequipped";
+		let o = oe.map((e, n) => {
+			let i = se(a, e);
+			return (r.train[`${a}/${e}`] ?? (i > 0 ? tc * i + 2 : 0)) - t[n];
 		});
-		return i.strict && o.some((e) => e < 0) ? "fast" : (ct.forEach((e, i) => {
-			t[i] && (r.train[`${a}/${e}`] = o[i], n.train(a, t[i] * ((e, t) => t === "practice" ? x[e].practice?.gain ?? 0 : x[e].training[t])(a, e)));
-		}), this.player.refreshStats(), null);
+		if (i.strict && o.some((e) => e < 0)) return "fast";
+		if (b[a]) {
+			let [e, s, , c] = t;
+			if (c > e) return "form";
+			let l = i.strict ? Math.min(c, Math.floor(r.proof ?? $.start)) : c;
+			return i.strict && (r.proof = (r.proof ?? $.start) - l), oe.forEach((e, n) => t[n] && (r.train[`${a}/${e}`] = o[n])), n.practice(a, e, s, l), null;
+		}
+		return oe.forEach((e, i) => {
+			t[i] && (r.train[`${a}/${e}`] = o[i], n.train(a, t[i] * ((e, t) => t === "practice" ? y[e].practice?.gain ?? 0 : y[e].training[t])(a, e)));
+		}), this.player.refreshStats(), null;
 	}
 	receive([e, t]) {
 		let { player: n, changes: r } = this;
@@ -7222,7 +7339,7 @@ var dc = class {
 		}
 		return null;
 	}
-}, rl = {
+}, cl = {
 	kill: (e, [, t, n, r]) => e.kill(t, n, r),
 	pick: (e, [, t, n]) => e.pick(t, n),
 	lost: (e, [, t, n]) => e.pick(t, n, !1),
@@ -7243,12 +7360,84 @@ var dc = class {
 	reset: (e, [, t]) => e.reset(t),
 	skill: (e, [, t, n]) => e.skill(t, n),
 	train: (e, [, t, ...n]) => e.train(t, n)
-}, 
+}, ll = (e, t) => e.itemId === t.itemId && !!e.bound == !!t.bound;
+function ul(e, t, n, r, i) {
+	let a = t.map((e) => ({ ...e })), o = [], s = (e) => ({
+		result: e,
+		stored: a,
+		log: o
+	});
+	for (let [t, c, l] of n) if (t === "in") {
+		let n = e.find(c);
+		if (!n) return s(Object.values(e.equipped).some((e) => e?.uid === c) ? "worn" : "missing");
+		if (l < 1 || l > n.count) return s("count");
+		let { itemId: u, enhancementLevel: d } = n, f = n.bound === !0, p = U.get(u).maxStack, m = l;
+		if (p > 1) for (let e of a) {
+			if (e.listed || !ll(e, n) || e.count >= p || m === 0) continue;
+			let t = Math.min(m, p - e.count);
+			e.count += t, e.inAt = r, m -= t;
+		}
+		let h = p === 1 ? n.id ?? i() : null;
+		for (; m > 0; m -= p) {
+			if (a.length >= 100) return s("storage_full");
+			a.push({
+				id: h ?? i(),
+				itemId: u,
+				count: Math.min(m, p),
+				enhancementLevel: d,
+				bound: f,
+				listed: !1,
+				inAt: r,
+				outAt: 0
+			});
+		}
+		e.remove(n.uid, l), o.push({
+			kind: t,
+			itemId: u,
+			count: l,
+			enhancementLevel: d,
+			bound: f,
+			item: h
+		});
+	} else {
+		let n = a.find((e) => e.id === c);
+		if (!n) return s("missing");
+		if (n.listed) return s("listed");
+		if (l < 1 || l > n.count) return s("count");
+		let { itemId: r, enhancementLevel: i, bound: u, id: d } = n, f = U.get(r).maxStack === 1, p = {
+			itemId: r,
+			count: l,
+			enhancementLevel: i,
+			...u ? { bound: u } : {},
+			...f ? { id: d } : {}
+		};
+		if (!e.put(p)) return s("bag_full");
+		n.count -= l, a = a.filter((e) => e.count > 0), o.push({
+			kind: t,
+			itemId: r,
+			count: l,
+			enhancementLevel: i,
+			bound: u,
+			item: f ? d : null
+		});
+	}
+	return s("ok");
+}
+function dl(e, t) {
+	let n = new Map(e.map((e) => [e.id, e])), r = new Set(t.map((e) => e.id));
+	return {
+		gone: e.filter((e) => !r.has(e.id)).map((e) => e.id),
+		kept: t.filter((e) => {
+			let t = n.get(e.id);
+			return !t || t.count !== e.count || t.inAt !== e.inAt;
+		})
+	};
+}
 // supabase/functions/play/play.ts
-il = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, al = 4e3, ol = 2e5, sl = 3, cl = (e) => Array.from({ length: 6 }, () => Math.floor(e() * 2 ** 32).toString(36)).join("");
-function ll(e, t, n, r, i) {
-	let a, s = new dc(t, e.classId, () => o(a.zone), i), c = en(n)?.rate ?? 1;
-	return a = new nl(e, t, {
+var eu = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, tu = 4e3, nu = 2e5, ru = 3, iu = (e) => Array.from({ length: 6 }, () => Math.floor(e() * 2 ** 32).toString(36)).join("");
+function au(e, t, n, r, i) {
+	let a, s = new il(t, e.classId, () => o(a.zone), i), c = lt(n)?.rate ?? 1;
+	return a = new sl(e, t, {
 		now: n,
 		before: r,
 		rate: c,
@@ -7261,43 +7450,46 @@ function ll(e, t, n, r, i) {
 		rate: c
 	};
 }
-var ul = (e) => ({
+var ou = (e) => ({
 	level: e.level,
 	exp: e.exp,
 	gold: e.gold
 });
-async function dl(e, t, n) {
+async function su(e, t, n) {
 	let r = t ?? {};
-	return typeof r.character != "string" || !il.test(r.character) ? { error: "form" } : r.op === "enter" ? eu(e, r.character, r.v, n) : r.op === "report" ? tu(e, r.character, r, n) : { error: "form" };
+	return typeof r.character != "string" || !eu.test(r.character) ? { error: "form" } : r.op === "enter" ? cu(e, r.character, r.v, n) : r.op === "report" ? lu(e, r.character, r, n) : r.op === "storage" ? uu(e, r.character, r, n) : { error: "form" };
 }
-async function eu(e, t, n, { rpc: r, rand: i }) {
+async function cu(e, t, n, { rpc: r, rand: i }) {
 	let o = await r("play_enter", {
 		who: e,
 		character_id: t
 	});
 	if (o.error) return { error: o.error };
-	if (os(o.state.classId, n)) return { error: "update" };
-	let c = o.play, l = tc(c?.seed ?? cl(i));
-	c && (l.used = c.used);
-	let { ledger: u, tickets: d, rate: f } = ll(function(e) {
-		let t = new ta({
+	if (ds(o.state.classId, n)) return { error: "update" };
+	let c = o.play, l = oc(c?.seed ?? iu(i));
+	c && function(e, t) {
+		t.used = e.used, t.proof = e.proof;
+		for (let [n, r] of Object.entries(e.train ?? {})) b[n.split("/")[0]] && (t.train[n] = r);
+	}(c, l);
+	let { ledger: u, tickets: d, rate: f } = au(function(e) {
+		let t = new ia({
 			x: 0,
 			y: 0
 		}, e.classId);
 		if (Number.isSafeInteger(e.nextUid)) return e;
-		ns(t, e);
-		let n = a(e.zone) ? e.zone : S[0].id, r = Q(e.progress) ? e.progress : {}, i = Object.fromEntries(S.map(({ id: e }) => [e, {
-			...eo(),
-			...Q(r[e]) ? r[e] : {}
-		}])), o = /* @__PURE__ */ new Set([...Array.isArray(e.unlocked) ? e.unlocked.filter(a) : [], ...s(t.level).map((e) => e.id)]), c = new is(t, () => 0);
-		return rs(c, e.shop), lc(e, cc({
+		ss(t, e);
+		let n = a(e.zone) ? e.zone : C[0].id, r = Z(e.progress) ? e.progress : {}, i = Object.fromEntries(C.map(({ id: e }) => [e, {
+			...io(),
+			...Z(r[e]) ? r[e] : {}
+		}])), o = /* @__PURE__ */ new Set([...Array.isArray(e.unlocked) ? e.unlocked.filter(a) : [], ...s(t.level).map((e) => e.id)]), c = new ls(t, () => 0);
+		return cs(c, e.shop), nl(e, tl({
 			player: t,
 			shop: c,
 			progress: i,
 			previousZone: a(e.previousZone) ? e.previousZone : null,
 			unlocked: o
 		}, n));
-	}(o.state), l, o.now, o.now, i), p = ul(o.state);
+	}(o.state), l, o.now, o.now, i), p = ou(o.state);
 	l.ground = c?.ground ?? [];
 	for (let [e, t] of [...l.ground]) t.forEach((t, n) => t && u.pick(e, n));
 	l.ground = [], u.shop.refresh();
@@ -7313,7 +7505,7 @@ async function eu(e, t, n, { rpc: r, rand: i }) {
 		new_play: l,
 		log: {
 			before: p,
-			after: ul(m),
+			after: ou(m),
 			changes: u.changes
 		},
 		rejects: null
@@ -7326,7 +7518,7 @@ async function eu(e, t, n, { rpc: r, rand: i }) {
 		tickets: d.open()
 	} : { error: h === "conflict" ? "busy" : h };
 }
-async function tu(e, t, n, { rpc: r, rand: i }) {
+async function lu(e, t, n, { rpc: r, rand: i }) {
 	let a = function(e) {
 		if (!Array.isArray(e) || e.length > 50) return null;
 		let t = 0;
@@ -7334,15 +7526,15 @@ async function tu(e, t, n, { rpc: r, rand: i }) {
 			if (!n || !Number.isSafeInteger(n.n) || n.n < 1 || !Array.isArray(n.events)) return null;
 			t += n.events.length;
 		}
-		return t <= al ? e : null;
+		return t <= tu ? e : null;
 	}(n.batches);
-	if (!a || typeof n.session != "string" || !il.test(n.session)) return await r("play_reject", {
+	if (!a || typeof n.session != "string" || !eu.test(n.session)) return await r("play_reject", {
 		who: e,
 		character_id: t,
 		why: "form",
 		detail: JSON.stringify(n).slice(0, 300)
 	}), { error: "form" };
-	for (let o = 0; o < sl; o++) {
+	for (let o = 0; o < ru; o++) {
 		let o = await r("play_load", {
 			who: e,
 			character_id: t,
@@ -7351,14 +7543,14 @@ async function tu(e, t, n, { rpc: r, rand: i }) {
 		if (o.error) return { error: o.error };
 		let s = a.filter((e) => e.n > o.seq);
 		if (s.some((e, t) => e.n !== o.seq + 1 + t)) return { error: "order" };
-		let { ledger: c, tickets: l, rate: u } = ll(uc(o.state, n.settings), o.play, o.now, o.last, i), d = ul(o.state), f = l.edge, p = [];
+		let { ledger: c, tickets: l, rate: u } = au(rl(o.state, n.settings), o.play, o.now, o.last, i), d = ou(o.state), f = l.edge, p = [];
 		for (let { events: e } of s) for (let t of e) {
 			let e = c.apply(t);
 			e && p.push([e, JSON.stringify(t) ?? ""]);
 		}
 		let m = p.length > 0, h = n.mark === c.mark;
 		!m && !h && s.length > 0 && p.push(["differs", `${String(n.mark)} ${c.mark}`]);
-		let g = s.length > 0 && c.shop.refresh(), _ = !m && h && n.known === o.seq, v = c.result(), y = o.seq + s.length;
+		let g = s.length > 0 && c.shop.refresh(), _ = !m && h && n.known === o.seq, v = c.result(), ee = o.seq + s.length;
 		if (s.length > 0) {
 			let i = await r("play_commit", {
 				who: e,
@@ -7366,13 +7558,13 @@ async function tu(e, t, n, { rpc: r, rand: i }) {
 				play_session: n.session,
 				base_rev: o.rev,
 				base_seq: o.seq,
-				new_seq: y,
+				new_seq: ee,
 				at_ms: o.now,
 				new_state: v,
 				new_play: c.play,
 				log: {
 					before: d,
-					after: ul(v),
+					after: ou(v),
 					changes: c.changes
 				},
 				rejects: p
@@ -7380,19 +7572,19 @@ async function tu(e, t, n, { rpc: r, rand: i }) {
 			if (i === "conflict") continue;
 			if (i !== "ok") return { error: i };
 		}
-		if (os(o.state.classId, n.v)) return { error: "update" };
-		let b = {
-			seq: y,
+		if (ds(o.state.classId, n.v)) return { error: "update" };
+		let te = {
+			seq: ee,
 			now: o.now,
 			rate: u,
 			late: c.late,
-			...g ? { shop: sc(c.shop) } : {}
+			...g ? { shop: el(c.shop) } : {}
 		};
 		return _ ? {
-			...b,
+			...te,
 			tickets: l.open(f)
 		} : {
-			...b,
+			...te,
 			full: {
 				state: v,
 				tickets: l.open(),
@@ -7405,4 +7597,71 @@ async function tu(e, t, n, { rpc: r, rand: i }) {
 	}
 	return { error: "busy" };
 }
-export { ol as MAX_BODY, dl as play };
+async function uu(e, t, n, { rpc: r, rand: i }) {
+	var a = n.moves;
+	let o = !Array.isArray(a) || a.length > 100 ? null : a.every((e) => Array.isArray(e) && e.length === 3 && Number.isSafeInteger(e[2]) && (e[0] === "in" && Number.isSafeInteger(e[1]) || e[0] === "out" && typeof e[1] == "string")) ? a : null, { session: s, request: c } = n;
+	if (!o || typeof s != "string" || !eu.test(s) || typeof c != "string" || !eu.test(c)) return await r("play_reject", {
+		who: e,
+		character_id: t,
+		why: "form",
+		detail: JSON.stringify(n).slice(0, 300)
+	}), { error: "form" };
+	for (let a = 0; a < ru; a++) {
+		let a = await r("storage_load", {
+			who: e,
+			character_id: t,
+			play_session: s,
+			request: c
+		});
+		if (a.error) return { error: a.error };
+		if (ds(a.state.classId, n.v)) return { error: "update" };
+		let { ledger: l, tickets: u, rate: d } = au(a.state, a.play, a.now, a.last, i), f = (e, t, n) => ({
+			seq: a.seq,
+			now: a.now,
+			rate: d,
+			late: [],
+			refused: !1,
+			result: e,
+			storage: n,
+			full: {
+				state: t,
+				tickets: u.open(),
+				ground: l.play.ground,
+				boss: l.play.boss.active,
+				no: l.play.no
+			}
+		});
+		if (o.length === 0) return {
+			result: "ok",
+			storage: a.storage
+		};
+		if (a.done) return f("ok", a.state, a.storage);
+		let p = ul(l.player.inventory, a.storage, o, a.now, () => crypto.randomUUID());
+		if (p.result !== "ok") return f(p.result, a.state, a.storage);
+		let m = l.result(), h = {
+			...dl(a.storage, p.stored),
+			moves: p.log
+		}, g = await r("storage_commit", {
+			who: e,
+			character_id: t,
+			play_session: s,
+			base_rev: a.rev,
+			base_seq: a.seq,
+			at_ms: a.now,
+			new_state: m,
+			new_play: l.play,
+			storage_rev: a.storage_rev,
+			request: c,
+			change: h
+		});
+		if (g === "conflict") continue;
+		if (g !== "ok") return { error: g };
+		let _ = new Set(p.log.flatMap((e) => e.kind === "out" ? [e.itemId] : []));
+		return f("ok", m, p.stored.map((e) => _.has(e.itemId) ? {
+			...e,
+			outAt: a.now
+		} : e));
+	}
+	return { error: "busy" };
+}
+export { nu as MAX_BODY, su as play };

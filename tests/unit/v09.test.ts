@@ -67,7 +67,9 @@ describe('레벨과 경험치', () => {
       for (const m of [...z.monsters.map((x) => x.type), z.midBoss.type, z.lord.type]) expect(MONSTERS[m].level, m).toBeLessThanOrEqual(MAX_LEVEL);
     });
     for (const i of ITEMS.values()) if (i.type === 'equipment') expect(i.level).toSatisfy((l: number) => l >= 1 && l <= MAX_LEVEL && l % 10 === 1);
-    expect(new Set(Object.values(SKILLS).map((s) => s.unlockCondition.level % 10))).toEqual(new Set([1]));
+    // 오래 갈고닦는 무형검만 100레벨부터다.
+    for (const s of Object.values(SKILLS)) if (s.skillId !== 'muhyeong') expect(s.unlockCondition.level % 10, s.skillId).toBe(1);
+    expect(SKILLS.muhyeong.unlockCondition.level).toBe(100);
     for (const t of Object.keys(MONSTERS) as MonsterType[]) if (MONSTERS[t].rank === 'normal') expect(MONSTERS[t].exp).toBeGreaterThan(monsterExp(MONSTERS[t].level) * 0.3);
   });
 });

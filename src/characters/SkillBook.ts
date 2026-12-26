@@ -1,11 +1,15 @@
 import type { Stats } from '../data/stats';
-import { SKILLS, SKILL_IDS, SKILL_SLOTS, atMastery, masteryLevel, type Scale, type SkillId } from '../data/skills';
+import { SKILLS, SKILL_IDS, SKILL_SLOTS, DISCIPLINES, atMastery, fullDrill, masteryLevel, stageOf, type Scale, type SkillId } from '../data/skills';
 
 export interface SkillState {
   isLearned: boolean;
   autoUseEnabled: boolean;
   /** 0~100(%) */
   mastery: number;
+  /** DISCIPLINES의 무공만 쓴다. 쏜 횟수, 맞힌 횟수, 실전에서 쏘아 쌓인 수련 */
+  uses: number;
+  hits: number;
+  drill: number;
   /** 남은 재사용 시간(초) */
   cooldownLeft: number;
 }
@@ -13,7 +17,7 @@ export interface SkillState {
 /** 익힌 무공, 장착 칸, 숙련도. 무공의 효과는 combat/SkillSystem이 처리한다. */
 export class SkillBook {
   readonly states = Object.fromEntries(
-    SKILL_IDS.map((id): [SkillId, SkillState] => [id, { isLearned: false, autoUseEnabled: true, mastery: 0, cooldownLeft: 0 }]),
+    SKILL_IDS.map((id): [SkillId, SkillState] => [id, { isLearned: false, autoUseEnabled: true, mastery: 0, uses: 0, hits: 0, drill: 0, cooldownLeft: 0 }]),
   ) as Record<SkillId, SkillState>;
   /** 액티브 장착 칸 */
   readonly slots: (SkillId | null)[] = Array(SKILL_SLOTS).fill(null);
@@ -67,8 +71,26 @@ export class SkillBook {
     return bonus;
   }
 
+  /** 단계 번호. 숙련도(%)의 여섯 단계이거나, 수련하는 무공의 열 단계 */
   masteryLevel(id: SkillId): number {
+    const stages = DISCIPLINES[id];
+    if (stages) return stageOf(stages, this.states[id].drill).index;
     return masteryLevel(this.states[id].mastery);
+  }
+
+  /** 수련하는 무공을 쓴 횟수를 더한다. */
+  practice(id: SkillId, uses: number, hits: number, drill: number): void {
+    const s = this.states[id];
+    s.uses += uses;
+    // 맞힌 횟수는 쏜 횟수를 넘을 수 없다.
+    s.hits = Math.min(s.uses, s.hits + hits);
+    s.drill = Math.min(fullDrill(DISCIPLINES[id]!), s.drill + drill);
+  }
+
+  /** 공격력에 곱하는 배율 */
+  damageRate(id: SkillId): number {
+    const { baseDamage, masterDamage } = SKILLS[id];
+    return DISCIPLINES[id]?.[this.masteryLevel(id)].rate ?? atMastery([baseDamage, masterDamage], this.states[id].mastery);
   }
 
   /** 실제로 오른 양을 돌려준다. 100%를 넘지 않는다. */

@@ -12,7 +12,9 @@ const db = await startDb(55435);
 try {
   const { pool, as, rpc } = db;
   check('올릴 규칙 묶음이 지금 코드와 같다(아니면 npm run build:play)', bundleIsFresh);
-  const play = playWith(db);
+  const asIs = playWith(db);
+  /** 지금 화면이 보내는 규칙 번호를 붙인다. 옛 화면은 v를 따로 적는다 */
+  const play = (who, body) => asIs(who, { v: 12, ...body });
   const person = async (login) => {
     const { rows: [{ id }] } = await pool.query('insert into auth.users (email) values ($1) returning id', [login]);
     await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [id, login]);
@@ -155,9 +157,9 @@ try {
   };
   await pool.query('update public.characters set state = $2::jsonb, level = 40, gold = 12345 where id = $1', [old, phase1]);
   const { rows: [{ state: exact }] } = await pool.query('select state from public.characters where id = $1', [old]);
-  const asOld = await play(bob, { op: 'enter', character: old });
+  const asOld = await play(bob, { op: 'enter', v: 11, character: old });
   check('새 무공을 모르는 옛 화면의 검객은 기록을 건드리지 않고 다시 열게 한다', asOld.error === 'update' && JSON.stringify((await row(old)).state) === JSON.stringify(exact));
-  const moved = await play(bob, { op: 'enter', v: 11, character: old });
+  const moved = await play(bob, { op: 'enter', v: 12, character: old });
   const now = (await row(old)).state;
   const totals = (s) => JSON.stringify(Object.entries(s.inventory.reduce((t, i) => ({ ...t, [i.itemId]: (t[i.itemId] ?? 0) + i.count }), {})).sort());
   const same = ['name', 'classId', 'level', 'exp', 'gold', 'zone', 'previousZone'].every((k) => now[k] === phase1[k]) && totals(now) === totals(phase1) && now.equipped.weapon.itemId === 'longsword1'
@@ -165,7 +167,7 @@ try {
   check('Phase 1에 저장된 캐릭터가 하나도 잃지 않고 새 구조로 이어진다', same && !!moved.session);
   const { rows: [kept1] } = await pool.query(`select id, state from public.character_backups where character_id = $1 and reason = 'daily' order by id limit 1`, [old]);
   check('새 구조로 바꾸기 전의 원본이 백업에 그대로 남는다', JSON.stringify(kept1.state) === JSON.stringify(exact));
-  const late = await play(bob, { op: 'report', character: old, session: moved.session, known: 0, batches: [{ n: 1, events: [['sells', [[now.inventory[0].uid, 5]], false], ['invest', { str: 0, agi: 0, qi: 0, wis: 0, kill: 0, vit: 0 }]] }] });
+  const late = await play(bob, { op: 'report', v: 11, character: old, session: moved.session, known: 0, batches: [{ n: 1, events: [['sells', [[now.inventory[0].uid, 5]], false], ['invest', { str: 0, agi: 0, qi: 0, wis: 0, kill: 0, vit: 0 }]] }] });
   check('백업 뒤의 진행은 따로 이어진다', Number((await row(old)).gold) > 12345);
   check('옛 화면이 하던 일은 저장한 뒤에 다시 열게 한다', late.error === 'update');
   check('옛 검객의 기록에 무형검이 익히지 않은 채로 더해진다', now.skills.muhyeong.isLearned === false && now.skills.flash.mastery === 41.25);
@@ -174,7 +176,7 @@ try {
   await rpc('authenticated', chief, 'admin_restore_character', { backup_id: kept1.id });
   await rested();
   const stale = await play(bob, { op: 'report', character: old, session: moved.session, known: 1, batches: [{ n: 2, events: [] }] });
-  const again1 = await play(bob, { op: 'enter', v: 11, character: old });
+  const again1 = await play(bob, { op: 'enter', v: 12, character: old });
   check('관리자가 되살리면 원본으로 돌아가고, 하던 접속은 끝나며, 다시 들어가 이어 할 수 있다', stale.error === 'taken_over' && again1.state.gold === 12345 && totals(again1.state) === totals(phase1));
 
   // --- 권한 ---

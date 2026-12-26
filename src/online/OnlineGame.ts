@@ -3,7 +3,8 @@ import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type
 import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
 import { RULES } from './growth';
-import { PlayLink, type Connection, type Entered, type LostReason } from './PlayLink';
+import { PlayLink, type Connection, type Entered, type LostReason, type StorageAnswer } from './PlayLink';
+import type { StorageMove } from './storage';
 
 interface Row { id: string; state: object; rev: number; saved_at: string }
 /** 랭킹의 한 줄. 서버는 이 넷과 내 것인지만 알려 준다 */
@@ -119,6 +120,11 @@ export class OnlineGame implements CharacterActions {
   /** from위부터 쉰 명과, 내 캐릭터 모두의 순위. 너무 잦으면 slow */
   ranking(from: number): Promise<Ranking> {
     return this.api.rpc<Ranking>('ranking', { from_rank: from });
+  }
+
+  /** 계정 공유 창고를 보거나 옮긴다. 플레이하는 동안에만 쓴다 */
+  accountStorage(moves: readonly StorageMove[]): Promise<StorageAnswer> {
+    return this.link ? this.link.storage(moves) : Promise.reject(new ApiError('signed_out'));
   }
 
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */

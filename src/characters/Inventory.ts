@@ -9,7 +9,13 @@ export interface ItemStack {
   count: number;
   /** 장비의 강화 단계. 강화 기능은 아직 없어 늘 0이다 */
   enhancementLevel: number;
+  /** 창고를 거친 장비의 고유 번호. 다른 캐릭터에게 옮겨도 그대로다 */
+  id?: string;
+  /** 귀속된 것. 아직 귀속시키는 기능은 없다 */
+  bound?: boolean;
 }
+/** 있을 때만 적는 속성 */
+export const traits = ({ id, bound }: Pick<ItemStack, 'id' | 'bound'>): Pick<ItemStack, 'id' | 'bound'> => ({ ...(id ? { id } : {}), ...(bound ? { bound } : {}) });
 
 /** 강화까지 반영한 장비 한 점의 능력치 */
 export function equipmentStats(stack: ItemStack): Partial<Stats> {
@@ -37,26 +43,42 @@ export class Inventory {
     return this.items.reduce((n, i) => n + (i.itemId === itemId ? i.count : 0), 0);
   }
 
-  canAdd(itemId: string, count = 1): boolean {
+  /** 귀속된 것과 아닌 것은 겹치지 않는다 */
+  canAdd(itemId: string, count = 1, bound = false): boolean {
     const { maxStack } = itemDef(itemId);
-    const room = maxStack === 1 ? 0 : this.items.reduce((n, i) => n + (i.itemId === itemId ? maxStack - i.count : 0), 0);
+    const room = maxStack === 1 ? 0 : this.items.reduce((n, i) => n + (i.itemId === itemId && !!i.bound === bound ? maxStack - i.count : 0), 0);
     return room + this.freeSlots * maxStack >= count;
   }
 
   /** 전부 들어갈 때만 넣는다. */
   add(itemId: string, count = 1, enhancementLevel = 0): boolean {
-    if (!Number.isInteger(count) || count < 1 || !this.canAdd(itemId, count)) return false;
+    return this.insert({ itemId, count, enhancementLevel }, () => this.nextUid++);
+  }
+
+  /**
+   * 창고에서 꺼낸 것을 속성 그대로 넣는다. 번호는 0보다 작은 쪽으로 붙인다.
+   * 기기는 서버의 답을 기다리는 동안에도 주운 것에 nextUid를 붙이므로, 같은 번호가 다른 물건을 가리키지 않게 한다.
+   */
+  put(stack: Omit<ItemStack, 'uid'>): boolean {
+    const worn = Object.values(this.equipped).flatMap((i) => i ?? []);
+    let low = Math.min(0, ...[...this.items, ...worn].map((i) => i.uid));
+    return this.insert(stack, () => --low);
+  }
+
+  private insert(stack: Omit<ItemStack, 'uid'>, uid: () => number): boolean {
+    const { itemId, count, enhancementLevel, bound = false } = stack;
+    if (!Number.isInteger(count) || count < 1 || !this.canAdd(itemId, count, bound)) return false;
     const size = itemDef(itemId).maxStack;
     let left = count;
     if (size > 1) {
       for (const i of this.items) {
-        if (i.itemId !== itemId) continue;
+        if (i.itemId !== itemId || !!i.bound !== bound) continue;
         const moved = Math.min(left, size - i.count);
         i.count += moved;
         left -= moved;
       }
     }
-    for (; left > 0; left -= size) this.items.push({ uid: this.nextUid++, itemId, count: Math.min(left, size), enhancementLevel });
+    for (; left > 0; left -= size) this.items.push({ uid: uid(), itemId, count: Math.min(left, size), enhancementLevel, ...traits(stack) });
     return true;
   }
 
@@ -75,7 +97,7 @@ export class Inventory {
     for (const stack of this.items) {
       const { maxStack } = itemDef(stack.itemId);
       for (const into of merged) {
-        if (maxStack === 1 || stack.count === 0 || into.itemId !== stack.itemId || into.count >= maxStack) continue;
+        if (maxStack === 1 || stack.count === 0 || into.itemId !== stack.itemId || !!into.bound !== !!stack.bound || into.count >= maxStack) continue;
         const moved = Math.min(stack.count, maxStack - into.count);
         into.count += moved;
         stack.count -= moved;

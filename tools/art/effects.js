@@ -59,6 +59,11 @@ for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1
     for (let k = 0; k < 3; k++) { g.save(); g.rotate((k * PI * 2) / 3); const a = [], b = []; for (let i = 0; i <= 40; i++) { const t = i / 40, q = t * 1.9, w = Math.pow(t, 1.6) * 10 * (t > 0.9 ? (1 - t) * 10 : 1); a.push([cos(q) * (58 + w * 0.75), sin(q) * (58 + w * 0.75)]); b.unshift([cos(q) * (58 - w * 0.55), sin(q) * (58 - w * 0.55)]); } g.fillStyle = 'rgba(255,255,255,.88)'; g.fill(poly([...a, ...b])); g.restore(); }
   },
   orbWave(g) { g.shadowColor = '#fff'; g.shadowBlur = 16; stroke(g, ellipse(0, 0, 60, 60), 'rgba(255,255,255,.95)', 4); stroke(g, ellipse(0, 0, 60, 60), 'rgba(255,255,255,.7)', 2); g.shadowBlur = 0; stroke(g, ellipse(0, 0, 51, 51), 'rgba(255,255,255,.32)', 1.4); },
+  // 두 줄의 고리 사이에 놓인 팔괘. 대성한 무형검과 그 주인의 발밑에 쓴다
+  orbRunes(g) {
+    g.shadowColor = '#fff'; g.shadowBlur = 7; stroke(g, ellipse(0, 0, 90, 90), 'rgba(255,255,255,.9)', 2.2); stroke(g, ellipse(0, 0, 63, 63), 'rgba(255,255,255,.6)', 1.4);
+    [7, 3, 5, 1, 0, 4, 2, 6].forEach((bits, k) => { g.save(); g.rotate((k * PI) / 4); g.fillStyle = 'rgba(255,255,255,.95)'; for (let i = 0; i < 3; i++) { const y = -83 + i * 6.4; if ((bits >> i) & 1) g.fillRect(-13, y, 26, 3.4); else { g.fillRect(-13, y, 10.5, 3.4); g.fillRect(2.5, y, 10.5, 3.4); } } g.restore(); }); g.shadowBlur = 0;
+  },
   smoke(g) { const r = rng(6); for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 17, s = 8 + r() * 9; glow(g, cos(a) * d, sin(a) * d, s, `rgba(${220 + r() * 35 | 0},${225 + r() * 30 | 0},255,.32)`); } },
   shockRing(g) { ringBand(g, 78, 37, 'rgba(255,206,110,.9)', 5, 9); ringBand(g, 70, 32, 'rgba(255,250,225,.9)', 1.6, 4); },
   pillar(g) { g.fillStyle = grad(g, [[0, 'rgba(255,226,140,0)'], [0.75, 'rgba(255,214,110,.55)'], [1, 'rgba(255,240,190,.9)']], 0, -130, 0, 118); g.fill(poly([[-22, -130], [22, -130], [42, 112], [0, 124], [-42, 112]])); g.globalCompositeOperation = 'destination-in'; g.fillStyle = grad(g, [[0, 'rgba(0,0,0,0)'], [0.3, 'rgba(0,0,0,1)'], [0.7, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']], -46, 0, 46, 0); g.fillRect(-60, -130, 120, 260); g.globalCompositeOperation = 'source-over'; const r = rng(3); for (let i = 0; i < 26; i++) glow(g, (r() - 0.5) * 70, (r() - 0.5) * 230, 2 + r() * 5, 'rgba(255,250,215,.95)'); },

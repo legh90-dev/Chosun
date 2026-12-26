@@ -1,7 +1,8 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
-import { Ledger, SeededTickets, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
+import { Ledger, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
+import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -37,6 +38,7 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (typeof body.character !== 'string' || !UUID.test(body.character)) return { error: 'form' };
   if (body.op === 'enter') return enter(who, body.character, body.v, deps);
   if (body.op === 'report') return report(who, body.character, body, deps);
+  if (body.op === 'storage') return storage(who, body.character, body, deps);
   return { error: 'form' };
 }
 
@@ -48,7 +50,7 @@ async function enter(who: string, character: string, version: unknown, { rpc, ra
   const old = got.play;
   const mem = newPlay(old?.seed ?? seed(rand));
   // 나갔다 들어와도 이미 본 표가 바뀌지 않게 이어서 쓴다.
-  if (old) mem.used = old.used;
+  if (old) carryOver(old, mem);
   const { ledger, tickets, rate } = open(cleanGrowth(got.state), mem, got.now, got.now, rand);
   const before = sums(got.state);
   // 지난번에 잡고 줍기 전에 끊긴 것이 있으면 챙겨 준다.
@@ -112,6 +114,41 @@ async function report(who: string, character: string, body: Record<string, unkno
     const common = { seq, now: got.now, rate, late: ledger.late, ...(restocked ? { shop: shopOf(ledger.shop) } : {}) };
     if (same) return { ...common, tickets: tickets.open(edge) };
     return { ...common, full: { state, tickets: tickets.open(), ground: ledger.play.ground, boss: ledger.play.boss.active, no: ledger.play.no }, refused };
+  }
+  return { error: 'busy' };
+}
+
+/**
+ * 계정 공유 창고를 보거나(moves가 빔) 가방과 창고 사이를 옮긴다. 여러 가지를 함께 옮기면 모두 되거나 모두 안 된다.
+ * 같은 요청 번호를 다시 보내면 옮기지 않고 지금 상태만 알려 준다. 답을 잃은 기기는 같은 번호로 다시 묻는다.
+ */
+async function storage(who: string, character: string, body: Record<string, unknown>, { rpc, rand }: PlayDeps): Promise<object> {
+  const moves = readMoves(body.moves);
+  const { session, request } = body;
+  if (!moves || typeof session !== 'string' || !UUID.test(session) || typeof request !== 'string' || !UUID.test(request)) {
+    await rpc('play_reject', { who, character_id: character, why: 'form', detail: JSON.stringify(body).slice(0, 300) });
+    return { error: 'form' };
+  }
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded & { storage_rev: number; storage: StoredItem[]; done: boolean }>('storage_load', { who, character_id: character, play_session: session, request });
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const { ledger, tickets, rate } = open(got.state, got.play, got.now, got.last, rand);
+    const answer = (result: string, state: Raw, items: StoredItem[]) => ({
+      seq: got.seq, now: got.now, rate, late: [], refused: false, result, storage: items,
+      full: { state, tickets: tickets.open(), ground: ledger.play.ground, boss: ledger.play.boss.active, no: ledger.play.no },
+    });
+    if (moves.length === 0) return { result: 'ok', storage: got.storage };
+    if (got.done) return answer('ok', got.state, got.storage);
+    const moved = applyMoves(ledger.player.inventory, got.storage, moves, got.now, () => crypto.randomUUID());
+    if (moved.result !== 'ok') return answer(moved.result, got.state, got.storage);
+    const state = ledger.result();
+    const change = { ...storageChange(got.storage, moved.stored), moves: moved.log };
+    const saved = await rpc<string>('storage_commit', { who, character_id: character, play_session: session, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: ledger.play, storage_rev: got.storage_rev, request, change });
+    if (saved === 'conflict') continue;
+    if (saved !== 'ok') return { error: saved };
+    const outs = new Set(moved.log.flatMap((l) => (l.kind === 'out' ? [l.itemId] : [])));
+    return answer('ok', state, moved.stored.map((s) => (outs.has(s.itemId) ? { ...s, outAt: got.now } : s)));
   }
   return { error: 'busy' };
 }
