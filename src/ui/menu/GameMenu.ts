@@ -209,7 +209,7 @@ export class GameMenu {
   }
 
   private get minutesLeft(): number {
-    return Math.max(1, Math.ceil((this.world.shop.nextRefresh - Date.now()) / 60000));
+    return Math.max(1, Math.ceil((this.world.shop.nextRefresh - this.world.shop.now()) / 60000));
   }
 
   private render(): void {

@@ -1,7 +1,7 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
-import { Ledger, SeededTickets, cleanGrowth, newPlay, type PlayState } from '../../../src/online/growth';
+import { Ledger, SeededTickets, cleanGrowth, newPlay, shopOf, type PlayState } from '../../../src/online/growth';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -27,7 +27,7 @@ function open(state: Raw, play: PlayState, now: number, before: number, rand: ()
   let ledger: Ledger;
   const tickets = new SeededTickets(play, state.classId as ClassId, () => zoneDef(ledger.zone), rand);
   const rate = currentEvent(now)?.rate ?? 1;
-  ledger = new Ledger(state, play, { now, before, rate, tickets, strict: true });
+  ledger = new Ledger(state, play, { now, before, rate, tickets, rand, strict: true });
   return { ledger, tickets, rate };
 }
 const sums = (s: Raw) => ({ level: s.level, exp: s.exp, gold: s.gold });
@@ -53,6 +53,7 @@ async function enter(who: string, character: string, { rpc, rand }: PlayDeps): P
   mem.ground = old?.ground ?? [];
   for (const [no, loot] of [...mem.ground]) loot.forEach((l, i) => l && ledger.pick(no, i));
   mem.ground = [];
+  ledger.shop.refresh();
   const state = ledger.result();
   const saved = await rpc<string>('play_commit', { who, character_id: character, play_session: got.session, base_rev: got.rev, base_seq: 0, new_seq: 0, at_ms: got.now, new_state: state, new_play: mem, log: { before, after: sums(state), changes: ledger.changes }, rejects: null });
   if (saved !== 'ok') return { error: saved === 'conflict' ? 'busy' : saved };
@@ -94,6 +95,8 @@ async function report(who: string, character: string, body: Record<string, unkno
     // 기기가 앞의 답을 모두 받았고, 셈한 결과도 같으면 짧게 답한다. 아니면 서버의 기록 전체로 맞추게 한다.
     const agrees = body.mark === ledger.mark;
     if (!refused && !agrees && fresh.length > 0) rejects.push(['differs', `${String(body.mark)} ${ledger.mark}`]);
+    // 상품은 셈을 견준 뒤에 바꾼다. 기기는 아직 모르기 때문이다.
+    const restocked = fresh.length > 0 && ledger.shop.refresh();
     const same = !refused && agrees && body.known === got.seq;
     const state = ledger.result();
     const seq = got.seq + fresh.length;
@@ -102,7 +105,7 @@ async function report(who: string, character: string, body: Record<string, unkno
       if (saved === 'conflict') continue;
       if (saved !== 'ok') return { error: saved };
     }
-    const common = { seq, now: got.now, rate, late: ledger.late };
+    const common = { seq, now: got.now, rate, late: ledger.late, ...(restocked ? { shop: shopOf(ledger.shop) } : {}) };
     if (same) return { ...common, tickets: tickets.open(edge) };
     return { ...common, full: { state, tickets: tickets.open(), ground: ledger.play.ground, boss: ledger.play.boss.active, no: ledger.play.no }, refused };
   }

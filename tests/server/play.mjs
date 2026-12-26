@@ -64,9 +64,36 @@ try {
     check(`형식이 틀린 보고를 거절한다: ${name}`, (await send([{ n: 6, events: [] }], body)).error === 'form');
   }
 
+  // --- 골드 ---
+  const gold = async () => Number((await row(id)).gold);
+  await rested();
+  await pool.query(`update public.characters set gold = 1000, state = state || '{"gold": 1000}' where id = $1`, [id]);
+  const price = 1;
+  const buy = (n, count) => send([{ n, events: [['buy', 'hpPotion', price, null, count]] }]);
+  const bag = async (item) => (await row(id)).state.inventory.filter((i) => i.itemId === item).reduce((n, i) => n + i.count, 0);
+  const potions = await bag('hpPotion');
+  await buy(6, 2);
+  const paid = 1000 - (await gold());
+  check('물건을 사면 서버가 정한 값이 빠지고 물건이 들어온다', paid > 2 && (await bag('hpPotion')) === potions + 2, `${paid}냥`);
+  await Promise.all(Array.from({ length: 6 }, () => buy(7, 1)));
+  check('같은 구매가 여섯 번 동시에 와도 한 번만 산다', (await gold()) === 1000 - paid * 1.5 && (await bag('hpPotion')) === potions + 3);
+  await buy(8, 90);
+  check('골드가 모자라면 골드도 물건도 그대로다', (await gold()) === 1000 - paid * 1.5 && (await bag('hpPotion')) === potions + 3);
+  // 저장이 도중에 실패하면 골드 차감과 물건 지급이 모두 없던 일이 되어야 한다.
+  await pool.query(`create function private.boom() returns trigger language plpgsql as $$ begin raise exception 'boom' using errcode = 'XX000'; end $$;
+    create trigger boom before insert on private.play_log for each row execute function private.boom()`);
+  const boom = await reason(buy(9, 1));
+  await pool.query('drop trigger boom on private.play_log; drop function private.boom()');
+  check('기록까지 모두 되거나 모두 되지 않는다', boom === 'boom' && (await gold()) === 1000 - paid * 1.5 && (await bag('hpPotion')) === potions + 3);
+  await buy(9, 1);
+  check('실패한 뒤 같은 번호로 다시 보내면 이어진다', (await gold()) === 1000 - paid * 2);
+  const { rows: [entry] } = await pool.query('select * from private.play_log where character_id = $1 and seq = 9', [id]);
+  check('골드와 아이템의 증감이 기록에 남는다', entry.changes.gold.buy === -paid / 2 && entry.changes.gained.hpPotion === 1 && entry.before.gold - entry.after.gold === paid / 2);
+  check('상품은 들어올 때 서버가 진열한다', first.state.shop.random.length > 0 && first.state.shop.nextRefresh > first.now);
+
   // --- 다른 기기, 정지, 빈도 ---
   const second = await play(alice, { op: 'enter', character: id });
-  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 6, events: [] }])).error === 'taken_over');
+  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 10, events: [] }])).error === 'taken_over');
   check('다시 들어가도 이미 본 표가 새로 뽑히지 않는다', JSON.stringify(second.tickets.rabbit[0]) === JSON.stringify(flood.full.tickets.rabbit[0]));
   await rested();
   const rush = await Promise.all(Array.from({ length: 40 }, () => play(alice, { op: 'report', character: id, session: second.session, known: 0, batches: [] })));

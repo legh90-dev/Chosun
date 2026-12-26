@@ -1,3 +1,4 @@
+import type { LedgerEvent } from '../online/growth';
 import { classDef, type ClassId } from '../data/classes';
 import { attributeBonus, earnedPoints, noAttributes, spentPoints, type Attributes } from '../data/attributes';
 import { MAX_LEVEL, expToNext } from '../data/levels';
@@ -37,6 +38,8 @@ export class Player implements Actor {
   hp: number;
   mp: number;
   /** 자동사냥을 끄고 직접 움직일 때, 사거리 안의 적을 알아서 쏠지 */
+  /** 온라인에서만 있다. 성장을 바꾼 일을 서버에 알리려고 적는다 */
+  record: ((e: LedgerEvent) => void) | null = null;
   autoAttack = true;
 
   attackCooldown = 0;

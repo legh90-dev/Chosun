@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { itemDef } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
 import { ZONES } from '../../src/data/zones';
-import { MAX_CREDIT, TICKETS, type LedgerEvent } from '../../src/online/growth';
+import { MAX_CREDIT, TICKETS, growthMark, type LedgerEvent } from '../../src/online/growth';
 import { FakeServer, playOnline, starter, strong } from '../helpers/ledger';
 
 /** 서버가 연 첫 표로 토끼를 잡는다 */
@@ -73,7 +74,7 @@ describe('실제 사냥과 서버의 장부', () => {
     g.world.toggleAutoHunt();
     g.run(300);
     expect(g.server.rejects).toEqual([]);
-    expect(g.server.state).toMatchObject({ level: g.world.player.level, exp: g.world.player.exp, progress: g.world.progress });
+    expect(g.server.state).toMatchObject({ level: g.world.player.level, exp: g.world.player.exp, gold: g.world.player.gold, progress: g.world.progress });
     expect(g.server.play.no).toBeGreaterThan(30);
   }, 60_000);
   it('강한 캐릭터가 약한 사냥터를 휩쓸어도 거절되지 않는다', () => {
@@ -86,4 +87,65 @@ describe('실제 사냥과 서버의 장부', () => {
       expect(low).toBeGreaterThan(5);
     }
   }, 60_000);
+});
+
+describe('골드 장부', () => {
+  const rich = (gold: number, cls: 'archer' | 'swordsman' = 'archer') => new FakeServer({ ...starter(cls), gold });
+  const count = (s: FakeServer, item: string) => (s.state.inventory as { itemId: string; count: number }[]).reduce((n, i) => n + (i.itemId === item ? i.count : 0), 0);
+  it('주운 골드는 서버가 정한 액수다', () => {
+    const s = new FakeServer(starter());
+    s.now += 20_000;
+    const [ticket] = s.tickets().rabbit!;
+    s.report([rabbit(1), ['pick', 1, 1], ['pick', 1, 1]]);
+    expect(s.state.gold).toBe(ticket.gold);
+    expect(s.last.changes.gold).toEqual({ hunt: ticket.gold });
+  });
+  it('물건을 사면 값만큼 줄고, 모자라면 아무것도 바뀌지 않는다', () => {
+    const s = rich(1000);
+    const { price } = itemDef('hpPotion');
+    expect(s.report([['buy', 'hpPotion', price, null, 5]]).rejects).toEqual([]);
+    expect([s.state.gold, count(s, 'hpPotion')]).toEqual([1000 - price * 5, 8]);
+    const before = JSON.stringify(s.state);
+    expect(s.report([['buy', 'hpPotion', price, null, 90]]).rejects.map((r) => r[0])).toEqual(['gold']);
+    expect(JSON.stringify(s.state)).toBe(before);
+  });
+  it('값, 수량, 상품을 속일 수 없다', () => {
+    const s = rich(1000);
+    const before = JSON.stringify(s.state);
+    const bad: unknown[] = [['buy', 'hpPotion', 1, null, -5], ['buy', 'hpPotion', 1, null, 0.5], ['buy', 'hpPotion', 1, null, 1e9], ['buy', 'hpPotion', 1, null, '1'], ['buy', 'nothing', 1, null, 1], ['buy', 'hpPotion', 1, 0, 1], ['buy', 'hpPotion', 1, 'x', 1],
+      ['buy', 'book_volley', 1, 0, 1], ['buy', null, 1, null, 1], ['sell', 999, 1], ['sell', 2, -1], ['sell', 2, 99], ['sell', 2, null], ['sells', [], false], ['sells', [[2, 1], [2, 1]], false], ['sells', 'x', true], ['sells', [[1, 1]], false], ['sells', [[null, 1]], true]];
+    expect(s.report(bad).rejects).toHaveLength(bad.length);
+    expect(JSON.stringify(s.state)).toBe(before);
+    // 고정 상품은 기기가 적은 값이 아니라 정해진 값을 받는다.
+    s.report([['buy', 'hpPotion', 1, null, 1]]);
+    expect(s.state.gold).toBe(1000 - itemDef('hpPotion').price);
+  });
+  it('진열된 랜덤 상품은 그 값에 한 번만 살 수 있고, 갱신은 서버 시각으로만 된다', () => {
+    const s = rich(1e9);
+    s.restock();
+    const random = (s.state.shop as { random: { itemId: string; price: number }[] }).random;
+    expect(random.length).toBeGreaterThan(0);
+    const [{ itemId, price }] = random;
+    expect(s.report([['buy', itemId, price - 1, 0, 1], ['buy', itemId, price, 0, 1], ['buy', itemId, price, 0, 1]]).rejects.map((r) => r[0])).toEqual(['invalid', expect.stringMatching(/sold|learned/)]);
+    expect(s.state.gold).toBe(1e9 - price);
+    const kept = JSON.stringify(s.state.shop);
+    s.now += 1000;
+    s.restock();
+    expect(JSON.stringify(s.state.shop)).toBe(kept);
+    s.now += 24 * 3600_000;
+    s.restock();
+    expect(JSON.stringify(s.state.shop)).not.toBe(kept);
+  });
+  it('기기의 상점에서 사고판 것이 서버와 같다', () => {
+    const g = playOnline({ ...starter(), gold: 5000 }, 1);
+    const { shop, player } = g.world;
+    const fixed = shop.offers('goods').fixed[0];
+    expect(shop.buy(fixed, 7)).toBe('ok');
+    shop.sell(player.inventory.items.find((i) => i.itemId === 'hpPotion')!.uid, 2);
+    shop.sellMany([{ uid: player.inventory.items.find((i) => i.itemId === 'mpPotion')!.uid, count: 1 }]);
+    const answer = g.sync();
+    expect([answer.events.length, answer.rejects]).toEqual([3, []]);
+    expect(answer.mark).toBe(growthMark(g.world, g.world.zone!.id));
+    expect(g.server.state.gold).toBe(player.gold);
+  });
 });

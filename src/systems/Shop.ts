@@ -22,16 +22,22 @@ export class Shop {
   random: RandomOffer[] = [];
   /** 다음 갱신 시각(ms). 0이면 아직 진열한 적이 없다 */
   nextRefresh = 0;
+  /** 온라인에서만 있다. 상품은 서버가 바꾸므로 때가 되었음을 알리기만 한다 */
+  askServer: (() => void) | null = null;
 
   constructor(
     private readonly player: Player,
     private readonly rand: () => number,
-    private readonly now: () => number = Date.now,
+    readonly now: () => number = Date.now,
   ) {}
 
   /** 시간이 됐을 때만 상품을 바꾼다. 바꿨으면 true. */
   refresh(): boolean {
     const t = this.now();
+    if (this.askServer) {
+      if (t >= this.nextRefresh) this.askServer();
+      return false;
+    }
     // 기기 시계가 과거로 바뀌었더라도 한 주기보다 오래 기다리지 않게 한다.
     this.nextRefresh = Math.min(this.nextRefresh, t + RANDOM_GOODS.refreshMs);
     if (t < this.nextRefresh) return false;
@@ -86,11 +92,18 @@ export class Shop {
     this.player.inventory.add(offer.itemId, count);
     this.player.gold -= price * count;
     if (offer.index !== null) this.random[offer.index].sold = true;
+    this.player.record?.(['buy', offer.itemId, offer.price, offer.index, count]);
     return 'ok';
   }
 
   /** 가방의 아이템을 판다. 장착 중인 장비는 가방에 없고, 주요 재료는 팔 수 없다. 받은 골드를 돌려준다. */
   sell(uid: number, count = 1): number {
+    const earned = this.trade(uid, count);
+    if (earned > 0) this.player.record?.(['sell', uid, count]);
+    return earned;
+  }
+
+  private trade(uid: number, count: number): number {
     const stack = this.player.inventory.find(uid);
     if (!stack || itemDef(stack.itemId).keep) return 0;
     const earned = sellPrice(itemDef(stack.itemId)) * count;
@@ -114,9 +127,10 @@ export class Shop {
     }
     let [gold, total] = [0, 0];
     for (const { uid, count } of picks) {
-      gold += this.sell(uid, count);
+      gold += this.trade(uid, count);
       total += count;
     }
+    this.player.record?.(['sells', picks.map((p) => [p.uid, p.count]), allowPrecious]);
     return { gold, count: total };
   }
 }

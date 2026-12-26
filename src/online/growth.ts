@@ -3,14 +3,15 @@ import { Player } from '../characters/Player';
 import { PLAYER } from '../data/player';
 import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
-import { scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
+import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
 import { SKILLS, skillsOf } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
 import { seededRandom } from '../systems/math';
-import { isObject, restorePlayer, type Raw } from '../systems/save';
+import { isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
+import { Shop } from '../systems/Shop';
 
 /**
  * 온라인의 성장 장부. 기기는 한 일(LedgerEvent)만 보내고, 서버가 자기 기록에 같은 규칙을 적용해 결과를 정한다.
@@ -25,7 +26,11 @@ export type LedgerEvent =
   /** 준보스나 보스가 스스로 나타났다, 떠났다 */
   | ['boss', type: MonsterType]
   | ['gone']
-  | ['zone', to: ZoneId];
+  | ['zone', to: ZoneId]
+  /** price는 화면에서 본 값, index는 랜덤 상품의 번호이고 고정 상품이면 null */
+  | ['buy', itemId: string, price: number, index: number | null, count: number]
+  | ['sell', uid: number, count: number]
+  | ['sells', picks: [uid: number, count: number][], precious: boolean];
 
 export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
 /** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
@@ -62,7 +67,6 @@ const FASTEST_KILL = 0.6;
 const DAMAGE_MARGIN = 1.6;
 /** 줍지 않은 것을 기억하는 처치의 수 */
 const MAX_GROUND = 200;
-const MAX_GOLD = 1e12;
 
 export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT });
 const noBoss = (): PlayState['boss'] => ({ active: null, kills: 0, due: false, cooledFrom: 0 });
@@ -131,14 +135,16 @@ export function leastSeconds(player: Player, type: MonsterType): number {
 /** 장부가 다루는 성장 기록을 가진 것. World도 이 모양이다 */
 export interface Growing {
   readonly player: Player;
+  readonly shop: Shop;
   readonly progress: Record<ZoneId, ZoneProgress>;
   previousZone: ZoneId | null;
   readonly unlocked: Set<ZoneId>;
 }
 const pack = ({ uid, itemId, count, enhancementLevel }: ItemStack) => ({ uid, itemId, count, enhancementLevel });
 
+export const shopOf = ({ nextRefresh, random }: Shop): Raw => ({ nextRefresh, random: random.map((r) => ({ ...r })) });
 /** 저장할 성장 기록. 번호(uid)까지 남기는 것이 혼자 하는 게임의 기록과 다르다 */
-export function growthOf({ player, progress, previousZone, unlocked }: Growing, zone: ZoneId): Raw {
+export function growthOf({ player, shop, progress, previousZone, unlocked }: Growing, zone: ZoneId): Raw {
   const { inventory, skills } = player;
   return {
     level: player.level, exp: player.exp, gold: player.gold, attributes: { ...player.attributes },
@@ -149,6 +155,7 @@ export function growthOf({ player, progress, previousZone, unlocked }: Growing, 
     slots: [...skills.slots], passiveSlots: [...skills.passiveSlots],
     zone, previousZone, unlocked: ZONES.map((z) => z.id).filter((id) => unlocked.has(id)),
     progress: Object.fromEntries(ZONES.map(({ id }) => [id, { ...progress[id] }])),
+    shop: shopOf(shop),
   };
 }
 /** 성장만 바꾸고, 무공의 자동 사용처럼 장부가 다루지 않는 설정은 남긴다 */
@@ -181,6 +188,7 @@ export function loadGrowth(into: Growing, state: Raw): void {
   player.refreshStats();
   player.hp = Math.min(hp, player.maxHp);
   player.mp = Math.min(mp, player.stats.maxMp);
+  loadShop(into.shop, state.shop);
   const saved = isObject(state.progress) ? state.progress : {};
   for (const { id } of ZONES) Object.assign(progress[id], newProgress(), saved[id]);
   into.previousZone = isZoneId(state.previousZone) ? state.previousZone : null;
@@ -197,7 +205,9 @@ export function cleanGrowth(state: Raw): Raw {
   const saved = isObject(state.progress) ? state.progress : {};
   const progress = Object.fromEntries(ZONES.map(({ id }) => [id, { ...newProgress(), ...(isObject(saved[id]) ? saved[id] : {}) }])) as Record<ZoneId, ZoneProgress>;
   const unlocked = new Set([...(Array.isArray(state.unlocked) ? state.unlocked.filter(isZoneId) : []), ...openZones(player.level).map((z) => z.id)]);
-  return merge(state, growthOf({ player, progress, previousZone: isZoneId(state.previousZone) ? state.previousZone : null, unlocked }, zone));
+  const shop = new Shop(player, () => 0);
+  loadShop(shop, state.shop);
+  return merge(state, growthOf({ player, shop, progress, previousZone: isZoneId(state.previousZone) ? state.previousZone : null, unlocked }, zone));
 }
 
 export interface TicketSource {
@@ -261,6 +271,8 @@ export interface LedgerOptions {
   /** 경험치 배율 */
   rate: number;
   tickets: TicketSource;
+  /** 상점의 상품을 고르는 난수 */
+  rand: () => number;
   /** 기기가 자기 기록을 다시 맞출 때는 한도를 보지 않는다 */
   strict: boolean;
 }
@@ -270,6 +282,7 @@ const bump = (o: Record<string, number>, key: string, by: number) => (o[key] = (
 
 export class Ledger implements Growing {
   readonly player: Player;
+  readonly shop: Shop;
   readonly progress = Object.fromEntries(ZONES.map((z) => [z.id, newProgress()])) as Record<ZoneId, ZoneProgress>;
   readonly unlocked = new Set<ZoneId>();
   previousZone: ZoneId | null = null;
@@ -280,6 +293,7 @@ export class Ledger implements Growing {
 
   constructor(private readonly state: Raw, readonly play: PlayState, private readonly o: LedgerOptions) {
     this.player = new Player({ x: 0, y: 0 }, state.classId as ClassId);
+    this.shop = new Shop(this.player, o.rand, () => o.now);
     loadGrowth(this, state);
     this.player.hp = this.player.maxHp;
     this.zone = state.zone as ZoneId;
@@ -376,12 +390,44 @@ export class Ledger implements Growing {
     return null;
   }
 
+  private earn(why: string, gold: number): void {
+    bump(this.changes.gold, why, gold);
+  }
+
+  /** 가방에 넣거나 뺀 것을 적는다. */
+  private moved(itemId: string, count: number): void {
+    bump(count > 0 ? this.changes.gained : this.changes.spent, itemId, Math.abs(count));
+  }
+
+  buy(itemId: unknown, price: unknown, index: unknown, count: unknown): string | null {
+    if (typeof itemId !== 'string' || !ITEMS.has(itemId) || (index !== null && !Number.isInteger(index))) return 'form';
+    const before = this.player.gold;
+    const result = this.shop.buy({ itemId, price: price as number, index: index as number | null, sold: false }, count as number);
+    if (result !== 'ok') return result;
+    this.earn('buy', this.player.gold - before);
+    this.moved(itemId, count as number);
+    return null;
+  }
+
+  sell(picks: unknown, precious: unknown, many: boolean): string | null {
+    if (!Array.isArray(picks) || !picks.every((p) => Array.isArray(p) && p.length === 2)) return 'form';
+    const list = (picks as [number, number][]).map(([uid, count]) => ({ uid, count, itemId: this.player.inventory.find(uid)?.itemId }));
+    const gold = many ? this.shop.sellMany(list, precious === true)?.gold : this.shop.sell(list[0].uid, list[0].count);
+    if (!gold) return 'sell';
+    this.earn('sell', gold);
+    for (const { itemId, count } of list) this.moved(itemId!, -count);
+    return null;
+  }
+
   private receive([kind, value]: Loot): string | null {
     const { player, changes } = this;
     if (kind === 'exp') {
       const amount = Math.round(value * this.o.rate);
       changes.exp += amount;
       if (player.gainExp(amount) > 0) for (const { id } of openZones(player.level)) this.unlocked.add(id);
+    } else if (kind === 'gold') {
+      player.gold += value;
+      this.earn('hunt', value);
     }
     return null;
   }
@@ -393,5 +439,7 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   boss: (l, [, type]) => l.bossCame(type),
   gone: (l) => l.bossLeft(),
   zone: (l, [, to]) => l.travel(to),
+  buy: (l, [, itemId, price, index, count]) => l.buy(itemId, price, index, count),
+  sell: (l, [, uid, count]) => l.sell([[uid, count]], false, false),
+  sells: (l, [, picks, precious]) => l.sell(picks, precious, true),
 };
-export { MAX_GOLD };

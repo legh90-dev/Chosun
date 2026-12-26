@@ -29,7 +29,7 @@ export class FakeServer {
     const play = JSON.parse(JSON.stringify(this.play)) as PlayState;
     let ledger: Ledger;
     const tickets = new SeededTickets(play, this.state.classId as ClassId, () => zoneDef(ledger.zone), this.rand);
-    ledger = new Ledger(JSON.parse(JSON.stringify(this.state)), play, { now: this.now, before: this.before, rate: 1, tickets, strict: true });
+    ledger = new Ledger(JSON.parse(JSON.stringify(this.state)), play, { now: this.now, before: this.before, rate: 1, tickets, rand: this.rand, strict: true });
     return { ledger, tickets };
   }
 
@@ -37,16 +37,24 @@ export class FakeServer {
     return this.open().tickets.open();
   }
 
+  /** play.ts가 보고를 마치며 하는 상점 갱신 */
+  restock(): void {
+    const { ledger } = this.open();
+    ledger.shop.refresh();
+    this.state = JSON.parse(JSON.stringify(ledger.result()));
+  }
+
   report(events: readonly unknown[]) {
     const { ledger, tickets } = this.open();
     const from = tickets.edge;
     const rejects = events.flatMap((e) => { const why = ledger.apply(e); return why ? [[why, e] as [string, unknown]] : []; });
     this.rejects.push(...rejects);
+    const mark = ledger.mark;
     this.state = JSON.parse(JSON.stringify(ledger.result()));
     this.play = ledger.play;
     this.before = this.now;
     this.last = ledger;
-    return { rejects, late: ledger.late, tickets: tickets.open(from), mark: ledger.mark };
+    return { rejects, late: ledger.late, tickets: tickets.open(from), mark };
   }
 }
 
@@ -59,6 +67,8 @@ export function playOnline(state: Raw, seed: number) {
   const journal = new Journal(world);
   journal.tickets = server.tickets();
   world.ledger = journal;
+  world.player.record = (e) => journal.record(e);
+  world.shop.askServer = () => undefined;
   const sync = () => {
     const events: LedgerEvent[] = journal.drain();
     const answer = server.report(events);

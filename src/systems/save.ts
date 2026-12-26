@@ -10,11 +10,12 @@ import { VITALS } from '../data/potions';
 import { SKILL_SLOTS, skillsOf, type SkillId } from '../data/skills';
 import { ZONES, isZoneId } from '../data/zones';
 import { enforceLevel } from './DevShop';
+import type { Shop } from './Shop';
 import type { World } from './World';
 
 /** 저장 구조를 바꾸면 하나 올리고 MIGRATIONS에 이전 구조를 바꾸는 함수를 더한다 */
 export const SAVE_VERSION = 5;
-const MAX_GOLD = 1e12;
+export const MAX_GOLD = 1e12;
 
 /** 캐릭터 하나의 저장 기록. 저장소에서의 위치와 목록은 systems/roster.ts가 맡는다 */
 export type Raw = Record<string, unknown>;
@@ -158,6 +159,17 @@ export function restorePlayer(player: Player, data: Raw): void {
   player.mp = player.stats.maxMp;
 }
 
+export function loadShop(shop: Shop, input: unknown): void {
+  const stall = isObject(input) ? input : {};
+  shop.random = list(stall.random).flatMap((r) => {
+    if (!isObject(r) || !(r.tab as string in RANDOM_GOODS.pool) || !SHOP_GRADES.includes(ITEMS.get(r.itemId as string)?.grade as Grade)) return [];
+    const price = integer(r.price, 1, MAX_GOLD, ITEMS.get(r.itemId as string)!.price);
+    return [{ tab: r.tab as ShopTab, itemId: r.itemId as string, price, sold: r.sold === true }];
+  });
+  // 진열이 비어 있으면 곧바로 새로 채우게 한다.
+  shop.nextRefresh = shop.random.length ? number(stall.nextRefresh, 0, Number.MAX_SAFE_INTEGER, 0) : 0;
+}
+
 /**
  * 저장 기록을 새 캐릭터에 옮긴다. 빠졌거나 잘못된 항목은 기본값으로 두고 나머지는 살린다.
  * 객체가 아니거나 다른 직업의 기록이면 false.
@@ -191,14 +203,7 @@ export function restore(world: World, input: unknown): boolean {
   for (const id of list(data.unlocked)) if (isZoneId(id)) world.unlocked.add(id);
   world.unlockZones();
 
-  const stall = isObject(data.shop) ? data.shop : {};
-  shop.random = list(stall.random).flatMap((r) => {
-    if (!isObject(r) || !(r.tab as string in RANDOM_GOODS.pool) || !SHOP_GRADES.includes(ITEMS.get(r.itemId as string)?.grade as Grade)) return [];
-    const price = integer(r.price, 1, MAX_GOLD, ITEMS.get(r.itemId as string)!.price);
-    return [{ tab: r.tab as ShopTab, itemId: r.itemId as string, price, sold: r.sold === true }];
-  });
-  // 진열이 비어 있으면 곧바로 새로 채우게 한다.
-  shop.nextRefresh = shop.random.length ? number(stall.nextRefresh, 0, Number.MAX_SAFE_INTEGER, 0) : 0;
+  loadShop(shop, data.shop);
 
   // 없는 사냥터가 적혀 있으면 처음 사냥터에서 시작한다.
   world.previousZone = isZoneId(data.previousZone) ? data.previousZone : null;
