@@ -29,7 +29,22 @@ const browser = await chromium.launch();
 const URL_ = 'http://127.0.0.1:55481/?debug';
 const errors = [];
 const { control } = http;
-const invite = async (role = 'player') => (await db.pool.query(`select private.new_invite(null, $1, 1, 7, '') as code`, [role])).rows[0].code;
+/** 화면 방향을 바꾸는 기능의 흉내. 'turn'은 되는 기기, 'refuse'는 거절하는 기기, 'none'은 아이폰처럼 기능이 없는 기기 */
+const portrait = async (kind) => {
+  const page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true })).newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.exposeFunction('__turn', () => page.setViewportSize({ width: 915, height: 412 }));
+  await page.addInitScript((k) => {
+    ScreenOrientation.prototype.lock = k === 'none' ? undefined : async (to) => {
+      window.__locked = [to, document.fullscreenElement?.id];
+      if (k === 'refuse') throw new DOMException('no', 'NotSupportedError');
+      await window.__turn();
+    };
+  }, kind);
+  await page.goto(URL_);
+  await page.locator('#login').waitFor({ state: 'attached', timeout: 40000 });
+  return page;
+};
 const row = async (name) => (await db.pool.query('select * from public.characters where name = $1 and deleted_at is null', [name])).rows[0];
 const device = async (options, hash = '') => {
   const page = await (await browser.newContext(options)).newPage();
@@ -65,10 +80,13 @@ const TABLET = { viewport: { width: 1280, height: 800 }, hasTouch: true, isMobil
 
 try {
   // --- 가입 ---
-  const code = await invite();
-  const phone = await device(PHONE, `#invite=${code}`);
-  await at(phone, 'login-ok').waitFor({ timeout: 40000 });
-  check('초대 링크로 열면 가입 화면에 코드가 채워져 있다', (await at(phone, 'login-code').inputValue()) === code);
+  const linked = await device(PHONE, '#invite=ABCD-EFGH-JKMN');
+  await at(linked, 'login-again').waitFor({ timeout: 40000 });
+  check('전에 보낸 초대 링크로 열어도 가입 화면이 나오고 코드는 묻지 않는다', (await linked.locator('#login input').count()) === 3);
+  await linked.context().close();
+  const phone = await device(PHONE);
+  await at(phone, 'login-other').click({ timeout: 40000 });
+  check('가입 화면은 아이디, 비밀번호, 비밀번호 확인만 묻고 누구나 가입할 수 있다고 알린다', (await phone.locator('#login input').evaluateAll((all) => all.map((i) => i.name).join())) === 'id,password,again' && (await phone.locator('#login').textContent()).includes('누구나') && !(await phone.locator('#login').textContent()).includes('초대'));
   check('검색에 나오지 않게 하는 표시가 있다', (await phone.locator('meta[name="robots"]').getAttribute('content')) === 'noindex, nofollow');
   await phone.screenshot({ path: `${OUT}/online-join-phone.png` });
   const visible = await phone.evaluate(() => {
@@ -78,11 +96,29 @@ try {
   check('작은 휴대폰에서도 입력란과 단추가 화면을 넘치지 않고 누를 만큼 크다', visible);
   await fill(phone, { id: 'hong_gd', password: 'password1', again: 'password2' });
   check('비밀번호 확인이 다르면 알린다', (await at(phone, 'login-warn').textContent()).includes('다릅니다'));
-  await fill(phone, { again: 'password1', code: 'AAAA-AAAA-AAAA' });
-  check('틀린 초대 코드는 서버가 거절한다', await until(async () => (await at(phone, 'login-warn').textContent()).includes('초대 코드')));
-  await fill(phone, { code });
+  await db.pool.query(`with u as (insert into auth.users (email) values ('taken_id@players.chosun-rpg.invalid') returning id) insert into public.profiles (id, login_id) select id, 'taken_id' from u`);
+  await fill(phone, { id: 'taken_id', again: 'password1' });
+  check('이미 있는 아이디는 알리고 다시 적게 한다', await until(async () => (await at(phone, 'login-warn').textContent()).includes('이미 쓰고')));
+  await fill(phone, { id: 'hong_gd' });
   await phone.waitForSelector('#select .stage', { timeout: 20000 });
-  check('가입하면 바로 캐릭터 화면으로 들어가고 주소에서 코드가 지워진다', !(await phone.evaluate(() => location.hash)) && (await phone.locator('#select .account').textContent()).includes('hong_gd'));
+  check('가입하면 바로 캐릭터 화면으로 들어간다', (await phone.locator('#select .account').textContent()).includes('hong_gd'));
+
+  // --- 가로로 시작하기 ---
+  const turning = await portrait('turn');
+  check('세로로 열면 안내와 가로로 시작하기 단추가 보인다', (await turning.locator('#rotate').isVisible()) && (await turning.locator('#rotate-start').isVisible()));
+  await turning.screenshot({ path: `${OUT}/online-rotate.png` });
+  await turning.locator('#rotate-start').tap();
+  check('누르면 전체화면이 된 뒤 가로로 바뀌고 안내가 사라진다', await until(async () => !(await turning.locator('#rotate').isVisible())) && (await turning.evaluate(() => window.__locked.join())) === 'landscape,game');
+  check('바뀐 뒤 로그인 화면과 게임 화면이 가로에 맞는다', await until(() => turning.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); const l = document.querySelector('[data-id="login-ok"]').getBoundingClientRect(); return Math.abs(c.width - innerWidth) < 2 && Math.abs(c.height - innerHeight) < 2 && l.width > 0 && l.right <= innerWidth; })));
+  await turning.context().close();
+  const refusing = await portrait('refuse');
+  await refusing.locator('#rotate-start').tap();
+  check('기기가 거절하면 전체화면을 나가고 돌려 달라는 안내만 남는다', await until(async () => !(await refusing.locator('#rotate-start').isVisible()) && (await refusing.locator('#rotate').isVisible()) && (await refusing.evaluate(() => !document.fullscreenElement && !!window.__locked))));
+  await refusing.context().close();
+  const iphone = await portrait('none');
+  check('기능이 없는 기기에는 단추 없이 안내만 보인다', (await iphone.locator('#rotate').isVisible()) && !(await iphone.locator('#rotate-start').isVisible()));
+  check('홈 화면에 추가하면 가로로 열리도록 알린다', await iphone.evaluate(async () => { const url = document.querySelector('link[rel=manifest]').href; const m = await (await fetch(url)).json(); const sizes = await Promise.all(m.icons.map(async (i) => { const b = await createImageBitmap(await (await fetch(new URL(i.src, url))).blob()); return `${b.width}x${b.height}` === i.sizes; })); return m.orientation === 'landscape' && m.display === 'fullscreen' && sizes.every(Boolean); }));
+  await iphone.context().close();
 
   // --- 캐릭터 ---
   await at(phone, 'class-swordsman').click();

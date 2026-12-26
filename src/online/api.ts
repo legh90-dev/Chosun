@@ -97,8 +97,8 @@ export class Api {
     this.accept(body);
   }
 
-  async signUp(loginId: string, password: string, code: string): Promise<string> {
-    const { status, body } = await this.send('/functions/v1/signup', { method: 'POST', body: JSON.stringify({ loginId, password, code }) }, this.config.key.startsWith('eyJ') ? this.config.key : null);
+  async signUp(loginId: string, password: string): Promise<string> {
+    const { status, body } = await this.send('/functions/v1/signup', { method: 'POST', body: JSON.stringify({ loginId, password }) }, this.config.key.startsWith('eyJ') ? this.config.key : null);
     const result = (body as { result?: unknown } | null)?.result;
     return status === 200 && typeof result === 'string' ? result : 'server';
   }

@@ -45,7 +45,7 @@ export class OnlineGame implements CharacterActions {
     };
   }
 
-  /** 로그인한 사람을 확인하고 캐릭터를 불러온다. 초대를 받지 않은 계정이면 not_member */
+  /** 로그인한 사람을 확인하고 캐릭터를 불러온다. 가입을 끝맺지 못한 계정이면 not_member */
   static async start(api: Api, local: Pick<Storage, 'getItem' | 'setItem'> | null, now?: () => number): Promise<OnlineGame> {
     const [profile] = await api.select<Profile>('profiles?select=login_id,role,suspended');
     if (!profile) throw new ApiError('not_member');

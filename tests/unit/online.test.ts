@@ -33,28 +33,46 @@ describe('서버와 게임의 약속', () => {
 });
 
 describe('가입', () => {
-  const deps = (over: Partial<SignupDeps> = {}) => ({ check: vi.fn(async () => 'ok'), finish: vi.fn(async () => 'ok'), createUser: vi.fn(async () => 'u1'), deleteUser: vi.fn(async () => undefined), ...over });
-  const good = { loginId: 'hong_1', password: 'password1', code: 'ABCD' };
-  it('초대 코드가 틀리면 계정을 만들지 않는다', async () => {
-    const d = deps({ check: async () => 'invite' });
-    expect(await signup(good, d)).toBe('invite');
-    expect(d.createUser).not.toHaveBeenCalled();
+  const deps = (over: Partial<SignupDeps> = {}) => ({ check: vi.fn(async () => 'ok'), open: vi.fn(async () => 'ok'), createUser: vi.fn(async () => ({ id: 'u1' })), deleteUser: vi.fn(async () => undefined), ...over });
+  const good = { loginId: 'hong_1', password: 'password1' };
+  it('초대 코드 없이 가입되고, 더 보낸 값은 서버로 넘기지 않는다', async () => {
+    const d = deps();
+    expect(await signup({ ...good, role: 'admin', code: 'ABCD', userId: 'u9' }, d)).toBe('ok');
+    expect(d.check).toHaveBeenCalledWith('hong_1', server.emailOf('hong_1'));
+    expect(d.open).toHaveBeenCalledWith('hong_1', 'u1');
+  });
+  it('횟수를 넘었거나 있는 아이디면 계정을 만들지 않는다', async () => {
+    for (const why of ['busy', 'later', 'taken']) {
+      const d = deps({ check: async () => why });
+      expect(await signup(good, d)).toBe(why);
+      expect(d.createUser).not.toHaveBeenCalled();
+    }
   });
   it('형식이 틀린 것은 묻지도 않는다', async () => {
     const d = deps();
     expect(await signup(null, d)).toBe('id');
     expect(await signup({ ...good, loginId: 'Hong' }, d)).toBe('id');
     expect(await signup({ ...good, password: 'short' }, d)).toBe('password');
-    expect(await signup({ ...good, code: 3 }, d)).toBe('invite');
+    expect(await signup({ ...good, password: '가'.repeat(25) }, d)).toBe('password');
+    expect(await signup({ loginId: 'hong_1234', password: 'Hong_1234' }, d)).toBe('same');
     expect(d.check).not.toHaveBeenCalled();
   });
-  it('코드를 쓰지 못했으면 만든 계정을 거둔다', async () => {
-    const lost = deps({ finish: async () => 'invite' });
-    expect(await signup(good, lost)).toBe('invite');
+  it('끝맺지 못했으면 만든 계정을 거둔다', async () => {
+    const lost = deps({ open: async () => 'taken' });
+    expect(await signup(good, lost)).toBe('taken');
     expect(lost.deleteUser).toHaveBeenCalledWith('u1');
-    const broken = deps({ finish: async () => { throw new Error('x'); } });
+    const broken = deps({ open: async () => { throw new Error('x'); } });
     expect(await signup(good, broken)).toBe('server');
     expect(broken.deleteUser).toHaveBeenCalledWith('u1');
+  });
+  it('로그인 서버가 거절한 까닭을 그대로 알린다', async () => {
+    expect(await signup(good, deps({ createUser: async () => 'taken' as const }))).toBe('taken');
+    expect(await signup(good, deps({ createUser: async () => 'password' as const }))).toBe('password');
+  });
+  it('IPv6는 한 집을 한 곳으로 본다', () => {
+    expect(server.placeOf('203.0.113.7')).toBe('203.0.113.7');
+    expect(server.placeOf('2001:DB8:0:1:aaaa::1')).toBe(server.placeOf('2001:db8::1:1:2:3:4'));
+    expect(server.placeOf('2001:db8::1')).toBe('2001:db8:0:0');
   });
 });
 
