@@ -1,6 +1,6 @@
 /** 서버가 성장을 정하는 길(play)을 진짜 PostgreSQL에서 확인한다. 사용법: npm run test:play */
 import { startDb } from './db.mjs';
-import { playWith } from './playkit.mjs';
+import { bundleIsFresh, playWith } from './playkit.mjs';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -11,6 +11,7 @@ const reason = (promise) => promise.then(() => null, (e) => e.message);
 const db = await startDb(55435);
 try {
   const { pool, as, rpc } = db;
+  check('올릴 규칙 묶음이 지금 코드와 같다(아니면 npm run build:play)', bundleIsFresh);
   const play = playWith(db);
   const person = async (login) => {
     const { rows: [{ id }] } = await pool.query('insert into auth.users (email) values ($1) returning id', [login]);
@@ -137,6 +138,37 @@ try {
   check('들어가기도 되풀이하면 늦춘다', entering.some((r) => r.error === 'slow'));
   await pool.query('update public.profiles set suspended = true where id = $1', [bob]);
   check('정지된 계정은 들어갈 수 없다', (await play(bob, { op: 'enter', character: id })).error === 'suspended');
+
+  // --- Phase 1에 저장된 기록의 보존과 복구 ---
+  await pool.query('update public.profiles set suspended = false where id = $1', [bob]);
+  const old = await make(bob, '옛검객', 'swordsman');
+  const stack = (itemId, count = 1) => ({ itemId, count, enhancementLevel: 0 });
+  const learned = { isLearned: true, autoUseEnabled: false, mastery: 41.25 };
+  const phase1 = {
+    version: 5, name: '옛검객', classId: 'swordsman', level: 40, exp: 77, gold: 12345, attributes: { str: 100, agi: 5, qi: 0, wis: 0, kill: 0, vit: 12 },
+    inventory: [stack('hpPotion', 42), stack('hpPotion', 7), stack('shoes1'), stack('book_chainBlade')], equipped: { weapon: stack('longsword1') },
+    skills: { flash: learned }, slots: [null, 'flash', null], passiveSlots: [null, null, null], zone: 'field', previousZone: 'forest', unlocked: ['forest', 'field'],
+    progress: { forest: { kills: 321, bossKills: 4, towardLord: 1 } }, auto: { huntingRadius: 10, bossRetreat: false }, potions: { hp: { on: true, item: 'hpPotion' } }, shop: { nextRefresh: 0, random: [] },
+  };
+  await pool.query('update public.characters set state = $2::jsonb, level = 40, gold = 12345 where id = $1', [old, phase1]);
+  const { rows: [{ state: exact }] } = await pool.query('select state from public.characters where id = $1', [old]);
+  const moved = await play(bob, { op: 'enter', character: old });
+  const now = (await row(old)).state;
+  const totals = (s) => JSON.stringify(Object.entries(s.inventory.reduce((t, i) => ({ ...t, [i.itemId]: (t[i.itemId] ?? 0) + i.count }), {})).sort());
+  const same = ['name', 'classId', 'level', 'exp', 'gold', 'zone', 'previousZone'].every((k) => now[k] === phase1[k]) && totals(now) === totals(phase1) && now.equipped.weapon.itemId === 'longsword1'
+    && now.attributes.str === 100 && now.attributes.vit === 12 && now.skills.flash.mastery === 41.25 && now.skills.flash.autoUseEnabled === false && now.slots[1] === 'flash' && now.progress.forest.kills === 321 && now.auto.bossRetreat === false && now.potions.hp.on === true;
+  check('Phase 1에 저장된 캐릭터가 하나도 잃지 않고 새 구조로 이어진다', same && !!moved.session);
+  const { rows: [kept1] } = await pool.query(`select id, state from public.character_backups where character_id = $1 and reason = 'daily' order by id limit 1`, [old]);
+  check('새 구조로 바꾸기 전의 원본이 백업에 그대로 남는다', JSON.stringify(kept1.state) === JSON.stringify(exact));
+  await play(bob, { op: 'report', character: old, session: moved.session, known: 0, batches: [{ n: 1, events: [['sells', [[now.inventory[0].uid, 5]], false], ['invest', { str: 0, agi: 0, qi: 0, wis: 0, kill: 0, vit: 0 }]] }] });
+  check('백업 뒤의 진행은 따로 이어진다', Number((await row(old)).gold) > 12345);
+  const chief = await person('chief');
+  await pool.query(`update public.profiles set role = 'admin' where id = $1`, [chief]);
+  await rpc('authenticated', chief, 'admin_restore_character', { backup_id: kept1.id });
+  await rested();
+  const stale = await play(bob, { op: 'report', character: old, session: moved.session, known: 1, batches: [{ n: 2, events: [] }] });
+  const again1 = await play(bob, { op: 'enter', character: old });
+  check('관리자가 되살리면 원본으로 돌아가고, 하던 접속은 끝나며, 다시 들어가 이어 할 수 있다', stale.error === 'taken_over' && again1.state.gold === 12345 && totals(again1.state) === totals(phase1));
 
   // --- 권한 ---
   const names = ['play_enter', 'play_load', 'play_commit', 'play_reject'];
