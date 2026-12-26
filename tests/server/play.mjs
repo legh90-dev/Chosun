@@ -102,9 +102,19 @@ try {
   await pool.query(`update private.play_sessions set play = jsonb_set(play, '{ground}', '[[9999, [["item", "gloves1"], ["gold", 7]]]]') where character_id = $1`, [id]);
   const had = await gold();
 
+  // --- 능력치 ---
+  const { state: { level: lv } } = await row(id);
+  const points = 3 * (lv - 1);
+  const plan = (agi) => ({ str: 0, agi, qi: 0, wis: 0, kill: 0, vit: 0 });
+  await send([{ n: 11, events: [['invest', plan(points + 1)], ['invest', { ...plan(points + 5), vit: -5 }]] }]);
+  check('받은 것보다 많은 포인트와 음수 투자는 거절한다', (await row(id)).state.attributes.agi === 0);
+  await Promise.all(Array.from({ length: 5 }, () => send([{ n: 12, events: [['invest', plan(1)]] }])));
+  check('같은 투자가 다섯 번 동시에 와도 한 번만 된다', (await row(id)).state.attributes.agi === 1, `받은 포인트 ${points}`);
+
   // --- 다른 기기, 정지, 빈도 ---
+  await rested();
   const second = await play(alice, { op: 'enter', character: id });
-  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 11, events: [] }])).error === 'taken_over');
+  check('다른 기기로 들어가면 같은 기록을 받고 앞의 기기는 끝난다', second.state.level === (await row(id)).level && (await send([{ n: 13, events: [] }])).error === 'taken_over');
   check('줍기 전에 끊긴 전리품은 다시 들어올 때 한 번 챙겨 준다', (await bag('gloves1')) === 1 && (await gold()) === had + 7);
   check('다시 들어가도 이미 본 표가 새로 뽑히지 않는다', JSON.stringify(second.tickets.rabbit[0]) === JSON.stringify(flood.full.tickets.rabbit[0]));
   await rested();

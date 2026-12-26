@@ -1,6 +1,7 @@
 import type { ItemStack } from '../characters/Inventory';
 import { Player } from '../characters/Player';
 import { PLAYER } from '../data/player';
+import type { Attributes } from '../data/attributes';
 import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
 import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
@@ -9,7 +10,7 @@ import { SKILLS, skillsOf } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
-import { sortBag, takeOff, useItem } from '../systems/actions';
+import { investAttributes, resetAttributes, sortBag, takeOff, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
@@ -38,7 +39,10 @@ export type LedgerEvent =
   | ['drink', uid: number]
   | ['sort']
   /** 주문서로 이 사냥터의 보스를 불렀다 */
-  | ['scroll', uid: number];
+  | ['scroll', uid: number]
+  | ['invest', plan: Attributes]
+  /** 환골탈태단 */
+  | ['reset', uid: number];
 
 export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
 /** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
@@ -468,6 +472,19 @@ export class Ledger implements Growing {
     return result === 'ok' ? null : result;
   }
 
+  invest(plan: unknown): string | null {
+    if (!isObject(plan)) return 'form';
+    return investAttributes(this.player, plan as unknown as Attributes, () => true) === 'ok' ? null : 'points';
+  }
+
+  reset(uid: unknown): string | null {
+    const item = this.player.inventory.find(uid as number)?.itemId;
+    const result = resetAttributes(this.player, uid as number, () => true);
+    if (result !== 'ok') return result;
+    this.moved(item!, -1);
+    return null;
+  }
+
   private receive([kind, value]: Loot): string | null {
     const { player, changes } = this;
     if (kind === 'exp') {
@@ -499,4 +516,6 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   drink: (l, [, uid]) => l.drink(uid),
   sort: (l) => (sortBag(l.player), null),
   scroll: (l, [, uid]) => l.scroll(uid),
+  invest: (l, [, plan]) => l.invest(plan),
+  reset: (l, [, uid]) => l.reset(uid),
 };

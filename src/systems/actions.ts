@@ -93,7 +93,10 @@ export function investAttributes(player: Player, plan: Readonly<Attributes>, sav
   for (const k of ATTRIBUTE_KEYS) next[k] = before[k] + plan[k];
   player.attributes = next;
   player.refreshStats();
-  if (save()) return 'ok';
+  if (save()) {
+    player.record?.(['invest', { ...plan }]);
+    return 'ok';
+  }
   player.attributes = before;
   player.refreshStats();
   return 'storage';
@@ -113,7 +116,10 @@ export function resetAttributes(player: Player, uid: number, save: () => boolean
   player.attributes = noAttributes();
   inventory.remove(uid);
   player.refreshStats();
-  if (save()) return 'ok';
+  if (save()) {
+    player.record?.(['reset', uid]);
+    return 'ok';
+  }
   player.attributes = before;
   stack.count = count;
   inventory.items = items;

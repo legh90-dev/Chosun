@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SIZE, ITEMS, bulkSellKind, itemDef } from '../../src/data/items';
+import { earnedPoints, noAttributes } from '../../src/data/attributes';
+import { BAG_SIZE, ITEMS, RESET_ITEM, bulkSellKind, itemDef } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
 import { ZONES } from '../../src/data/zones';
 import { MAX_CREDIT, TICKETS, growthMark, type LedgerEvent } from '../../src/online/growth';
-import { sortBag, takeOff, useItem } from '../../src/systems/actions';
+import { investAttributes, resetAttributes, sortBag, takeOff, useItem } from '../../src/systems/actions';
 import { FakeServer, playOnline, starter, strong } from '../helpers/ledger';
 
 /** 서버가 연 첫 표로 토끼를 잡는다 */
@@ -217,4 +218,40 @@ describe('아이템 장부', () => {
     });
     expect([...kinds].sort()).toEqual(expect.arrayContaining(['drink', 'kill', 'off', 'pick', 'sells', 'sort', 'use']));
   }, 60_000);
+});
+
+describe('능력치 장부', () => {
+  const plan = (over: object) => ({ ...noAttributes(), ...over });
+  it('받은 포인트 안에서만 투자할 수 있다', () => {
+    const s = new FakeServer({ ...starter(), level: 11 });
+    expect(earnedPoints(11)).toBe(30);
+    const bad: unknown[] = [null, 5, {}, { agi: 1 }, plan({}), plan({ agi: 31 }), plan({ agi: -5, str: 6 }), plan({ agi: 0.5 }), plan({ agi: '3' }), plan({ agi: NaN }), plan({ agi: 1e308 })];
+    expect(s.report(bad.map((p) => ['invest', p])).rejects).toHaveLength(bad.length);
+    expect(s.state.attributes).toEqual(noAttributes());
+    expect(s.report([['invest', plan({ agi: 20, extra: 999 })], ['invest', plan({ vit: 10 })], ['invest', plan({ vit: 1 })]]).rejects.map((r) => r[0])).toEqual(['points']);
+    expect(s.state.attributes).toEqual(plan({ agi: 20, vit: 10 }));
+  });
+  it('레벨이 오른 만큼 서버가 포인트를 더 준다', () => {
+    const s = new FakeServer(starter());
+    expect(s.report([['invest', plan({ agi: 1 })]]).rejects).toHaveLength(1);
+    s.now += 20_000;
+    s.report(Array.from({ length: 12 }, (_, i) => [rabbit(i + 1), ['pick', i + 1, 0]]).flat());
+    const points = earnedPoints(s.state.level as number);
+    expect(s.report([['invest', plan({ agi: points })], ['invest', plan({ agi: 1 })]]).rejects).toHaveLength(1);
+    expect(s.state.attributes).toEqual(plan({ agi: points }));
+  });
+  it('환골탈태단이 있어야 되돌릴 수 있고, 한 번에 하나가 사라진다. 기기의 기록과 같다', () => {
+    const base = starter();
+    const g = playOnline({ ...base, level: 11, inventory: [...(base.inventory as object[]), { itemId: RESET_ITEM, count: 1, enhancementLevel: 0 }] }, 2);
+    const { player } = g.world;
+    const pill = player.inventory.items.find((i) => i.itemId === RESET_ITEM)!.uid;
+    expect(investAttributes(player, plan({ agi: 30 }), () => true)).toBe('ok');
+    expect(resetAttributes(player, pill, () => true)).toBe('ok');
+    expect(investAttributes(player, plan({ vit: 30 }), () => true)).toBe('ok');
+    const answer = g.sync();
+    expect([answer.rejects, answer.mark]).toEqual([[], growthMark(g.world, 'forest')]);
+    expect(g.server.state.attributes).toEqual(plan({ vit: 30 }));
+    expect(g.server.report([['reset', pill], ['reset', 1]]).rejects).toHaveLength(2);
+    expect(g.server.state.attributes).toEqual(plan({ vit: 30 }));
+  });
 });
