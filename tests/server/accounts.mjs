@@ -1,4 +1,5 @@
-/** 계정, 초대, 캐릭터 저장을 진짜 PostgreSQL에서 확인한다. 사용법: npm run test:server */
+/** 계정, 공개 가입, 캐릭터 저장을 진짜 PostgreSQL에서 확인한다. 사용법: npm run test:server */
+import { readFileSync } from 'node:fs';
 import { signup } from '../../supabase/functions/signup/signup.ts';
 import { signupDeps, startDb } from './db.mjs';
 
@@ -10,36 +11,56 @@ const check = (name, ok, detail = '') => {
 /** 오류의 낱말을 돌려준다. 성공했으면 null */
 const reason = (promise) => promise.then(() => null, (e) => e.message);
 
-const db = await startDb(55433);
+// 초대로 가입해 놀던 사람이 있는 상태에서 공개 가입으로 바꾼다.
+const db = await startDb(55433, '20261226000004');
 try {
   const { pool, as, rpc } = db;
-  const deps = signupDeps(db);
-  const invite = async (role = 'player', uses = 1) => (await pool.query('select private.new_invite(null, $1, $2, 7, $3) as code', [role, uses, '시험'])).rows[0].code;
   const uid = async (login) => (await pool.query('select id from public.profiles where login_id = $1', [login])).rows[0]?.id;
-  const join = async (loginId, code) => signup({ loginId, password: 'password1', code }, deps);
+  const join = async (loginId, source, extra = {}) => signup({ loginId, password: 'password1', ...extra }, signupDeps(db, source));
+  const guest = (await pool.query(`insert into auth.users (email, password) values ('invited@players.chosun-rpg.invalid', 'password1') returning id`)).rows[0].id;
+  const code = (await pool.query(`select private.new_invite(null, 'player', 3, 7, '시험') as code`)).rows[0].code;
+  await rpc('service_role', null, 'signup_finish', { code, new_login_id: 'invited', new_user_id: guest });
+  const hero = await rpc('authenticated', guest, 'create_character', { new_name: '옛사람', new_class: 'archer' });
+  await pool.query(`update public.characters set state = state || '{"level": 11, "gold": 115}', level = 11, gold = 115 where id = $1`, [hero]);
+  const everything = async () => JSON.stringify([await pool.query('select * from auth.users order by id'), await pool.query('select * from public.profiles order by id'), await pool.query('select * from public.characters order by id'), await pool.query('select * from public.invites order by id'), await pool.query('select * from public.invite_uses')].map((r) => r.rows));
+  const before = await everything();
+  await db.migrate('20261226000004', '~');
+  check('공개 가입으로 바꿔도 초대로 만든 계정, 캐릭터, 초대 기록이 한 글자도 바뀌지 않는다', (await everything()) === before);
+  await pool.query(readFileSync('supabase/rollback/open_signup.sql', 'utf8'));
+  check('되돌리면 초대 방식이 다시 되고, 기록은 그대로다', (await everything()) === before && (await rpc('service_role', null, 'signup_check', { code, new_login_id: 'someone' })) === 'ok');
+  await db.migrate('20261226000004', '~');
+  check('초대로 가입한 사람은 그대로 캐릭터에 들어간다', (await rpc('service_role', null, 'play_enter', { who: guest, character_id: hero })).state.level === 11);
 
-  // --- 초대와 가입 ---
-  const first = await invite('admin');
-  check('초대 코드는 XXXX-XXXX-XXXX 꼴이고 DB에는 해시만 남는다', /^[2-9A-HJKMNP-Z]{4}(-[2-9A-HJKMNP-Z]{4}){2}$/.test(first) && !(await pool.query('select * from public.invites')).rows.some((r) => JSON.stringify(r).includes(first)));
-  check('틀린 코드로는 가입할 수 없고 계정도 남지 않는다', (await join('intruder', 'AAAA-BBBB-CCCC')) === 'invite' && (await pool.query('select 1 from auth.users')).rowCount === 0);
-  check('소문자와 붙임표 없이 넣어도 된다', (await join('boss', first.toLowerCase().replaceAll('-', ''))) === 'ok');
-  check('쓴 코드는 다시 쓸 수 없다', (await join('second', first)) === 'invite');
-  const boss = await uid('boss');
-  const code = await rpc('authenticated', boss, 'admin_create_invite', { uses: 1, days: 7, memo: '가족' });
-  const race = await Promise.all(Array.from({ length: 8 }, (_, i) => join(`racer${i}`, code)));
-  check('한 번짜리 코드를 여덟 명이 동시에 써도 한 명만 가입된다', race.filter((r) => r === 'ok').length === 1 && (await pool.query('select 1 from auth.users')).rowCount === 2, race.join(','));
-  const many = await rpc('authenticated', boss, 'admin_create_invite', { uses: 5 });
-  check('같은 아이디로 두 번 가입할 수 없다', (await join('alice', many)) === 'ok' && (await join('alice', many)) === 'taken');
-  await join('bobby', many);
-  const [alice, bob] = [await uid('alice'), await uid('bobby')];
-  const list = await rpc('authenticated', boss, 'admin_invites');
-  check('관리자는 누가 어느 코드를 썼는지 본다', list.find((i) => i.uses === 2)?.used_by.join() === 'alice,bobby');
-  await rpc('authenticated', boss, 'admin_revoke_invite', { invite_id: list.find((i) => i.uses === 2).id });
-  check('폐기한 코드는 쓸 수 없다', (await join('late', many)) === 'invite');
-  const old = await invite();
-  await pool.query(`update public.invites set expires_at = now() - interval '1 second' where uses = 0`);
-  check('기간이 지난 코드는 쓸 수 없다', (await join('late', old)) === 'invite');
-  for (const [name, args] of [['admin_create_invite', {}], ['admin_invites', {}], ['admin_revoke_invite', { invite_id: 1 }], ['admin_restore_character', { backup_id: 1 }]]) {
+  // --- 공개 가입 ---
+  check('초대 코드 없이 가입된다', (await join('boss', 'a')) === 'ok');
+  check('같은 아이디로 두 번 가입할 수 없다', (await join('alice', 'a')) === 'ok' && (await join('alice', 'b')) === 'taken' && (await join('invited', 'b')) === 'taken');
+  await join('bobby', 'a', { role: 'admin', level: 1000, gold: 9999, code: 'x', userId: guest });
+  const [boss, alice, bob] = [await uid('boss'), await uid('alice'), await uid('bobby')];
+  check('가입할 때 관리자나 레벨을 적어 보내도 일반 회원이 된다', (await pool.query(`select role from public.profiles`)).rows.every((r) => r.role === 'player'));
+  const race = await Promise.all(Array.from({ length: 8 }, (_, i) => join('samename', `race${i}`)));
+  check('같은 아이디로 여덟 명이 동시에 가입해도 한 명만 된다', race.filter((r) => r === 'ok').length === 1 && race.filter((r) => r === 'taken').length === 7 && (await pool.query(`select 1 from auth.users where email like 'samename@%'`)).rowCount === 1, race.join());
+  const stray = async (name, age) => pool.query(`insert into auth.users (email, created_at) values ($1, now() - $2::interval)`, [`${name}@players.chosun-rpg.invalid`, age]);
+  await stray('halfway', '11 minutes');
+  await stray('justnow', '1 minute');
+  check('가입이 끊겨 아이디만 차지한 계정은 10분 뒤에 치워져 다시 가입된다', (await join('halfway', 'c')) === 'ok' && (await join('justnow', 'c')) === 'taken');
+  const flooded = await Promise.all(Array.from({ length: 14 }, (_, i) => join(`flood${i}`, 'flooder')));
+  check('한 곳에서 한 시간에 열 명까지만 가입되고, 다른 곳은 그대로 된다', flooded.filter((r) => r === 'ok').length === 10 && flooded.filter((r) => r === 'later').length === 4 && (await join('neighbor', 'other')) === 'ok', flooded.join());
+  const probing = [];
+  for (let i = 0; i < 32; i++) probing.push(await join('alice', 'prober'));
+  check('한 곳에서 아이디를 마구 넣어 보면 잠시 막는다', probing.filter((r) => r === 'taken').length === 30 && probing.at(-1) === 'busy');
+  await pool.query(`insert into private.signup_tries select now() - interval '2 hours', 'x' || g, true from generate_series(1, 300) g`);
+  check('하루에 가입할 수 있는 전체 수를 넘으면 받지 않는다', (await join('toomany', 'new')) === 'later');
+  await pool.query(`update private.signup_tries set at = now() - interval '25 hours'`);
+  check('하루가 지나면 다시 받고, 접속한 곳의 기록은 지워진다', (await join('nextday', 'new')) === 'ok' && (await pool.query('select 1 from private.signup_tries')).rowCount === 1);
+  await pool.query(`update public.profiles set role = 'admin' where id = $1`, [boss]);
+  const closedInvites = [];
+  for (const [name, args] of [['admin_create_invite', {}], ['admin_invites', {}], ['admin_revoke_invite', { invite_id: 1 }]]) closedInvites.push(await reason(rpc('authenticated', boss, name, args)));
+  for (const [name, args] of [['signup_check', { code, new_login_id: 'x' }], ['signup_finish', { code, new_login_id: 'x', new_user_id: boss }]]) for (const role of ['anon', 'authenticated', 'service_role']) closedInvites.push(await reason(rpc(role, alice, name, args)));
+  check('초대 코드 함수는 관리자도 서버도 부를 수 없다', closedInvites.every((r) => /permission denied/.test(r ?? '')), closedInvites.join('|'));
+  const opened = [];
+  for (const role of ['anon', 'authenticated']) opened.push(await reason(rpc(role, alice, 'signup_open', { new_login_id: 'sneaky', new_user_id: alice })), await reason(rpc(role, alice, 'signup_open_check', { new_login_id: 'sneaky', new_email: 'x', source: 'x' })));
+  check('새 가입 함수도 기기에서 바로 부를 수 없다', opened.every((r) => /permission denied/.test(r ?? '')), opened.join('|'));
+  for (const [name, args] of [['admin_restore_character', { backup_id: 1 }]]) {
     check(`일반 계정은 ${name}을 쓸 수 없다`, (await reason(rpc('authenticated', alice, name, args))) === 'denied');
   }
 
@@ -55,7 +76,7 @@ try {
   check('로그인하지 않으면 읽을 수 없고, 로그인해도 표를 직접 고칠 수 없다', tries.every((t) => /permission denied/.test(t ?? '')), tries.filter((t) => !/permission denied/.test(t ?? '')).join('|'));
   const open = (await pool.query(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
     where n.nspname in ('public', 'private') and has_function_privilege(r.rolname, p.oid, 'execute')`)).rows;
-  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 일곱 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 7, open.map((o) => o.proname).join());
+  check('손님이 부를 수 있는 함수는 없고, 회원이 부를 수 있는 것은 정해진 네 개다', open.every((o) => o.rolname === 'authenticated') && open.length === 4, open.map((o) => o.proname).join());
   check('가입용 함수는 회원도 부를 수 없다', /permission denied/.test(await reason(rpc('authenticated', alice, 'signup_finish', { code: 'x', new_login_id: 'x', new_user_id: alice }))));
   const { rows: rls } = await pool.query(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and relkind = 'r' and not relrowsecurity`);
   check('모든 표에 RLS가 켜져 있다', rls.length === 0, rls.map((r) => r.relname).join());
@@ -93,12 +114,9 @@ try {
   await enter(alice, bow);
   check('들어갈 때 하루 한 번 백업하고, 오래 쉬었어도 마지막 백업은 남는다', (await pool.query(`select 1 from public.character_backups where character_id = $1 and reason = 'daily'`, [bow])).rowCount === 2);
 
-  // --- 정지와 마구잡이 시도 ---
+  // --- 정지 ---
   await pool.query('update public.profiles set suspended = true where id = $1', [bob]);
   check('정지된 계정은 아무것도 할 수 없다', (await reason(make(bob, '새이름'))) === 'suspended');
-  for (let i = 0; i < 40; i++) await join('guesser', `WRONG-${i}`);
-  const fresh = await invite();
-  check('틀린 코드가 짧은 동안 많이 들어오면 잠시 모두 막는다', (await join('honest', fresh)) === 'busy');
 
   /** 기록을 서버 쪽에서 그대로 본다 */
   async function enterless(id) {

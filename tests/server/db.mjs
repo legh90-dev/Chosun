@@ -11,7 +11,7 @@ import pg from 'pg';
 const BOOT = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 create schema auth;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, password text);
+create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, password text, created_at timestamptz not null default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth, public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -23,7 +23,8 @@ const bin = (name) => {
   return join(root, readdirSync(root).sort((a, b) => b - a)[0], 'bin', name);
 };
 
-export async function startDb(port) {
+/** upTo를 주면 이름이 그보다 앞선 변경까지만 적용한다. 나머지는 migrate로 이어서 적용한다 */
+export async function startDb(port, upTo = '~') {
   const dir = mkdtempSync(join(tmpdir(), 'chosun-db-'));
   // postgres는 root로 실행되지 않는다.
   const root = process.getuid() === 0;
@@ -35,7 +36,10 @@ export async function startDb(port) {
   run('pg_ctl', ['-D', join(dir, 'data'), '-w', '-l', join(dir, 'log'), '-o', `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off`, 'start']);
   const pool = new pg.Pool({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres', max: 20 });
   await pool.query(BOOT);
-  for (const file of readdirSync('supabase/migrations').sort()) await pool.query(readFileSync(join('supabase/migrations', file), 'utf8'));
+  const migrate = async (from, to) => {
+    for (const file of readdirSync('supabase/migrations').sort()) if (file >= from && file < to) await pool.query(readFileSync(join('supabase/migrations', file), 'utf8'));
+  };
+  await migrate('', upTo);
   /** 그 역할로 한 문장을 실행한다. 한 문장이 한 트랜잭션이다 */
   const as = async (role, user, sql, args = []) => {
     const client = await pool.connect();
@@ -66,13 +70,13 @@ export async function startDb(port) {
     run('pg_ctl', ['-D', join(dir, 'data'), '-m', 'immediate', 'stop']);
     rmSync(dir, { recursive: true, force: true });
   };
-  return { pool, as, rpc, stop };
+  return { pool, as, rpc, stop, migrate };
 }
 
 /** 가입 함수의 규칙을 그대로 쓰되, 로그인 서버 대신 auth.users에 적는다 */
-export const signupDeps = ({ pool, rpc }) => ({
-  check: (code, loginId) => rpc('service_role', null, 'signup_check', { code, new_login_id: loginId }),
-  finish: (code, loginId, id) => rpc('service_role', null, 'signup_finish', { code, new_login_id: loginId, new_user_id: id }),
-  createUser: async (email, password) => (await pool.query('insert into auth.users (email, password) values ($1, $2) on conflict do nothing returning id', [email, password])).rows[0]?.id ?? null,
+export const signupDeps = ({ pool, rpc }, source = 'home') => ({
+  check: (loginId, email) => rpc('service_role', null, 'signup_open_check', { new_login_id: loginId, new_email: email, source }),
+  open: (loginId, id) => rpc('service_role', null, 'signup_open', { new_login_id: loginId, new_user_id: id }),
+  createUser: async (email, password) => (await pool.query('insert into auth.users (email, password) values ($1, $2) on conflict do nothing returning id', [email, password])).rows[0] ?? 'taken',
   deleteUser: async (id) => void (await pool.query('delete from auth.users where id = $1', [id])),
 });
