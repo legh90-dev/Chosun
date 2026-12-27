@@ -25,7 +25,7 @@ Phaser 3 · TypeScript · Vite
 
 ## 개발 중: 한양과 팔도 지도 (v0.15.0)
 
-청운마을과 같은 시험판에서만 보인다. 지도와 고증은 `docs/v0.15.0-world.md`, 한양 설계와 청운마을을 다시 쓰는 방안은 `docs/v0.15.0-hanyang.md`에 있다.
+청운마을과 같은 시험판에서만 보인다. 지도와 고증은 `docs/v0.15.0-world.md`, 한양 설계와 청운마을을 다시 쓰는 방안은 `docs/v0.15.0-hanyang.md`에 있다. 기준 시대는 조선 성종 때, 1479년 전후다(`docs/ERA_1479.md`). 실기기 시험표는 `docs/v0.15.1-device-test.md`, 개발·운영 DB를 나누는 설계는 `docs/DB_SEPARATION.md`, 아직 만들지 않은 의뢰 시스템의 설계는 `docs/v0.16.0-quests-design.md`에 있다.
 
 ## 실행
 
