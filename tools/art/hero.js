@@ -1,207 +1,173 @@
-import { joint, sin, cos, PI, abs, max, min, stroke, smooth, ellipse, poly, lerp, mix3 } from './paint.js';
-import { renderOrganic, hex, mixc, ss, noise } from './organic.js';
+import { renderOrganic } from './organic.js';
+import { glow } from './paint.js';
 import { poseOf } from './swordsman.js';
+import { LIGHT, abs, add, arm, cloth, cos, cross, ellipse, eyes, fallen, flesh, frame, gain, headAt, hex, legs, lerp, max, mid, min, mixc, noise, pattern, poly, robe, sin, smooth, ss, stroke, torso, turn, unit } from './heroKit.js';
 
 /**
  * 공식 디자인의 검객 시제품. art/characters/references/swordsman.png를 기준으로 그린다. 아직 게임에 쓰지 않는다.
- * 자세와 발의 위치는 지금 게임의 검객(swordsman.js)과 같아서 달리는 거리와 손의 위치가 맞는다.
+ * 달리기와 발의 위치는 지금 게임의 검객(swordsman.js)과 같아서 달리는 거리와 손의 위치가 맞는다.
  * 칼은 조선 전기의 환도다: 짧고 크게 휜 날, 놋쇠 칼머리, 자루의 붉은 술, 검게 칠한 칼집과 고리 두 개(docs/CHARACTER_DESIGN_GUIDE.md).
  */
-const add = (a, b) => a.map((v, i) => v + b[i]);
-const mid = (a, b, t) => mix3(a, b, t);
-const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l); };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
 /** 원본에서 잰 색을 작은 화면에서도 구분되도록 조금 밝힌 것 */
 const C = {
-  ink: hex('#43424f'), inkDark: hex('#1d1c22'), navy: hex('#3b4b80'), navyDark: hex('#1d2646'), trim: hex('#5a6ca8'), pants: hex('#2b375f'),
-  plate: hex('#5b595f'), plateDark: hex('#2a292e'), bronze: hex('#96734d'), leather: hex('#4a352a'), boot: hex('#43372f'), strap: hex('#74573f'),
-  skin: hex('#f2c3a2'), hair: hex('#1c1716'), hairLit: hex('#4a403c'), band: hex('#50505f'), brass: hex('#b8924c'), tassel: hex('#3f57a8'), red: hex('#a5342c'),
+  ink: hex('#43424f'), navy: hex('#3b4b80'), navyDark: hex('#1d2646'), trim: hex('#5a6ca8'), pants: hex('#2f3c69'),
+  plate: hex('#66646c'), plateDark: hex('#26252b'), bronze: hex('#a67f54'), leather: hex('#4a352a'), boot: hex('#46393a'), strap: hex('#7c5f45'),
+  skin: flesh(hex('#f2c3a2')), hair: hex('#1f1a19'), hairLit: hex('#57504f'), band: hex('#50505f'), brass: hex('#c09a52'), tassel: hex('#3f57a8'), red: hex('#a5342c'),
 };
-const cloth = (c, lit = 0.16) => (s) => mixc(c, c.map((v) => v * 1.25), (noise(s.u * 30, s.ang * 7) - 0.4) * lit);
-const folds = (n, amp, tw = 0, seed = 0) => (t, a) => amp * (sin(a * n + tw * t + seed) * 0.62 + sin(a * (n * 0.5 + 0.7) - tw * 1.7 * t + seed * 2.3) * 0.38) * (0.25 + 0.75 * t);
-/** 구름 무늬를 흉내 낸 띠 */
-const pattern = (s) => mixc(C.navy, C.trim, ss(0.45, 0.75, 0.5 + 0.5 * sin(s.ang * 13 + sin(s.u * 26) * 1.6)) * 0.8);
 
-function pose(body, info, shortBlade = true) {
-  const p = poseOf(info);
-  // 서 있을 때는 칼끝을 오른쪽 앞으로 낮게 늘어뜨려 어느 방향에서도 칼이 보이게 한다
-  if (info.name === 'idle') { const b = sin(info.phase); p.R = [9, 18, 58 + b * 1.1]; p.blade = unit([0.62, 0.42, -0.4 + b * 0.02]); }
-  const { hip, yaw: y, lean, flutter: fl } = p, drag = p.drag ?? 0;
-  const { c } = { c: body.view[0][0] };
-  body.tilt = { pitch: p.pitch ?? 0, roll: 0, pivot: 50, off: [(p.slide ?? 0) * (0.35 + 0.65 * abs(c)), 0, p.drop ?? 0] };
-  /** 허리를 기준으로 앞 f, 오른쪽 r, 위 u. 위로 갈수록 기울고 돌아간다 */
-  const U = (f, r, u) => { const k = min(1, max(0.35, u / 26)), a = y * k; return [lean * (u / 30) + f * cos(a) - r * sin(a), f * sin(a) + r * cos(a), hip + u + (u > 14 && u < 34 ? (p.chest ?? 0) : 0)]; };
-  const fwd = [cos(y), sin(y), 0], fwdHip = [cos(y * 0.4), sin(y * 0.4), 0];
-
-  // ---------- 다리: 남색 바지와 끈을 엇갈려 묶은 가죽 장화 ----------
-  body.part = 'legs';
-  const knees = [];
-  [0, 1].forEach((n) => {
-    const s = n ? 1 : -1, ft = p.stance[n], toe = p.toe?.[n] ?? 0;
-    const top = [-sin(y * 0.4) * s * 5.6, cos(y * 0.4) * s * 5.6, hip - 2], [kn, an] = joint(top, [ft[0], ft[1], ft[2] + 7 + max(0, -toe) * 3.5], 27, 26, [1, s * 0.18, 0.1]);
-    knees.push([kn, top, s]);
-    body.tube(top, kn, 7.4, 6.4, cloth(C.pants), { group: `leg${s}`, k: 4, disp: folds(5, 0.4, 3, n) });
-    body.tube(kn, mid(kn, an, 0.3), 6.4, 6, cloth(C.pants), { group: `leg${s}`, k: 4, disp: (t, a) => 0.45 * sin(a * 6 - t * 4 + n) });
-    // 엇갈린 끈
-    const lace = (x) => { const q = abs(((x.u * 3 + (x.ang / PI) * 0.5) % 1 + 1) % 1 - 0.5), w = abs(((x.u * 3 - (x.ang / PI) * 0.5) % 1 + 1) % 1 - 0.5); return [...mixc(C.boot, C.strap, max(ss(0.4, 0.47, q), ss(0.4, 0.47, w), ss(0.13, 0.06, x.u)) * 0.9), 0.12]; };
-    body.tube(mid(kn, an, 0.26), an, 5.4, 4, lace, { group: `boot${s}`, k: 2, ref: [1, 0, 0] });
-    const heel = [an[0] - 1.6, an[1], an[2] - 3.6], ball = [an[0] + 8.2, an[1] + s * 0.8, an[2] - 4.6 + toe * 4];
-    body.tube(heel, ball, 3.5, 2.7, [...C.boot, 0.16], { group: `boot${s}`, k: 3, wide: 1.1 });
-  });
-
-  // 긴 겉옷 자락. 앞과 옆이 트여 남색 안감이 보이고, 앞자락은 허벅지를 따라 움직인다
-  const skirt = (s) => {
-    const a = abs(s.ang), side = ss(0.3, 0.12, abs(a - 1.62)) * ss(0.12, 0.4, s.t);
-    if (s.t > 0.87) return mixc(pattern(s), C.navyDark, ss(0.885, 0.87, s.t));
-    return mixc(cloth(C.ink)(s), C.navy, side);
-  };
-  const hem = p.hip - 29 + abs(fl) * 1.8, sweep = -drag * 1.15 - fl * 2.6;
-  const midF = (p.stance[0][0] + p.stance[1][0]) / 2;
-  body.tube(U(0, 0, 9), [midF * 0.35 + sweep, fl * 1.2, hem], 8.6, 14.6, skirt, { group: 'robe', k: 4, wide: 1.16, ref: fwdHip, soft: 0.8, flat: true, disp: (t, a) => folds(6, 1.1, 0.8, fl)(t, a) });
-  // 트인 옆자락의 끝이 밖으로 벌어진다
-  for (const s of [-1, 1]) body.tube([-1, s * 9, p.hip + 3], [midF * 0.2 - 3 + sweep * 1.15, s * (19 + abs(fl)) + fl * 1.2, hem - 1], 4, 6.4, skirt, { group: 'robe', k: 5, wide: 0.5, ref: [1, 0, 0], soft: 0.8, flat: true });
-  for (const [kn, top, s] of knees) {
-    const a = mid(top, kn, 0.1), b = add(mid(top, kn, 0.98), [2.2, s * 0.6, -2]);
-    body.tube(add(a, [0.6, 0, 0]), b, 8.4, 9, (x) => (x.t > 0.88 ? mixc(pattern(x), C.navyDark, ss(0.9, 0.88, x.t)) : cloth(C.ink)(x)), { group: 'robe', k: 6, flat: true, soft: 0.8, ref: fwdHip, disp: (t, q) => folds(5, 0.6, 1, s)(t, q) });
+// ---------- 자세 ----------
+/** 서 있을 때는 칼끝을 오른쪽 앞으로 낮게 늘어뜨려 어느 방향에서도 칼이 보이게 한다 */
+const stand = (phase) => { const b = sin(phase); return { ...poseOf({ name: 'idle', phase }), R: [9, 18, 58 + b * 1.1], blade: unit([0.62, 0.42, -0.4 + b * 0.02]) }; };
+/** a에서 b로 t만큼. 칼끝은 둥글게 돌고, 빛의 자취는 남기지 않는다 */
+const blend = (a, b, t) => ({
+  ...a, yaw: lerp(a.yaw, b.yaw, t), lean: lerp(a.lean, b.lean, t), hip: lerp(a.hip, b.hip, t), stance: a.stance.map((s, i) => mid(s, b.stance[i], t)),
+  L: mid(a.L, b.L, t), R: mid(a.R, b.R, t), blade: turn(a.blade, b.blade, t), flutter: lerp(a.flutter, b.flutter, t), chest: 0, trail: undefined, power: 0,
+});
+/**
+ * 공격과 무공은 게임의 시간에 맞춰 여섯 칸이다. 세 번째 칸에서 칼이 앞을 지나며, 그때 피해가 들어간다.
+ * 들어 올리는 첫 칸은 대기에서, 거두는 마지막 두 칸은 대기로 이어진다.
+ */
+export function heroPose(info) {
+  const idle = stand(0);
+  if (info.name === 'idle') return stand(info.phase);
+  if (info.name === 'attack') {
+    const cut = poseOf({ name: 'attack', i: 2 }), end = poseOf({ name: 'attack', i: 3 });
+    const top = { ...idle, yaw: 0.85, lean: -3, hip: 53, stance: [[-12, -9, 0], [11, 8, 0]], R: [-7, 19, 94], L: [17, -10, 74], blade: unit([-0.5, 0.5, 0.75]), flutter: -0.4 };
+    const lift = { ...blend(idle, top, 0.6), R: [7, 22, 82], blade: unit([0.12, 0.66, 0.62]) };
+    return [lift, top, { ...cut, trail: unit([0.05, 0.85, 0.75]) }, end, { ...blend(end, idle, 0.4), R: [22, -3, 55], flutter: 0.8 }, { ...blend(end, idle, 0.8), flutter: 0.2 }][info.i];
   }
-  // 앞자락의 남색 띠
-  const f0 = U(10.2, -1, 4), lead = knees[0][0][0] > knees[1][0][0] ? knees[0][0] : knees[1][0];
-  const f1 = [max(lead[0] + 6.5, midF * 0.35 + 12), -2.6, hem + 13], f2 = [max(lead[0] + 6, midF * 0.35 + 14 + sweep * 0.4), -3 + fl, hem + 1];
-  body.mark([f0, mid(f0, f1, 0.5), f1, f2], (g, q) => { stroke(g, smooth(q, false), '#141a30', 5, 'butt'); stroke(g, smooth(q, false), '#36457a', 3.9, 'butt'); stroke(g, smooth(q, false), 'rgba(120,138,195,.5)', 0.9, 'butt'); }, { normal: [1, -0.1, 0.1], slack: 7 });
+  if (info.name === 'skill') {
+    const p = poseOf(info);
+    // 칼끝이 칸 밖으로 나가지 않게 머리 위의 손을 조금 낮춘다
+    if (info.i < 2) return { ...p, R: [-3, 5, 104], L: [-4, -4, 100], blade: turn(p.blade, [-1, 0.05, 0.35], 0.12) };
+    if (info.i < 4) return p;
+    const low = poseOf({ name: 'skill', i: 3 });
+    return info.i === 4 ? { ...blend(low, idle, 0.42), two: false, flutter: 1 } : { ...blend(low, idle, 0.82), two: false, flutter: 0.3 };
+  }
+  // 맞는 순간 상체가 젖혀지고 무릎이 꺾였다가 돌아온다
+  if (info.name === 'hit') return info.i ? { ...blend(poseOf(info), idle, 0.35), wince: true, head: -1, flutter: -0.4 } : { ...poseOf(info), lean: -10, hip: 51, stance: [[-12, -9, 0], [11, 9, 0]], blade: unit([0.45, 0.75, 0.05]), flutter: -1 };
+  if (info.name === 'death') {
+    const p = poseOf(info), k = info.i / 5;
+    // 무릎부터 꺾이고, 칼은 손에서 힘이 빠지며 옆으로 눕는다
+    return { ...fallen(p, p.pitch / 1.5), hip: p.hip - 5 * sin(min(1, k * 1.6) * Math.PI), blade: turn([0.5, 0.65, 0.1], [-0.04, 0.8, -0.6], k), flutter: lerp(-0.8, 0, k) };
+  }
+  return poseOf(info);
+}
 
-  // ---------- 윗몸 ----------
-  body.part = 'upper';
-  const vest = cloth(C.ink, 0.12);
-  body.tube(U(0, 0, 9), U(0.3, 0, 31), 8.4, 9.6, vest, { group: 'vest', k: 5, wide: 1.3, ref: fwd, disp: (t, a) => 0.3 * sin(t * 10 + a * 3) * max(0, 1 - t * 1.5) });
-  body.tube(U(-0.4, -9.4, 35.2), U(-0.4, 9.4, 35.2), 5.3, 5.3, vest, { group: 'vest', k: 5, ref: fwd });
-  const nf = [cos(y), sin(y), 0.1];
-  // 흰 속깃 위로 넓은 남색 깃
-  const collar = (pts, w) => {
-    body.mark(pts, (g, q) => { stroke(g, smooth(q, false), '#131830', w + 1.2); stroke(g, smooth(q, false), '#38487f', w); stroke(g, smooth(q, false), 'rgba(135,152,205,.55)', 0.8); }, { normal: nf, slack: 4 });
-  };
-  // 목을 두른 깃
-  body.tube(U(-1.4, 0, 36.6), U(-0.9, 0, 40.2), 6.6, 5.3, C.navy, { group: 'neck', k: 1, wide: 1.06, ref: fwd, flat: true, disp: (t, a) => (abs(a) < 0.75 ? -5 : 0) });
-  body.mark([U(5.4, 3, 37.6), U(9, 0.4, 32)], (g, q) => stroke(g, poly(q, false), '#efe8da', 2.6), { normal: nf, slack: 6 });
-  body.mark([U(5.4, -3, 37.6), U(9, -0.2, 32)], (g, q) => stroke(g, poly(q, false), '#efe8da', 2.6), { normal: nf, slack: 6 });
-  collar([U(4.2, 5.4, 36.8), U(8.8, 2.8, 31), U(10.4, 0.6, 26)], 3.3);
-  collar([U(4.2, -5.4, 36.8), U(8.9, -2.8, 31), U(10.8, 2, 24), U(10, 6, 14)], 3.6);
-
-  // 남색 허리천, 가죽 띠, 놋쇠 고리, 남색 매듭 장식
-  body.tube(U(0, 0, 5.4), U(0, 0, 13), 9.5, 9.2, cloth(C.navy), { group: 'sash', k: 1, wide: 1.24, ref: fwdHip, flat: true, disp: (t, a) => 0.25 * sin(t * 12 + a * 2) });
-  body.tube(U(0, 0, 6.8), U(0, 0, 11), 10.1, 10, [...C.leather, 0.15], { group: 'belt', k: 1, wide: 1.24, ref: fwdHip, flat: true });
-  body.mark([U(10.4, -1, 9)], (g, [q]) => { g.fillStyle = '#20160e'; g.fill(ellipse(q[0], q[1], 2.9, 2.5)); g.fillStyle = '#c9a259'; g.fill(ellipse(q[0], q[1], 2.1, 1.8)); }, { normal: fwdHip, slack: 4 });
+function pose(body, info, look) {
+  const p = heroPose(info), F = frame(body, p), { U, fwdHip } = F, fl = p.flutter, y = p.yaw;
+  const band = pattern(C.navy, C.trim);
+  const knees = legs(body, p, C);
+  robe(body, p, F, knees, { main: C.ink, lining: C.navy, band, edge: C.navyDark, front: ['#10152a', '#3a4a82', 'rgba(140,158,215,.6)'] });
+  torso(body, p, F, { main: C.ink, collar: ['#0f1430', '#3b4c86', 'rgba(150,166,220,.65)'], neck: C.navy, sash: C.navy, belt: C.leather });
+  // 놋쇠 고리와 남색 매듭 장식
+  body.mark([U(10.4, -1, 9)], (g, [q]) => { g.fillStyle = '#20160e'; g.fill(ellipse(q[0], q[1], 2.9, 2.5)); g.fillStyle = '#d0a95e'; g.fill(ellipse(q[0], q[1], 2.1, 1.8)); }, { normal: fwdHip, slack: 4 });
   const k0 = U(9.6, 5.2, 7);
   body.blob(k0, [1.3, 1.6, 1.6], C.tassel, { group: 'tassel', k: 1 }).tube(add(k0, [0.6, 0, -2]), add(k0, [0.8 - fl * 1.6, fl, -11]), 1, 1.9, (x) => mixc(C.tassel, C.navyDark, 0.5 + 0.5 * sin(x.ang * 6)), { group: 'tassel', k: 1.4 });
 
-  // 팔: 풍성한 남색 소매, 무늬를 새긴 팔 보호구, 두 어깨의 비늘 갑옷
-  let RH;
-  const arm = (s, hand) => {
-    const sh = U(0, s * 13, 35.5), [el, h] = joint(sh, hand, 20, 20, s < 0 ? [-0.3, -0.5, -0.8] : [-0.6, 0.6, -0.5]);
-    const cl = cloth(C.navy);
-    body.tube(sh, el, 5.2, 5.6, cl, { group: `arm${s}`, k: 4, disp: (t, a) => 0.45 * sin(a * 5 + t * 7) * t });
-    body.tube(el, mid(el, h, 0.34), 5.7, 4.4, cl, { group: `arm${s}`, k: 4, disp: (t, a) => 0.45 * sin(a * 5 - t * 8) });
-    body.tube(mid(el, h, 0.3), mid(el, h, 0.88), 4.3, 3.3, (x) => [...mixc(C.plate, C.bronze, max(ss(0.12, 0.05, x.t), ss(0.88, 0.95, x.t), ss(0.8, 1, sin(x.ang * 4 + x.u * 14)) * 0.45)), 0.45], { group: `guard${s}`, k: 1 });
-    body.blob(h, [2.9, 2.6, 3], C.skin, { group: `hand${s}`, k: 1.6 });
-    // 겹쳐 내려오는 어깨 비늘. 위 단이 아래 단을 덮는다
-    const end = add(mid(sh, el, 0.64), [0, s * 0.8, 0]), start = add(sh, [0, s * -0.6, 0.6]);
+  // 팔과 두 어깨의 비늘 갑옷
+  const side = (s, hand) => {
+    const a = arm(body, F, s, hand, s < 0 ? [-0.3, -0.5, -0.8] : [-0.6, 0.6, -0.5], { sleeve: C.navy, guard: C.plate, trim: C.bronze, skin: C.skin });
+    const end = add(mid(a.sh, a.el, 0.64), [0, s * 0.8, 0]), start = add(a.sh, [0, s * -0.6, 0.6]);
     for (const [n, t0, t1, r] of [[2, 0.56, 1, 6.6], [1, 0.3, 0.74, 6.6], [0, 0, 0.46, 6.3]]) {
-      const scales = (x) => { const q = ((x.ang * 2.1 + n * 0.5) % 1 + 1) % 1; return [...mixc(mixc(C.plate, C.plateDark, ss(0.34, 0.5, abs(q - 0.5)) * 0.9), C.bronze, ss(0.8, 0.9, x.t) * 0.95), 0.4]; };
+      const scales = (x) => { const q = ((x.ang * 2.1 + n * 0.5) % 1 + 1) % 1; return [...mixc(mixc(C.plate, C.plateDark, ss(0.32, 0.5, abs(q - 0.5))), C.bronze, ss(0.8, 0.9, x.t) * 0.95), 0.6]; };
       body.tube(mid(start, end, t0), mid(start, end, t1), r - 0.8, r + 0.5, scales, { group: `scale${s}${n}`, k: 1, ref: [0, s, 0.4], flat: n > 0 });
     }
-    return h;
+    return a.h;
   };
-  RH = arm(1, p.R);
-  const LH = arm(-1, p.two ? add(RH, p.blade.map((v) => v * -6)) : p.L);
-  // 주먹의 손가락
+  const RH = side(1, p.R), LH = side(-1, p.two ? add(RH, p.blade.map((v) => v * -6)) : p.L);
   for (const q of [-1.4, 0, 1.4]) { const d = p.blade; body.blob(add(RH, add(d.map((v) => v * q), [1.3, -0.9, 0])), [1.3, 1, 1], C.skin, { group: 'hand1', k: 0.8 }); body.blob(add(LH, [1.3, 0.7, q]), [1.2, 1, 1], C.skin, { group: 'hand-1', k: 0.8 }); }
 
   // 왼쪽 허리의 검은 칼집. 놋쇠 고리 두 개에 끈을 꿰어 띠에 맨다
-  const yy = y * 0.4, Y = (f, r, u) => [f * cos(yy) - r * sin(yy), f * sin(yy) + r * cos(yy), hip + u];
-  const sc = [Y(12, -14, 9), Y(-6, -16.4, 3.4 - fl), Y(-24, -17.4, -6 - fl * 2)];
-  const lac = (x) => { const r = max(ss(0.07, 0.03, x.u), ss(0.93, 0.97, x.u), ss(0.035, 0.015, abs(x.u - 0.24)), ss(0.035, 0.015, abs(x.u - 0.5))); return [...mixc(hex('#201d24'), C.brass, r), 0.5]; };
+  const yy = y * 0.4, Y = (f, r, u) => [f * cos(yy) - r * sin(yy), f * sin(yy) + r * cos(yy), p.hip + u];
+  const lay = p.lay ?? 0; // 누우면 칼집이 몸 옆으로 눕는다
+  const sc = [mid(Y(12, -14, 9), Y(5, -15, 18), lay), mid(Y(-6, -16.4, 3.4 - fl), Y(0, -18, 1), lay), mid(Y(-24, -17.4, -6 - fl * 2), Y(-3, -23, -17), lay)];
+  const lac = (x) => { const r = max(ss(0.07, 0.03, x.u), ss(0.93, 0.97, x.u), ss(0.035, 0.015, abs(x.u - 0.24)), ss(0.035, 0.015, abs(x.u - 0.5))); return [...mixc(hex('#26222b'), C.brass, r), 0.6]; };
   body.tube(sc[0], sc[1], 2.5, 2.4, lac, { group: 'sheath', k: 2, uv: [0, 0.5], wide: 0.8 }).tube(sc[1], sc[2], 2.4, 2, lac, { group: 'sheath', k: 2, uv: [0.5, 1], wide: 0.8 });
 
   head(body, p, U, fl);
-
-  // ---------- 칼 ----------
   body.part = 'gear';
-  hwando(body, p, RH, shortBlade ? 41 : 46);
+  hwando(body, p, RH, look, info.i);
 }
 
-function hwando(body, p, RH, L) {
+/**
+ * 환도. 등급이 올라도 짧고 크게 휜 외날, 작고 둥근 코등이, 자루의 술은 같고 쇠의 색, 장식, 기운만 달라진다.
+ * steel은 날의 [칼등, 옆면, 날끝, 밝은 선]
+ */
+const IRON = { steel: ['#475061', '#8e99a8', '#f3f7fb', '#dfe7f0'], brass: C.brass, grip: hex('#5a2a22'), gripDark: hex('#2a120f'), cord: C.red, length: 41, width: 1.9, trail: '196,214,255' };
+function hwando(body, p, RH, K, n) {
+  const L = K.length;
   /** 칼등 쪽. 날은 이쪽으로 휜다 */
   const back = (v) => { const e = cross(cross(v, [0, 0, 1]), v); return Math.hypot(...e) < 0.05 ? [0, 0, 1] : unit(e); };
   const along = (v, k) => { const e = back(v); return add(RH, v.map((q, i) => q * k + e[i] * (max(0, k) / L) ** 2 * 6)); };
   const d = unit(p.blade), at = (k) => along(d, k), e = back(d);
-  // 붉은 칠을 한 자루와 놋쇠 칼머리, 작고 둥근 코등이. 마름모꼴로 감지 않는다
-  body.tube(at(-8), at(3), 1.5, 1.55, (x) => mixc(hex('#5a2a22'), hex('#2a120f'), ss(0.7, 0.95, abs(sin(x.u * 16)))), { group: 'grip', k: 0.6 });
-  body.tube(at(-9.6), at(-7.6), 1.75, 1.7, [...C.brass, 0.6], { group: 'pommel', k: 0.5 });
-  body.blob(at(3.6), [0.9, 3, 3], [...C.brass, 0.6], { group: 'guard', k: 0.5, axis: d });
-  // 자루 구멍에 드리운 붉은 술
+  body.tube(at(-8), at(3), 1.5, 1.55, (x) => mixc(K.grip, K.gripDark, ss(0.7, 0.95, abs(sin(x.u * 16)))), { group: 'grip', k: 0.6 });
+  body.tube(at(-9.6), at(-7.6), 1.75, 1.7, [...K.brass, 0.6], { group: 'pommel', k: 0.5 });
+  body.blob(at(3.6), [0.9, K.guard ?? 3, K.guard ?? 3], [...K.brass, 0.6], { group: 'guard', k: 0.5, axis: d });
+  if (K.collar) body.tube(at(4), at(4 + K.collar), 1.5, 1.3, [...K.brass, 0.7], { group: 'collar', k: 0.4, wide: 0.8 });
+  // 자루 구멍에 드리운 술
   const t0 = at(-7), t1 = add(t0, [-1.4 - p.flutter * 2, 0, -5]), t2 = add(t0, [-2.2 - p.flutter * 5, p.flutter, -13 + abs(p.flutter) * 2]);
-  body.tube(t0, t1, 0.45, 0.45, C.red, { group: 'cord', k: 0.8 }).tube(t1, t2, 0.6, 1.1, (x) => mixc(C.red, hex('#5e1612'), 0.5 + 0.5 * sin(x.ang * 5)), { group: 'cord', k: 0.8 });
-  // 날. 끝으로 갈수록 위로 크게 휜다
-  const N = 14, wide = (t) => 1.9 * (t < 0.8 ? 1 - t * 0.1 : ((1 - t) / 0.2) * 0.92);
+  body.tube(t0, t1, 0.45, 0.45, K.cord, { group: 'cord', k: 0.8 }).tube(t1, t2, 0.6, 1.1, (x) => mixc(K.cord, gain(K.cord, 0.5), 0.5 + 0.5 * sin(x.ang * 5)), { group: 'cord', k: 0.8 });
+  const N = 14, wide = (t) => K.width * (t < 0.8 ? 1 - t * 0.1 : ((1 - t) / 0.2) * 0.92), [spine, side, edge, shine] = K.steel;
   for (let i = 0; i < N; i++) {
     const a = i / N, b = min(1, (i + 1.3) / N), A = at(4 + a * (L - 4)), B = at(4 + b * (L - 4));
     const pt = (o, w, k) => add(o, e.map((v) => v * w * k));
-    body.mark([mid(A, B, 0.5), pt(A, wide(a), 1), pt(B, wide(b), 1), pt(B, wide(b), -1), pt(A, wide(a), -1), pt(A, wide(a), -0.25), pt(B, wide(b), -0.25)], (g, [, a1, b1, b2, a2, m1, m2]) => {
-      g.fillStyle = '#8e99a8'; g.fill(poly([a1, b1, b2, a2]));
-      g.fillStyle = '#f3f7fb'; g.fill(poly([m1, m2, b2, a2]));
-      stroke(g, poly([a1, b1], false), '#475061', 0.6, 'butt'); stroke(g, poly([a2, b2], false), '#dfe7f0', 0.5, 'butt');
+    body.mark([mid(A, B, 0.5), pt(A, wide(a), 1), pt(B, wide(b), 1), pt(B, wide(b), -1), pt(A, wide(a), -1), pt(A, wide(a), -0.25), pt(B, wide(b), -0.25)], (g, [c, a1, b1, b2, a2, m1, m2]) => {
+      g.fillStyle = side; g.fill(poly([a1, b1, b2, a2]));
+      g.fillStyle = edge; g.fill(poly([m1, m2, b2, a2]));
+      stroke(g, poly([a1, b1], false), spine, 0.6, 'butt'); stroke(g, poly([a2, b2], false), shine, 0.5, 'butt');
+      // 전설의 금 입사(무늬 선), 호랑이의 줄무늬
+      if (K.inlay && i > 0 && i < 9) stroke(g, poly([mid(a1, m1, 0.5), mid(b1, m2, 0.5)], false), K.inlay, 0.7, 'butt');
+      if (K.stripe && i % 2 && i < 12) stroke(g, poly([a1, c], false), K.stripe, 1);
     }, { slack: 1.6 });
   }
+  const V = (k) => body.V(at(k));
+  if (K.gem) body.mark([at(3.6)], (g, [q]) => { g.fillStyle = '#17100c'; g.fill(ellipse(q[0], q[1], 1.7, 1.7)); g.fillStyle = K.gem; g.fill(ellipse(q[0], q[1], 1.25, 1.25)); g.fillStyle = 'rgba(255,255,255,.85)'; g.fill(ellipse(q[0] - 0.4, q[1] - 0.4, 0.4, 0.4)); }, { slack: 4 });
+  if (K.glow) body.lights.push((g) => { for (let k = 8; k <= L; k += 6) { const q = V(k); glow(g, q[0], q[1], K.glowSize, `rgba(${K.glow},.26)`); } });
+  if (K.flame) body.lights.push((g) => {
+    for (let i = 0; i < 11; i++) {
+      const q = V(7 + i * (L - 7) / 11), t = (n * 0.37 + i * 0.61) % 1, x = q[0] + sin(i * 9 + n) * 2, v = q[1] - t * 13;
+      glow(g, x, v, 5 * (1 - t) + 2, `rgba(255,${(180 - t * 130) | 0},40,${0.7 * (1 - t)})`); glow(g, x, v, 2 * (1 - t) + 0.6, 'rgba(255,240,180,.75)');
+    }
+  });
+  if (p.power) body.lights.push((g) => { for (const k of [10, 18, 26, 34, L]) { const q = V(k); glow(g, q[0], q[1], 8 * p.power, `rgba(${K.trail},.32)`); } });
   if (!p.trail) return;
-  const steps = Array.from({ length: 11 }, (_, i) => unit(mid(p.trail, p.blade, i / 10)));
+  const steps = Array.from({ length: 11 }, (_, i) => turn(p.trail, p.blade, i / 10));
   const outer = steps.map((v) => body.V(along(v, L + 2))), inner = steps.map((v) => body.V(along(v, L * 0.45)));
   body.lights.push((g) => {
-    for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(196,214,255,${0.04 + (i / 10) * 0.32})`; g.fill(poly([outer[i], outer[i + 1], inner[i + 1], inner[i]])); }
+    for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(${K.trail},${0.04 + (i / 10) * 0.32})`; g.fill(poly([outer[i], outer[i + 1], inner[i + 1], inner[i]])); }
     stroke(g, smooth(outer.slice(3), false), 'rgba(255,255,255,.8)', 1);
   });
 }
 
 function head(body, p, U, fl) {
-  const y = p.yaw, ha = y * 0.55, tip = -0.06 - p.lean * 0.004, hd = U(1.4 + p.head * 0.6, 0, 50.5);
-  const H = (f, r, u) => { const f2 = f * cos(tip) - u * sin(tip), u2 = f * sin(tip) + u * cos(tip); return [hd[0] + f2 * cos(ha) - r * sin(ha), hd[1] + f2 * sin(ha) + r * cos(ha), hd[2] + u2]; };
-  const F = (f, r, u) => H(f, r, u).map((v, i) => v - hd[i]), ax = F(1, 0, 0);
-  const strands = (x) => mixc(C.hair, C.hairLit, ss(0.55, 0.9, noise(x.ang * 7, x.u * 2.4)) * 0.8);
+  const at = headAt(p, U), { H, D } = at, ax = D(1, 0, 0);
+  const strands = (x) => mixc(C.hair, C.hairLit, ss(0.5, 0.85, noise(x.ang * 7, x.u * 2.4)) * 0.85);
   // 갸름한 얼굴과 날카로운 턱
   body.tube(U(0.2, 0, 37), H(-1.2, 0, -5), 4, 3.7, C.skin, { group: 'head', k: 3 });
   body.blob(H(-0.4, 0, 1.6), [6.9, 6, 7], C.skin, { group: 'head', k: 3, axis: ax });
   body.blob(H(1.9, 0, -4), [4.6, 3.9, 4.6], C.skin, { group: 'head', k: 4, axis: ax });
   body.blob(H(4, 0, -6.6), [2, 1.9, 1.7], C.skin, { group: 'head', k: 2.5, axis: ax });
   body.tube(H(6, 0, 1.4), H(7.4, 0, -2), 0.7, 1, mixc(C.skin, hex('#c07f60'), 0.25), { group: 'head', k: 1.5 });
-  for (const s of [-1, 1]) {
-    body.blob(H(-1, s * 6.1, -0.6), [1.5, 0.8, 2.1], C.skin, { group: 'head', k: 1 });
-    const nz = F(1, s * 0.42, 0);
-    body.mark([H(6.3, s * 2.7, 0.5), H(6.1, s * 1.2, 0.2), H(5.2, s * 4.4, 0.9)], (g, [q, a, b]) => {
-      if (p.wince || p.shut) { stroke(g, poly([a, b], false), '#241512', 0.9); return; }
-      const w = max(0.7, abs(a[0] - b[0]) * 0.5);
-      g.fillStyle = '#f4ece0'; g.fill(ellipse(q[0], q[1] + 0.1, w, 0.62));
-      g.fillStyle = '#1c110d'; g.fill(ellipse(q[0], q[1] + 0.05, 0.75, 0.68));
-      stroke(g, poly([[a[0], a[1] - 0.5], [q[0], q[1] - 0.6], [b[0], b[1] - 0.6]], false), '#1a100d', 0.7);
-    }, { normal: nz, slack: 2.6 });
-    // 안쪽으로 내려간 곧은 눈썹
-    body.mark([H(6.9, s * 0.9, 1.7), H(6.2, s * 3, 2.9), H(5, s * 4.9, 3)], (g, q) => stroke(g, smooth(q, false), '#1b1210', 1.1), { normal: nz, slack: 2.6 });
-  }
+  for (const s of [-1, 1]) body.blob(H(-1, s * 6.1, -0.6), [1.5, 0.8, 2.1], C.skin, { group: 'head', k: 1 });
+  // 안쪽으로 내려간 곧은 눈썹과 가는 눈
+  eyes(body, p, at, { brow: [1.7, 2.9, 3, 1.1], ink: '#1b1210' });
   body.mark([H(6.6, 0, -4.1)], (g, [q], nz) => stroke(g, poly([[q[0] - 1.6 * max(0.4, nz), q[1]], [q[0] + 1.6 * max(0.4, nz), q[1]]], false), '#9a5a4a', 0.8), { normal: ax, slack: 2.6 });
 
   // 위로 틀어 올린 머리와 상투, 가로로 꽂은 비녀
-  const up = F(-0.6, 0, 1);
+  const up = D(-0.6, 0, 1);
   body.blob(H(-2.6, 0, 4.6), [6.8, 6.5, 6.2], strands, { group: 'hair', k: 2.4, axis: ax });
   body.blob(H(-4.4, 0, -0.4), [4, 5.9, 5.6], strands, { group: 'hair', k: 2.4, axis: ax });
   body.tube(H(-2.2, 0, 9.4), H(-2.6, 0, 11.4), 2.4, 2.6, C.band, { group: 'tie', k: 1 });
   body.blob(H(-2.8, 0, 14), [3.7, 3.8, 3.4], strands, { group: 'bun', k: 1.4, fur: [{ n: 26, len: 1.6, flow: up, lift: 0.6, tint: 0.5, w: 0.7, mess: 1 }] });
-  body.tube(H(-2.6, -7, 11.8), H(-2.6, 7, 12.4), 0.6, 0.6, [...hex('#9a917f'), 0.6], { group: 'pin', k: 0.5 });
+  body.tube(H(-2.6, -7, 11.8), H(-2.6, 7, 12.4), 0.6, 0.6, [...hex('#a89e8a'), 0.6], { group: 'pin', k: 0.5 });
   // 먹색 머리띠와 뒤로 날리는 끈
-  body.tube(H(-0.3, 0, 4), H(-0.9, 0, 7.4), 7.7, 7.1, (x) => mixc(C.band, hex('#7d7e92'), 0.5 * noise(x.ang * 3, x.u * 6)), { group: 'band', k: 1, flat: true, wide: 0.92, ref: ax });
+  body.tube(H(-0.3, 0, 4), H(-0.9, 0, 7.4), 7.7, 7.1, (x) => mixc(C.band, hex('#8586a0'), 0.5 * noise(x.ang * 3, x.u * 6)), { group: 'band', k: 1, flat: true, wide: 0.92, ref: ax });
   const kn = H(-7.6, -0.8, 5);
   for (const [a, b, l] of [[-2.4, -4, 1], [2, -7.5, 0.8]]) {
-    const m = add(kn, F((-6 - fl * 3) * l, a, b * 0.5 + fl * 1.4)), e = add(kn, F((-11 - fl * 7) * l, a * 2 + fl * 2, b * 1.7 + fl * 4.4));
+    const m = add(kn, D((-6 - fl * 3) * l, a, b * 0.5 + fl * 1.4)), e = add(kn, D((-11 - fl * 7) * l, a * 2 + fl * 2, b * 1.7 + fl * 4.4));
     body.tube(kn, m, 0.9, 1.4, C.band, { group: 'bandk', k: 1, wide: 0.4 }).tube(m, e, 1.4, 1.1, C.band, { group: 'bandk', k: 1, wide: 0.4 });
   }
-  // 이마와 귀 앞으로 흩어진 머리
   const lock = (pts, w) => body.hair(pts.map((q) => H(...q)), w, C.hair, { slack: 3.4 });
   for (const s of [-1, 1]) {
     lock([[2, s * 6, 6], [2.4, s * 7, 1], [1.8 - fl, s * 6.8, -4.5]], 1.5);
@@ -210,5 +176,12 @@ function head(body, p, U, fl) {
   lock([[5, -0.6, 9], [7.8, -1.6, 6], [7.8, -2.4, 3.6]], 0.9);
 }
 
-const make = (more) => ({ pose, render: renderOrganic, scale: 0.95, gear: true, hasSkill: true, rim: 'rgba(165,195,255,.72)', line: 'rgba(12,10,18,.88)', ...more });
-export const swordsmanNew = make();
+const withSword = (look = {}) => { const own = { ...IRON, ...look }; return { ...LIGHT, render: renderOrganic, pose: (body, info) => pose(body, info, own) }; };
+export const swordsmanNew = withSword();
+const metal = (h) => hex(h);
+/** 등급 무기. 기운의 색은 지금 게임의 다섯 등급과 같다 */
+export const rareHwando = withSword({ steel: ['#1f4568', '#5d9ccc', '#e6f7ff', '#ffffff'], brass: metal('#c9d6e2'), grip: metal('#24446c'), gripDark: metal('#10203a'), cord: metal('#3f8fd8'), length: 42, width: 2, trail: '130,200,255', glow: '90,170,255', glowSize: 5 });
+export const heroHwando = withSword({ steel: ['#3d2263', '#8f63c8', '#f4e6ff', '#ffffff'], brass: metal('#e0b250'), grip: metal('#40206a'), gripDark: metal('#1d0d36'), cord: metal('#a24ae0'), length: 43, width: 2.15, guard: 3.3, collar: 3, gem: '#e58aff', trail: '205,140,255', glow: '180,90,255', glowSize: 8 });
+export const legendHwando = withSword({ steel: ['#8a5f1c', '#e2bc5c', '#fffbe4', '#ffffff'], brass: metal('#ffe08a'), grip: metal('#1f6a56'), gripDark: metal('#0d3128'), cord: metal('#2fae86'), length: 44, width: 2.3, guard: 3.6, collar: 4, inlay: '#1f7a60', gem: '#58f0b8', trail: '255,220,120', glow: '255,200,80', glowSize: 10 });
+export const flameHwando = withSword({ steel: ['#5a120c', '#d8482a', '#ffe6a0', '#fff6d8'], brass: metal('#4a2420'), grip: metal('#7a2114'), gripDark: metal('#2c0a06'), cord: metal('#ff8a2a'), length: 43, width: 2.2, guard: 3.4, collar: 3, gem: '#ffd84a', trail: '255,150,60', glow: '255,110,30', glowSize: 9, flame: true });
+export const tigerHwando = withSword({ steel: ['#5c6470', '#e6ebf0', '#ffffff', '#ffffff'], brass: metal('#3a3b48'), grip: metal('#e9e6da'), gripDark: metal('#6c6a66'), cord: metal('#7fdcff'), length: 44, width: 2.3, guard: 3.5, collar: 3, stripe: '#1c1d28', gem: '#6fe8ff', trail: '170,235,255', glow: '140,210,255', glowSize: 10 });

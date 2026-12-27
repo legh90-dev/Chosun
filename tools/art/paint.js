@@ -263,7 +263,8 @@ function finish(src, o) {
   q.addColorStop(1, 'rgba(10,14,34,.34)');
   g.fillStyle = q;
   g.fillRect(0, 0, S, S);
-  const rim = canvas(S, S), r = rim.getContext('2d');
+  const rim = canvas(S, S), r = rim.getContext('2d'), plain = o.edge && canvas(S, S);
+  plain?.getContext('2d').drawImage(src, 0, 0);
   r.drawImage(src, 0, 0);
   r.globalCompositeOperation = 'destination-out';
   r.drawImage(src, -1.1 * SS, 0.5 * SS);
@@ -271,6 +272,13 @@ function finish(src, o) {
   r.fillStyle = o.rim ?? 'rgba(150,200,255,.6)';
   r.fillRect(0, 0, S, S);
   g.drawImage(rim, 0, 0);
+  if (o.edge) {
+    // 왼쪽 위 가장자리의 옅은 빛. 어두운 바탕에서 양쪽 윤곽이 모두 보이게 한다
+    r.globalCompositeOperation = 'source-over'; r.clearRect(0, 0, S, S); r.drawImage(plain, 0, 0);
+    r.globalCompositeOperation = 'destination-out'; r.drawImage(plain, 0.8 * SS, 0.6 * SS);
+    r.globalCompositeOperation = 'source-in'; r.fillStyle = o.edge; r.fillRect(0, 0, S, S);
+    g.drawImage(rim, 0, 0);
+  }
   g.globalCompositeOperation = 'source-over';
 }
 export function renderFrame(actor, dir, slot, layer) {

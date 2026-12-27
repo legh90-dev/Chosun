@@ -94,7 +94,7 @@ PC 높은 화질(캔버스 배율 1.5)에서는 160px 칸이 1.29배로 늘어�
 | 나. 이미지 생성 도구로 칸마다 만든다 | 한 장은 높다 | 칸마다 얼굴, 옷, 발 위치가 흔들려 416칸을 손으로 고쳐야 한다 | 도구에 따라 다름 |
 | 다. 3D 모형을 만들어 8방향으로 찍는다 | 높음 | 높음 | 모형 제작이 필요하며 이 환경에서 확인하지 않았다 |
 
-가의 결과는 `docs/SWORDSMAN_PROTOTYPE.md`에 있다.
+가로 정했다. 결과는 `docs/SWORDSMAN_PROTOTYPE.md`와 `docs/ARCHER_PROTOTYPE.md`, 지켜야 할 값은 `docs/CHARACTER_QUALITY.md`에 있다.
 
 ### 방향별 기준 그림의 규격과 프롬프트
 
@@ -102,7 +102,7 @@ PC 높은 화질(캔버스 배율 1.5)에서는 160px 칸이 1.29배로 늘어�
 
 검객:
 
-> Same character as the reference image, do not change the face, hair, outfit or colors. Full body, neutral standing pose, facing [south / southeast / east / northeast / north], isometric 2:1 game camera looking down about 30 degrees, orthographic, no perspective. Young stern Korean swordsman, black topknot with hairpin, charcoal headband, black and navy robe, dark scale pauldrons on both shoulders, dark leather bracers and boots, one gently curved sword. Semi-realistic painted Korean MMORPG style, about 7 heads tall, soft light from upper left. Plain light gray background, no shadow, no text, no logo. Not chibi, not pixel art.
+> Same character as the reference image, do not change the face, hair, outfit or colors. Full body, neutral standing pose, facing [south / southeast / east / northeast / north], isometric 2:1 game camera looking down about 30 degrees, orthographic, no perspective. Young stern Korean swordsman, black topknot with hairpin, charcoal headband, black and navy robe, dark scale pauldrons on both shoulders, dark leather bracers and boots, one short strongly curved single-edged Joseon hwando sword with brass pommel, small plain round guard and red tassel. Semi-realistic painted Korean MMORPG style, about 7 heads tall, soft light from upper left. Plain light gray background, no shadow, no text, no logo. Not chibi, not pixel art.
 
 궁수:
 

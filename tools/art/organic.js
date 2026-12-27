@@ -144,10 +144,13 @@ export function renderOrganic(actor, dir, info, layer) {
   if (only && !gear) body.lights = [];
   const prims = [...body.prims].sort((a, b) => (a.group < b.group ? -1 : a.group > b.group ? 1 : a.order - b.order));
   const img = g.createImageData(S, S), px = img.data, depth = new Float32Array(S * S).fill(-1e9), lum = new Float32Array(S * S), base = new Float32Array(S * S * 3);
+  // 무기만 그릴 때는 무기가 지나는 곳만 계산한다. 그 밖에는 무기의 화소가 없다
+  const zone = gear && [...body.prims.filter((p) => p.part === 'gear').map((p) => p.box), ...body.marks.flatMap((m) => m.pts.map(([x, y]) => [x, x, y, y]))].map((b) => [b[0] - 4, b[1] + 4, b[2] - 4, b[3] + 4]);
   // 16px 칸마다 닿을 수 있는 부위만 추려서 계산을 줄인다
   const T = 16;
   for (let ty = 0; ty < S; ty += T) for (let tx = 0; tx < S; tx += T) {
     const x0 = (tx - ox) / k, x1 = (tx + T - ox) / k, y0 = (ty - oy) / k, y1 = (ty + T - oy) / k;
+    if (zone && !zone.some((b) => b[0] < x1 && b[1] > x0 && b[2] < y1 && b[3] > y0)) continue;
     const list = prims.filter((p) => p.box[0] < x1 && p.box[1] > x0 && p.box[2] < y1 && p.box[3] > y0);
     if (!list.length) continue;
     const zTop = max(...list.map((p) => p.box[4])), zLow = min(...list.map((p) => p.box[5]));

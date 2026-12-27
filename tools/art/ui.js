@@ -13,7 +13,7 @@ function lacquer(g, w, h, k, alpha = 0.86) {
   g.fill(cut(w - 5, h - 5, k)); g.strokeStyle = grad(g, GOLD, -w / 2, -h / 2, w / 2, h / 2); g.lineWidth = 2; g.stroke(cut(w - 5, h - 5, k)); stroke(g, cut(w - 12, h - 12, k * 0.8), 'rgba(226,186,108,.28)', 0.9);
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const x = sx * (w / 2 - k * 0.9 - 4), y = sy * (h / 2 - k * 0.9 - 4), s = k * 0.42; stroke(g, poly([[x, y - sy * s * 1.6], [x, y], [x - sx * s * 1.6, y]], false), '#dcb064', 1.4); }
 }
-function disc(g, r, a, b, o = {}) {
+export function disc(g, r, a, b, o = {}) {
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = '#120f14'; g.fill(ellipse(0, 0, r - 5, r - 5)); g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
   g.fillStyle = grad(g, GOLD, -r, -r, r, r); g.fill(ellipse(0, 0, r - 4, r - 4)); g.fillStyle = '#17131a'; g.fill(ellipse(0, 0, r - 8, r - 8));
   const path = ellipse(0, 0, r - 10, r - 10); g.fillStyle = grad(g, [[0, a], [1, b]], -r * 0.25, -r * 0.35, 0, 0, r * 1.05); g.fill(path);

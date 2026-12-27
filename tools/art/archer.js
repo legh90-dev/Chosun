@@ -22,7 +22,7 @@ const mixPose = (a, b, t) => ({
   bowUp: mix3(a.bowUp, b.bowUp, t), bowFwd: mix3(a.bowFwd, b.bowFwd, t), pull: 0, flutter: lerp(a.flutter, b.flutter, t), head: 0,
 });
 
-function poseOf({ name, i, phase }) {
+export function poseOf({ name, i, phase }) {
   if (name === 'idle') {
     const b = sin(phase);
     return { ...READY, hip: 57 + b * 0.6, chest: b * 1.0, L: add(READY.L, [0, 0, b]), R: add(READY.R, [0, 0, b]), flutter: b * 0.25 };
