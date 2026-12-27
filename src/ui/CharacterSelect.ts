@@ -49,7 +49,7 @@ export class CharacterSelect {
 
   constructor(
     private readonly roster: Roster,
-    private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string },
+    private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string; farewell?: boolean },
     private readonly onStart: (id: string) => void,
     private readonly actions: CharacterActions = roster,
     /** 온라인에서 제목 줄에 보일 계정과 로그아웃 */
@@ -129,6 +129,7 @@ export class CharacterSelect {
     const out: HTMLElement[] = [];
     const add = (id: string, text: string, good = false, button: HTMLElement | null = null) => out.push(h('div', { id, class: `notice${good ? ' good' : ''}` }, h('span', {}, text), button));
     if (PREVIEW) add('preview', `${PREVIEW_NOTE} 여기서 만든 캐릭터는 이 브라우저에만 남으며 실제 계정과 관계없습니다.`);
+    if (news.farewell) add('farewell', '저장되었습니다. 안전하게 게임을 종료할 수 있습니다. 브라우저 탭은 직접 닫아 주세요.', true);
     if (news.notice) add('notice', news.notice);
     if (news.imported === 'done') add('imported', '이전 버전의 궁수를 첫 번째 캐릭터로 옮겼습니다. 원래 기록도 그대로 보관합니다.', true);
     if (news.imported === 'partial') add('imported', '이전 버전의 궁수를 옮겼지만 이번 버전이 모르는 항목은 옮기지 못했습니다. 원래 기록은 그대로 보관합니다.');

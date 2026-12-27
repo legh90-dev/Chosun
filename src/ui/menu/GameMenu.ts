@@ -284,6 +284,16 @@ export class GameMenu {
     this.picking.stop();
   }
 
+  /** 맨 위에 뜬 것 하나를 닫는다. 확인 창이 있으면 그것만 취소하고, 없으면 메뉴를 닫는다. 닫을 것이 없으면 false */
+  back(): boolean {
+    if (!this.isOpen) return false;
+    if (this.dialog) {
+      this.dialog.remove();
+      this.dialog = null;
+    } else this.close();
+    return true;
+  }
+
   /** 작은 화면에서도 글자와 단추가 너무 작아지지 않게 게임 화면과 따로 배율을 정한다. */
   layout(): void {
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;

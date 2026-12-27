@@ -20,6 +20,7 @@ import { withDirection, withSubject } from '../systems/text';
 import { screenPlan, uiZoom, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton, MIN_TOUCH } from '../ui/ActionButton';
+import { ExitDialog } from '../ui/ExitDialog';
 import { HudPanel } from '../ui/HudPanel';
 import { SKILL_ICON } from '../ui/icons';
 import { GameMenu } from '../ui/menu/GameMenu';
@@ -127,6 +128,7 @@ export class UIScene extends Phaser.Scene {
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
+  private exit!: ExitDialog;
   private death!: DeathOverlay;
 
   constructor() {
@@ -296,6 +298,14 @@ export class UIScene extends Phaser.Scene {
       this.menuOpen = this.foldOnUp = false;
       this.layout();
     });
+    const game = () => this.scene.get('Game') as GameScene;
+    let paused = false;
+    this.exit = new ExitDialog(() => game().exit(), (open) => {
+      this.releaseAll();
+      // 다른 까닭으로 이미 멈춰 있었으면 닫은 뒤에도 그대로 둔다.
+      if (open) paused = game().paused;
+      game().paused = open || paused;
+    }, game().remote);
     this.death = new DeathOverlay(this, () => {
       this.world.revivePlayer();
       this.death.hide();
@@ -311,6 +321,7 @@ export class UIScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(Phaser.Core.Events.BLUR, this.releaseAll, this);
       this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
+      this.exit.destroy();
       this.menu.destroy();
       this.talk.destroy();
       this.townMap.destroy();
@@ -321,6 +332,21 @@ export class UIScene extends Phaser.Scene {
       this.account.onChange = () => undefined;
       document.getElementById('code-dialog')?.remove();
     });
+  }
+
+  /** 뒤로가기. 열린 창을 맨 위의 것부터 하나씩 닫고, 닫을 것이 없으면 종료할지 묻는다. */
+  goBack(): void {
+    if (this.exit.isOpen) return;
+    const code = document.getElementById('code-dialog');
+    if (code) return code.remove();
+    for (const panel of [this.worldMap, this.townMap, this.routes, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();
+    if (this.menu.back()) return;
+    if (this.talk.isOpen) return this.talk.close();
+    if (this.menuOpen) {
+      this.menuOpen = this.foldOnUp = false;
+      return this.layout();
+    }
+    this.exit.open();
   }
 
   private fullscreenFailed(): void {

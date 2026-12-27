@@ -1,0 +1,10 @@
+/* 종료 확인. 세로 화면의 돌려 달라는 안내(index.html의 #rotate, 10)보다 위에 뜬다 */
+#exit-dialog { position: absolute; inset: 0; z-index: 11; display: grid; place-items: center; padding: 12px; overflow-y: auto; background: rgba(5, 5, 10, .72); touch-action: manipulation; }
+#exit-dialog .gc-panel { width: min(460px, 100%); padding: 10px 14px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+#exit-dialog .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#exit-dialog .gc-button { min-height: 54px; padding: 6px 8px; }
+/* 제목 글꼴에는 정해 둔 글자만 들어 있어, 여기서 쓰면 글자마다 모양이 달라진다 */
+#exit-dialog .gc-title { font: 700 23px/1.3 var(--body); letter-spacing: 0; }
+#exit-dialog .gc-button.main { font: 700 17px/1.3 var(--body); letter-spacing: 0; }
+@media (max-width: 420px) { #exit-dialog .gc-panel { padding: 6px 4px; } #exit-dialog .gc-button { font-size: 16px; padding: 6px 4px; } #exit-dialog .gc-button.main { font-size: 16px; } }
+@media (min-width: 1000px) and (min-height: 700px) { #exit-dialog .gc-panel { width: 540px; padding: 18px 22px; gap: 18px; font-size: 19px; } }

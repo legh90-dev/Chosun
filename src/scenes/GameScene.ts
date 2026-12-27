@@ -15,6 +15,7 @@ import type { WeaponEffectId } from '../data/weaponEffects';
 import { TALK_RANGE, isTown, placeDef, townDef, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
+import { backGuard } from '../systems/backGuard';
 import type { Account } from '../systems/authority';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
@@ -38,6 +39,7 @@ import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
 import { ORB_LOOKS } from './orbLooks';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
+import type { ExitResult } from '../ui/ExitDialog';
 import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
 import { TownView } from './TownView';
@@ -169,6 +171,8 @@ export class GameScene extends Phaser.Scene {
       this.ui.showPlaceName();
       if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
       this.persist();
+      // 이때부터 나갈 때까지 뒤로가기는 페이지를 떠나지 않고 창을 닫거나 종료를 묻는다.
+      backGuard().arm(() => this.settled && this.ui.goBack());
     });
     if (this.online) this.online.onRefused = () => this.ui.toast('서버가 받지 않은 일이 있어 서버의 기록으로 맞췄습니다', '#ffb4a0');
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
@@ -269,9 +273,9 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * 저장하고 캐릭터 선택 화면으로 나간다. 저장하지 못했으면 나가지 않고 false를 돌려준다.
-   * force면 저장하지 못했어도 나간다.
+   * force면 저장하지 못했어도 나간다. farewell이면 선택 화면에서 이제 꺼도 된다고 알린다.
    */
-  async leave(force = false): Promise<boolean> {
+  async leave(force = false, farewell = false): Promise<boolean> {
     if (this.leaving || this.closing || this.traveling) return true;
     this.world.shop.refresh();
     const saved = this.saveGame.save();
@@ -281,6 +285,7 @@ export class GameScene extends Phaser.Scene {
     this.closing = false;
     if (!kept && !force) return false;
     this.leaving = true;
+    backGuard().disarm();
     this.ui.beginLeave();
     const zone = this.place;
     // 뒤에서 불러오던 그림까지 마저 받은 뒤에 내려야 남는 것이 없다.
@@ -293,10 +298,28 @@ export class GameScene extends Phaser.Scene {
     for (const key of new Set([this.weapon, this.weaponWanted])) if (key !== gear) unloadSheet(this, key);
     this.listeners.abort();
     setAmbience(null);
-    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, online: this.online, imported: 'none' };
+    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, online: this.online, imported: 'none', farewell };
     this.scene.stop('UI');
     this.scene.start('Select', data);
     return true;
+  }
+
+  /** 저장하거나 옮기는 중이 아닌지. leave는 그런 때에 저장을 기다리지 않고 true를 돌려주므로 먼저 가려낸다 */
+  private get settled(): boolean {
+    return !this.leaving && !this.closing && !this.traveling;
+  }
+
+  /** 종료 확인 창에서 나간다. 저장이 끝난 것을 확인했을 때만 left이고, 그 밖에는 게임에 그대로 있다. */
+  async exit(): Promise<ExitResult> {
+    if (!this.settled) return 'busy';
+    if (!this.saveGame.roster.persistent) return 'volatile';
+    try {
+      return (await this.leave(false, true)) ? 'left' : 'failed';
+    } catch (e) {
+      // 저장하다가 뜻밖의 오류가 나도 멈춘 채로 남지 않게 한다.
+      this.closing = false;
+      throw e;
+    }
   }
 
   private clearViews(): void {

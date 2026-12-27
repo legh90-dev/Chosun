@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { h } from '../ui/menu/dom';
 import { AuthScreen } from '../ui/AuthScreen';
 import { AUTH_TEXT, cleanId } from '../ui/authRules';
+import { backGuard } from '../systems/backGuard';
 import './online.css';
 import { Api, ApiError, type ApiConfig } from './api';
 import { OnlineGame } from './OnlineGame';
@@ -53,6 +54,8 @@ function watch(game: Phaser.Game, online: OnlineGame): OnlineGame {
   };
   online.onLost = (reason) => {
     game.loop.sleep();
+    // 더 할 수 없으므로 뒤로가기와 새로 고침을 막지 않는다.
+    backGuard().disarm();
     const box = h('div', {}, h('div', {}, h('div', {}, LOST[reason]), h('button', { id: 'reload', onClick: () => location.reload() }, '처음 화면으로')));
     box.id = 'online-lost';
     parent.append(box);

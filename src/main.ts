@@ -4,6 +4,7 @@ import { EnterScene } from './scenes/EnterScene';
 import { GameScene } from './scenes/GameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { UIScene } from './scenes/UIScene';
+import { backGuard } from './systems/backGuard';
 import { setupLandscape } from './systems/landscape';
 import { loadHud } from './systems/hud';
 import { loadSettings } from './systems/settings';
@@ -12,6 +13,7 @@ import { canvasSize, fitCanvas } from './systems/viewport';
 loadSettings();
 loadHud();
 setupLandscape();
+backGuard();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
