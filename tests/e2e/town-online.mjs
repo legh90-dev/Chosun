@@ -40,6 +40,7 @@ try {
   const at = (id) => page.locator(`[data-id="${id}"]`);
   await at('login-other').click({ timeout: 40000 });
   for (const [k, v] of Object.entries({ id: 'town_tester', password: 'password1', again: 'password1' })) await at(`login-${k}`).fill(v);
+  await at('login-agree').click();
   await at('login-ok').click();
   await page.waitForSelector('#select .stage', { timeout: 20000 });
   await at('class-swordsman').click();

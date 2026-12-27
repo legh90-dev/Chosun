@@ -32,7 +32,7 @@ export class SelectScene extends Phaser.Scene {
 
   create(): void {
     const { account, roster, online, imported, converted = [], notice } = this.entry;
-    const screen = new CharacterSelect(this, roster, { imported, converted, notice }, (id) => {
+    const screen = new CharacterSelect(roster, { imported, converted, notice }, (id) => {
       const data: EnterSceneData = { account, roster, online, id };
       this.scene.start('Enter', data);
     }, online, online && { loginId: online.profile.login_id, signOut: () => void online.signOut().finally(() => location.reload()) });

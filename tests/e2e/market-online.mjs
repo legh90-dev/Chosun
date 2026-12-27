@@ -51,6 +51,7 @@ async function join_(login, name, cls) {
   await page.goto('http://127.0.0.1:25495/?debug');
   await at('login-other').click({ timeout: 40000 });
   for (const [k, v] of Object.entries({ id: login, password: 'password1', again: 'password1' })) await at(`login-${k}`).fill(v);
+  await at('login-agree').click();
   await at('login-ok').click();
   await start();
   const talk = async (id, n = 0) => {

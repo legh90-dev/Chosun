@@ -1,0 +1,74 @@
+/* 로그인과 가입. 부품의 모양은 classic/classic.css에 있고 여기서는 자리만 정한다 */
+#login { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: #0b1024; }
+#login .stage { position: absolute; left: 0; top: 0; transform-origin: top left; display: flex; flex-direction: column; align-items: center; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; padding: 14px 20px; }
+#login .middle { flex: none; margin: auto; padding-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+#login .brand { line-height: 0; }
+#login .brand .gc-logo { width: 430px; }
+#login .auth { width: min(440px, 100%); padding: 0 20px 14px; }
+#login .auth .gc-plaque { display: block; width: fit-content; margin: -22px auto 14px; }
+#login form { display: flex; flex-direction: column; gap: 11px; }
+#login .row { display: flex; gap: 10px; }
+#login .row .gc-button { flex: 1; }
+#login .row .main { flex: 1.8; }
+#login .swap { text-align: center; font-size: 15px; }
+#login .lose { font-size: 13.5px; line-height: 1.4; text-align: center; }
+#login .consent { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#login .consent .gc-link { flex: none; font-size: 15px; }
+#login .joining .brand { display: none; }
+#login .join { width: min(600px, 100%); }
+#login .join form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+#login .join form > :is(.lead, .warn, .row, .lose, .swap) { grid-column: 1 / -1; }
+#login .join .consent { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding-top: 8px; }
+#login .join .consent .gc-link { margin-left: 30px; }
+#login .join .lead { text-align: center; }
+/* 넓은 화면에서는 가입하는 판 옆에 궁수가 선다 */
+#login .guest { display: none; }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
+  #login .joining .middle { display: grid; grid-template-columns: 1.35fr 600px .65fr; align-items: center; gap: 0; }
+  #login .joining .guest { display: block; align-self: end; position: relative; height: 560px; }
+  #login .joining .guest img { position: absolute; right: -46px; bottom: -10px; height: 560px; filter: drop-shadow(0 12px 24px #000); }
+  #login .joining .join { grid-column: 2; }
+}
+/* 가로로 든 휴대폰: 로고와 판을 나란히 둔다 */
+#login .short { padding: 6px 12px; }
+#login .short .middle { flex-direction: row; justify-content: center; gap: 14px; }
+#login .short .brand { flex: 0 1 340px; }
+#login .short .auth { padding: 0 12px 6px; }
+#login .short .auth:not(.join) { flex: 0 1 370px; }
+#login .short .auth .gc-plaque { margin: -20px auto 6px; padding: 4px 40px 5px; font-size: 19px; }
+#login .short form { gap: 6px; }
+#login .short .gc-input > span:first-child { font-size: 14px; }
+#login .short .gc-input input { min-height: 42px; padding-block: 5px; }
+#login .short .gc-button { min-height: 44px; }
+#login .short .lose { font-size: 12.5px; line-height: 1.3; }
+#login .short .join { width: min(720px, 100%); padding-inline: 18px; }
+#login .short .join form { gap: 4px 18px; }
+#login .short .join :is(.lead, .swap) { display: none; }
+#login .short .join .consent { flex-direction: row; align-items: center; padding: 0; }
+#login .short .join .consent .gc-link { margin: 0; }
+#login .short .join .consent .gc-check { font-size: 13.5px; line-height: 1.25; }
+#login .short .join .consent .gc-link { font-size: 13.5px; }
+#login .short .gc-hint { font-size: 12.5px; }
+#login .short .lead { font-size: 13px; }
+/* 세로 화면 */
+#login .narrow { padding: 14px 10px; }
+#login .narrow .brand .gc-logo { width: min(400px, 92vw); }
+#login .narrow .auth { padding: 0 8px 10px; }
+#login .narrow .join form { grid-template-columns: 1fr; }
+/* 글자판이 올라와 아주 낮을 때 */
+#login .tiny .brand { display: none; }
+
+#login .terms { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 12px; background: rgba(4, 5, 12, .74); }
+#login .terms .gc-panel { display: flex; flex-direction: column; gap: 10px; width: min(560px, 100%); max-height: 100%; padding: 8px 14px; }
+#login .terms .text { overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; font-size: 16px; }
+#login .terms h3 { font: 400 20px/1.3 var(--title); color: #7c1d18; }
+#login .terms .gc-button { align-self: center; min-width: 160px; }
+
+/* 시험판에서만 보이는 줄. 게임의 부품과 헷갈리지 않게 다른 모양을 쓴다 */
+#login .trial { flex: none; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; width: 100%; margin-top: 6px; padding: 5px 12px; background: rgba(16, 38, 58, .94); border: 1px dashed #6fa3cf; color: #d8ecff; font: 600 13px/1.4 var(--body); }
+#login .trial div { display: flex; align-items: center; gap: 6px; }
+#login .trial button { min-height: 34px; padding: 2px 12px; border: 1px solid #6fa3cf; border-radius: 3px; background: #1d4263; }
+#login .short .trial { margin-top: 0; padding: 1px 8px; flex-wrap: nowrap; font-size: 11.5px; line-height: 1.3; }
+#login .short .trial div { flex: none; }
+#login .short .trial button { padding: 2px 9px; }
+#login .short .trial div > span { display: none; }

@@ -1,0 +1,4 @@
+/* 연결이 끊기거나 저장이 밀렸을 때의 안내 */
+#online-lost { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; text-align: center; padding: 24px; background: rgba(8, 5, 3, .9); color: #f0e4ca; font: 600 19px/1.6 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+#online-lost button { font: inherit; color: #fff0cc; margin-top: 16px; min-height: 52px; padding: 6px 28px; background: linear-gradient(#b0443a, #701f22); border: 1px solid #d9ad63; border-radius: 4px; }
+#online-wait { position: absolute; left: 50%; top: 8px; z-index: 8; transform: translateX(-50%); padding: 6px 16px; pointer-events: none; background: rgba(70, 26, 18, .94); border: 1px solid #c9604a; border-radius: 4px; color: #ffd9c8; font: 600 15px/1.4 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }

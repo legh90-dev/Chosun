@@ -1,96 +1,74 @@
-/* 캐릭터 선택 화면. 먹으로 그린 산과 달을 색과 선으로만 그린다. */
-:is(#select, #login) {
-  position: absolute; inset: 0; z-index: 6; overflow: hidden; color: #f0e4ca; background: radial-gradient(circle at 78% 20%, #f3e2b4 0 4.6%, rgba(243, 226, 180, .25) 5%, transparent 17%), linear-gradient(#182338, #41455a 52%, #6b5a55 78%, #2a2220);
-  font: 600 17px/1.45 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-}
-:is(#select, #login)::before {
-  content: ""; position: absolute; inset: 38% 0 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='none'%3E%3Cpath fill='%232d3348' d='M0 190 130 90 230 170 380 30 520 160 640 90 790 190 930 60 1080 170 1200 100V400H0Z'/%3E%3Cpath fill='%231d2130' d='M0 280 160 190 300 270 470 160 620 270 800 200 960 280 1100 210 1200 260V400H0Z'/%3E%3Cpath fill='%2312131b' d='M0 350 220 290 460 350 700 300 930 350 1200 310V400H0Z'/%3E%3C/svg%3E") bottom/100% 100% no-repeat;
-}
-:is(#select, #login) * { box-sizing: border-box; min-width: 0; }
-:is(#select, #login) .stage { position: absolute; left: 0; top: 0; transform-origin: top left; display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 20px; }
-:is(#select, #login) h1 { margin: 0; font-size: 26px; line-height: 1.3; color: #ffe9b8; text-shadow: 0 2px 6px #000; }
-:is(#select, #login) h1 small { margin-left: 12px; font-size: 16px; color: #d5c7a8; font-weight: 600; }
-:is(#select, #login) h2 { margin: 0; font-size: 24px; line-height: 1.3; }
-:is(#select, #login) h3 { margin: 0; font-size: 16px; color: #d9b878; }
-:is(#select, #login) p { margin: 0; }
-:is(#select, #login) .dim { color: #b6a68a; font-size: 15px; }
-:is(#select, #login) .warn { color: #ff9c86; font-size: 15px; }
-:is(#select, #login) .notice { padding: 9px 14px; background: rgba(70, 26, 18, .92); border: 1px solid #c9604a; border-radius: 4px; display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 15px; }
-:is(#select, #login) .notice.good { background: rgba(24, 58, 44, .94); border-color: #5fae86; }
-:is(#select, #login) button { font: inherit; color: inherit; border: 1px solid #6d5130; background: #3a281b; border-radius: 4px; min-height: 50px; padding: 6px 16px; cursor: pointer; touch-action: manipulation; }
-:is(#select, #login) button:active { filter: brightness(1.3); }
-:is(#select, #login) button:focus-visible, :is(#select, #login) input:focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
-:is(#select, #login) button[disabled] { opacity: .5; cursor: default; }
-:is(#select, #login) button.main { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
-:is(#select, #login) button.danger { color: #ffb4a0; }
-:is(#select, #login) .cols { flex: 1; min-height: 0; display: flex; gap: 16px; }
-:is(#select, #login) .list { flex: 1 1 42%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; padding: 2px; scrollbar-width: thin; scrollbar-color: #7d5d35 transparent; }
-:is(#select, #login) button.entry { flex: none; display: flex; align-items: center; gap: 12px; text-align: left; min-height: 78px; padding: 6px 12px; background: rgba(38, 25, 17, .93); }
-:is(#select, #login) button.entry.on { background: #59401f; border-color: #ffdf94; box-shadow: 0 0 0 1px #ffdf94; }
-:is(#select, #login) .entry img { width: 58px; height: 58px; object-fit: contain; flex: none; }
-:is(#select, #login) .entry > span { flex: 1; line-height: 1.35; }
-:is(#select, #login) .entry b { font-size: 19px; }
-:is(#select, #login) .entry small { display: block; font-size: 14px; color: #b6a68a; font-weight: 600; }
-:is(#select, #login) .entry em { font-style: normal; font-size: 14px; padding: 1px 10px; border-radius: 10px; background: #7b5a1c; color: #ffe9a8; white-space: nowrap; }
-:is(#select, #login) .entry em.lock { background: #33241a; color: #c2ae8d; }
-:is(#select, #login) .entry.new { justify-content: center; border-style: dashed; color: #ffe9b8; min-height: 60px; }
-:is(#select, #login) .card { flex: 1 1 58%; min-height: 0; display: flex; flex-direction: column; background: rgba(21, 13, 9, .93); border: 3px double #b98d4b; }
-:is(#select, #login) .detail { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 14px 18px; overflow-y: auto; touch-action: pan-y; }
-:is(#select, #login) .figure { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; }
-:is(#select, #login) .figure img { width: 100%; max-width: 270px; max-height: 100%; object-fit: contain; }
-:is(#select, #login) .facts { flex: 1; display: flex; flex-direction: column; gap: 7px; }
-:is(#select, #login) dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 18px; }
-:is(#select, #login) dl div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid #33241a; padding: 2px 0; white-space: nowrap; }
-:is(#select, #login) dt { color: #b6a68a; font-size: 15px; }
-:is(#select, #login) dd { margin: 0; font-variant-numeric: tabular-nums; }
-:is(#select, #login) input { width: 100%; font: 600 18px/1.3 inherit; font-family: inherit; padding: 10px 12px; min-height: 48px; background: #0e0805; color: #ffe9b8; border: 1px solid #8a6a3c; border-radius: 4px; user-select: text; -webkit-user-select: text; }
-:is(#select, #login) .actions { display: flex; gap: 8px; padding: 12px 18px 14px; border-top: 1px solid #5c4327; }
-:is(#select, #login) .actions button { white-space: nowrap; }
-:is(#select, #login) .actions .main { flex: 1; font-size: 20px; }
-:is(#select, #login) .dialog { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 5, 3, .76); padding: 16px; }
-:is(#select, #login) .dialog form { width: min(430px, 100%); padding: 20px; background: linear-gradient(#35241a, #20150f); border: 3px double #b98d4b; display: flex; flex-direction: column; gap: 11px; }
-:is(#select, #login) .dialog .row { display: flex; gap: 8px; }
-:is(#select, #login) .dialog .row button { flex: 1; }
-:is(#select, #login) .short { padding: 8px 14px 10px; gap: 7px; }
-:is(#select, #login) .short h1 { font-size: 21px; }
-:is(#select, #login) .short .cols { gap: 10px; }
-:is(#select, #login) .short .detail { padding: 8px 12px; gap: 10px; }
-:is(#select, #login) .short .facts { gap: 4px; }
-:is(#select, #login) .short .figure { flex-basis: 30%; }
-:is(#select, #login) .short dl { font-size: 15px; gap: 2px 12px; }
-:is(#select, #login) .short dt { font-size: 13.5px; }
-:is(#select, #login) .short .actions { padding: 7px 12px 9px; }
-:is(#select, #login) .short button.entry { min-height: 66px; }
-:is(#select, #login) .short .entry img { width: 48px; height: 48px; }
-:is(#select, #login) .short .notice { padding: 5px 10px; }
-:is(#select, #login) h1 .account { float: right; font-size: 16px; color: #d5c7a8; display: flex; align-items: center; gap: 12px; text-shadow: none; }
-:is(#select, #login) h1 .account button { min-height: 40px; padding: 2px 14px; }
-#login .stage { align-items: center; overflow-y: auto; touch-action: pan-y; }
-#login form { width: min(460px, 100%); padding: 18px 22px; background: rgba(21, 13, 9, .94); border: 3px double #b98d4b; display: flex; flex-direction: column; gap: 10px; }
-#login form.wide { width: min(860px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
-#login form.wide > :is(h2, p, .row) { grid-column: 1 / -1; }
-#login label { display: flex; flex-direction: column; gap: 4px; color: #d9b878; font-size: 15px; }
-#login .row { display: flex; gap: 8px; }
-#login .row button { flex: 1; }
-#login .row .main { flex: 1.6; }
-#login .warn:empty { display: none; }
-#online-lost { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; text-align: center; padding: 24px; background: rgba(8, 5, 3, .9); color: #f0e4ca; font: 600 19px/1.6 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
-#online-lost button { font: inherit; color: #fff0cc; margin-top: 16px; min-height: 52px; padding: 6px 28px; background: linear-gradient(#b0443a, #701f22); border: 1px solid #d9ad63; border-radius: 4px; }
-#online-wait { position: absolute; left: 50%; top: 8px; z-index: 8; transform: translateX(-50%); padding: 6px 16px; pointer-events: none; background: rgba(70, 26, 18, .94); border: 1px solid #c9604a; border-radius: 4px; color: #ffd9c8; font: 600 15px/1.4 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
-#login .short form { padding: 10px 16px; gap: 6px; }
-#login .short form h2 { font-size: 19px; }
-#login .short form.wide .dim { font-size: 13.5px; line-height: 1.3; }
+/* 캐릭터 선택. 부품의 모양은 classic/classic.css에 있고 여기서는 자리만 정한다 */
+#select { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: #0b1024; }
+#select .stage { position: absolute; left: 0; top: 0; transform-origin: top left; display: flex; flex-direction: column; gap: 10px; padding: 14px 20px 16px; }
+#select header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+#select header .count { font-size: 15px; color: var(--dim); text-shadow: 0 1px 3px #000; }
+#select header .count b { color: var(--gold-hi); font-size: 17px; }
+#select .account { justify-self: end; display: flex; align-items: center; gap: 10px; font-size: 16px; text-shadow: 0 1px 3px #000; }
+#select .account > span { overflow: hidden; text-overflow: ellipsis; }
+#select .notices { flex: 0 1 auto; max-height: 24%; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; z-index: 1; }
+#select .notices:empty { display: none; }
+#select .notice { flex: none; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 5px 14px; font-size: 14.5px; line-height: 1.4; background: rgba(70, 22, 18, .92); border: 1px solid #b2523f; }
+#select .notice.good { background: rgba(20, 50, 40, .94); border-color: #5fae86; }
+#select .notice button { flex: none; min-height: 40px; padding: 2px 14px; border: 1px solid var(--gold); background: #3a1a16; }
+#select .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px 1fr 306px; gap: 14px; }
+#select .list { min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 3px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--gold-lo) transparent; }
+#select .list .entry { flex: 1 0 54px; max-height: 88px; }
+#select .figure { position: relative; pointer-events: none; }
+/* 그림은 칸보다 조금 크게 세우고, 발은 배경의 돌바닥 위에 둔다 */
+#select .figure img { position: absolute; left: 50%; bottom: -14px; height: calc(100% + 40px); max-width: none; transform: translateX(-50%); filter: drop-shadow(0 0 22px rgba(255, 206, 130, .35)); animation: gc-rise .32s ease-out; }
+@keyframes gc-rise { from { opacity: 0; transform: translateX(-50%) translateY(14px) scale(.985); } }
+#select .card { min-height: 0; padding: 4px 6px; display: flex; }
+#select .detail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px; overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--gold-lo) transparent; }
+#select .detail > * { flex: none; }
+#select .detail .dim { font-size: 14.5px; }
+#select .more { display: flex; flex-wrap: wrap; gap: 8px; }
+#select .more button { flex: 1; }
+/* 이름 칸은 정보가 길어 밀어 보게 되어도 늘 보인다 */
+#select .naming { position: sticky; bottom: -4px; display: flex; flex-direction: column; gap: 5px; padding: 6px 0 4px; margin-top: auto; background: #101019; box-shadow: 0 -8px 10px #101019; }
+#select .actions { flex: none; display: grid; grid-template-columns: 1fr minmax(260px, 340px) 1fr; align-items: center; gap: 18px; z-index: 1; }
+#select .actions .gc-button { width: 100%; max-width: 230px; }
+#select .actions .main { max-width: none; min-height: 60px; font-size: 25px; grid-column: 2; grid-row: 1; }
+#select .actions .gc-button:last-child:not(.main) { justify-self: end; }
 
-/* 세로 화면에서는 목록 아래에 고른 캐릭터를 놓는다 */
-:is(#select, #login) .narrow { padding: 14px 12px 16px; }
-:is(#select, #login) .narrow .cols { flex-direction: column; }
-:is(#select, #login) .narrow .list { flex: 0 1 auto; max-height: 34%; }
-:is(#select, #login) .narrow .card { flex: 1 1 auto; }
-:is(#select, #login) .narrow .detail { flex-wrap: wrap; align-content: flex-start; }
-:is(#select, #login) .narrow .figure { flex: 1 1 100%; }
-:is(#select, #login) .narrow .figure img { max-width: 170px; max-height: 170px; }
-:is(#select, #login) .narrow .facts { flex: 1 1 100%; }
-:is(#select, #login) .narrow h1 small { display: block; margin-left: 0; }
-:is(#select, #login) .narrow .actions { flex-wrap: wrap; }
-#login .narrow form.wide { grid-template-columns: 1fr; }
-#login .narrow .row button { padding: 6px 8px; white-space: nowrap; }
+#select .dialog { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: rgba(4, 5, 12, .76); }
+#select .dialog .gc-panel { width: min(470px, 100%); max-height: 100%; padding: 6px 12px; overflow-y: auto; }
+#select .dialog form { display: flex; flex-direction: column; gap: 11px; }
+#select .dialog .row { display: flex; gap: 10px; }
+#select .dialog .row button { flex: 1; }
+
+/* 가로로 든 휴대폰 */
+#select .short { padding: 7px 14px 9px; gap: 6px; }
+#select .short header .gc-plaque { padding: 3px 40px 4px; font-size: 21px; }
+#select .short .gc-button { min-height: 46px; }
+#select .short .gc-button.small { min-height: 47px; }
+#select .short .notice { padding: 2px 10px; font-size: 13.5px; }
+#select .short .cols { grid-template-columns: 268px 1fr 292px; gap: 10px; }
+#select .short .list { gap: 5px; }
+#select .short .detail { gap: 7px; }
+#select .short .gc-info h2 { font-size: 20px; }
+#select .short .detail .dim { font-size: 13.5px; line-height: 1.35; }
+#select .short .gc-bars { gap: 4px 10px; font-size: 14px; }
+#select .short .gc-facts { font-size: 14px; }
+#select .short .actions .main { min-height: 52px; font-size: 23px; }
+#select .short .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+
+/* 세로 화면: 위에 인물과 정보, 아래에 자리 */
+#select .narrow { padding: 12px 12px 14px; gap: 8px; }
+#select .narrow header { grid-template-columns: 1fr auto; }
+#select .narrow header .gc-plaque { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+#select .narrow .notices { max-height: 16%; }
+#select .narrow .cols { grid-template-columns: 44% 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+#select .narrow .list { grid-column: 1 / -1; grid-row: 2; gap: 5px; max-height: 330px; }
+#select .narrow .list .entry { flex: 0 0 56px; }
+#select .narrow .figure { overflow: visible; }
+#select .narrow .figure img { height: 100%; width: 126%; object-fit: contain; object-position: bottom; bottom: 0; }
+#select .narrow .actions { grid-template-columns: 1fr 1.5fr 1fr; gap: 8px; }
+#select .narrow .actions .gc-button { padding-inline: 6px; }
+
+/* 글자판이 올라와 아주 낮을 때는 적는 칸과 단추만 남긴다 */
+#select .tiny { padding-block: 4px; gap: 4px; }
+#select .tiny > :is(header, .notices) { display: none; }
+#select .tiny .actions .main { min-height: 44px; }
+#select .tiny .actions .gc-button { min-height: 42px; }
+#select .tiny .naming { order: -1; }

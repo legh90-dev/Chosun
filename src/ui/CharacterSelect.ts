@@ -1,11 +1,13 @@
-import type Phaser from 'phaser';
-import type { UiKey } from '../assets/manifest/ui';
 import { CLASSES, CLASS_IDS, isPlayable, type ClassId } from '../data/classes';
 import { PREVIEW, PREVIEW_NOTE } from '../data/features';
 import { STAT_LABEL, combatPower, formatStat, type Stats } from '../data/stats';
 import { zoneDef } from '../data/zones';
 import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CharacterActions, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
-import { iconUrl } from './icons';
+import { AuthScreen } from './AuthScreen';
+import { CLASS_ART, HANYANG, figureImage, preloadFigures } from './classic/art';
+import { applyFit, fitTo, followKeyboard } from './classic/fit';
+import { characterInfoPanel, characterSlot, gameBackground, gameButton, gamePanel, gamePlaque, paint, type Bar } from './classic/parts';
+import { statFill } from './classic/statFill';
 import { h } from './menu/dom';
 import './select.css';
 
@@ -18,7 +20,9 @@ const DELETE_WORD = '삭제';
 const REVERT_WORD = '되돌리기';
 /** 새 체계의 끝에 해당하는 옛 레벨. 이보다 높던 캐릭터만 기본 능력치가 준다 */
 const OLD_TOP_LEVEL = 100;
-const SHOWN_STATS: (keyof Stats)[] = ['maxHp', 'maxMp', 'attack', 'defense', 'critChance', 'evasion'];
+/** 막대로 보이는 능력치와, 글자로만 보이는 능력치 */
+const BAR_STATS = ['attack', 'defense', 'maxHp', 'maxMp'] as const;
+const TEXT_STATS = ['critChance', 'evasion'] as const;
 const BAD_STATUS = {
   missing: '기록이 없습니다', broken: '기록이 상해 읽을 수 없습니다. 기록은 지우지 않고 그대로 두었습니다',
   newer: '더 새로운 버전의 게임에서 저장한 기록입니다. 게임을 새로 고쳐 주세요',
@@ -26,7 +30,8 @@ const BAD_STATUS = {
 
 /** 보유 캐릭터의 목록과 만들기, 이름 바꾸기, 삭제. 규칙은 모두 Roster가 정하고 여기서는 보여 주기만 한다. */
 export class CharacterSelect {
-  private readonly root = h('div');
+  private readonly root = h('div', { class: 'classic' });
+  private readonly back = gameBackground(HANYANG);
   private readonly stage = h('div', { class: 'stage' });
   private list: CharacterInfo[] = [];
   private picked: string | null;
@@ -36,11 +41,13 @@ export class CharacterSelect {
   private warning = '';
   private dialog: HTMLElement | null = null;
   private started = false;
+  /** 시험판에서 모양만 보는 로그인 화면 */
+  private trial: AuthScreen | null = null;
+  private readonly unfollow: () => void;
   /** 서버의 답을 기다리는 중. 두 번 눌러도 한 번만 보낸다 */
   private working = false;
 
   constructor(
-    private readonly scene: Phaser.Scene,
     private readonly roster: Roster,
     private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string },
     private readonly onStart: (id: string) => void,
@@ -49,11 +56,13 @@ export class CharacterSelect {
     private readonly account: { loginId: string; signOut: () => void } | null = null,
   ) {
     this.root.id = 'select';
-    this.root.append(this.stage);
+    this.root.append(this.back, this.stage);
     // 게임이 글자를 단축키로 받거나 누름을 가져가지 않게 한다.
     for (const type of ['keydown', 'keyup', 'keypress', 'mousedown', 'touchstart', 'pointerdown']) this.root.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
     document.getElementById('game')!.append(this.root);
+    preloadFigures();
     this.picked = roster.last;
+    this.unfollow = followKeyboard(this.root, () => this.layout());
     this.layout();
     this.refresh();
     if (this.list.length === 0 && !this.canRestore) this.startMaking();
@@ -61,19 +70,14 @@ export class CharacterSelect {
   }
 
   destroy(): void {
+    this.unfollow();
+    this.trial?.destroy();
     this.root.remove();
   }
 
   /** 작은 화면에서도 글자와 단추가 너무 작아지지 않게 배율에 아래쪽 한계를 둔다. */
   layout(): void {
-    const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
-    const tall = w < height;
-    const k = tall ? Math.min(1.5, Math.max(0.78, w / 520)) : Math.min(1.8, Math.max(0.78, Math.min(height / 720, w / 1100)));
-    this.stage.classList.toggle('narrow', tall);
-    this.stage.style.width = `${w / k}px`;
-    this.stage.style.height = `${height / k}px`;
-    this.stage.style.transform = `scale(${k})`;
-    this.stage.classList.toggle('short', height / k < 600);
+    applyFit(this.stage, fitTo(this.root.clientWidth, this.root.clientHeight, { min: 0.78, max: 1.8 }));
   }
 
   private get canRestore(): boolean {
@@ -86,25 +90,38 @@ export class CharacterSelect {
     this.render();
   }
 
-  private img(key: UiKey): HTMLImageElement {
-    const img = h('img');
-    img.src = iconUrl(this.scene, key);
-    img.alt = '';
-    img.draggable = false;
-    return img;
-  }
-
   private render(): void {
+    const { making, account } = this;
     const scroll = this.stage.querySelector('.list')?.scrollTop ?? 0;
+    const picked = this.list.find((c) => c.id === this.picked);
+    const classId = making ?? picked?.classId ?? null;
+    paint(this.back, (classId && CLASS_ART[classId]?.yard) ?? HANYANG);
+    const figure = classId && figureImage(classId);
     this.stage.replaceChildren(
-      h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`),
-        this.account && h('span', { class: 'account' }, this.account.loginId, h('button', { id: 'sign-out', onClick: this.account.signOut }, '로그아웃')),
-        PREVIEW && h('span', { class: 'account' }, h('button', { id: 'preview-login', onClick: () => this.tell('로그인 · 회원가입', PREVIEW_NOTE) }, '로그인 · 회원가입'))),
-      ...this.notices(),
-      h('div', { class: 'cols' }, ...(this.making ? this.makeView(this.making) : this.listView())),
+      h('header', {},
+        h('span', { class: 'count' }, '보유 캐릭터 ', h('b', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`)),
+        gamePlaque(making ? '새 캐릭터' : '캐릭터 선택'),
+        h('span', { class: 'account' }, account && h('span', {}, account.loginId), account && gameButton({ id: 'sign-out', kind: 'small', onClick: account.signOut }, '로그아웃'),
+          PREVIEW && gameButton({ id: 'preview-login', kind: 'small', onClick: () => this.showTrial() }, '로그인 · 회원가입'))),
+      h('div', { class: 'notices' }, ...this.notices()),
+      h('div', { class: 'cols' },
+        h('div', { class: 'list' }, ...(making ? this.classSlots(making) : this.characterSlots())),
+        h('div', { class: 'figure' }, figure),
+        making ? this.classPanel(making) : picked ? this.characterPanel(picked) : gamePanel({ class: 'gc-info card' }, h('div', { class: 'detail' }, h('p', { class: 'dim' }, '아직 캐릭터가 없습니다.')))),
+      h('div', { class: 'actions' }, ...(making ? this.makeActions(making) : this.listActions(picked))),
     );
     if (this.dialog) this.stage.append(this.dialog);
     this.stage.querySelector('.list')!.scrollTop = scroll;
+  }
+
+  /** 시험판에는 서버가 없다. 로그인과 가입 화면의 모양만 보여 주고, 눌러도 안내만 나온다 */
+  private showTrial(): void {
+    const onClose = () => {
+      this.trial?.destroy();
+      this.trial = null;
+      this.root.querySelector<HTMLElement>('[data-id="preview-login"]')?.focus();
+    };
+    this.trial = new AuthScreen(this.root.parentElement!, { trial: { note: PREVIEW_NOTE, onClose }, onSubmit: async () => ({ text: PREVIEW_NOTE }) });
   }
 
   private notices(): HTMLElement[] {
@@ -137,42 +154,47 @@ export class CharacterSelect {
 
   // --- 목록 ---
 
-  private listView(): HTMLElement[] {
+  private characterSlots(): HTMLElement[] {
     const { last } = this.roster;
-    const entries = this.list.map((c) => {
+    const used = this.list.map((c) => {
       const cls = c.classId && CLASSES[c.classId];
-      return h('button', { id: `char-${c.id}`, class: `entry${c.id === this.picked ? ' on' : ''}`, onClick: () => { this.picked = c.id; this.render(); } },
-        cls?.playable && this.img(cls.look.portrait),
-        h('span', {}, h('b', {}, c.name), h('small', {}, cls ? `Lv.${c.level} ${cls.name}, ${zoneDef(c.zone).name}` : BAD_STATUS[c.status as keyof typeof BAD_STATUS])),
-        c.id === last && h('em', {}, '최근'));
+      return characterSlot({
+        id: `char-${c.id}`, classId: c.classId, letter: '?', name: c.name, mark: c.id === last && '최근', picked: c.id === this.picked,
+        detail: cls ? `Lv.${c.level} ${cls.name}, ${zoneDef(c.zone).name}` : BAD_STATUS[c.status as keyof typeof BAD_STATUS], onClick: () => { this.picked = c.id; this.render(); },
+      });
     });
-    const add = h('button', { id: 'new', class: 'entry new', disabled: this.roster.full, onClick: () => this.startMaking() }, this.roster.full ? '빈 슬롯이 없습니다' : '+ 새 캐릭터 만들기');
-    const picked = this.list.find((c) => c.id === this.picked);
-    return [h('div', { class: 'list' }, ...entries, add), picked ? this.detail(picked) : h('div', { class: 'card' }, h('div', { class: 'detail' }, h('p', { class: 'dim' }, '아직 캐릭터가 없습니다.')))];
+    const free = Array.from({ length: Math.max(0, MAX_CHARACTERS - this.list.length) }, (_, i) =>
+      characterSlot({ id: `empty-${i + 1}`, classId: null, letter: '+', name: '빈 슬롯', detail: '눌러서 캐릭터 생성', empty: true, onClick: () => this.startMaking() }));
+    return [...used, ...free];
   }
 
-  private detail(c: CharacterInfo): HTMLElement {
+  private bars(level: number, stats: Stats): Bar[] {
+    return BAR_STATS.map((key) => ({ label: STAT_LABEL[key], value: Number(formatStat(key, stats[key])).toLocaleString(), fill: statFill(key, stats[key], level) }));
+  }
+
+  private characterPanel(c: CharacterInfo): HTMLElement {
     const cls = c.classId && CLASSES[c.classId];
-    const remove = h('button', { id: 'delete', class: 'danger', onClick: () => this.askDelete(c) }, '삭제');
-    const revert = c.originalLevel !== null && h('button', { id: 'revert', onClick: () => this.askRevert(c) }, '옮기기 전으로');
-    if (!cls?.playable || !c.stats) {
-      return h('div', { class: 'card' }, h('div', { class: 'detail' }, h('div', { class: 'facts' }, h('h2', {}, c.name), h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]))), h('div', { class: 'actions' }, remove, revert));
-    }
+    const revert = c.originalLevel !== null && gameButton({ id: 'revert', kind: 'small', onClick: () => this.askRevert(c) }, '옮기기 전으로');
+    if (!cls?.playable || !c.stats) return characterInfoPanel({ heading: h('h2', {}, c.name) }, h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]), revert);
     const { stats } = c;
-    return h('div', { class: 'card' },
-      h('div', { class: 'detail' }, h('div', { class: 'figure' }, this.img(cls.look.figure)),
-        h('div', { class: 'facts' },
-          h('h2', { id: 'picked-name' }, c.name), h('p', { style: `color:${cls.look.color}` }, `Lv.${c.level} ${cls.name}`),
-          c.status === 'recovered' && h('p', { class: 'warn' }, '마지막 기록이 상해 바로 전 기록으로 시작합니다'),
-          this.statList(stats, [['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`], ...(c.points > 0 ? [['남은 스텟 포인트', c.points.toLocaleString()] as [string, string]] : [])]),
-          h('p', { class: 'dim' }, `있는 곳  ${zoneDef(c.zone).name}`),
-          c.savedAt > 0 && h('p', { class: 'dim' }, `마지막 저장  ${new Date(c.savedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}`))),
-      h('div', { class: 'actions' }, remove, revert, h('button', { id: 'rename', onClick: () => this.askName(c) }, '이름 바꾸기'), h('button', { id: 'start', class: 'main', onClick: () => this.start(c.id) }, '게임 시작')));
+    const facts: [string, string][] = [
+      ['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`], ...(c.points > 0 ? [['남은 스텟 포인트', c.points.toLocaleString()] as [string, string]] : []),
+      ...TEXT_STATS.map((k): [string, string] => [STAT_LABEL[k], formatStat(k, stats[k])]), ['있는 곳', zoneDef(c.zone).name],
+      ...(c.savedAt > 0 ? [['마지막 저장', new Date(c.savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })] as [string, string]] : []),
+    ];
+    const heading = h('div', { class: 'who' }, h('h2', { id: 'picked-name' }, c.name), h('p', { style: `color:${cls.look.color}` }, `Lv.${c.level} ${cls.name}`),
+      c.status === 'recovered' && h('p', { class: 'warn' }, '마지막 기록이 상해 바로 전 기록으로 시작합니다'));
+    return characterInfoPanel({ heading, description: cls.description, bars: this.bars(c.level, stats), facts },
+      h('div', { class: 'more' }, gameButton({ id: 'rename', kind: 'small', onClick: () => this.askName(c) }, '이름 바꾸기'), revert));
   }
 
-  private statList(stats: Stats, extra: [string, string][] = []): HTMLElement {
-    const rows = [...extra, ...SHOWN_STATS.map((k): [string, string] => [STAT_LABEL[k], formatStat(k, stats[k])])];
-    return h('dl', {}, ...rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
+  private listActions(c: CharacterInfo | undefined): HTMLElement[] {
+    const { full } = this.roster;
+    // 캐릭터가 없으면 만드는 단추만 둔다.
+    if (!c) return [gameButton({ id: 'new', kind: 'main', onClick: () => this.startMaking() }, '캐릭터 생성')];
+    const start = gameButton({ id: 'start', kind: 'main', disabled: !c.stats, onClick: () => this.start(c.id) }, '게임 시작');
+    return [gameButton({ id: 'delete', kind: 'danger', onClick: () => this.askDelete(c) }, '캐릭터 삭제'), start,
+      gameButton({ id: 'new', disabled: full, onClick: () => this.startMaking() }, full ? '빈 슬롯 없음' : '캐릭터 생성')];
   }
 
   private start(id: string): void {
@@ -191,26 +213,31 @@ export class CharacterSelect {
     this.render();
   }
 
-  private makeView(id: ClassId): HTMLElement[] {
-    const entries = CLASS_IDS.map((each) => {
+  private classSlots(id: ClassId): HTMLElement[] {
+    return CLASS_IDS.map((each) => {
       const cls = CLASSES[each];
-      return h('button', { id: `class-${each}`, class: `entry${each === id ? ' on' : ''}`, disabled: !isPlayable(each), onClick: () => { this.making = each; this.render(); } },
-        cls.playable && this.img(cls.look.portrait), h('span', {}, h('b', {}, cls.name), h('small', {}, cls.title)), !cls.playable && h('em', { class: 'lock' }, '준비 중'));
+      return characterSlot({ id: `class-${each}`, classId: each, name: cls.name, detail: cls.title, mark: !cls.playable && '준비 중', picked: each === id, disabled: !isPlayable(each), onClick: () => { this.making = each; this.render(); } });
     });
+  }
+
+  private classPanel(id: ClassId): HTMLElement {
     const cls = CLASSES[id];
-    if (!cls.playable) return entries;
+    if (!cls.playable) return characterInfoPanel({ heading: h('h2', {}, cls.name), description: cls.description });
     const input = h('input', { id: 'name' });
     Object.assign(input, { type: 'text', value: this.typed, maxLength: 10, placeholder: '이름 (2~10자)', autocomplete: 'off', spellcheck: false });
     input.setAttribute('aria-label', '캐릭터 이름');
     input.addEventListener('input', () => (this.typed = input.value));
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) this.make(id);
+      if (e.key === 'Enter' && !e.isComposing) void this.make(id);
     });
-    return [h('div', { class: 'list' }, ...entries),
-      h('div', { class: 'card' },
-        h('div', { class: 'detail' }, h('div', { class: 'figure' }, this.img(cls.look.figure)),
-          h('div', { class: 'facts' }, h('h2', { style: `color:${cls.look.color}` }, cls.name), h('p', { class: 'dim' }, cls.description), h('h3', {}, '처음 능력치'), this.statList(cls.stats(1)), input, h('p', { id: 'name-warn', class: 'warn' }, this.warning))),
-        h('div', { class: 'actions' }, this.list.length > 0 && h('button', { id: 'cancel', onClick: () => { this.making = null; this.render(); } }, '돌아가기'), h('button', { id: 'make', class: 'main', onClick: () => this.make(id) }, '만들기')))];
+    const first = cls.stats(1);
+    return characterInfoPanel({ heading: h('h2', { style: `color:${cls.look.color}` }, cls.name), description: cls.description, bars: this.bars(1, first), facts: TEXT_STATS.map((k) => [STAT_LABEL[k], formatStat(k, first[k])]) },
+      h('div', { class: 'naming' }, input, h('p', { id: 'name-warn', class: 'warn' }, this.warning)));
+  }
+
+  private makeActions(id: ClassId): HTMLElement[] {
+    const back = this.list.length > 0 && gameButton({ id: 'cancel', onClick: () => { this.making = null; this.render(); } }, '돌아가기');
+    return [...(back ? [back] : []), gameButton({ id: 'make', kind: 'main', onClick: () => void this.make(id) }, '만들기')];
   }
 
   private async make(classId: ClassId): Promise<void> {
@@ -239,11 +266,9 @@ export class CharacterSelect {
     Object.assign(input, { type: 'text', value, maxLength: 10, autocomplete: 'off', spellcheck: false });
     input.setAttribute('aria-label', title);
     const warn = h('p', { id: 'dialog-warn', class: 'warn' });
-    const cancel = h('button', { id: 'dialog-cancel', onClick: () => this.closeDialog() }, '취소');
-    cancel.type = 'button';
-    const ok = h('button', { id: 'dialog-ok', class: 'main' }, verb);
-    ok.type = 'submit';
-    const form = h('form', {}, h('h2', {}, title), ...body, input, warn, h('div', { class: 'row' }, cancel, ok));
+    const cancel = gameButton({ id: 'dialog-cancel', onClick: () => this.closeDialog() }, '취소');
+    const ok = gameButton({ id: 'dialog-ok', kind: 'main', submit: true }, verb);
+    const form = h('form', {}, h('h2', { class: 'gc-title' }, title), ...body, input, warn, h('div', { class: 'row' }, cancel, ok));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (this.working) return;
@@ -258,18 +283,9 @@ export class CharacterSelect {
       this.dialog = null;
       this.refresh();
     });
-    this.dialog = h('div', { id: 'dialog', class: 'dialog' }, form);
+    this.dialog = h('div', { id: 'dialog', class: 'dialog' }, gamePanel({}, form));
     this.stage.append(this.dialog);
     input.focus();
-  }
-
-  /** 읽고 닫기만 하는 창 */
-  private tell(title: string, text: string): void {
-    const ok = h('button', { id: 'dialog-ok', class: 'main', onClick: () => this.closeDialog() }, '확인');
-    ok.type = 'button';
-    this.dialog = h('div', { id: 'dialog', class: 'dialog' }, h('form', {}, h('h2', {}, title), h('p', { id: 'dialog-text' }, text), h('div', { class: 'row' }, ok)));
-    this.stage.append(this.dialog);
-    ok.focus();
   }
 
   private closeDialog(): void {

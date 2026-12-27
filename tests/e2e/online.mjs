@@ -97,7 +97,17 @@ try {
   await fill(phone, { id: 'hong_gd', password: 'password1', again: 'password2' });
   check('비밀번호 확인이 다르면 알린다', (await at(phone, 'login-warn').textContent()).includes('다릅니다'));
   await db.pool.query(`with u as (insert into auth.users (email) values ('taken_id@players.chosun-rpg.invalid') returning id) insert into public.profiles (id, login_id) select id, 'taken_id' from u`);
-  await fill(phone, { id: 'taken_id', again: 'password1' });
+  const signups = [];
+  phone.on('request', (r) => r.url().includes('/functions/v1/signup') && r.method() === 'POST' && signups.push(r.url()));
+  await fill(phone, { id: 'ab', again: 'password1' });
+  check('아이디 규칙에 맞지 않으면 보내기 전에 알린다', (await at(phone, 'login-warn').textContent()).includes('4~16자') && signups.length === 0);
+  await fill(phone, { id: 'taken_id' });
+  check('안내에 동의하지 않으면 가입을 보내지 않는다', (await at(phone, 'login-warn').textContent()).includes('동의') && signups.length === 0);
+  await at(phone, 'login-terms').click();
+  check('이용 안내와 개인정보 안내를 읽을 수 있다', (await at(phone, 'terms').textContent()).includes('개인정보 안내'));
+  await at(phone, 'terms-close').click();
+  await at(phone, 'login-agree').click();
+  await at(phone, 'login-ok').click();
   check('이미 있는 아이디는 알리고 다시 적게 한다', await until(async () => (await at(phone, 'login-warn').textContent()).includes('이미 쓰고')));
   await fill(phone, { id: 'hong_gd' });
   await phone.waitForSelector('#select .stage', { timeout: 20000 });
@@ -308,6 +318,7 @@ try {
   const note = (page) => page.locator('#menu .note').textContent();
   const small = await device(PHONE);
   await at(small, 'login-other').click({ timeout: 40000 });
+  await at(small, 'login-agree').click();
   await fill(small, { id: 'chang_go', password: 'password1', again: 'password1' });
   await small.waitForSelector('#select .stage', { timeout: 20000 });
   await make(small, '창고활', 'archer');
