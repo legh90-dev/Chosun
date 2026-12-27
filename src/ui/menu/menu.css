@@ -201,3 +201,48 @@
 #menu.short[data-view^="storage"] .body { padding-top: 8px; }
 /* 칸 단추 셋은 한 줄을 다 써야 글자가 잘리지 않는다 */
 #menu.short .info .actions > .row:has(> :nth-child(3)) { flex: 1 0 100%; padding: 0; }
+
+/* 강화 단계 */
+#menu .plus { position: absolute; left: 4px; top: 1px; text-decoration: none; font-size: 15px; font-weight: 800; color: #ffe27a; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 2px #000; }
+#menu .plus.high { color: #ff9a5c; }
+#menu .thumb { position: relative; flex: 0 0 52px; height: 52px; display: grid; place-items: center; background: #150d09; border: 2px solid var(--grade); border-radius: 4px; }
+#menu .thumb img { width: 42px; height: 42px; }
+#menu .thumb .plus { left: 2px; top: -2px; font-size: 13px; }
+
+/* 대장간 */
+#menu .forge-step { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px; background: linear-gradient(90deg, #2c170c, #4a260f, #2c170c); border: 1px solid #a8622a; border-radius: 4px; font-size: 26px; }
+#menu .forge-step em { font-style: normal; color: #ff9a4a; }
+#menu .forge-step b { color: #ffd97c; }
+#menu .forge-step small { font-size: 16px; color: #e8cda8; }
+#menu .forged { padding: 10px; border-radius: 4px; text-align: center; border: 1px solid #6d5130; background: #2a1b12; }
+#menu .forged.won { border: 3px double #ffd97c; background: linear-gradient(100deg, #4a3410, #7d5b1a, #4a3410); color: #fff0c0; text-shadow: 0 0 8px #ffb52e; animation: forged .45s ease-out; }
+#menu .forged.lost { border-color: #7a4a42; background: #33201b; color: #e0b9ad; }
+#menu .forged.unsure { border-color: #ff9c86; color: #ff9c86; font-size: 15px; }
+#menu .forged.working { color: #ffb56a; animation: hammer .35s ease-in-out infinite alternate; }
+@keyframes forged { from { transform: scale(.8); filter: brightness(2.4); } }
+@keyframes hammer { from { opacity: .55; } to { transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { #menu .forged { animation: none !important; } }
+
+/* 게시판 */
+#menu .filters button { flex: 0 0 auto; padding: 0 14px; min-height: 0; }
+#menu .filters button.main { background: linear-gradient(#b0443a, #701f22); border-color: #d9ad63; color: #fff0cc; }
+#menu .filters button.on { background: #6a4a16; border-color: #ffdf94; }
+#menu .post-line .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; color: #f0e4ca; line-height: 1.3; }
+#menu .post-line .price, #menu .offer .price { color: #ffd97c; }
+#menu .post-line.pinned { border-color: #c9604a; }
+#menu .post-line .title .mark, #menu .post h3 .mark { display: inline-block; margin-right: 6px; font-size: 13px; vertical-align: 2px; color: #ffc0ae; }
+#menu .post h3 { overflow-wrap: anywhere; }
+#menu .post .text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 0; border-top: 1px solid #33241a; user-select: text; -webkit-user-select: text; }
+#menu .offer { display: flex; gap: 10px; align-items: center; padding: 8px; background: #2a1b12; border: 1px solid #5c4327; border-radius: 4px; }
+#menu .offer > span { flex: 1; display: flex; flex-direction: column; line-height: 1.35; }
+#menu .form :is(input, textarea) { width: 100%; font: inherit; color: #ffe9b8; background: #0e0805; border: 1px solid #8a6a3c; border-radius: 4px; padding: 10px 12px; user-select: text; -webkit-user-select: text; }
+#menu .form input { min-height: 48px; }
+#menu .form textarea { flex: 1 0 110px; resize: none; touch-action: pan-y; }
+#menu .form :focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
+#menu.short[data-view^="board"] .tabs button { min-height: 44px; }
+#menu.short[data-view^="board"] :is(.tabs, .filters) { padding-top: 6px; }
+#menu.short[data-view^="board"] .filters > * { height: 44px; }
+#menu.short[data-view^="board"] .body { padding-top: 8px; }
+#menu .pager button[data-id="board-again"] { flex: 0 0 auto; white-space: nowrap; padding: 0 10px; font-size: 16px; }
+#menu .offer .mark { align-self: flex-start; margin-bottom: 3px; }
+#menu.short .post .actions button { padding: 2px 4px; line-height: 1.15; word-break: keep-all; white-space: normal; font-size: 15px; }

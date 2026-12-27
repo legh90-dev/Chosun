@@ -7,13 +7,14 @@ import type { World } from '../../systems/World';
 import type { UiKey } from '../../assets/manifest/ui';
 import { itemIcon } from '../icons';
 import { h } from './dom';
+import { plusMark } from './townHost';
 
 /** 창고 화면이 메뉴에서 빌려 쓰는 것 */
 export interface StorageHost {
   world: World;
   move(moves: readonly StorageMove[]): Promise<StorageAnswer>;
   img(key: UiKey): HTMLElement;
-  head(def: ItemDef): HTMLElement[];
+  head(def: ItemDef, enhancementLevel?: number): HTMLElement[];
   details(def: ItemDef, stack: ItemStack): HTMLElement[];
   say(message: string): void;
   render(): void;
@@ -161,7 +162,7 @@ export class StorageView {
         this.fill();
       };
       return h('button', { id: `store-${c.stack.itemId}`, class: `cell${many ? (picked.has(c.key) ? ' picked' : '') : c === now ? ' on' : ''}`, style: `--grade:${GRADES[def.grade].color}`, onClick: click },
-        this.host.img(itemIcon(def)), c.stack.count > 1 && h('i', {}, c.stack.count.toLocaleString()), player.level < def.level && def.type === 'equipment' && h('em', {}, `Lv.${def.level}`), many && h('b', { class: 'tick' }, picked.has(c.key) ? '✓' : ''));
+        this.host.img(itemIcon(def)), plusMark(c.stack.enhancementLevel), c.stack.count > 1 && h('i', {}, c.stack.count.toLocaleString()), player.level < def.level && def.type === 'equipment' && h('em', {}, `Lv.${def.level}`), many && h('b', { class: 'tick' }, picked.has(c.key) ? '✓' : ''));
     }), ...Array.from({ length: voids }, () => h('div', { class: 'void' }))));
     this.list.scrollTop = top;
     this.info.replaceChildren(...(many ? this.manyInfo(cells) : now ? this.cellInfo(now) : [h('p', { class: 'dim' }, this.empty(filtered)), ...this.retry()]));
@@ -186,7 +187,7 @@ export class StorageView {
       void this.ask([into ? ['in', stack.uid, n] : ['out', key, n]]);
     });
     return [
-      ...this.host.head(def), ...(stack.bound ? [h('p', { class: 'warn' }, '귀속된 아이템')] : []), ...this.host.details(def, stack),
+      ...this.host.head(def, stack.enhancementLevel), ...(stack.bound ? [h('p', { class: 'warn' }, '귀속된 아이템')] : []), ...this.host.details(def, stack),
       h('div', { class: 'actions' }, h('p', { class: 'dim' }, `${into ? '가방에' : '창고에'} ${stack.count.toLocaleString()}개${listed ? ', 판매 등록 중' : ''}`), ...this.retry(),
         h('button', { id: 'store-go', class: 'main', disabled: this.state !== 'ready' || listed, onClick: go }, this.state === 'moving' ? '옮기는 중' : into ? '창고에 넣기' : '가방으로 꺼내기'),
         h('button', { id: 'store-many', disabled: this.state !== 'ready', onClick: () => { this.many = true; this.fill(); } }, '여러 칸 고르기')),

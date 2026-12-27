@@ -122,7 +122,7 @@ export class Shop {
     for (const { uid, count } of picks) {
       const stack = inventory.find(uid);
       if (!stack || !Number.isInteger(count) || count < 1 || count > stack.count) return null;
-      const kind = bulkSellKind(itemDef(stack.itemId));
+      const kind = bulkSellKind(itemDef(stack.itemId), stack.enhancementLevel);
       if (kind === 'never' || (kind === 'precious' && !allowPrecious)) return null;
     }
     let [gold, total] = [0, 0];

@@ -507,10 +507,10 @@ describe('장비와 가방', () => {
 
   it('강화 항목이 준비되어 있고 0단계는 원래 능력치 그대로다', () => {
     const def = itemDef('bow1') as EquipmentItem;
-    expect(def).toMatchObject({ enhancementMaxLevel: 10, enhancementBonus: 0.05, appearanceId: null });
+    expect(def).toMatchObject({ enhancementMaxLevel: 10, appearanceId: null });
     const stack = { uid: 1, itemId: 'bow1', count: 1, enhancementLevel: 0 };
     expect(equipmentStats(stack)).toEqual(def.stats);
-    expect(equipmentStats({ ...stack, enhancementLevel: 10 }).attack).toBeCloseTo(4.5);
+    expect(equipmentStats({ ...stack, enhancementLevel: 10 }).attack).toBeCloseTo(3 * 1.4);
   });
 });
 

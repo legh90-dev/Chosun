@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off'];
+const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -127,7 +127,7 @@ try {
       await page.locator(`${D} [data-id="talk-${n}"]`).click();
     };
     const menuTab = () => page.evaluate(() => { const m = window.__game.scene.getScene('UI').menu; return m.isOpen ? `${m.tab}/${m.shopTab}` : ''; });
-    for (const [id, n, want] of [['pedlar', 0, 'shop/equipment'], ['smith', 0, 'character/'], ['smith', 1, 'shop/sell'], ['grocer', 0, 'shop/goods'], ['grocer', 1, 'shop/sell'], ['master', 0, 'skill/'], ['master', 1, 'shop/book'], ['station', 1, 'zone/']]) {
+    for (const [id, n, want] of [['pedlar', 0, 'pedlar/'], ['pedlar', 1, 'shop/equipment'], ['smith', 0, 'forge/'], ['smith', 1, 'character/'], ['smith', 2, 'shop/sell'], ['board', 0, 'board/'], ['grocer', 0, 'shop/goods'], ['grocer', 1, 'shop/sell'], ['master', 0, 'skill/'], ['master', 1, 'shop/book'], ['station', 1, 'zone/']]) {
       await choose(id, n);
       const got = await menuTab();
       check(`${id} ${n}번 일은 ${want} 창을 연다`, got.startsWith(want), got);
@@ -146,7 +146,7 @@ try {
     await page.locator(`${D} [data-id="talk-1"]`).click();
     check('여관에서 소식을 듣는다', (await page.locator(`${D} [data-id="talk-text"]`).innerText()).includes('작은 동물의 숲'));
     await page.keyboard.press('Escape');
-    await choose('board', 0);
+    await choose('board', 1);
     check('게시판에서 소식을 읽는다', (await page.locator(`${D} .news`).count()) === 3);
     await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 24.5, y: 28 }; });
     await page.waitForTimeout(300);
@@ -236,10 +236,141 @@ try {
     check('네 번 오가도 그림과 물체가 쌓이지 않는다', after[0] <= before[0] + 2 && after[1] <= before[1] + 12, `${before} -> ${after}`);
   }
 
+  if (part === 'market') {
+    // 갤럭시 탭 S10 FE의 가로 화면 비율
+    const page = await open({ viewport: { width: 1152, height: 720 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const at = (id) => page.locator(`#menu [data-id="${id}"]`);
+    const text = (id) => at(id).first().innerText();
+    const show = async (id) => {
+      if (await page.locator('#menu.open').count()) await at('close').click();
+      await stand(page, id);
+      await page.waitForTimeout(250);
+      await page.keyboard.press('Space');
+      await page.locator(`${D} [data-id="talk-0"]`).tap();
+      await page.waitForSelector('#menu.open');
+    };
+    /** 화면 밖으로 나가거나 손가락으로 누르기 어려운 단추 */
+    const tight = () => page.evaluate(() => [...document.querySelectorAll('#menu button, #menu input, #menu textarea')].filter((b) => b.offsetParent && !b.closest('.list')).map((b) => [b.dataset.id, b.getBoundingClientRect()]).filter(([, r]) => r.height < 34 || r.width < 34 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1).map(([id, r]) => `${id}:${Math.round(r.width)}x${Math.round(r.height)}@${Math.round(r.left)},${Math.round(r.top)}`).join(' '));
+    const wide = () => page.evaluate(() => [...document.querySelectorAll('#menu .list, #menu .info, #menu .tabs, #menu .filters')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className).join());
+    const fits = async (name) => {
+      for (const [w, ht] of [[1152, 720], [1280, 800], [915, 412], [667, 375]]) {
+        await page.setViewportSize({ width: w, height: ht });
+        await page.waitForTimeout(250);
+        const [t, x] = [await tight(), await wide()];
+        check(`${name} ${w}x${ht}: 단추가 화면 안에 있고 누를 만하며 옆으로 넘치지 않는다`, !t && !x, `${t} ${x}`);
+        await page.screenshot({ path: `${OUT}/town-10-${name}-${w}.png` });
+      }
+      await page.setViewportSize({ width: 1152, height: 720 });
+      await page.waitForTimeout(200);
+    };
+    await page.evaluate(() => {
+      const { player } = window.__game.scene.getScene('Game').world;
+      player.gold = 5_000_000;
+      player.inventory.put({ itemId: 'bow3', count: 1, enhancementLevel: 0 });
+      player.inventory.put({ itemId: 'armor3', count: 1, enhancementLevel: 7 });
+      player.inventory.put({ itemId: 'shoes1', count: 1, enhancementLevel: 0 });
+      player.inventory.add('starIron', 200);
+      player.inventory.add('hide', 30);
+    });
+
+    await show('smith');
+    await at('forge-bow3').tap();
+    check('대장간: 성공률과 비용, 오를 능력치가 보인다', (await text('forge-step')).includes('100%') && (await text('forge-gold')).includes('가진 것') && (await text('forge-attack')).includes('→'));
+    const level = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.inventory.items.find((i) => i.itemId === 'bow3').enhancementLevel);
+    for (let i = 1; i <= 3; i++) {
+      await at('forge-go').tap();
+      if (i === 1) check('강화하는 동안 다시 누를 수 없다', await at('forge-go').isDisabled());
+      await page.waitForSelector('#menu .forged.won', { timeout: 5000 });
+      check(`+${i} 강화에 성공한다`, (await level()) === i && (await text('forge-name')).startsWith(`+${i} `));
+      await page.waitForTimeout(500);
+    }
+    await page.evaluate(() => { window.__game.scene.getScene('UI').menu.townViews.forge.host.town.rand = () => 0.99; });
+    await at('forge-go').tap();
+    await page.waitForSelector('#menu .forged.lost', { timeout: 5000 });
+    check('실패하면 단계가 그대로라고 알린다', (await level()) === 3 && (await text('forge-result')).includes('그대로'));
+    await fits('forge');
+    await at('forge-shoes1').tap();
+    check('오를 능력치가 없는 장비에는 강화 단추가 없다', !(await at('forge-go').count()));
+
+    await show('pedlar');
+    await page.waitForSelector('#menu [data-id="pedlar-list"] .entry');
+    check('보따리상: 남은 시간이 줄어든다', /시간 \d\d분 \d\d초/.test(await text('pedlar-left')));
+    const [t1] = [await text('pedlar-left'), await page.waitForTimeout(1600)];
+    check('남은 시간이 초마다 바뀐다', (await text('pedlar-left')) !== t1);
+    const gold = () => page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold);
+    const before = await gold();
+    await at('pedlar-1').tap();
+    await at('pedlar-buy').tap();
+    await page.locator('#menu [data-id="ok"]').first().tap();
+    await page.waitForFunction((g) => window.__game.scene.getScene('Game').world.player.gold < g, before);
+    check('사면 남은 수가 준다', (await text('pedlar-stock')).includes('39 / 40') && (await text('pedlar-mine')).includes('1 / 10'));
+    await fits('pedlar');
+    await page.reload();
+    await enter(page);
+    await show('pedlar');
+    await page.waitForSelector('#menu [data-id="pedlar-stock"]');
+    check('다시 들어와도 재고와 산 수가 그대로다', (await text('pedlar-stock')).includes('39 / 40') && (await text('pedlar-mine')).includes('1 / 10'));
+
+    await show('board');
+    await page.waitForSelector('#menu .post-line');
+    check('게시판: 중요 공지가 맨 위에 있고 내용이 보인다', (await page.locator('#menu .post-line').first().innerText()).includes('중요') && (await text('post-text')).length > 5);
+    check('회원에게는 공지 쓰기가 없고, 혼자 하는 게임에서는 랭킹이 막혀 있다', !(await at('board-write').count()) && (await at('board-rank').isDisabled()));
+    await fits('notice');
+    await at('board-free').tap();
+    await at('board-write').tap();
+    await at('post-title').tap();
+    await page.keyboard.type('같이 사냥해요');
+    await at('post-body').tap();
+    await page.keyboard.type('wasd 1 2 3 을 눌러도 글자로만 적힌다');
+    await page.waitForTimeout(1200);
+    check('쓰는 동안 글자가 끊기거나 창이 닫히지 않는다', (await at('post-body').inputValue()) === 'wasd 1 2 3 을 눌러도 글자로만 적힌다' && (await page.evaluate(() => document.activeElement.dataset.id)) === 'post-body');
+    await fits('write');
+    await at('post-send').tap();
+    await page.waitForSelector('#menu [data-id="post-head"]');
+    check('쓴 글이 바로 열린다', (await text('post-head')).includes('같이 사냥해요') && (await text('post-by')).includes('마을손님'));
+    await at('post-edit').tap();
+    await at('post-title').fill('같이 사냥해요 (고침)');
+    await at('post-send').tap();
+    await page.waitForFunction(() => document.querySelector('#menu [data-id="post-head"]')?.textContent.includes('(고침)'));
+    check('고친 글에는 고친 때가 보인다', (await text('post-by')).includes('고침'));
+    await at('board-search').tap();
+    await page.keyboard.type('없는말');
+    await page.waitForSelector('#menu [data-id="board-note"]');
+    check('찾는 글이 없으면 알려 주고, 검색 칸의 자리를 잃지 않는다', (await text('board-note')).includes('찾는 글이 없습니다') && (await page.evaluate(() => document.activeElement.dataset.id)) === 'board-search');
+    await at('board-search').fill('사냥');
+    await page.waitForSelector('#menu .post-line');
+    await page.locator('#menu .post-line').first().tap();
+    await at('post-delete').tap();
+    await at('ok').tap();
+    await page.waitForFunction(() => !document.querySelector('#menu .post-line'));
+    check('지우면 목록에서 사라진다', true);
+    await at('board-trade').tap();
+    await at('board-write').tap();
+    await at('sell-armor3').tap();
+    check('아이템을 고르면 제목을 채워 준다', (await at('post-title').inputValue()).startsWith('+7 '));
+    await at('post-send').tap();
+    check('값을 적지 않으면 올리지 않는다', (await at('post-send').count()) === 1);
+    await at('post-price').fill('120,000');
+    await fits('offer');
+    await at('post-send').tap();
+    await page.waitForSelector('#menu [data-id="post-item"]');
+    check('판매 글에 단계와 희망 가격이 보인다', (await text('post-item')).includes('+7 ') && (await text('post-item')).includes('120,000냥') && (await text('post-item')).includes('판매 중'));
+    await fits('trade');
+    await at('post-sold').tap();
+    await at('ok').tap();
+    await page.waitForFunction(() => document.querySelector('#menu [data-id="post-item"]')?.textContent.includes('판매 완료'));
+    check('판매 완료로 바꾸면 고칠 수 없다', !(await at('post-sold').count()) && !(await at('post-edit').count()));
+    await at('close').tap();
+    await page.keyboard.press('i');
+    check('가방의 칸에 강화 단계가 보인다', (await page.locator('#menu .cell .plus').allInnerTexts()).includes('+7'));
+    await page.screenshot({ path: `${OUT}/town-11-bag.png` });
+  }
+
   if (part === 'off') {
     const page = await open({ viewport: { width: 1280, height: 720 } });
     const s = await state(page);
     check('마을을 켜지 않은 빌드는 예전처럼 사냥터에서 시작한다', !s.town && s.monsters > 0);
+    check('마을을 켜지 않은 빌드에는 강화, 보따리상, 게시판이 없다', await page.evaluate(() => { const { menu } = window.__game.scene.getScene('UI'); return menu.townViews === null && window.__game.scene.getScene('Game').town === null; }));
     await page.keyboard.press('m');
     check('마을을 켜지 않은 빌드에는 마을 단추가 없다', !(await page.locator('#menu [data-id="travel-town"]').count()));
   }

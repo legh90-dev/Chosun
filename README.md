@@ -21,7 +21,7 @@ Phaser 3 · TypeScript · Vite
 
 ## 개발 중: 청운마을 (v0.14.0)
 
-사냥 사이에 들르는 마을과 주민 여덟 명이다. `npm run build:town`으로 만든 시험판에만 나타나고 운영 빌드에서는 꺼져 있다. 설계는 `docs/v0.14.0-cheongun-village.md`에 있다.
+사냥 사이에 들르는 마을과 주민 여덟 명이다. `npm run build:town`으로 만든 시험판에만 나타나고 운영 빌드에서는 꺼져 있다. 설계는 `docs/v0.14.0-cheongun-village.md`에 있다. 대장간 강화, 보따리상의 공통 재고, 게시판의 규칙과 운영에 올릴 때의 차례는 `docs/v0.14.0-stage4.md`에 있다.
 
 ## 실행
 

@@ -1,5 +1,6 @@
 import { BAG_SIZE, EQUIP_SLOTS, GRADES, itemDef, type EquipSlot, type EquipmentItem } from '../data/items';
-import { STAT_KEYS, type Stats } from '../data/stats';
+import { ENHANCED_STATS, enhanceBonus } from '../data/enhance';
+import { STAT_KEYS, type StatKey, type Stats } from '../data/stats';
 
 /** 가방 한 칸. 장비는 한 개씩, 나머지는 count만큼 겹쳐 담는다 */
 export interface ItemStack {
@@ -7,7 +8,7 @@ export interface ItemStack {
   uid: number;
   itemId: string;
   count: number;
-  /** 장비의 강화 단계. 강화 기능은 아직 없어 늘 0이다 */
+  /** 장비의 강화 단계(data/enhance.ts) */
   enhancementLevel: number;
   /** 창고를 거친 장비의 고유 번호. 다른 캐릭터에게 옮겨도 그대로다 */
   id?: string;
@@ -20,8 +21,8 @@ export const traits = ({ id, bound }: Pick<ItemStack, 'id' | 'bound'>): Pick<Ite
 /** 강화까지 반영한 장비 한 점의 능력치 */
 export function equipmentStats(stack: ItemStack): Partial<Stats> {
   const def = itemDef(stack.itemId) as EquipmentItem;
-  const rate = 1 + stack.enhancementLevel * def.enhancementBonus;
-  return Object.fromEntries(Object.entries(def.stats).map(([k, v]) => [k, v * rate]));
+  const rate = 1 + enhanceBonus(stack.enhancementLevel);
+  return Object.fromEntries(Object.entries(def.stats).map(([k, v]) => [k, ENHANCED_STATS.has(k as StatKey) ? v * rate : v]));
 }
 
 /** 가방과 장착한 장비 */

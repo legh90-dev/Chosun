@@ -1,4 +1,6 @@
 import { MONSTERS, type MonsterType } from '../data/monsters';
+import type { PedlarResult, PedlarView } from '../data/pedlar';
+import type { ForgeResult } from '../systems/forge';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
 import { ApiError } from './api';
@@ -20,6 +22,10 @@ interface Answer {
   refused?: boolean;
 }
 export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
+export interface ForgeAnswer { result: ForgeResult; success: boolean; level: number }
+export interface PedlarBuy { period: number; slot: number; count: number; price: number }
+export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
+type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>);
 interface Batch { n: number; events: LedgerEvent[]; at: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -33,7 +39,7 @@ const RETRY = 5000;
 /** 이만큼 답을 받지 못하면 사냥을 멈춘다. 서버가 인정하는 시간(growth.ts의 MAX_CREDIT)보다 짧아야 한다 */
 export const PAUSE_AFTER = 100_000;
 const LOW_TICKETS = 12;
-/** 창고의 답을 잃었을 때 같은 요청을 다시 묻는 횟수와 간격(ms) */
+/** 창고나 강화, 구매의 답을 잃었을 때 같은 요청을 다시 묻는 횟수와 간격(ms) */
 const ASKS = 3;
 const ASK_AGAIN = 1500;
 
@@ -52,8 +58,8 @@ export class PlayLink {
   private lastSent = 0;
   private lastAsk = 0;
   private stopped = false;
-  /** 끝내 답을 받지 못해 옮겨졌는지 모르는 창고 요청 */
-  private unsure: { request: string; moves: readonly StorageMove[] } | null = null;
+  /** 끝내 답을 받지 못해 처리됐는지 모르는 일. 다음 일에 앞서 같은 번호로 다시 묻는다 */
+  private unsure: (Work & { request: string }) | null = null;
   dead = false;
   /** 서버 시각 - 기기 시각 */
   offset: number;
@@ -167,40 +173,58 @@ export class PlayLink {
     return true;
   }
 
+  /** 계정 공유 창고를 보거나(moves가 빔) 옮긴다. */
+  async storage(moves: readonly StorageMove[]): Promise<StorageAnswer> {
+    const { result, storage } = await this.trade<StorageAnswer>({ op: 'storage', moves }, moves.length > 0);
+    return { result, storage };
+  }
+
+  /** 장비를 한 번 강화한다. level은 화면에서 본 단계다 */
+  async forge(uid: number, level: number): Promise<ForgeAnswer> {
+    const { result, success, level: to } = await this.trade<ForgeAnswer>({ op: 'forge', uid, level }, true);
+    return { result, success, level: to };
+  }
+
+  /** 보따리상의 상품을 보거나(buy가 null) 산다. */
+  async pedlar(buy: PedlarBuy | null): Promise<PedlarAnswer> {
+    const { result, pedlar } = await this.trade<PedlarAnswer>({ op: 'pedlar', ...buy }, buy !== null);
+    return { result, pedlar };
+  }
+
   /**
-   * 계정 공유 창고를 보거나(moves가 빔) 옮긴다. 옮기는 일은 서버가 하고, 기기는 돌려받은 기록으로 맞출 뿐이다.
+   * 서버가 바로 처리해야 하는 일(창고, 강화, 구매)을 맡긴다. 기기는 돌려받은 기록으로 맞출 뿐이다. changes는 무언가 바뀌는 일인지.
    * 그때까지 한 일을 먼저 보내고, 답이 올 때까지 다른 보고를 보내지 않는다. 끝내 답이 없으면 ApiError를 던진다.
    */
-  async storage(moves: readonly StorageMove[]): Promise<StorageAnswer> {
+  private async trade<T>(work: Work, changes: boolean): Promise<T> {
     while (this.sending) await this.sending;
-    if (moves.length > 0) await this.send();
+    if (changes) await this.send();
     if (this.dead || this.stopped) throw new ApiError('signed_out');
-    if (moves.length > 0 && this.queue.length > 0) throw new ApiError('network');
-    // 다른 창고 요청이 먼저 자리를 잡았으면 그다음에 한다.
-    if (this.sending) return this.storage(moves);
-    const work = (async () => {
-      if (this.unsure) await this.askStorage(this.unsure);
-      return this.askStorage({ request: crypto.randomUUID(), moves });
+    if (changes && this.queue.length > 0) throw new ApiError('network');
+    // 다른 일이 먼저 자리를 잡았으면 그다음에 한다.
+    if (this.sending) return this.trade(work, changes);
+    const done = (async () => {
+      if (this.unsure) await this.askTrade(this.unsure, true);
+      return this.askTrade<T>({ ...work, request: crypto.randomUUID() }, changes);
     })();
-    const held = work.then(() => undefined, () => undefined).finally(() => {
+    const held = done.then(() => undefined, () => undefined).finally(() => {
       if (this.sending === held) this.sending = null;
       if (this.queue.length > 0 || !this.journal.empty) this.schedule(EVERY);
     });
     this.sending = held;
-    return work;
+    return done;
   }
 
-  private async askStorage(ask: { request: string; moves: readonly StorageMove[] }): Promise<StorageAnswer> {
-    if (ask.moves.length > 0) this.unsure = ask;
+  private async askTrade<T>(ask: Work & { request: string }, changes: boolean): Promise<T> {
+    if (changes) this.unsure = ask;
     for (let i = 1; ; i++) {
       try {
-        const answer = await this.call({ op: 'storage', v: RULES, character: this.character, session: this.entered.session, ...ask }, false) as Answer & StorageAnswer;
-        this.unsure = null;
+        const answer = await this.call({ v: RULES, character: this.character, session: this.entered.session, ...ask }, false) as Answer & T;
+        if (changes) this.unsure = null;
         if (answer.full && !this.dead && !this.stopped) {
           this.offset = answer.now - this.now();
           this.accept(answer, this.acked);
         }
-        return { result: answer.result, storage: answer.storage };
+        return answer;
       } catch (e) {
         if (this.dead || this.stopped || this.fail(e) || i >= ASKS) throw e instanceof ApiError ? e : new ApiError('server');
         await new Promise((done) => setTimeout(done, ASK_AGAIN));

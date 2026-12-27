@@ -56,7 +56,7 @@ try {
   };
   const place = (town) => page.waitForFunction((t) => { const s = window.__game.scene.getScene('Game'); return s.world.inTown === t && !s.traveling; }, town, { timeout: 30000 });
   check('온라인에서도 마을에서 시작한다', await game(() => window.__game.scene.getScene('Game').world.inTown));
-  await talk('board', 1);
+  await talk('board', 2);
   check('게시판에서 전체 랭킹을 연다', await until(async () => (await page.locator('#menu header.alone').textContent()).includes('캐릭터 랭킹') && (await page.locator('[data-id="rank-list"] .rank').count()) === 1));
   await page.screenshot({ path: 'test-output/town-07-ranking.png' });
   await at('close').click();

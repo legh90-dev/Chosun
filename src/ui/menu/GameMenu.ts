@@ -6,7 +6,8 @@ import {
   type EquipSlot, type Grade, type ItemDef, type ItemType, type ScrollItem,
 } from '../../data/items';
 import { ATTRIBUTES, ATTRIBUTE_KEYS, SPECIALTY, effectivePoints, nextEfficiency, noAttributes, recommend, spentPoints, type AttributeKey, type Attributes } from '../../data/attributes';
-import { classDef } from '../../data/classes';
+import { CLASSES, CLASS_IDS, classDef, isPlayable, type ClassId } from '../../data/classes';
+import { stackName } from '../../data/enhance';
 import { notableDrops, scrollChance } from '../../data/loot';
 import { MONSTERS, RANK_LABEL, dangerOf, levelFactor, type MonsterType } from '../../data/monsters';
 import { MAX_LEVEL, expToNext } from '../../data/levels';
@@ -30,12 +31,19 @@ import { SKILL_ICON, SLOT_ICON, iconUrl, itemIcon } from '../icons';
 import type { RankRow, Ranking } from '../../online/OnlineGame';
 import type { StorageAnswer } from '../../online/PlayLink';
 import type { StorageMove } from '../../online/storage';
+import type { TownServices } from '../../systems/localTown';
+import { BoardView } from './BoardView';
+import { ForgeView } from './ForgeView';
+import { PedlarView } from './PedlarView';
 import { StorageView } from './StorageView';
+import { plusMark, type TownHost } from './townHost';
 import { gearLines, skillLines } from './describe';
 import { h } from './dom';
 import './menu.css';
 
-export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'storage' | 'rank' | 'dev';
+export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'storage' | 'rank' | 'dev' | 'forge' | 'pedlar' | 'board';
+/** 다른 탭과 섞지 않고 따로 여는 창과 그 제목 */
+const ALONE: Partial<Record<MenuTab, string>> = { rank: '캐릭터 랭킹', forge: '대장간 · 장비 강화', pedlar: '보따리상 · 공통 입고 상품', board: '청운마을 게시판' };
 const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['storage', '창고'], ['dev', '개발자 상점']];
 const SKILL_TABS = Object.entries(SKILL_MODE_LABEL) as [SkillMode, string][];
 const BAG_TABS: ItemType[] = ['equipment', 'book', 'consumable', 'scroll', 'material'];
@@ -81,10 +89,14 @@ export class GameMenu {
   /** 탭마다 고른 무공 */
   private readonly skill: Record<SkillMode, SkillId>;
   private zone: ZoneId | null = null;
-  /** 쪽마다 받아 둔 랭킹. 열쇠는 그 쪽의 첫 순위 */
-  private readonly ranks = new Map<number, { at: number; data: Ranking }>();
+  /** 쪽마다 받아 둔 랭킹. 열쇠는 직업과 그 쪽의 첫 순위 */
+  private readonly ranks = new Map<string, { at: number; data: Ranking }>();
   private readonly store: StorageView | null;
+  /** 마을의 화면. 마을을 켜지 않았으면 없다 */
+  private readonly townViews: { forge: ForgeView; pedlar: PedlarView; board: BoardView } | null = null;
   private rankFrom = 1;
+  /** 직업별 랭킹. null이면 전체 */
+  private rankClass: ClassId | null = null;
   private rankState: 'ok' | 'loading' | 'failed' | 'slow' = 'ok';
   /** 늦게 온 앞의 답을 버리기 위한 번호 */
   private rankAsk = 0;
@@ -121,15 +133,25 @@ export class GameMenu {
     /** 서버에 저장하는 온라인 게임인지 */
     private readonly remote = false,
     /** 서버의 랭킹을 묻는다. 온라인이 아니면 없고, 랭킹 탭도 보이지 않는다 */
-    private readonly askRanking: ((from: number) => Promise<Ranking>) | null = null,
+    private readonly askRanking: ((from: number, classId: ClassId | null) => Promise<Ranking>) | null = null,
     /** 계정 공유 창고를 보거나 옮긴다. 온라인이 아니면 없고, 창고 탭도 보이지 않는다 */
     moveStorage: ((moves: readonly StorageMove[]) => Promise<StorageAnswer>) | null = null,
+    town: TownServices | null = null,
   ) {
     this.store = moveStorage && new StorageView({
-      world, move: moveStorage, img: (key) => this.img(key), head: (def) => this.itemHead(def), details: (def, stack) => this.details(def, stack),
+      world, move: moveStorage, img: (key) => this.img(key), head: (def, level) => this.itemHead(def, level), details: (def, stack) => this.details(def, stack),
       say: (message) => this.say(message), render: () => { if (this.isOpen && this.tab === 'storage') this.render(); },
       askCount: (title, verb, max, act) => this.askCount(title, verb, max, act), search: (id, label, input) => this.searchBox(id, label, input),
     });
+    if (TOWN_OPEN && town) {
+      const host: TownHost = {
+        world, town, img: (key) => this.img(key), head: (def, level) => this.itemHead(def, level), details: (def, stack) => this.details(def, stack), say: (message) => this.say(message),
+        render: () => { if (this.isOpen && this.tab in this.townViews!) this.render(); },
+        confirm: (title, body, verb, act) => this.confirm(title, body, verb, act), counter: (max, n, changed) => this.counter(max, n, changed), search: (id, label, input) => this.searchBox(id, label, input),
+        ranking: askRanking && { view: () => this.rankTab(), show: () => this.showRanking() },
+      };
+      this.townViews = { forge: new ForgeView(host), pedlar: new PedlarView(host), board: new BoardView(host) };
+    }
     const first = (mode: SkillMode) => skillsOf(world.player.classId).find((id) => SKILLS[id].mode === mode)!;
     this.skill = { active: first('active'), passive: first('passive') };
     this.root.id = 'menu';
@@ -211,14 +233,29 @@ export class GameMenu {
 
   has(tab: MenuTab): boolean {
     if (tab === 'dev') return this.world.devShop.available;
+    if (tab === 'forge' || tab === 'pedlar' || tab === 'board') return this.townViews !== null;
     return tab === 'rank' ? this.askRanking !== null : tab !== 'storage' || this.store !== null;
   }
 
   /** 지금 탭을 그린다. 랭킹이면 받아 둔 것이 오래되었을 때만 서버에 묻는다. */
   private show(): void {
     if (this.tab === 'storage') this.store!.open();
-    if (this.tab !== 'rank') return this.render();
-    const kept = this.ranks.get(this.rankFrom);
+    if (this.tab === 'rank') return this.showRanking();
+    if (this.tab === 'forge' || this.tab === 'pedlar' || this.tab === 'board') this.townViews![this.tab].open();
+    this.render();
+  }
+
+  /** 랭킹을 그리고 있는지. 게시판 안에서도 볼 수 있다 */
+  private get showsRank(): boolean {
+    return this.isOpen && (this.tab === 'rank' || this.tab === 'board');
+  }
+
+  private get rankKey(): string {
+    return `${this.rankClass ?? ''}/${this.rankFrom}`;
+  }
+
+  private showRanking(): void {
+    const kept = this.ranks.get(this.rankKey);
     if (kept && Date.now() - kept.at < RANK_KEEP) {
       this.rankState = 'ok';
       this.render();
@@ -249,8 +286,11 @@ export class GameMenu {
 
   /** 매 프레임 호출한다. 내용이 바뀌었을 때만 다시 그린다. */
   update(now: number): void {
-    if (!this.isOpen || this.pressing || now < this.nextCheck || document.activeElement?.closest('.filters')) return;
+    if (!this.isOpen || this.pressing || now < this.nextCheck || document.activeElement?.closest('.filters, .form')) return;
     this.nextCheck = now + 250;
+    if (this.tab === 'pedlar') this.townViews?.pedlar.tick();
+    // 게시판은 내 소지품과 상관없고, 글을 쓰는 중에 다시 그리면 글자가 끊긴다.
+    if (this.tab === 'board') return;
     if (this.state() !== this.drawn) this.render();
   }
 
@@ -262,9 +302,9 @@ export class GameMenu {
     return Math.max(1, Math.ceil((this.world.shop.nextRefresh - this.world.shop.now()) / 60000));
   }
 
-  /** 랭킹은 내 소지품과 상관없는 창이라 다른 탭과 섞지 않고 따로 연다 */
-  private rankHead(): HTMLElement[] {
-    return [h('header', { class: 'alone' }, h('b', {}, '캐릭터 랭킹'), h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕'))];
+  /** 다른 탭과 섞지 않고 따로 여는 창의 제목 */
+  private aloneHead(title: string): HTMLElement[] {
+    return [h('header', { class: 'alone' }, h('b', {}, title), h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕'))];
   }
 
   private render(): void {
@@ -274,13 +314,15 @@ export class GameMenu {
     const free = player.inventory.freeSlots;
     const scroll = [...this.root.querySelectorAll('.list, .info')].map((e) => e.scrollTop);
     const key = this.root.dataset.view;
-    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankFrom].join();
-    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab() }[this.tab]();
+    this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankKey].join();
+    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab(), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view() }[this.tab]();
+    const purse = h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`));
+    const alone = ALONE[this.tab];
     this.root.replaceChildren(
-      ...(this.tab === 'rank' ? this.rankHead() : [
+      ...(alone ? [...this.aloneHead(alone), ...(this.tab === 'forge' || this.tab === 'pedlar' ? [purse] : [])] : [
         h('header', {}, ...TABS.filter(([id]) => this.has(id)).map(([id, label]) => h('button', { id: `tab-${id}`, class: id === this.tab ? 'on' : '', onClick: () => { this.tab = id; this.page = 0; this.dialog = null; this.picking.stop(); this.show(); } }, label)),
           h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
-        h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`)),
+        purse,
       ]),
       ...body,
       this.note,
@@ -393,7 +435,7 @@ export class GameMenu {
     const cells = EQUIP_SLOTS.map((slot) => {
       const worn = equipped[slot];
       const grade = worn ? `--grade:${GRADES[itemDef(worn.itemId).grade].color}` : '';
-      return h('button', { id: `slot-${slot}`, class: `cell${worn ? '' : ' empty'}${slot === this.slot ? ' on' : ''}`, style: grade, onClick: () => { this.slot = slot; this.render(); } }, this.img(worn ? itemIcon(itemDef(worn.itemId)) : slot === 'weapon' ? look.weaponIcon : slot === 'quiver' ? look.offhandIcon : SLOT_ICON[slot]));
+      return h('button', { id: `slot-${slot}`, class: `cell${worn ? '' : ' empty'}${slot === this.slot ? ' on' : ''}`, style: grade, onClick: () => { this.slot = slot; this.render(); } }, this.img(worn ? itemIcon(itemDef(worn.itemId)) : slot === 'weapon' ? look.weaponIcon : slot === 'quiver' ? look.offhandIcon : SLOT_ICON[slot]), plusMark(worn?.enhancementLevel ?? 0));
     });
     const rows = STAT_KEYS.map((k) => {
       const buff = player.stats[k] - base[k] - (gear[k] ?? 0);
@@ -409,7 +451,7 @@ export class GameMenu {
         h('h3', {}, '능력치'),
         h('table', {}, h('tr', {}, ...['', '기본', '장비', '무공', '최종'].map((t) => h('th', {}, t))), ...rows)),
       h('div', { class: 'info' }, ...(stack
-        ? [...this.itemHead(itemDef(stack.itemId)), ...this.gearInfo(stack, null), h('div', { class: 'actions' }, h('button', { id: 'takeoff', onClick: () => this.done(takeOff(player, this.slot), '장비를 해제했습니다') }, '해제'))]
+        ? [...this.itemHead(itemDef(stack.itemId), stack.enhancementLevel), ...this.gearInfo(stack, null), h('div', { class: 'actions' }, h('button', { id: 'takeoff', onClick: () => this.done(takeOff(player, this.slot), '장비를 해제했습니다') }, '해제'))]
         : [h('h3', {}, slotLabel(this.slot, player.classId)), h('p', { class: 'dim' }, '장착한 장비가 없습니다.'), h('div', { class: 'actions' }, h('button', { id: 'go-bag', onClick: () => { this.tab = 'bag'; this.bagTab = 'equipment'; this.render(); } }, '인벤토리에서 고르기'))]))),
     ];
   }
@@ -512,27 +554,27 @@ export class GameMenu {
 
   private async loadRanking(): Promise<void> {
     const ask = ++this.rankAsk;
-    const from = this.rankFrom;
+    const [from, key] = [this.rankFrom, this.rankKey];
     this.rankState = 'loading';
     this.render();
     let state: GameMenu['rankState'] = 'ok';
     try {
-      this.ranks.set(from, { at: Date.now(), data: await this.askRanking!(from) });
+      this.ranks.set(key, { at: Date.now(), data: await this.askRanking!(from, this.rankClass) });
     } catch (e) {
       state = (e as { code?: string }).code === 'slow' ? 'slow' : 'failed';
     }
     if (ask !== this.rankAsk) return;
     this.rankState = state;
-    if (this.isOpen && this.tab === 'rank') this.render();
+    if (this.showsRank) this.render();
   }
 
   private goRank(from: number): void {
     this.rankFrom = Math.max(1, from);
-    this.show();
+    this.showRanking();
   }
 
   private refreshRanking(): void {
-    const kept = this.ranks.get(this.rankFrom);
+    const kept = this.ranks.get(this.rankKey);
     if (this.rankState === 'loading' || (kept && Date.now() - kept.at < RANK_AGAIN)) return this.say('방금 새로 고쳤습니다');
     this.ranks.clear();
     void this.loadRanking();
@@ -546,14 +588,17 @@ export class GameMenu {
 
   private rankTab(): HTMLElement[] {
     // 새로 받는 동안에는 받아 둔 것을 그대로 보여 준다.
-    const data = this.ranks.get(this.rankFrom)?.data;
+    const data = this.ranks.get(this.rankKey)?.data;
     const total = data?.total ?? 0;
     const waiting = this.rankState === 'loading';
     const message = { ok: '', loading: '순위를 불러오고 있습니다', slow: '너무 자주 물었습니다. 잠시 뒤에 다시 해 주세요', failed: '순위를 불러오지 못했습니다. 잠시 뒤에 새로고침을 눌러 주세요' }[this.rankState];
     const now = data?.mine.find((r) => r.name === this.world.player.name);
     const others = data?.mine.filter((r) => r !== now) ?? [];
     const pageOf = (rank: number) => Math.floor((rank - 1) / RANK_PAGE) * RANK_PAGE + 1;
-    return [h('div', { class: 'body' },
+    // 직업은 게임에 있는 것을 그대로 늘어놓으므로 새 직업이 생기면 저절로 더해진다.
+    const kinds: [ClassId | 'all', string][] = [['all', '전체'], ...CLASS_IDS.filter(isPlayable).map((id): [ClassId, string] => [id, CLASSES[id].name])];
+    const classes = TOWN_OPEN && h('div', { class: 'tabs' }, ...kinds.map(([id, label]) => h('button', { id: `rank-class-${id}`, class: id === (this.rankClass ?? 'all') ? 'on' : '', onClick: () => { this.rankClass = id === 'all' ? null : id; this.goRank(1); } }, label)));
+    return [...(classes ? [classes] : []), h('div', { class: 'body' },
       h('div', { class: 'side' },
         h('div', { class: 'rank head' }, h('span', { class: 'place' }, '순위'), h('span', { class: 'job' }, '직업'), h('span', { class: 'who' }, '캐릭터명'), h('span', { class: 'lv' }, '레벨')),
         h('div', { id: 'rank-list', class: 'list' }, ...(data?.rows ?? []).map((r) => this.rankRow(r)), message && !data && h('p', { id: 'rank-note', class: 'dim' }, message), data && data.rows.length === 0 && h('p', { class: 'dim' }, '이 순위에는 아직 아무도 없습니다')),
@@ -574,13 +619,13 @@ export class GameMenu {
 
   // --- 인벤토리 ---
 
-  private itemHead(def: ItemDef): HTMLElement[] {
+  private itemHead(def: ItemDef, enhancementLevel = 0): HTMLElement[] {
     const { name, color } = GRADES[def.grade];
     const kind = def.type === 'equipment' ? gearLabel(def) : ITEM_TYPE_LABEL[def.type];
     const only = classOnly(def);
     const low = this.world.player.level < def.level;
     return [
-      h('h3', { style: `color:${color}` }, def.name), h('p', { style: `color:${color};font-size:15px` }, `${name} ${kind}`),
+      h('h3', { style: `color:${color}` }, stackName({ itemId: def.id, enhancementLevel })), h('p', { style: `color:${color};font-size:15px` }, `${name} ${kind}`),
       h('p', { class: 'dim' }, def.description), h('p', { id: 'need-level', class: low ? 'warn' : 'dim' }, `${def.type === 'scroll' ? '추천' : def.type === 'equipment' ? '착용 가능' : '사용 가능'} 레벨 ${def.level}${low ? ` (지금 ${this.world.player.level})` : ''}`),
       ...(only ? [h('p', { id: 'need-class', class: usableBy(def, this.world.player.classId) ? 'dim' : 'warn' }, `${only} 전용`)] : []),
     ];
@@ -609,7 +654,7 @@ export class GameMenu {
     if (def.type === 'scroll') return this.scrollInfo(def, stack.uid);
     if (def.type !== 'equipment') return [];
     const worn = this.world.player.inventory.equipped[def.slot];
-    return [...this.gearInfo(stack, worn), h('p', { class: 'dim' }, worn ? `장착 중: ${itemDef(worn.itemId).name}` : '이 자리에 장착한 장비가 없습니다')];
+    return [...this.gearInfo(stack, worn), h('p', { class: 'dim' }, worn ? `장착 중: ${stackName(worn)}` : '이 자리에 장착한 장비가 없습니다')];
   }
 
   /** 주문서가 불러낼 보스와 위험도 */
@@ -679,7 +724,7 @@ export class GameMenu {
         else { this.uid = i.uid; this.render(); }
       };
       const cell = h('button', { id: `item-${i.itemId}`, class: `cell${mark}`, style: `--grade:${GRADES[def.grade].color}`, onClick: click },
-        this.img(itemIcon(def)), i.count > 1 && h('i', {}, i.count.toLocaleString()), low && h('em', {}, `Lv.${def.level}`),
+        this.img(itemIcon(def)), plusMark(i.enhancementLevel), i.count > 1 && h('i', {}, i.count.toLocaleString()), low && h('em', {}, `Lv.${def.level}`),
         picking.active && h('b', { class: 'tick' }, picking.has(i.uid) ? '✓' : barred ? (def.keep ? '보호' : '잠금') : ''));
       cell.dataset.uid = `${i.uid}`;
       return cell;
@@ -719,15 +764,15 @@ export class GameMenu {
   private confirmSellMany(): void {
     const { picks, count, gold, precious } = this.picking.summary(this.world.player.inventory.items);
     if (picks.length === 0) return;
-    const names = precious.slice(0, 4).map((i) => itemDef(i.itemId).name).join(', ');
+    const names = precious.slice(0, 4).map(stackName).join(', ');
     const sell = () => {
       const sold = this.world.shop.sellMany(picks, precious.length > 0);
       this.picking.clear();
       this.done(sold ? 'ok' : 'invalid', `${sold?.count.toLocaleString()}개를 팔아 ${sold?.gold.toLocaleString()}냥을 받았습니다`);
     };
     const body = (warning: string | null) => [warning && h('p', { class: 'warn' }, warning), h('p', {}, `${picks.length}칸 ${count.toLocaleString()}개, 받을 금액 `, h('b', { style: 'color:#ffd97c' }, `${gold.toLocaleString()}냥`))];
-    const last = () => this.confirm('정말 팔까요?', body(`${names}${precious.length > 4 ? ` 외 ${precious.length - 4}칸` : ''}. 희귀 이상과 비법서는 판 뒤에 되돌릴 수 없습니다.`), '귀한 아이템도 판매', sell);
-    this.confirm('선택 아이템 판매', body(precious.length ? `희귀 이상이나 비법서가 ${precious.length}칸 있습니다. 다음 화면에서 한 번 더 확인합니다.` : null), precious.length ? '다음' : '판매', precious.length ? last : sell);
+    const last = () => this.confirm('정말 팔까요?', body(`${names}${precious.length > 4 ? ` 외 ${precious.length - 4}칸` : ''}. 강화한 장비, 희귀 이상의 장비, 비법서는 판 뒤에 되돌릴 수 없습니다.`), '귀한 아이템도 판매', sell);
+    this.confirm('선택 아이템 판매', body(precious.length ? `강화했거나 희귀 이상인 장비, 비법서가 ${precious.length}칸 있습니다. 다음 화면에서 한 번 더 확인합니다.` : null), precious.length ? '다음' : '판매', precious.length ? last : sell);
   }
 
   private bagTabView(): HTMLElement[] {
@@ -743,7 +788,7 @@ export class GameMenu {
       const { ignoreLevel } = this.world.devShop;
       const usable = def.type === 'scroll' ? this.world.checkScroll(picked.uid) === 'ok' : usableBy(def, player.classId) && (player.level >= def.level || ignoreLevel);
       const act = () => (def.type === 'scroll' ? this.confirmScroll(def, picked.uid) : def.type === 'consumable' && !def.restore ? this.confirmReset(picked.uid) : this.done(useItem(player, picked.uid, ignoreLevel), use![1]));
-      info.push(...this.itemHead(def), ...this.details(def, picked), h('div', { class: 'actions' }, h('p', { class: 'dim' }, def.keep ? `보유 ${picked.count.toLocaleString()}개, 팔 수 없는 아이템` : `보유 ${picked.count.toLocaleString()}개, 판매가 ${sellPrice(def).toLocaleString()}냥`),
+      info.push(...this.itemHead(def, picked.enhancementLevel), ...this.details(def, picked), h('div', { class: 'actions' }, h('p', { class: 'dim' }, def.keep ? `보유 ${picked.count.toLocaleString()}개, 팔 수 없는 아이템` : `보유 ${picked.count.toLocaleString()}개, 판매가 ${sellPrice(def).toLocaleString()}냥`),
         this.levelNote(def), this.potionPick(def),
         h('div', { class: 'row' }, use && h('button', { id: 'use', class: 'main', disabled: !usable, onClick: act }, use[0]), !def.keep && h('button', { id: 'sell', onClick: () => this.confirmSell(picked) }, '판매')),
         h('button', { id: 'pick-start', onClick: () => { this.picking.start(); this.render(); } }, '여러 개 팔기')));
@@ -961,7 +1006,7 @@ export class GameMenu {
 
   private confirmSell(stack: ItemStack): void {
     const def = itemDef(stack.itemId);
-    this.ask(def.name, '판매', sellPrice(def), stack.count, isPrecious(def) ? `${GRADES[def.grade].name} ${ITEM_TYPE_LABEL[def.type]}입니다. 판 아이템은 되돌릴 수 없습니다.` : null, (n) => {
+    this.ask(stackName(stack), '판매', sellPrice(def), stack.count, stack.enhancementLevel > 0 ? '강화한 장비입니다. 강화한 만큼의 값은 받지 못하며, 판 아이템은 되돌릴 수 없습니다.' : isPrecious(def) ? `${GRADES[def.grade].name} ${ITEM_TYPE_LABEL[def.type]}입니다. 판 아이템은 되돌릴 수 없습니다.` : null, (n) => {
       const earned = this.world.shop.sell(stack.uid, n);
       this.done(earned > 0 ? 'ok' : 'invalid', `${def.name} ${n.toLocaleString()}개를 팔아 ${earned.toLocaleString()}냥을 받았습니다`);
     });

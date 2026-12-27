@@ -13,7 +13,7 @@ export type Place = Pick<ZoneDef, 'name' | 'look'> & { id: PlaceId };
 export type TownAction =
   | { do: 'talk'; label: string; text: string }
   | { do: 'news' }
-  | { do: 'menu'; tab: 'rank' | 'storage' | 'skill' | 'zone' | 'character'; label: string }
+  | { do: 'menu'; tab: 'rank' | 'storage' | 'skill' | 'zone' | 'character' | 'forge' | 'pedlar' | 'board'; label: string }
   | { do: 'shop'; tab: ShopTab | 'sell'; label: string }
   | { do: 'return' }
   | { do: 'rest' };
@@ -78,11 +78,11 @@ export const TOWN: TownDef = {
   look: { tint: 0xffffff, ambient: 'leaves', sound: 'birds', map: ['#86a85a', '#d8c49a', '#4fa8cc', '#4f7a40'] },
   npcs: [
     { id: 'board', role: '마을 게시판', name: '이장 박서방', pos: { x: 21.5, y: 17.5 }, greeting: '어서 오시게. 새 소식은 모두 이 게시판에 걸어 두었네.',
-      actions: [{ do: 'news' }, { do: 'menu', tab: 'rank', label: '전체 랭킹' }], planned: ['직업별 랭킹', '자유게시판', '아이템 거래 글'] },
+      actions: [{ do: 'menu', tab: 'board', label: '게시판 보기' }, { do: 'news' }, { do: 'menu', tab: 'rank', label: '랭킹' }], planned: [] },
     { id: 'pedlar', role: '보따리상', name: '떠돌이 만복', pos: { x: 28.5, y: 26.5 }, greeting: '팔도를 돌며 구한 물건이오. 다음에 올 때는 다른 것을 들고 오리다.',
-      actions: [{ do: 'shop', tab: 'equipment', label: '물건 보기' }], planned: ['모두에게 같은 입고 상품', '남은 수량과 판매 종료 시간'] },
+      actions: [{ do: 'menu', tab: 'pedlar', label: '새로 들어온 물건 보기' }, { do: 'shop', tab: 'equipment', label: '늘 파는 물건 보기' }], planned: [] },
     { id: 'smith', role: '대장간', name: '대장장이 무쇠', pos: { x: 34.5, y: 17.5 }, greeting: '쇠는 거짓말을 안 하지. 자네 병장기를 좀 보세.',
-      actions: [{ do: 'menu', tab: 'character', label: '내 장비 살피기' }, { do: 'shop', tab: 'sell', label: '안 쓰는 장비 팔기' }], planned: ['무기와 방어구 강화', '장비 수리'] },
+      actions: [{ do: 'menu', tab: 'forge', label: '장비 강화하기' }, { do: 'menu', tab: 'character', label: '내 장비 살피기' }, { do: 'shop', tab: 'sell', label: '안 쓰는 장비 팔기' }], planned: ['장비 수리'] },
     { id: 'grocer', role: '잡화상', name: '장터댁 순심', pos: { x: 14.5, y: 17.5 }, greeting: '먼 길 떠나려면 약부터 챙겨야지요. 천천히 골라 봐요.',
       actions: [{ do: 'shop', tab: 'goods', label: '물약과 잡화 사기' }, { do: 'shop', tab: 'sell', label: '물건 팔기' }], planned: ['공격, 방어, 경험치, 이동속도 버프', '귀환 부적'] },
     { id: 'keeper', role: '창고지기', name: '곳간지기 덕삼', pos: { x: 42.5, y: 17.5 }, greeting: '맡긴 물건은 낟알 하나 축나지 않소. 한 계정의 식구라면 누구든 찾아가시오.',

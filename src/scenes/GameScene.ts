@@ -6,7 +6,8 @@ import { loadBosses, loadZone, unloadZone } from '../assets/zoneAssets';
 import { ActorView } from '../characters/ActorView';
 import { PlayerView } from '../characters/PlayerView';
 import type { Projectile } from '../combat/Projectile';
-import { classDef } from '../data/classes';
+import { classDef, type ClassId } from '../data/classes';
+import { TOWN_OPEN } from '../data/features';
 import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
@@ -19,11 +20,13 @@ import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
 import { normalize, type Vec2 } from '../systems/math';
+import { LocalTown, type TownServices } from '../systems/localTown';
 import { loadTimes } from '../systems/perf';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
 import type { StorageAnswer } from '../online/PlayLink';
 import type { StorageMove } from '../online/storage';
 import type { SaveGame } from '../systems/roster';
+import { browserStorage } from '../systems/save';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
 import { withSubject } from '../systems/text';
@@ -183,9 +186,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 서버의 랭킹을 묻는 길. 온라인에서만 있다 */
-  get ranking(): ((from: number) => Promise<Ranking>) | null {
+  get ranking(): ((from: number, classId: ClassId | null) => Promise<Ranking>) | null {
     const { online } = this;
-    return online ? (from) => online.ranking(from) : null;
+    return online ? (from, classId) => (classId ? online.classRanking(from, classId) : online.ranking(from)) : null;
+  }
+
+  /** 마을의 대장간, 보따리상, 게시판. 온라인이면 서버가, 아니면 이 기기가 맡는다 */
+  get town(): TownServices | null {
+    if (!TOWN_OPEN) return null;
+    return this.online?.town ?? new LocalTown(this.world, browserStorage(), () => void this.persist());
   }
 
   /** 계정 공유 창고. 온라인에서만 있다 */

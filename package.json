@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.14.0-dev.1",
+  "version": "0.14.0-dev.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,7 +21,11 @@
     "test:play": "node --no-warnings tests/server/play.mjs",
     "test:ranking": "node --no-warnings tests/server/ranking.mjs",
     "test:storage": "node --no-warnings tests/server/storage.mjs",
-    "test:recovery": "node --no-warnings tests/server/recovery.mjs"
+    "test:recovery": "node --no-warnings tests/server/recovery.mjs",
+    "test:forge": "node --no-warnings tests/server/forge.mjs",
+    "test:pedlar": "node --no-warnings tests/server/pedlar.mjs",
+    "test:market-online": "node --experimental-strip-types --no-warnings tests/e2e/market-online.mjs",
+    "test:board": "node --no-warnings tests/server/board.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

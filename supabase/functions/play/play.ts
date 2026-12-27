@@ -3,6 +3,8 @@ import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
 import { Ledger, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
+import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
+import { forge, type ForgeResult } from '../../../src/systems/forge';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -39,6 +41,8 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (body.op === 'enter') return enter(who, body.character, body.v, deps);
   if (body.op === 'report') return report(who, body.character, body, deps);
   if (body.op === 'storage') return storage(who, body.character, body, deps);
+  if (body.op === 'forge') return smith(who, body.character, body, deps);
+  if (body.op === 'pedlar') return pedlar(who, body.character, body, deps);
   return { error: 'form' };
 }
 
@@ -149,6 +153,92 @@ async function storage(who: string, character: string, body: Record<string, unkn
     if (saved !== 'ok') return { error: saved };
     const outs = new Set(moved.log.flatMap((l) => (l.kind === 'out' ? [l.itemId] : [])));
     return answer('ok', state, moved.stored.map((s) => (outs.has(s.itemId) ? { ...s, outAt: got.now } : s)));
+  }
+  return { error: 'busy' };
+}
+
+/** 강화와 구매의 요청이 갖춘 것인지. 아니면 적어 두고 null */
+async function readTrade(who: string, character: string, body: Record<string, unknown>, numbers: readonly unknown[], { rpc }: PlayDeps): Promise<{ session: string; request: string } | null> {
+  const { session, request } = body;
+  if (typeof session === 'string' && UUID.test(session) && typeof request === 'string' && UUID.test(request) && numbers.every((n) => Number.isSafeInteger(n))) return { session, request };
+  await rpc('play_reject', { who, character_id: character, why: 'form', detail: JSON.stringify(body).slice(0, 300) });
+  return null;
+}
+/** 창고처럼, 처리한 뒤의 기록 전체를 돌려주어 기기가 맞추게 한다 */
+const settled = (got: Loaded, { ledger, tickets, rate }: ReturnType<typeof open>, state: Raw) => ({
+  seq: got.seq, now: got.now, rate, late: [], refused: false,
+  full: { state, tickets: tickets.open(), ground: ledger.play.ground, boss: ledger.play.boss.active, no: ledger.play.no },
+});
+
+/**
+ * 장비를 한 번 강화한다. 성공했는지는 여기서 뽑은 수로만 정하고, 기기는 어느 장비를 몇 단계로 보고 있는지만 보낸다.
+ * 같은 요청 번호를 다시 보내면 다시 두드리지 않고 처음의 결과를 알려 준다.
+ */
+async function smith(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const { uid, level } = body;
+  const ids = await readTrade(who, character, body, [uid, level], deps);
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded & { done: { to: number; success: boolean } | null }>('forge_load', { ...key, request: ids.request });
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    const answer = (result: ForgeResult, state: Raw, done: { to: number; success: boolean } | null) => ({ ...settled(got, opened, state), result, success: done?.success ?? false, level: done?.to ?? level });
+    if (got.done) return answer('ok', got.state, got.done);
+    const { result, done } = forge(opened.ledger.player, uid as number, level as number, rand);
+    if (!done) return answer(result, got.state, null);
+    const state = opened.ledger.result();
+    const saved = await rpc<string>('forge_commit', { ...key, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: opened.ledger.play, request: ids.request, attempt: done });
+    if (saved === 'conflict') continue;
+    if (saved !== 'ok') return { error: saved };
+    return answer('ok', state, done);
+  }
+  return { error: 'busy' };
+}
+
+type Shelf = Omit<PedlarView, 'goods'> & { goods: PedlarGood[] | null };
+/** 이번 입고의 상품. 아직 아무도 보지 않았으면 여기서 정해 적는다. 함께 연 사람이 있어도 DB가 먼저 적힌 하나만 남긴다 */
+async function stocked(who: string, seen: Shelf, { rpc, rand }: PlayDeps): Promise<PedlarView> {
+  const shelf = seen.goods ? seen : await rpc<Shelf>('pedlar_open', { who, new_period: pedlarPeriod(seen.now), goods: rollRestock(rand) });
+  return { ...shelf, goods: shelf.goods ?? [] };
+}
+
+/**
+ * 보따리상의 상품을 보거나(slot이 없음) 산다. 값과 남은 수는 언제나 DB의 것을 쓰며, 기기가 본 값과 다르면 팔지 않는다.
+ */
+async function pedlar(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const { slot, period, count, price } = body;
+  if (slot === undefined) return { result: 'ok', pedlar: await stocked(who, await rpc<Shelf>('pedlar_view', { who }), deps) };
+  const ids = await readTrade(who, character, body, [slot, period, count, price], deps);
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded & { done: boolean; pedlar: Shelf }>('pedlar_load', { ...key, request: ids.request });
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    const shelf = await stocked(who, got.pedlar, deps);
+    const answer = (result: PedlarResult, state: Raw, view: PedlarView) => ({ ...settled(got, opened, state), result, pedlar: view });
+    if (got.done) return answer('ok', got.state, shelf);
+    const { player } = opened.ledger;
+    const good = shelf.goods.find((g) => g.slot === slot);
+    const n = count as number;
+    const why = checkPedlar(player, shelf.period === period ? good : undefined, n, price as number);
+    if (why !== 'ok') return answer(why, got.state, shelf);
+    player.gold -= good!.price * n;
+    player.inventory.put({ itemId: good!.itemId, count: n, enhancementLevel: 0 });
+    const state = opened.ledger.result();
+    const saved = await rpc<string>('pedlar_commit', { ...key, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: opened.ledger.play, request: ids.request, buy_period: period, buy_slot: slot, buy_count: n });
+    if (saved === 'conflict') continue;
+    const now = await rpc<Shelf>('pedlar_open', { who, new_period: -1, goods: [] });
+    const view = { ...now, goods: now.goods ?? [] };
+    // 읽은 뒤에 다른 사람이 먼저 샀다.
+    if (saved === 'closed' || saved === 'sold_out' || saved === 'limit') return answer(saved, got.state, view);
+    if (saved !== 'ok') return { error: saved };
+    return answer('ok', state, view);
   }
   return { error: 'busy' };
 }

@@ -159,7 +159,7 @@ export class UIScene extends Phaser.Scene {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
     };
-    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage);
+    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town);
     this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color));
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {

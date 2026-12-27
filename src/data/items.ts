@@ -1,3 +1,4 @@
+import { TOWN_OPEN } from './features';
 import { CLASSES, type ClassId, type GearKind } from './classes';
 import type { SkillId } from './skills';
 import { SKILLS, SKILL_IDS } from './skills';
@@ -55,9 +56,8 @@ export interface EquipmentItem extends BaseItem {
   weaponEffect: WeaponEffectId | null;
   /** 정해진 몬스터만 떨어뜨리는 장비. 일반 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
   unique: boolean;
+  /** 강화할 수 있는 끝 단계. 확률과 오르는 양은 enhance.ts에 있다 */
   enhancementMaxLevel: number;
-  /** 강화 1단계마다 능력치에 더해지는 비율 */
-  enhancementBonus: number;
 }
 export interface BookItem extends BaseItem { type: 'book'; skill: SkillId }
 /** restore가 없는 것은 투자한 스텟을 되돌리는 약이다(actions.ts의 resetAttributes) */
@@ -72,7 +72,7 @@ export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', 
 /** level은 옛 레벨로 적는다(data/levels.ts) */
 const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
   id, type: 'equipment', slot, grade, level: fromOldLevel(level), price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
-  appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, enhancementBonus: 0.05, ...more,
+  appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, ...more,
 });
 
 const EQUIPMENT: EquipmentItem[] = [
@@ -282,7 +282,7 @@ const MATERIALS: MaterialItem[] = [
   material('hide', 'common', 12, '짐승 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
   material('soulBead', 'common', 22, '원혼의 구슬', '차가운 빛이 맴돈다. 상점에 팔 수 있다.'),
   material('horn', 'uncommon', 48, '도깨비 뿔 조각', '두드리면 맑은 소리가 난다. 상점에 팔 수 있다.'),
-  material('starIron', 'rare', 380, '운철 조각', '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.', true),
+  material('starIron', 'rare', 380, '운철 조각', TOWN_OPEN ? '하늘에서 떨어진 쇠. 대장간에서 장비를 강화할 때 쓴다. 팔 수 없다.' : '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.', true),
   material('banditTag', 'common', 30, '산적의 호패', '이름이 긁혀 나간 나무패. 상점에 팔 수 있다.'),
   material('venomSac', 'common', 60, '독주머니', '약재상이 비싸게 쳐준다. 상점에 팔 수 있다.'),
   material('fiendClaw', 'uncommon', 110, '흉수의 발톱', '쇠도 가르는 발톱. 상점에 팔 수 있다.'),
@@ -318,10 +318,10 @@ export const isPrecious = (def: ItemDef): boolean => def.type === 'book' || !['c
 /**
  * 여러 개를 한꺼번에 팔 때의 구분.
  * - normal: 일반과 고급. 전체 선택에 들어간다.
- * - precious: 희귀 이상과 비법서. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
+ * - precious: 희귀 이상과 비법서, 강화한 장비. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
  * - never: 주요 재료처럼 어떤 방법으로도 팔 수 없는 것.
  */
-export const bulkSellKind = (def: ItemDef): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : isPrecious(def) ? 'precious' : 'normal');
+export const bulkSellKind = (def: ItemDef, enhancementLevel = 0): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : enhancementLevel > 0 || isPrecious(def) ? 'precious' : 'normal');
 
 /** 가방의 칸 수 */
 export const BAG_SIZE = 300;

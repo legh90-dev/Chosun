@@ -3,6 +3,9 @@ import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type
 import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
 import { RULES } from './growth';
+import type { BoardApi, Post, PostList } from '../data/board';
+import { ITEMS } from '../data/items';
+import type { TownServices } from '../systems/localTown';
 import { PlayLink, type Connection, type Entered, type LostReason, type StorageAnswer } from './PlayLink';
 import type { StorageMove } from './storage';
 
@@ -126,6 +129,35 @@ export class OnlineGame implements CharacterActions {
   /** 계정 공유 창고를 보거나 옮긴다. 플레이하는 동안에만 쓴다 */
   accountStorage(moves: readonly StorageMove[]): Promise<StorageAnswer> {
     return this.link ? this.link.storage(moves) : Promise.reject(new ApiError('signed_out'));
+  }
+
+  /** 한 직업만의 랭킹. 규칙과 답의 모양은 ranking과 같다 */
+  classRanking(from: number, classId: ClassId): Promise<Ranking> {
+    return this.api.rpc<Ranking>('ranking_by', { from_rank: from, only_class: classId });
+  }
+
+  /** 마을의 대장간, 보따리상, 게시판. 모두 서버가 정한다. 플레이하는 동안에만 쓴다 */
+  get town(): TownServices {
+    const { api } = this;
+    const linked = <T>(act: (link: PlayLink) => Promise<T>): Promise<T> => (this.link ? act(this.link) : Promise.reject(new ApiError('signed_out')));
+    const board: BoardApi = {
+      list: ({ board, page, search, onlyOpen }) => {
+        const word = search.trim();
+        // 아이템의 이름은 DB에 없으므로 이름이 맞는 것의 이름표를 함께 보낸다.
+        const items = board === 'trade' && word ? [...ITEMS.values()].filter((i) => i.name.includes(word)).map((i) => i.id) : [];
+        return api.rpc<PostList>('board_list', { board_name: board, page, search: word, items, only_open: onlyOpen });
+      },
+      read: (id) => api.rpc<Post>('board_read', { post_id: id }),
+      write: async ({ board, title, body, pinned, offer }, request) => {
+        // 방금 주운 것도 올릴 수 있게 한 일을 먼저 저장한다.
+        if (offer) await this.link?.flush();
+        return api.rpc<number>('board_write', { board_name: board, character_id: this.playing?.id, title, body, request, pinned, offer });
+      },
+      edit: (id, { title, body, pinned, offer }) => api.rpc('board_edit', { post_id: id, title, body, pinned, price: offer?.price ?? null }),
+      remove: (id) => api.rpc('board_delete', { post_id: id }),
+      finish: (id, result) => api.rpc('board_finish', { post_id: id, result }),
+    };
+    return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), board };
   }
 
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */
