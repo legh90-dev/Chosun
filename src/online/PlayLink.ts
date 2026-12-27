@@ -244,12 +244,12 @@ export class PlayLink {
     if (answer.shop) this.world.loadShop(answer.shop);
   }
 
-  /** 답을 기다리던 처치의 전리품을 떨어뜨린다. 그사이 사냥터를 옮겼으면 발밑에 놓는다. */
+  /** 답을 기다리던 처치의 전리품을 떨어뜨린다. 그사이 사냥터를 옮겼거나 마을로 갔으면 발밑에 놓는다. */
   private arrive(no: number, loot: readonly (Loot | null)[]): void {
     const at = this.journal.waiting.get(no);
     if (!at) return;
     this.journal.waiting.delete(no);
-    this.world.dropLoot({ type: at.type, pos: at.zone === this.world.zone?.id ? at.pos : { ...this.world.player.pos }, def: MONSTERS[at.type] }, no, loot);
+    this.world.dropLoot({ type: at.type, pos: at.zone === this.world.zone?.id && !this.world.inTown ? at.pos : { ...this.world.player.pos }, def: MONSTERS[at.type] }, no, loot);
   }
 
   /** 서버의 기록을 받아들이고, 아직 보내지 않았거나 답을 받지 못한 일만 그 위에 다시 적용한다. */

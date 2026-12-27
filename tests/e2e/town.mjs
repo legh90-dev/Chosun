@@ -819,6 +819,8 @@ try {
     await pc.mouse.up();
     const b = await move();
     check('PC: 마우스로 끌면 지도가 움직이고 고장은 바뀌지 않는다', a[1] - b[1] > 60 && (await shown(pc)).name === picked, `${a}→${b}`);
+    await pc.evaluate(() => { const g = window.__game; g.scale.refresh(); g.scene.getScene('UI').layout(); });
+    check('PC: 화질이 바뀌어 다시 배치되어도 보던 자리가 그대로다', `${await move()}` === `${b}`, `${b}→${await move()}`);
     const w0 = await pc.evaluate(() => document.querySelector('#world-map .land').offsetWidth);
     await pc.mouse.wheel(0, -200);
     await pc.waitForTimeout(100);

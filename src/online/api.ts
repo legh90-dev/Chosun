@@ -139,7 +139,8 @@ export class Api {
     }
     const { status, body } = answer;
     if (status >= 200 && status < 300) return body as T;
-    if (status === 401) throw new ApiError('signed_out');
+    // 창을 떠나는 순간에는 표를 바꿀 틈이 없었을 뿐이다. 다음 요청이 바꾼다.
+    if (status === 401) throw new ApiError(init.keepalive ? 'network' : 'signed_out');
     // 서버가 잠시 쉬거나 붐비는 것은 다시 시도하면 되므로 연결 문제로 본다.
     if (status === 429 || status >= 500) throw new ApiError('network');
     const { code, message } = (body ?? {}) as { code?: unknown; message?: unknown };

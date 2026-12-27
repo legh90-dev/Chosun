@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { addImage } from '../assets/textures';
 import { FONT } from './theme';
 
+/** 창 그림(uiPanel)의 크기 */
+const SIZE = { width: 460, height: 400 };
+const MAX_GROW = 1.55;
+
 /** 화면 가운데에 뜨는 창. 바깥을 누르거나 닫기 단추로 닫는다. */
 export class Panel {
   protected readonly root: Phaser.GameObjects.Container;
@@ -39,9 +43,10 @@ export class Panel {
     this.onToggle?.(false);
   }
 
-  layout(width: number, height: number): void {
+  /** grow면 화면에 맞춰 창을 키운다. 휴대폰에서는 줄과 단추가 손가락보다 낮아지기 때문이다 */
+  layout(width: number, height: number, grow = false): void {
     this.dim.setSize(width, height);
     this.dim.input!.hitArea.setSize(width, height);
-    this.box.setPosition(width / 2, height / 2);
+    this.box.setPosition(width / 2, height / 2).setScale(grow ? Math.max(1, Math.min(MAX_GROW, (width - 16) / SIZE.width, (height - 12) / SIZE.height)) : 1);
   }
 }

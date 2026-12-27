@@ -109,6 +109,9 @@
 /* 낮은 화면에서는 단추를 한 줄로 모아 설명이 보일 자리를 남긴다 */
 #menu.short .info .actions { flex-flow: row wrap; gap: 6px; padding: 8px 12px 10px; }
 #menu.short .info .actions > * { flex: 1; padding: 6px 4px; white-space: nowrap; }
+/* 이름이 긴 단추가 셋이면 앞의 것이 한 줄을 다 쓴다 */
+#menu.short .info .actions:not(.pick, .stack, :has(> .row)):has(> button:nth-child(3)) > button { flex: 1 1 40%; white-space: normal; word-break: keep-all; line-height: 1.2; }
+#menu.short .info .actions:not(.pick, .stack, :has(> .row)):has(> button:nth-child(3)) > button:first-child { flex-basis: 100%; }
 #menu.short .info .actions > p { flex: 1 0 100%; padding: 0; white-space: normal; line-height: 1.25; }
 
 /* 여러 개 고르기 */

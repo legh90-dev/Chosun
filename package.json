@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.15.4-dev.1",
+  "version": "0.15.5-dev.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -28,6 +28,7 @@
     "test:forge": "node --no-warnings tests/server/forge.mjs",
     "test:pedlar": "node --no-warnings tests/server/pedlar.mjs",
     "test:market-online": "node --experimental-strip-types --no-warnings tests/e2e/market-online.mjs",
+    "test:fit": "npm run build:preview -- --logLevel error && node tests/e2e/fit.mjs",
     "test:back": "node --experimental-strip-types --no-warnings tests/e2e/back.mjs",
     "test:board": "node --no-warnings tests/server/board.mjs"
   },

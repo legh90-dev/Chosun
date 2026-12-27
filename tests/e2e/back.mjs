@@ -242,6 +242,22 @@ async function local() {
   check('메뉴 안의 확인 창은 그것만 취소된다', !(await page.locator('[data-id="dialog"]').count()) && (await t.ui('(ui) => ui.menu.isOpen')) && !(await page.evaluate(() => window.__acted)));
   await t.back();
   check('이어서 누르면 메뉴가 닫힌다', !(await t.ui('(ui) => ui.menu.isOpen')) && (await t.exit()) === 0);
+
+  // --- 설정 위에 뜬 인증 코드 창 ---
+  // 화면을 누르지 않고 두 번 넘게 물러나면 브라우저가 떠나므로 먼저 한 번 누른다.
+  await t.touch();
+  await t.ui('(ui) => { ui.menu.close(); ui.talk.close(); }');
+  await t.ui(`(ui) => {
+    ui.settings.open();
+    const parts = ui.settings.accountPage.list, label = parts.find((o) => o.text === '인증 코드');
+    parts.find((o) => o.input && o.y === label.y).emit('pointerdown');
+  }`);
+  const code = page.locator('#code-dialog');
+  const shown = await code.count();
+  await t.back();
+  check('인증 코드 창에서 뒤로가기를 누르면 그 창만 닫히고 설정은 남는다', shown === 1 && (await code.count()) === 0 && (await t.ui('(ui) => ui.settings.isOpen')) && (await t.exit()) === 0);
+  await t.back();
+  check('한 번 더 누르면 설정이 닫힌다', !(await t.ui('(ui) => ui.settings.isOpen')) && (await t.exit()) === 0 && !(await t.paused()));
   await t.touch();
   await t.ui('(ui) => { ui.menu.close(); ui.talk.close(); }');
   check('창을 여닫아도 기록이 늘지 않는다', (await t.length()) === full, await t.length());

@@ -41,6 +41,8 @@ export class WorldMap {
   private width = 0;
   private zoomed = false;
   private font = 14;
+  /** 마지막으로 맞춘 화면의 크기 */
+  private fitted = '';
   /** 끌고 난 뒤의 클릭은 흘려보낸다 */
   private dragged = false;
 
@@ -91,10 +93,14 @@ export class WorldMap {
     this.root.remove();
   }
 
-  /** 가로에서는 설명을 오른쪽에, 세로에서는 아래에 둔다. */
-  layout(): void {
+  /** 가로에서는 설명을 오른쪽에, 세로에서는 아래에 둔다. fresh는 지도를 새로 펼칠 때 */
+  layout(fresh = false): void {
     if (!this.opened) return;
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
+    // 자동 화질이 바뀌어도 다시 배치된다. 화면 크기가 그대로면 보던 자리를 옮기지 않는다.
+    const size = `${w}x${height}`;
+    if (!fresh && size === this.fitted) return;
+    this.fitted = size;
     this.font = Math.min(17, Math.max(12.5, Math.min(w, height) / 44));
     this.sheet.style.fontSize = `${this.font}px`;
     this.root.classList.toggle('tall', w < height);
@@ -138,7 +144,7 @@ export class WorldMap {
     this.note.textContent = viewDef(view).note;
     this.drawLand();
     this.drawInfo();
-    this.layout();
+    this.layout(true);
   }
 
   private pick(id: string): void {

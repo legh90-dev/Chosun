@@ -68,7 +68,10 @@ export class Journal implements WorldLedger, TicketSource {
   take(type: MonsterType, id: number): Ticket | null {
     const list = this.tickets[type] ?? [];
     const at = list.findIndex((t) => t.id === id);
-    return at < 0 ? null : list.splice(at, 1)[0];
+    if (at >= 0) return list.splice(at, 1)[0];
+    // 버린 표로 이미 잡은 것이 아직 서버에 닿지 않았다. 그 표가 다시 와도 두 번 쓰지 않는다.
+    if (id >= 0) this.seen[type] = Math.max(this.seen[type] ?? -1, id);
+    return null;
   }
 
   /** 서버만 정할 수 있다 */
@@ -92,6 +95,8 @@ export class Journal implements WorldLedger, TicketSource {
   /** 가진 표를 모두 새로 받는다. */
   resetTickets(all: Tickets): void {
     this.tickets = {};
+    // 함께 버린 다른 사냥터의 표는 그곳에 돌아갔을 때 다시 받아야 한다.
+    for (const type of Object.keys(this.seen) as MonsterType[]) if (!all[type]) delete this.seen[type];
     for (const [type, list] of Object.entries(all) as [MonsterType, Ticket[]][]) {
       this.tickets[type] = [...list];
       this.see(type, list);

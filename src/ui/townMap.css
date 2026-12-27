@@ -67,14 +67,19 @@
 #town-map nav button { flex: 1; height: 100%; border-bottom: 3px solid transparent; color: #cdb992; white-space: nowrap; }
 #town-map nav .now { border-color: #e2ba6c; color: #ffe9b8; }
 #town-map .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; }
-/* 낮은 화면에서는 주민 열 명의 줄이 모두 보이도록 탭을 낮춘다 */
+/* 낮은 화면에서는 주민의 줄이 되도록 많이 보이도록 탭을 낮춘다 */
 @media (max-height: 430px) { #town-map:not(.tall) nav { height: 32px; } #town-map:not(.tall) .side { gap: 2px; } #town-map:not(.tall) .list { gap: 2px; } }
 #town-map.tall .list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 #town-map .list button { flex: 1 1 0; max-height: 4em; min-height: 0; display: flex; align-items: center; gap: .5em; padding: 0 .5em; text-align: left; border-radius: 5px; background: rgba(255, 240, 210, .06); }
 #town-map.tall .list button { min-height: 44px; }
+/* 목록은 한눈에 다 보이게 하되, 이름과 부제가 겹칠 만큼 줄이지는 않는다. 아주 낮은 화면에서는 누를 만한 높이를 지키고 밀어 본다 */
+#town-map:not(.tall) .list { contain: size; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #7d5d35 transparent; }
+#town-map:not(.tall) .list button { min-height: 24px; flex-shrink: 0; }
 #town-map .list button:is(.on, .going) { background: rgba(255, 223, 148, .24); }
 #town-map .list img { width: 2em; height: 2em; flex: none; }
 #town-map .list span { flex: 1; line-height: 1.15; }
 #town-map .list b { display: block; color: #ffe9b8; white-space: nowrap; }
 #town-map .list small { display: block; font-size: .8em; color: #bda988; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #town-map .list em { font-style: normal; font-size: .88em; color: #d9c79f; white-space: nowrap; }
+@media (max-height: 430px) { #town-map:not(.tall) .list span { line-height: 1; } }
+@media (max-height: 359px) { #town-map:not(.tall) .list button { min-height: 36px; } }

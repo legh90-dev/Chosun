@@ -634,7 +634,8 @@ export class UIScene extends Phaser.Scene {
     this.worldMap.layout();
     this.routes.layout();
     this.hudPanel.layout();
-    for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
+    for (const p of [this.settings, this.potionPanel]) p.layout(width, height, device === 'phone');
+    this.death.layout(width, height);
   }
 
   private scaleOf(item: HudItem): number {

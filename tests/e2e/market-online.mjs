@@ -113,11 +113,14 @@ try {
   // 마지막 하나를 둘이 함께 산다.
   await pool.query('update private.pedlar_goods set sold = total - 1 where slot = 4');
   const { rows: [rare] } = await pool.query('select * from private.pedlar_goods where slot = 4');
+  // 상품은 입고 때마다 무작위라 이미 가진 물건일 수 있다. 늘어난 수를 센다.
+  const holding = async () => (await Promise.all(['강화손님', '글손님'].map(row))).map((r) => r.state.inventory.filter((i) => i.itemId === rare.item_id).reduce((n, i) => n + (i.quantity ?? 1), 0));
+  const had = await holding();
   for (const p of [a, b]) { await p.at('pedlar-4').tap(); await p.at('pedlar-buy').tap(); }
   await Promise.all([a, b].map((p) => p.at('ok').tap()));
   check('마지막 하나를 함께 사면 한 사람만 산다', await until(async () => (await a.text('pedlar-stock')).includes('품절') && (await b.text('pedlar-stock')).includes('품절')) && (await count('pedlar_buys')) === 2);
-  const owned = (await Promise.all(['강화손님', '글손님'].map(row))).map((r) => r.state.inventory.filter((i) => i.itemId === rare.item_id).length);
-  check('물건은 한 사람의 가방에만 있다', owned[0] + owned[1] === 1, owned.join());
+  const got = (await holding()).map((n, i) => n - had[i]);
+  check('물건은 한 사람의 가방에만 있다', got.toSorted().join() === '0,1', got.join());
   await a.page.screenshot({ path: 'test-output/town-21-pedlar.png' });
   await a.reload();
   await a.talk('pedlar');
@@ -144,7 +147,7 @@ try {
   check('태그를 적어도 글자로만 보인다', (await a.text('post-head')).includes('<b>태그</b>') && (await a.text('post-text')).includes('<img') && !(await a.page.evaluate(() => window.hacked)));
   await a.at('board-trade').tap();
   await a.at('board-write').tap();
-  await a.at('sell-bow3').tap();
+  await a.at('sell-bow3').first().tap();
   await a.at('post-price').fill('77000');
   await a.at('post-send').tap();
   await a.at('post-item').waitFor({ timeout: 15000 });

@@ -89,6 +89,29 @@ describe('서버 응답 시간', () => {
   });
 });
 
+describe('로그인 표', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('오래 쉬었다 돌아온 직후 화면을 떠나도 로그아웃되지 않고, 다음 요청에서 표를 바꿔 잇는다', async () => {
+    let now = 1.8e12, token = 'a1', renewed = 0;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (url.includes('/token')) {
+        if (url.includes('refresh_token')) { renewed++; token = 'a2'; }
+        return reply({ access_token: token, refresh_token: 'r', expires_in: 3600 });
+      }
+      return (init.headers as Record<string, string>).Authorization === `Bearer ${token}` && now < 1.8e12 + (token === 'a1' ? 3600e3 : 1e9) ? reply({ ok: true }) : reply({ message: 'JWT expired' }, 401);
+    });
+    const api = new Api({ url: 'https://x', key: 'k' }, new MemoryStorage(), () => now);
+    await api.signIn('hong', 'password1');
+    now += 2 * 3600e3;
+    // 창을 닫는 순간의 요청은 표를 바꿀 틈이 없다. 끝난 로그인이 아니라 보내지 못한 것으로 본다.
+    await expect(api.play({ op: 'report' }, true)).rejects.toMatchObject({ code: 'network' });
+    expect([api.signedIn, renewed]).toEqual([true, 0]);
+    expect(await api.play({ op: 'report' })).toEqual({ ok: true });
+    expect(renewed).toBe(1);
+  });
+});
+
 describe('플레이와 서버의 기록', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   type Mode = 'ok' | 'down' | 'lost_answer';
@@ -245,6 +268,81 @@ describe('플레이와 서버의 기록', () => {
     same();
     expect([db.rejects, seen.refused]).toEqual([[], 0]);
     expect(db.state.zone).toBe('valley');
+  }, 60000);
+
+  it('서버의 기록으로 맞춘 뒤 전에 갔던 사냥터로 돌아가도 전리품 표를 다시 받아 뜸하게 보고한다', async () => {
+    const { db, sent, device, set } = await setup(strong('archer', 40, 'forest'));
+    const { game, world, run, same, seen } = await device();
+    const hunt = async (to: 'forest' | 'field', sec: number) => {
+      if (world.zone!.id !== to) world.travel(to);
+      if (!world.autoHunt.enabled) world.toggleAutoHunt();
+      await run(sec);
+    };
+    await hunt('forest', 60);
+    await hunt('field', 30);
+    // 답을 하나 잃으면 서버가 기록 전체를 보내 준다. 이때 다른 사냥터의 표는 버려진다.
+    set('lost_answer');
+    await run(25);
+    set('ok');
+    await run(30);
+    const before = sent.length;
+    await hunt('forest', 120);
+    expect(sent.length - before).toBeLessThan(15);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect([db.rejects, seen.refused]).toEqual([[], 0]);
+  }, 60000);
+
+  it.each([1, 2, 3, 4])('끊김, 답을 잃음, 이동, 물건 사기가 뒤섞여도 잃거나 두 번 세는 것이 없다 (%i)', async (seed) => {
+    const { db, device, set } = await setup({ ...strong(seed % 2 ? 'archer' : 'swordsman', 300, 'forest'), gold: 100000 });
+    const { game, world, run, same, seen } = await device();
+    const rand = seeded(seed);
+    const potion = world.shop.offers('goods').fixed[0];
+    for (let i = 0; i < 14; i++) {
+      const dice = rand();
+      set(dice < 0.2 ? 'down' : dice < 0.45 ? 'lost_answer' : 'ok');
+      if (rand() < 0.4) world.travel((['forest', 'field', 'valley'] as const)[Math.floor(rand() * 3)]);
+      if (rand() < 0.3) world.shop.buy(potion, 1 + Math.floor(rand() * 5));
+      if (rand() < 0.2) game.roster.hurry();
+      if (!world.autoHunt.enabled) world.toggleAutoHunt();
+      await run(4 + Math.floor(rand() * 22));
+    }
+    set('ok');
+    await run(10);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect([db.rejects, seen.refused, seen.lost]).toEqual([[], 0, '']);
+    // 다시 들어와도 그대로다.
+    const { level, gold } = world.player;
+    const again = await device();
+    again.same();
+    expect(again.world.player.level).toBeGreaterThanOrEqual(level);
+    expect(again.world.player.gold).toBeGreaterThanOrEqual(gold);
+  }, 60000);
+
+  it('보스를 잡자마자 마을로 가도 늦게 온 전리품이 발밑에 떨어져 모두 줍는다', async () => {
+    const { db, device } = await setup(strong('swordsman', 700, 'forest'));
+    const { game, world, run, same } = await device();
+    world.toggleAutoHunt();
+    let bosses = 0;
+    for (let i = 0; i < 200 && bosses === 0; i++) {
+      world.update(1 / 30, { move: { x: 0, y: 0 }, attack: false, skill: false });
+      await run(1, () => undefined);
+      const boss = world.monsters.find((m) => m.def.rank !== 'normal' && m.alive);
+      if (!boss) continue;
+      // 답이 오기 전에 떠난다.
+      while (boss.alive && world.player.alive) world.update(1 / 30, { move: { x: 0, y: 0 }, attack: false, skill: false });
+      bosses = world.progress.forest.bossKills;
+    }
+    expect(bosses).toBe(1);
+    expect(world.goTown()).toBe('ok');
+    await run(3);
+    expect(world.drops.every((d) => Math.hypot(d.pos.x - world.player.pos.x, d.pos.y - world.player.pos.y) < 6)).toBe(true);
+    await run(20);
+    expect(world.drops).toEqual([]);
+    expect(await game.roster.flush()).toBe(true);
+    same();
+    expect(db.rejects).toEqual([]);
   }, 60000);
 
   it('다른 기기로 들어가면 같은 기록이 나오고 앞의 기기는 끝난다', async () => {

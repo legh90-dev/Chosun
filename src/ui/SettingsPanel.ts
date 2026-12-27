@@ -72,7 +72,7 @@ export class SettingsPanel extends Panel {
     account.onChange = () => this.fillAccount();
     const heads = [...tabs.map(([title]) => title), '계정'].map((title, i) => {
       const x = (i - 2.5) * 69;
-      const back = scene.add.rectangle(x, -108, 66, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
+      const back = scene.add.rectangle(x, -108, 66, 48).setName(`tab-${i}`).setInteractive({ useHandCursor: true }).on('pointerdown', () => select(i));
       return { back, text: this.text(x, -108, title, 15.5, '#ffffff').setOrigin(0.5) };
     });
     const select = (index: number) => {

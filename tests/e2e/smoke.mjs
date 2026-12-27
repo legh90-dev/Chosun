@@ -1218,6 +1218,8 @@ try {
     await page.screenshot({ path: `${OUT}/43-boss-fight.png` });
     const drawn = await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const v = g.monsterViews.get(g.world.bosses.active); return v?.sprite.frame.name; });
     check('준보스를 전용 그림으로 그린다', hurt && /^fightingCock\//.test(String(drawn)), String(drawn));
+    // 실력이 비슷한 상대라 운이 나쁘면 진다. 이 시험은 승률이 아니라 처치 뒤의 흐름을 보므로, 게임의 자동 물약을 켜고 물약을 넉넉히 준다.
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.player.inventory.add('hpPotion', 60); world.potions.config.hp.on = true; });
     const before = await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return { exp: player.exp, level: player.level, gold: player.gold }; });
     const killed = await wait(() => window.__game.scene.getScene('Game').world.progress.forest.bossKills === 1, 60000);
     check('준보스를 스스로 쓰러뜨린다', killed && (await page.evaluate(() => window.log.at(-1))) === '싸움닭 대장 처치!');
