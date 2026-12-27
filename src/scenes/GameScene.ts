@@ -12,14 +12,14 @@ import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
-import { isTown, placeDef, type NpcDef, type PlaceId } from '../data/town';
+import { TALK_RANGE, isTown, placeDef, type NpcDef, type PlaceId } from '../data/town';
 import { zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import type { Account } from '../systems/authority';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
-import { normalize, type Vec2 } from '../systems/math';
+import { dist, normalize, type Vec2 } from '../systems/math';
 import { LocalTown, type TownServices } from '../systems/localTown';
 import { loadTimes } from '../systems/perf';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
@@ -113,6 +113,8 @@ export class GameScene extends Phaser.Scene {
   private waterSpots: Vec2[] = [];
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
+  /** 앞에 닿았지만 다른 창이 열려 있어 아직 말을 걸지 못한 주민 */
+  private waiting: NpcDef | null = null;
   /** 사냥터를 옮기는 중 */
   traveling = false;
   private readonly shots: Projectile[] = [];
@@ -132,6 +134,7 @@ export class GameScene extends Phaser.Scene {
     // 캐릭터를 바꾸면 같은 화면 객체를 다시 쓰므로 지난 캐릭터의 것을 비운다.
     for (const views of [this.monsterViews, this.shotViews, this.dropViews, this.masteryGains]) views.clear();
     for (const list of [this.shots, this.spareImages, this.nearMonsters]) list.length = 0;
+    this.waiting = null;
     this.paused = this.traveling = this.leaving = this.closing = this.saveWarned = false;
     this.saveTimer = this.masteryTimer = this.swings = 0;
     this.pickupLine.at = 0;
@@ -223,7 +226,7 @@ export class GameScene extends Phaser.Scene {
   private showZone(): void {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
-    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.world.approach(npc), (at) => this.zoneView.hides(at)) : null;
+    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.goToNpc(npc), (at) => this.zoneView.hides(at)) : null;
     const { id, look } = placeOf(map);
     this.effects.setZone(look);
     setAmbience(look.sound);
@@ -331,6 +334,7 @@ export class GameScene extends Phaser.Scene {
     if (this.paused || this.traveling || this.leaving || this.closing || this.online?.paused) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
+    this.updateWaiting();
 
     // 프레임 속도와 무관하게 같은 빠르기로 따라가도록 경과 시간으로 보간 비율을 정한다.
     const lerp = 1 - Math.exp((-CAMERA_FOLLOW_RATE * Math.min(deltaMs, 250)) / 1000);
@@ -357,6 +361,24 @@ export class GameScene extends Phaser.Scene {
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
   }
 
+  /** 주민에게 걸어가 말을 건다. 이미 앞이면 바로 이야기하고, 길이 없으면 알린다. 갈 수 있으면 true */
+  goToNpc(npc: NpcDef): boolean {
+    if (this.traveling || this.leaving) return false;
+    this.waiting = null;
+    const result = this.world.approach(npc);
+    if (result === 'blocked') this.ui.toast(`${npc.role}까지 가는 길이 없습니다`, '#ffb0a0');
+    if (result === 'going' || result === 'near') this.ui.clearWindows();
+    return result === 'going' || result === 'near';
+  }
+
+  /** 도착했을 때 다른 창을 보고 있었으면 창을 닫은 뒤에 말을 건다. 그사이 자리를 떠나면 그만둔다. */
+  private updateWaiting(): void {
+    const npc = this.waiting;
+    if (!npc) return;
+    if (!this.world.inTown || this.world.heading || dist(npc.pos, this.world.player.pos) > TALK_RANGE) this.waiting = null;
+    else if (!this.ui.busy) this.talkTo(npc);
+  }
+
   /** 마을에서는 공격 단추가 가까운 주민에게 말을 거는 단추가 된다. */
   talkToNearest(): void {
     const { nearNpc } = this.world;
@@ -365,6 +387,8 @@ export class GameScene extends Phaser.Scene {
 
   private talkTo(npc: NpcDef): void {
     const { player } = this.world;
+    this.waiting = null;
+    this.world.stay();
     player.facing = normalize({ x: npc.pos.x - player.pos.x, y: npc.pos.y - player.pos.y });
     this.ui.talkTo(npc);
   }
@@ -520,7 +544,11 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'talk':
-        this.talkTo(e.npc);
+        if (ui.busy) this.waiting = e.npc;
+        else this.talkTo(e.npc);
+        break;
+      case 'errandFailed':
+        ui.toast(`길이 막혀 ${e.npc.role}까지 가지 못했습니다`, '#ffb0a0');
         break;
       case 'portal':
         void this.travel(e.to);

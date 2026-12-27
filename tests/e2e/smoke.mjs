@@ -270,13 +270,16 @@ try {
     const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
       type, touchPoints: points.map(([id, x, y]) => ({ id, x: x * fit.k, y: y * fit.k })),
     });
-    const attack = [2, fit.gw - 118, fit.gh - 128];
-    const skill = [3, fit.gw - 252, fit.gh - 98];
+    // 단추의 자리는 HUD 설정에 따라 달라지므로 화면에서 읽는다
+    const spot = (name) => mobile.evaluate((n) => { const { x, y } = window.__game.scene.getScene('UI')[n].image; return [x, y]; }, name);
+    const attack = [2, ...(await spot('attackButton'))];
+    const skill = [3, ...(await spot('skillButton'))];
+    const auto = await spot('autoButton');
     s0 = await state(mobile);
-    await touch('touchStart', [[1, 200, 500]]);
-    await touch('touchMove', [[1, 290, 500]]);
+    await touch('touchStart', [[1, 200, fit.gh * 0.7]]);
+    await touch('touchMove', [[1, 290, fit.gh * 0.7]]);
     await mobile.waitForTimeout(300);
-    await touch('touchStart', [[1, 290, 500], attack]);
+    await touch('touchStart', [[1, 290, fit.gh * 0.7], attack]);
     // 기기 속도와 무관하게, 누르고 있는 동안 연속으로 두 발 이상 나가는지 본다.
     await mobile
       .waitForFunction((n) => window.__game.scene.getScene('Game').world.player.animSerial >= n, s0.serial + 2, { timeout: 8000 })
@@ -305,7 +308,7 @@ try {
     s1 = await state(mobile);
     check('공격 버튼만 떼면 공격은 멈추고 이동은 이어진다', s1.serial === s0.serial && s1.sx > s0.sx + 20,
       `이동 ${(s1.sx - s0.sx) | 0}px, 발사 ${s1.serial - s0.serial}회, 위치 ${s1.pos.x.toFixed(1)},${s1.pos.y.toFixed(1)}`);
-    await touch('touchStart', [[1, 290, 500], skill]);
+    await touch('touchStart', [[1, 290, fit.gh * 0.7], skill]);
     await mobile.waitForTimeout(120);
     s1 = await state(mobile);
     check('이동 중 스킬 버튼이 동작한다', s1.skillCooldown > 3);
@@ -315,7 +318,7 @@ try {
     await mobile.waitForTimeout(300);
     s1 = await state(mobile);
     check('손을 모두 떼면 멈춘다', s0.sx === s1.sx && s0.sy === s1.sy);
-    await mobile.touchscreen.tap((fit.gw - 72) * fit.k, (fit.gh - 262) * fit.k);
+    await mobile.touchscreen.tap(auto[0] * fit.k, auto[1] * fit.k);
     await mobile.waitForTimeout(100);
     check('자동 버튼으로 자동사냥을 켠다', (await state(mobile)).auto === true);
     await mobile.setViewportSize({ width: 390, height: 844 });
@@ -816,7 +819,9 @@ try {
       const m = await open(PROD_URL, { viewport, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
       const seen = await m.evaluate(() => {
         const ui = window.__game.scene.getScene('UI');
-        const v = ui.cameras.main.worldView, b = ui.expRate.getBounds();
+        const c = ui.cameras.main, b = ui.expRate.getBounds();
+        // worldView는 확대율이 1이 아니면 시작점이 어긋나므로 화면의 크기에서 셈한다
+        const v = { x: 0, y: 0, width: c.width / c.zoom, height: c.height / c.zoom, right: c.width / c.zoom, bottom: c.height / c.zoom };
         const hit = (o) => o.visible && o.alpha > 0 && overlaps(o.getBounds(), b);
         function overlaps(p, q) { return p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height; }
         const others = [ui.zoneName, ui.gold, ui.status, ui.level, ui.buffs, ...[ui.attackButton, ui.skillButton, ui.autoButton, ...ui.slotButtons, ...ui.menuButtons, ...ui.topButtons].map((o) => o.image ?? o.back ?? o.icon).filter(Boolean)];
@@ -1379,6 +1384,17 @@ try {
         return { k, gw: innerWidth / k, gh: innerHeight / k };
       });
       const tapGame = (x, y) => page.touchscreen.tap(x * fit.k, y * fit.k);
+      /** 단추를 실제로 보이는 자리에서 누른다. 휴대폰에서는 접힌 메뉴 단추를 먼저 편다 */
+      const tapButton = async (path) => {
+        const find = () => page.evaluate((p) => { const ui = window.__game.scene.getScene('UI'); const { image } = p.startsWith('ui') ? ui.topButtons.find((b) => b.image.name === p) : p.split('.').reduce((o, k) => o[k], ui); return { x: image.x, y: image.y, shown: image.visible, more: [ui.more.image.x, ui.more.image.y] }; }, path);
+        let at = await find();
+        if (!at.shown) {
+          await tapGame(...at.more);
+          await page.waitForTimeout(120);
+          at = await find();
+        }
+        await tapGame(at.x, at.y);
+      };
       await calm(page);
       const hud = await page.evaluate(() => {
         // 화면에 보이는 단추, 막대, 글자가 모두 화면 안에 있고 큰 단추끼리 겹치지 않는지 본다
@@ -1390,7 +1406,7 @@ try {
         return { count: objects.length, out: out.map((o) => o.frame?.name ?? o.text), buttons: all.length, w: v.width, h: v.height };
       });
       check(`${name}: 화면 밖으로 잘리는 표시가 없다`, hud.out.length === 0 && hud.count > 20, `${hud.count}개 확인, ${hud.w | 0}x${hud.h | 0} ${hud.out.join()}`);
-      await tapGame(fit.gw - 348, 44);
+      await tapButton('uiMenuBag');
       await page.waitForTimeout(250);
       check(`${name}: 무공, 가방, 상점 단추 가운데 가방이 눌린다`, await page.locator('#menu').isVisible());
       await tap('bag-book');
@@ -1419,17 +1435,17 @@ try {
       const seenAll = await page.evaluate(() => [...document.querySelectorAll('#menu .actions button')].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 38 && r.bottom <= innerHeight + 1; }));
       check(`${name}: 개발자 상점이 화면 안에 들어온다`, wide && seenAll);
       check(`${name}: 가로로 넘치는 부분이 없다`, await page.evaluate(() => [...document.querySelectorAll('#menu, #menu .list, #menu .info')].every((e) => e.scrollWidth <= e.clientWidth + 1)));
-      await tapGame(200, 500);
+      await tapGame(200, fit.gh * 0.7);
       await page.waitForTimeout(150);
       check(`${name}: 게임 화면을 누르면 닫힌다`, !(await page.locator('#menu').isVisible()));
-      await tapGame(fit.gw - 240, fit.gh - 204);
+      await tapButton('slotButtons.1');
       await page.waitForTimeout(150);
       check(`${name}: 무공 단추를 누르면 나간다`, await page.evaluate(() => window.__game.scene.getScene('Game').world.player.skills.states.heavyShot.cooldownLeft > 3));
-      await tapGame(fit.gw - 334, fit.gh - 160);
+      await tapButton('slotButtons.0');
       await page.waitForTimeout(200);
       check(`${name}: 빈 칸을 누르면 무공 창이 열린다`, await id('tab-skill').isVisible());
       await tap('close');
-      await tapGame(fit.gw - 516, 44);
+      await tapButton('uiMenuZone');
       await page.waitForTimeout(200);
       check(`${name}: 사냥터 단추로 사냥터 창이 열린다`, await id('zone-forest').isVisible());
       await tap('close');
@@ -1443,7 +1459,7 @@ try {
       await page.waitForTimeout(500);
       const back = await page.evaluate(() => { const c = document.querySelector('canvas').getBoundingClientRect(); const v = window.__game.scene.getScene('UI').cameras.main.worldView; const { scale, loop } = window.__game; return { w: c.width, h: c.height, gw: v.width, gh: v.height, inner: [innerWidth, innerHeight], parent: [scale.parentSize.width, scale.parentSize.height], frame: loop.frame, fps: Math.round(loop.actualFps) }; });
       check(`${name}: 세로로 돌리면 안내하고 되돌리면 화면이 맞게 돌아온다`, guide && !(await page.locator('#rotate').isVisible()) && Math.abs(back.w - viewport.width) < 2 && Math.abs(back.h - viewport.height) < 2 && Math.abs(back.gw - fit.gw) < 3, JSON.stringify(back));
-      await tapGame(fit.gw - 72, fit.gh - 262);
+      await tapButton('autoButton');
       await page.waitForTimeout(150);
       check(`${name}: 되돌린 뒤에도 단추 자리가 맞는다`, (await state(page)).auto === true);
       await page.context().close();

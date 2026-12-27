@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields'];
+const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields', 'hud', 'goto', 'pins'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -249,15 +249,21 @@ try {
   const hud = (page) => page.evaluate(() => {
     const g = window.__game, ui = g.scene.getScene('UI');
     const k = ui.cameras.main.zoom * (g.canvas.clientWidth / g.canvas.width);
-    const { inTown } = g.scene.getScene('Game').world;
     const round = (name, o) => ({ name, x: o.x * k, y: o.y * k, r: (o.displayWidth / 2) * k });
+    const { inTown } = g.scene.getScene('Game').world;
+    const touch = (name, b) => ({ name, x: b.at?.x * k, y: b.at?.y * k, r: b.reach * k });
+    const plain = !ui.more.image.visible, open = plain || ui.menuOpen;
+    // 접어 둔 단추는 보지 않는다
+    const shown = (name) => (name === '더보기' ? !plain : open || !/^(위|메뉴|물약설정)/.test(name));
+    const compact = ui.compact;
     const buttons = [
       round('공격', ui.attackButton.image), ...(inTown ? [] : [round('무공', ui.skillButton.image), round('자동', ui.autoButton.image), ...ui.slotButtons.map((b, i) => round(`칸${i}`, b.image))]),
-      ...ui.topButtons.map((b, i) => round(`위${i}`, b.image)), ...ui.menuButtons.map((b, i) => round(`메뉴${i}`, b.image)), ...ui.potionButtons.map((b, i) => round(`물약${i}`, b.button.image)), round('물약설정', ui.potionSetup.image), round('조이스틱', ui.joystick.base),
-    ];
+      ...ui.topButtons.map((b, i) => round(`위${i}`, b.image)), ...ui.menuButtons.map((b, i) => round(`메뉴${i}`, b.image)), ...ui.potionButtons.map((b, i) => round(`물약${i}`, b.button.image)), round('물약설정', ui.potionSetup.image), round('조이스틱', ui.joystick.base), round('더보기', ui.more.image),
+    ].filter((b) => shown(b.name));
     const box = (name, o) => { const b = o.getBounds(); return { name, x: b.x * k, y: b.y * k, w: b.width * k, h: b.height * k }; };
     const map = ui.miniMap.parts[0].getBounds();
-    const boxes = [box('이름', ui.zoneName), box('배율', ui.expRate), box('골드', ui.gold), box('능력', ui.status), { name: '상태', x: 14 * k, y: 12 * k, w: 400 * k, h: 116 * k }];
+    const boxes = [box('이름', ui.zoneName), box('배율', ui.expRate), box('골드', ui.gold), ...(compact ? [box('경험치', ui.expShare)] : [box('능력', ui.status), box('상태', ui.plate)])];
+    if (compact) boxes.push({ ...box('체력판', ui.shade), inner: true });
     // 미니맵은 마름모이므로 안쪽 절반의 네모로 본다
     boxes.push({ name: '미니맵', x: (map.x + map.width / 4) * k, y: (map.y + map.height / 4) * k, w: (map.width / 2) * k, h: (map.height / 2) * k });
     const bad = [];
@@ -265,12 +271,17 @@ try {
     for (const b of boxes) if (b.x < -1 || b.y < -1 || b.x + b.w > innerWidth + 1 || b.y + b.h > innerHeight + 1) bad.push(`${b.name} 밖`);
     buttons.forEach((a, i) => buttons.slice(i + 1).forEach((b) => { if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 6) bad.push(`${a.name}-${b.name}`); }));
     for (const b of buttons) for (const q of boxes) { const dx = b.x - Math.max(q.x, Math.min(b.x, q.x + q.w)), dy = b.y - Math.max(q.y, Math.min(b.y, q.y + q.h)); if (Math.hypot(dx, dy) < b.r - 4 && !(b.name === '공격' && inTown)) bad.push(`${b.name}-${q.name}`); }
-    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.x < b.x + b.w - 2 && b.x < a.x + a.w - 2 && a.y < b.y + b.h - 2 && b.y < a.y + a.h - 2) bad.push(`${a.name}-${b.name}`); }));
-    const text = [ui.zoneName, ui.gold, ui.status, ...ui.topButtons.map((b) => b.label)].map((t) => (parseFloat(t.style.fontSize) * t.scale * k));
-    return { bad: bad.join(' '), smallest: Math.round(Math.min(...buttons.map((b) => b.r * 2))), attack: Math.round(buttons[0].r * 2), text: Math.round(Math.min(...text) * 10) / 10, fill: [g.canvas.clientWidth, g.canvas.clientHeight] };
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if ([a, b].some((q) => q.inner) && /골드|경험치/.test(a.name + b.name)) return; if (a.x < b.x + b.w - 2 && b.x < a.x + a.w - 2 && a.y < b.y + b.h - 2 && b.y < a.y + a.h - 2) bad.push(`${a.name}-${b.name}`); }));
+    // 누르는 자리: 싸움 단추끼리 겹치지 않고 넉넉한지
+    const pads = [touch('공격', ui.attackButton), ...(inTown ? [] : [touch('무공', ui.skillButton), touch('자동', ui.autoButton), ...ui.slotButtons.map((b, i) => touch(`칸${i}`, b))]), ...ui.potionButtons.map((b, i) => touch(`물약${i}`, { at: b.button.at, reach: b.reach }))];
+    const clash = [];
+    pads.forEach((a, i) => pads.slice(i + 1).forEach((b) => { if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 1) clash.push(`${a.name}~${b.name}`); }));
+    const menuPads = (open ? [...ui.topButtons, ...ui.menuButtons, ui.potionSetup] : [ui.more]).map((b) => b.reach * 2 * k);
+    const text = [ui.zoneName, ui.gold, ...(compact ? [ui.expShare, ui.level] : [ui.status]), ...ui.topButtons.map((b) => b.label)].map((t) => (parseFloat(t.style.fontSize) * t.scale * k));
+    return { bad: bad.join(' '), clash: clash.join(' '), pad: Math.round(Math.min(...menuPads, ...pads.map((b) => b.r * 2))), attack: Math.round(buttons[0].r * 2), smallest: Math.round(Math.min(...buttons.map((b) => b.r * 2))), text: Math.round(Math.min(...text) * 10) / 10, fill: [g.canvas.clientWidth, g.canvas.clientHeight] };
   });
   const openMap = async (page) => {
-    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.parts.0')));
+    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
     await page.waitForSelector('#town-map.open', { timeout: 3000 });
     await page.waitForTimeout(250);
   };
@@ -309,7 +320,7 @@ try {
     await page.waitForTimeout(500);
     const h = await hud(page);
     check(`${name}: 마을의 HUD가 화면 안에 있고 겹치지 않는다`, !h.bad && Math.abs(h.fill[0] - width) < 2 && Math.abs(h.fill[1] - height) < 2, JSON.stringify(h));
-    if (name.startsWith('휴대폰')) check(`${name}: 단추는 44px, 글자는 10px보다 크다`, h.smallest >= 44 && h.attack >= 88 && h.text >= 10, `${h.smallest} ${h.attack} ${h.text}`);
+    if (name.startsWith('휴대폰')) check(`${name}: 누르는 자리는 46px, 글자는 9px보다 크다`, h.pad >= 46 && h.attack >= 70 && h.text >= 9 && !h.clash, `${h.pad} ${h.attack} ${h.text} ${h.clash}`);
     await page.screenshot({ path: `${OUT}/ui-${width}x${height}-town.png` });
     const labels = await page.evaluate(() => {
       const g = window.__game, s = g.scene.getScene('Game');
@@ -342,9 +353,6 @@ try {
     check('지도를 보는 동안 캐릭터가 움직이거나 상태가 바뀌지 않는다', (await frozen()) === before);
     await page.keyboard.press('c');
     check('지도를 보는 동안 다른 창이 열리지 않는다', !(await page.locator('#menu.open').count()));
-    await page.locator('#town-map [data-id="map-keeper"]').tap();
-    check('목록에서 고르면 지도에서 그 주민이 강조된다', (await page.locator('#town-map .pin.on').getAttribute('data-id')) === 'pin-keeper');
-    await page.screenshot({ path: `${OUT}/ui-map-chosen.png` });
     await page.locator('#town-map [data-id="map-close"]').tap();
     check('닫기 단추로 닫힌다', !(await page.locator('#town-map.open').count()));
     await page.waitForSelector(`${D}.open`, { timeout: 6000 });
@@ -364,7 +372,7 @@ try {
     const pins = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); const seen = miniMap.pins.map((p) => ({ x: p.icon.x, y: p.icon.y, w: p.icon.displayWidth })); let gap = 99; seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => (gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y) - a.w)))); return { n: seen.length, gap }; });
     check('미니맵의 여덟 표시가 서로 가리지 않는다', pins.n === 8 && pins.gap > -4, JSON.stringify(pins));
     await goField(page);
-    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.parts.0')));
+    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
     await page.waitForTimeout(200);
     const plain = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); return !miniMap.arrow.visible && !miniMap.zoom.visible && miniMap.pins.length === 0 && miniMap.scale === 1; });
     check('사냥터의 미니맵은 전과 같다', plain && !(await page.locator('#town-map.open').count()));
@@ -392,7 +400,7 @@ try {
       await enter(page);
       await byScreen(page, name, size);
       if (pc) {
-        await page.mouse.click(...(await uiSpot(page, 'miniMap.parts.0')));
+        await page.mouse.click(...(await uiSpot(page, 'miniMap.zoom')));
         await page.waitForSelector('#town-map.open');
         await page.keyboard.press('Escape');
         check(`${name}: 마우스로 지도를 열고 ESC로 닫는다`, !(await page.locator('#town-map.open').count()));
@@ -421,7 +429,9 @@ try {
       check(`${name}: 여덟 주민을 누르면 누른 주민과 이야기한다`, wrong.length === 0, wrong.join());
       await goField(page);
       const h = await hud(page);
-      check(`${name}: 사냥터의 HUD가 화면 안에 있고 겹치지 않는다`, !h.bad, JSON.stringify(h));
+      check(`${name}: 사냥터의 HUD가 화면 안에 있고 겹치지 않는다`, !h.bad && (!name.startsWith('휴대폰') || !h.clash), JSON.stringify(h));
+      const folded = await page.evaluate(() => window.__game.scene.getScene('UI').more.image.visible);
+      check(`${name}: 메뉴 단추는 휴대폰에서만 접혀 있다`, folded === name.startsWith('휴대폰'));
       await page.waitForTimeout(2600);
       await page.screenshot({ path: `${OUT}/ui-${width}x${height}-field.png` });
       const press = async (path) => { const s = await uiSpot(page, path); if (pc) await page.mouse.click(...s); else await page.touchscreen.tap(...s); await page.waitForTimeout(150); };
@@ -430,6 +440,14 @@ try {
       await press('autoButton.image');
       await press('skillButton.image');
       const cooled = await page.evaluate(() => window.__game.scene.getScene('Game').world.player.skillCooldown > 0);
+      if (folded) {
+        await press('more.image');
+        const all = await hud(page);
+        check(`${name}: 메뉴를 펴도 단추가 화면 안에 있고 겹치지 않는다`, !all.bad, JSON.stringify(all));
+        const names = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const r = [...ui.topButtons, ...ui.menuButtons, ui.potionSetup].map((b) => [b.label.text, b.label.getBounds()]); return r.flatMap(([n, a], i) => r.slice(i + 1).filter(([, b]) => a.x < b.right + 2 && b.x < a.right + 2 && a.y < b.bottom && b.y < a.bottom).map(([m]) => `${n}~${m}`)); });
+        check(`${name}: 편 메뉴의 이름이 서로 닿지 않는다`, names.length === 0, names.join());
+        await page.screenshot({ path: `${OUT}/ui-${width}x${height}-menu.png` });
+      }
       await press('topButtons.0.image');
       const menu = await page.locator('#menu [data-id="zone-forest"]').isVisible();
       check(`${name}: 자동사냥, 무공, 메뉴 단추가 보이는 자리에서 눌린다`, auto && cooled && menu, `${auto} ${cooled} ${menu}`);
@@ -518,6 +536,263 @@ try {
       }
       await page.context().close();
     }));
+  }
+
+  if (part === 'hud') {
+    const ITEMS = ['attack', 'skill', 'auto', 'hp', 'mp', 'stick', 'menu', 'info'];
+    const pick = (page, id) => page.locator(`#hud-panel [data-id="${id}"]`).tap();
+    const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('chosun-rpg-hud')));
+    const shape = (page) => page.evaluate(() => {
+      const ui = window.__game.scene.getScene('UI');
+      const box = window.__game.canvas.getBoundingClientRect(), k = ui.cameras.main.zoom * (box.width / window.__game.canvas.width);
+      return Object.fromEntries([['attack', ui.attackButton], ['skill', ui.skillButton], ['auto', ui.autoButton], ['hp', ui.potionButtons[0]], ['mp', ui.potionButtons[1]], ['stick', ui.joystick], ['menu', ui.topButtons[0]], ['info', { radius: ui.miniMap.halfWidth }]].map(([n, b]) => [n, Math.round(b.radius * 2 * k * 10) / 10]));
+    });
+    // 자동 화질이 바뀌면 소수점이 조금 달라질 수 있다
+    const same = (a, b, skip = []) => ITEMS.every((i) => skip.includes(i) || Math.abs(a[i] - b[i]) < 0.6);
+    const change = async (page, ...ids) => {
+      await page.evaluate(() => window.__game.scene.getScene('UI').hudPanel.open());
+      for (const id of ids) await pick(page, id);
+      await page.locator('#hud-panel [data-id="hud-close"]').tap();
+      await page.waitForTimeout(80);
+    };
+    // 설정 화면에서 실제로 눌러 들어간다
+    const page = await open({ viewport: { width: 800, height: 360 }, ...TOUCH });
+    await goField(page);
+    const tapUi = async (path) => { await page.touchscreen.tap(...(await uiSpot(page, path))); await page.waitForTimeout(150); };
+    await tapUi('more.image');
+    await tapUi('menuButtons.1.image');
+    const settingsSpot = (match) => page.evaluate((m) => {
+      const ui = window.__game.scene.getScene('UI'), k = ui.cameras.main.zoom * (window.__game.canvas.clientWidth / window.__game.canvas.width);
+      const all = (o) => (o.list ? o.list.flatMap(all) : [o]);
+      const t = all(ui.settings.box).find((o) => o.text === m && o.parentContainer.visible);
+      const w = t.getWorldTransformMatrix();
+      return [w.tx * k, w.ty * k];
+    }, match);
+    await page.touchscreen.tap(...(await settingsSpot('화면')));
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${OUT}/hud-settings.png` });
+    await page.touchscreen.tap(...(await settingsSpot('HUD 크기와 투명도')));
+    await page.waitForTimeout(200);
+    check('설정의 화면 탭에서 HUD 조절 창이 열리고 게임은 멈춰 있다', (await page.locator('#hud-panel.open').count()) === 1 && (await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    const normal = await shape(page);
+    await pick(page, 'hud-all-small');
+    const small = await shape(page);
+    await page.screenshot({ path: `${OUT}/hud-small.png` });
+    await pick(page, 'hud-all-large');
+    const large = await shape(page);
+    check('작게, 보통, 크게를 고르면 모든 단추가 바로 작아지고 커진다', ITEMS.every((i) => small[i] < normal[i] * 0.9 && large[i] > normal[i] * 1.1), JSON.stringify({ small, normal, large }));
+    for (const item of ITEMS) {
+      await pick(page, 'hud-all-normal');
+      await pick(page, `hud-${item}-large`);
+      const now = await shape(page);
+      check(`${item}: 하나만 골라 키울 수 있다`, now[item] > normal[item] * 1.1 && ITEMS.every((i) => i === item || Math.abs(now[i] - normal[i]) < 0.2), JSON.stringify(now));
+    }
+    await pick(page, 'hud-clear-50');
+    const alpha = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return [ui.attackButton.image.alpha, ui.potionButtons[0].button.image.alpha, ui.miniMap.parts[0].alpha, ui.portrait.alpha]; });
+    check('투명도가 바로 바뀐다', alpha.every((a) => Math.abs(a - 0.5) < 0.01), alpha.join());
+    await pick(page, 'hud-fold-off');
+    check('메뉴 단추를 펼쳐 둘 수 있다', await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return ui.topButtons.every((b) => b.image.visible) && !ui.more.image.visible; }));
+    await page.locator('#hud-panel [data-id="hud-close"]').tap();
+    const saved = await stored(page);
+    const kept = await shape(page);
+    check('닫으면 게임이 이어진다', !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)) && !(await page.locator('#hud-panel.open').count()));
+    // 새로고침해 다시 들어온다
+    await page.reload();
+    await page.waitForSelector('#select .stage');
+    await page.locator('#select [data-id="start"]').tap();
+    await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    const again = await shape(page);
+    check('다시 들어와도 HUD 설정이 그대로다', same(again, kept, ['info']) && saved.phone.sizes.info === 'large' && saved.phone.clear === 50 && (await page.evaluate(() => window.__game.scene.getScene('UI').attackButton.image.alpha)) === 0.5, JSON.stringify(again));
+    // 같은 브라우저를 태블릿 크기로 바꾸면 태블릿의 설정을 쓴다
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(500);
+    const tab = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return [ui.attackButton.size, ui.attackButton.image.alpha]; });
+    await change(page, 'hud-all-small');
+    const both = await stored(page);
+    check('휴대폰과 태블릿의 설정을 따로 기억한다', tab[0] === 1 && tab[1] === 1 && both.tablet.sizes.attack === 'small' && both.phone.clear === 50 && both.tablet.clear === 0, JSON.stringify(tab));
+    await page.setViewportSize({ width: 800, height: 360 });
+    await page.waitForTimeout(500);
+    await change(page, 'hud-reset');
+    const back = await shape(page);
+    const reset = await stored(page);
+    check('기본값으로 되돌린다', same(back, normal, ['info']) && reset.phone.clear === 15 && reset.phone.fold && reset.tablet.sizes.attack === 'small', JSON.stringify(back));
+    // 크기마다 화면을 덮는 넓이, 겹침, 작아진 단추를 가장자리에서 눌러도 되는지
+    await goField(page).catch(() => undefined);
+    for (const [w, h] of [[800, 360], [844, 390], [915, 412], [360, 800], [390, 844], [412, 915], [800, 1280], [1280, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(350);
+      if (await page.locator('#rotate-stay').isVisible()) await page.locator('#rotate-stay').tap();
+      const area = {};
+      for (const size of ['small', 'normal', 'large']) {
+        await change(page, `hud-all-${size}`);
+        const r = await hud(page);
+        check(`${w}x${h} ${size}: 단추가 화면 안에 있고 겹치지 않는다`, !r.bad && (Math.min(w, h) >= 480 || !r.clash) && r.pad >= 46, JSON.stringify(r));
+        const s = await shape(page);
+        area[size] = Math.round(['attack', 'skill', 'auto', 'hp', 'mp', 'stick'].reduce((n, i) => n + (Math.PI * s[i] ** 2) / 4, 0) / (w * h) * 1000) / 10;
+        if (w === 800 && h === 360) await page.screenshot({ path: `${OUT}/hud-size-${size}.png` });
+      }
+      check(`${w}x${h}: 작게 할수록 조작 단추가 덮는 넓이가 준다`, area.small < area.normal && area.normal < area.large, JSON.stringify(area));
+    }
+    await page.setViewportSize({ width: 800, height: 360 });
+    await page.waitForTimeout(350);
+    await change(page, 'hud-all-small');
+    const missed = [];
+    for (const [path, done] of [
+      ['autoButton', () => window.__game.scene.getScene('Game').world.autoHunt.enabled],
+      ['potionButtons.0.button', () => window.__game.scene.getScene('Game').world.potions.config.hp.on],
+      ['potionButtons.1.button', () => window.__game.scene.getScene('Game').world.potions.config.mp.on],
+      ['skillButton', () => window.__game.scene.getScene('Game').world.player.skillCooldown > 0],
+      ['slotButtons.0', () => window.__game.scene.getScene('UI').menu.isOpen],
+    ]) {
+      // 그림의 바깥, 누르는 자리의 안쪽인 21px 떨어진 곳. 이웃 단추가 없는 위아래 쪽으로도 눌러 본다.
+      for (const [dx, dy] of [[0, 0], [15, -15], [-15, 15]]) {
+        const [x, y] = await uiSpot(page, `${path}.image`);
+        const was = await page.evaluate(done);
+        await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.player.skillCooldown = 0; world.player.mp = world.player.stats.maxMp; window.__game.scene.getScene('UI').menu.close(); });
+        await page.touchscreen.tap(x + dx, y + dy);
+        await page.waitForTimeout(160);
+        const now = await page.evaluate(done);
+        const toggles = /auto|potion/.test(path);
+        if (toggles ? now === was : !now) missed.push(`${path} ${dx},${dy}`);
+      }
+      await page.evaluate(() => window.__game.scene.getScene('UI').menu.close());
+    }
+    check('작게 해도 그림 가장자리 바깥까지 정확히 눌린다', missed.length === 0, missed.join(' '));
+    // 이동 빠르기는 조이스틱의 크기와 상관없다
+    const speeds = [];
+    for (const size of ['small', 'large']) {
+      await change(page, `hud-all-${size}`);
+      speeds.push(await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const p = { x: 0, y: 0, isDown: true }; const z = ui.cameras.main.zoom; ui.joystick.pointer = p; p.x = (ui.joystick.base.x + 300) * z; p.y = ui.joystick.base.y * z; ui.joystick.update(); const { x, y } = ui.controls.touch.stick; ui.joystick.release(); return Math.hypot(x, y); }));
+    }
+    check('조이스틱의 크기가 달라도 걷는 빠르기는 같다', speeds.every((v) => Math.abs(v - 1) < 1e-9), speeds.join());
+    const pc = await open({ viewport: { width: 1366, height: 768 } });
+    const pcSame = await pc.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const all = (o) => (o.list ? o.list.flatMap(all) : [o]); return !all(ui.settings.box).some((o) => /HUD/.test(o.text ?? '')) && !ui.more.image.visible && ui.attackButton.size === 1 && ui.attackButton.image.alpha === 1 && ui.plate.visible; });
+    check('PC에는 HUD 조절이 없고 HUD가 전과 같다', pcSame);
+  }
+
+  const toGo = (page, x, y) => page.evaluate(([px, py]) => { const { world } = window.__game.scene.getScene('Game'); world.stay(); world.player.pos = { x: px, y: py }; window.__game.scene.getScene('UI').talk.close(); }, [x, y]);
+  const heading = (page) => page.evaluate(() => window.__game.scene.getScene('Game').world.heading?.id ?? null);
+  const talkingTo = (page) => page.evaluate(() => { const { talk } = window.__game.scene.getScene('UI'); return talk.isOpen ? talk.npc.id : null; });
+  const arrive = (page, id) => page.waitForFunction((n) => { const { talk } = window.__game.scene.getScene('UI'); return talk.isOpen && talk.npc.id === n; }, id, { timeout: 25000 }).then(() => true, () => false);
+
+  if (part === 'pins') {
+    // 미니맵의 여덟 표시를 하나씩 손가락으로 눌러 끝까지 걸어가 본다
+    const ids = ['board', 'pedlar', 'smith', 'grocer', 'keeper', 'master', 'station', 'inn'];
+    await Promise.all([['휴대폰 가로', [800, 360]], ['휴대폰 세로', [360, 800]], ['태블릿', [1280, 800]]].map(async ([name, [width, height]]) => {
+      const page = await open({ viewport: { width, height }, ...TOUCH });
+      const wrong = [];
+      for (const [i, id] of ids.entries()) {
+        await toGo(page, 24.5, i % 2 ? 36.5 : 22);
+        await page.waitForTimeout(150);
+        await page.touchscreen.tap(...(await uiSpot(page, `miniMap.pins.${await page.evaluate((n) => window.__game.scene.getScene('Game').world.map.town.npcs.findIndex((v) => v.id === n), id)}.icon`)));
+        await page.waitForTimeout(100);
+        const to = (await heading(page)) ?? (await talkingTo(page));
+        const chip = await page.evaluate(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return goal.text.visible && miniMap.goal.visible ? goal.text.text : ''; });
+        if (to !== id) wrong.push(`${id}→${to}`);
+        else if ((await heading(page)) && !chip.includes('가는 중')) wrong.push(`${id} 표시 없음`);
+        if (i === 2) await page.screenshot({ path: `${OUT}/goto-${width}.png` });
+        if (!(await arrive(page, id))) wrong.push(`${id} 도착 못함`);
+        else if (!(await page.waitForFunction(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return window.__game.scene.getScene('Game').world.heading === null && !goal.text.visible && !miniMap.goal.visible; }, null, { timeout: 1500 }).then(() => true, () => false))) wrong.push(`${id} 선택 남음`);
+      }
+      check(`${name}: 미니맵에서 고른 여덟 주민에게 걸어가 이야기 창이 열리고 선택이 풀린다`, wrong.length === 0, wrong.join());
+      await page.evaluate(() => window.__game.scene.getScene('UI').talk.close());
+      await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
+      check(`${name}: 돋보기를 누르면 넓은 지도가 열린다`, await page.waitForSelector('#town-map.open', { timeout: 2000 }).then(() => true, () => false));
+      await page.context().close();
+    }));
+  }
+
+  if (part === 'goto') {
+    const page = await open({ viewport: { width: 844, height: 390 }, ...TOUCH });
+    const openTownMap = async () => { await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom'))); await page.waitForSelector('#town-map.open'); await page.waitForTimeout(220); };
+    const choose = async (sel) => { await openTownMap(); await page.locator(`#town-map [data-id="${sel}"]`).tap(); };
+    await toGo(page, 24.5, 22);
+    await choose('pin-keeper');
+    const lit = await page.evaluate(() => ({ on: document.querySelector('#town-map .pin.on')?.dataset.id, note: document.querySelector('#town-map [data-id="map-note"]').textContent }));
+    await page.screenshot({ path: `${OUT}/goto-map.png` });
+    check('넓은 지도의 아이콘을 누르면 그 주민이 강조되고 이름이 나온다', lit.on === 'pin-keeper' && lit.note.includes('창고지기') && lit.note.includes('덕삼'), JSON.stringify(lit));
+    await page.waitForTimeout(500);
+    check('지도가 스스로 닫히고 걷기 시작한다', !(await page.locator('#town-map.open').count()) && (await heading(page)) === 'keeper');
+    await page.screenshot({ path: `${OUT}/goto-walk.png` });
+    await openTownMap();
+    const going = await page.evaluate(() => [document.querySelector('#town-map .pin.going')?.dataset.id, document.querySelector('#town-map [data-id="map-note"]').textContent]);
+    check('가는 중에 지도를 열면 목적지가 표시되어 있다', going[0] === 'pin-keeper' && going[1].includes('가는 중'), going.join());
+    await page.locator('#town-map [data-id="map-master"]').tap();
+    await page.waitForTimeout(400);
+    check('가는 중에 다른 주민의 이름을 고르면 목적지가 바뀐다', (await heading(page)) === 'master');
+    check('바뀐 주민에게 닿아 이야기 창이 열린다', (await arrive(page, 'master')) && (await heading(page)) === null);
+    // 이야기하던 중에 다른 주민을 고른다
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); g.goToNpc(g.world.map.town.npcs.find((n) => n.id === 'board')); });
+    await page.waitForTimeout(100);
+    check('이야기하던 중에 다른 주민을 고르면 창을 닫고 떠난다', (await talkingTo(page)) === null && (await heading(page)) === 'board');
+    // 조이스틱으로 직접 움직인다
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: 150, y: 260 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: 200, y: 260 }] });
+    await page.waitForTimeout(250);
+    const stopped = await heading(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(100);
+    const a = (await state(page)).pos;
+    await page.waitForTimeout(300);
+    const b = (await state(page)).pos;
+    check('조이스틱을 쓰면 자동 이동이 취소되고 다시 걷지 않는다', stopped === null && a.x === b.x && a.y === b.y && !(await page.evaluate(() => window.__game.scene.getScene('UI').goal.text.visible)));
+    // 이름표를 눌러 취소
+    await toGo(page, 24.5, 36);
+    await choose('map-inn');
+    await page.waitForTimeout(450);
+    await page.touchscreen.tap(...(await uiSpot(page, 'goal.text')));
+    await page.waitForTimeout(150);
+    check('화면 위의 이름표를 누르면 취소된다', (await heading(page)) === null);
+    // 가까우면 바로
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const { pos } = g.world.map.town.npcs.find((n) => n.id === 'smith'); g.world.player.pos = { x: pos.x, y: pos.y + 1.6 }; });
+    const near = (await state(page)).pos;
+    await choose('map-smith');
+    check('이미 가까우면 걷지 않고 바로 이야기한다', (await arrive(page, 'smith')) && JSON.stringify((await state(page)).pos) === JSON.stringify(near));
+    // 가는 중에 가방을 열면 도착해도 창을 닫지 않고 기다린다
+    await toGo(page, 24.5, 24);
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); g.goToNpc(g.world.map.town.npcs.find((n) => n.id === 'pedlar')); window.__game.scene.getScene('UI').menu.open('bag'); });
+    await page.waitForFunction(() => window.__game.scene.getScene('Game').world.heading === null, null, { timeout: 15000 });
+    await page.waitForTimeout(400);
+    const waits = (await talkingTo(page)) === null && (await page.evaluate(() => window.__game.scene.getScene('UI').menu.isOpen));
+    await page.evaluate(() => window.__game.scene.getScene('UI').menu.close());
+    check('가방을 보는 동안 도착하면 가방을 닫은 뒤에 이야기한다', waits && (await arrive(page, 'pedlar')));
+    // 길이 없을 때와 걷다가 막혔을 때
+    await toGo(page, 24.5, 22);
+    await page.evaluate(() => { const { map, player } = window.__game.scene.getScene('Game').world; const real = map.collision.isOpen.bind(map.collision); window.__real = real; const [cx, cy] = [Math.floor(player.pos.x), Math.floor(player.pos.y)]; map.collision.isOpen = (x, y) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== 2 && real(x, y); });
+    await choose('map-station');
+    await page.waitForTimeout(400);
+    const none = await page.evaluate(() => ({ note: document.querySelector('#town-map [data-id="map-note"]').textContent, open: !!document.querySelector('#town-map.open'), to: window.__game.scene.getScene('Game').world.heading }));
+    check('길이 없으면 걷지 않고 지도에서 알려 준다', none.note.includes('길이 없습니다') && none.open && none.to === null, JSON.stringify(none));
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.map.collision.isOpen = window.__real; });
+    await page.locator('#town-map [data-id="map-close"]').tap();
+    await choose('map-station');
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); const at = { ...world.player.pos }; world.map.collision.resolve = (p) => { Object.assign(p, at); }; });
+    await page.waitForTimeout(3400);
+    const stuck = await page.evaluate(() => ({ to: window.__game.scene.getScene('Game').world.heading, text: window.__game.scene.getScene('UI').message.text }));
+    check('걷다가 막히면 제자리걸음을 멈추고 알린다', stuck.to === null && stuck.text.includes('막혀') && (await talkingTo(page)) === null, JSON.stringify(stuck));
+    // 떠나면 남지 않는다
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); g.goToNpc(g.world.map.town.npcs[0]); void g.travel('forest'); });
+    await travelled(page, false);
+    check('사냥터로 떠나면 목적지가 남지 않는다', (await heading(page)) === null && !(await page.evaluate(() => window.__game.scene.getScene('UI').goal.text.visible)));
+    // PC: 마우스로도 된다
+    const pc = await open({ viewport: { width: 1366, height: 768 } });
+    await toGo(pc, 24.5, 22);
+    await pc.mouse.click(...(await uiSpot(pc, 'miniMap.pins.0.icon')));
+    await pc.waitForTimeout(100);
+    const to = (await heading(pc)) ?? (await talkingTo(pc));
+    // 한 프레임 안에 여러 키가 몰려도 저마다 한 번씩만 듣는다
+    await pc.evaluate(() => { const ui = window.__game.scene.getScene('UI'); window.__game.scene.getScene('Game').world.stay(); ui.talk.close(); });
+    const burst = (keys) => pc.evaluate((list) => { for (const [key, code] of list) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, keyCode: code, bubbles: true, cancelable: true })); const ui = window.__game.scene.getScene('UI'); return [ui.townMap.isOpen, ui.menu.isOpen]; }, keys);
+    const map = await burst([['n', 78]]);
+    await pc.waitForTimeout(100);
+    const shut = await burst([['Escape', 27], ['n', 78]]);
+    await pc.waitForTimeout(100);
+    const bag = await burst([['Escape', 27], ['i', 73]]);
+    check('빠르게 누른 단축키가 두 번 먹지 않는다', map[0] && shut[0] && !bag[0] && bag[1], JSON.stringify([map, shut, bag]));
+    check('PC에서도 마우스로 미니맵의 주민을 고른다', to !== null, String(to));
   }
 
   if (part === 'market') {

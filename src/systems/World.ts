@@ -68,12 +68,18 @@ export type WorldEvent =
   | { type: 'portal'; to: PlaceId }
   /** 말을 걸려고 걸어간 주민 앞에 닿았다 */
   | { type: 'talk'; npc: NpcDef }
+  /** 주민에게 가다가 길이 막혀 멈췄다 */
+  | { type: 'errandFailed'; npc: NpcDef }
   | { type: 'zoneChanged'; from: ZoneId | null; to: ZoneId }
   | { type: 'playerDeath' };
 
 /** 주문서를 쓸 수 없는 까닭: 다른 사냥터의 것, 이미 보스가 있음, 보스가 설 자리가 없음 */
 export type ScrollResult = 'ok' | 'zone' | 'busy' | 'noRoom' | 'dead' | 'invalid';
 export type TravelResult = 'ok' | 'same' | 'dead';
+/** 주민에게 가라는 말의 결과: 걸어간다, 이미 앞에 있어 바로 말을 건다, 길이 없다, 갈 수 없는 때다 */
+export type ApproachResult = 'going' | 'near' | 'blocked' | 'refused';
+/** 이 시간(초) 동안 조금도 가까워지지 못하면 길이 막힌 것으로 본다 */
+const STUCK_SEC = 2.5;
 /** 이웃 사냥터로 넘어가려면 이 거리 안에 이 시간 동안 서 있어야 한다 */
 const PORTAL_RADIUS = 1.2;
 const PORTAL_SEC = 0.6;
@@ -131,7 +137,7 @@ export class World {
   private bossZone: ZoneDef | null = null;
   private wasInTown = false;
   /** 말을 걸러 가는 주민과 그쪽으로 가는 길 */
-  private errand: { npc: NpcDef; flow: FlowField } | null = null;
+  private errand: { npc: NpcDef; flow: FlowField; best: number; stuck: number } | null = null;
   private readonly monsterContext: MonsterContext;
 
   constructor(
@@ -294,12 +300,25 @@ export class World {
     return best;
   }
 
-  /** 주민에게 걸어가 말을 건다. 닿으면 talk 이벤트가 나온다. 직접 움직이면 그만둔다. */
-  approach(npc: NpcDef): void {
-    if (!this.inTown || !this.player.alive) return;
+  /** 주민에게 걸어가 말을 건다. 닿으면 talk 이벤트가 나온다. 직접 움직이면 그만두고, 다른 주민을 고르면 그쪽으로 바꾼다. */
+  approach(npc: NpcDef): ApproachResult {
+    const { pos } = this.player;
+    this.errand = null;
+    if (!this.inTown || !this.player.alive) return 'refused';
+    if (dist(pos, npc.pos) <= TALK_RANGE) {
+      this.events.push({ type: 'talk', npc });
+      return 'near';
+    }
     const flow = new FlowField(this.map.collision);
     flow.update(npc.pos);
-    this.errand = { npc, flow };
+    if (!flow.next(pos)) return 'blocked';
+    this.errand = { npc, flow, best: Infinity, stuck: 0 };
+    return 'going';
+  }
+
+  /** 주민에게 가던 것을 그만둔다. */
+  stay(): void {
+    this.errand = null;
   }
 
   /** 지금 말을 걸러 가고 있는 주민 */
@@ -307,15 +326,23 @@ export class World {
     return this.errand?.npc ?? null;
   }
 
-  private errandMove(): Vec2 {
+  private errandMove(dt: number): Vec2 {
     const still = { x: 0, y: 0 };
-    if (!this.errand) return still;
-    const { npc, flow } = this.errand;
+    const { errand } = this;
+    if (!errand) return still;
+    const { npc, flow } = errand;
     const { pos } = this.player;
     const next = flow.next(pos);
-    if (dist(pos, npc.pos) > TALK_RANGE * 0.7 && next) return normalize({ x: next.x - pos.x, y: next.y - pos.y });
+    const far = dist(pos, npc.pos);
+    if (far > TALK_RANGE * 0.7 && next) {
+      // 남은 길이 줄지 않으면 무언가에 막힌 것이다. 제자리에서 계속 걷지 않게 한다.
+      const left = flow.distanceAt(Math.floor(next.x), Math.floor(next.y)) + dist(pos, next);
+      if (left < errand.best - 0.05) Object.assign(errand, { best: left, stuck: 0 });
+      else errand.stuck += dt;
+      if (errand.stuck < STUCK_SEC) return normalize({ x: next.x - pos.x, y: next.y - pos.y });
+    }
     this.errand = null;
-    if (dist(pos, npc.pos) <= TALK_RANGE) this.events.push({ type: 'talk', npc });
+    this.events.push(far <= TALK_RANGE ? { type: 'talk', npc } : { type: 'errandFailed', npc });
     return still;
   }
 
@@ -374,7 +401,7 @@ export class World {
     const manualMove = intent.move.x !== 0 || intent.move.y !== 0;
     this.flow.update(player.pos);
     const huntMove = this.autoHunt.update(dt, player, this.monsters, manualMove);
-    player.update(dt, manualMove ? intent.move : this.inTown ? this.errandMove() : huntMove, collision);
+    player.update(dt, manualMove ? intent.move : this.inTown ? this.errandMove(dt) : huntMove, collision);
     this.flow.update(player.pos);
     this.skills.update(dt);
     this.melee.update(dt);

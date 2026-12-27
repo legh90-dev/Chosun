@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv } from 'vite';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 /**
  * vite build               기기에 저장하는 혼자 하는 게임(dist)
@@ -15,6 +16,8 @@ export default defineConfig(({ mode }) => {
   define: { __COMMIT__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || '로컬') },
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
+  // 수만 번 되풀이해 확률을 재는 시험이 있어, 다른 시험과 함께 돌 때의 여유를 둔다.
+  test: { testTimeout: 60_000 },
   // Phaser 자체가 1MB를 넘으므로 경고 기준만 올린다.
   build: { chunkSizeWarningLimit: 1600, outDir: mode === 'online' ? 'dist-online' : mode === 'town' ? 'dist-town' : 'dist' },
   plugins: mode === 'online' ? [{

@@ -26,6 +26,7 @@ export const UI_IMAGES = {
   uiBar: ui(560, 76, draw.panel(560, 76)),
   uiMenuCharacter: ui(68, 68, draw.disc(68, '#4d5f7c')),
   uiMenuSettings: ui(68, 68, draw.disc(68, '#5c5c5c')),
+  uiMenuMore: ui(68, 68, draw.disc(68, '#5a5470')),
   uiMenuFullscreen: ui(68, 68, draw.disc(68, '#4f6b5a')),
   uiPanel: ui(460, 400, draw.panel(460, 400)),
   uiButton: ui(260, 72, draw.panel(260, 72)),

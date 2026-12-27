@@ -12,6 +12,9 @@ export class VirtualJoystick {
   private readonly knob: Phaser.GameObjects.Image;
   private pointer: Phaser.Input.Pointer | null = null;
   private home: Vec2 = { x: 0, y: 0 };
+  private size = 1;
+  private alpha = 1;
+  private readonly scales: [base: number, knob: number];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -19,6 +22,7 @@ export class VirtualJoystick {
   ) {
     this.base = addImage(scene, 'uiStick').setAlpha(0.65);
     this.knob = addImage(scene, 'uiKnob').setAlpha(0.85);
+    this.scales = [this.base.scale, this.knob.scale];
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => {
       const zoom = uiZoom(scene);
       const x = p.x / zoom;
@@ -26,6 +30,20 @@ export class VirtualJoystick {
       this.pointer = p;
       this.base.setPosition(x, p.y / zoom).setAlpha(1);
     });
+  }
+
+  /** 쉬고 있을 때 보이는 반지름(UI 단위) */
+  get radius(): number {
+    return this.base.displayWidth / 2;
+  }
+
+  /** 크기는 그림과 손잡이가 움직이는 폭에만 쓰인다. 걷는 빠르기는 늘 같다. */
+  setSize(size: number, alpha: number): void {
+    this.size = size;
+    this.alpha = alpha;
+    this.base.setScale(this.scales[0] * size);
+    this.knob.setScale(this.scales[1] * size).setAlpha(0.85 * alpha);
+    if (!this.pointer) this.base.setAlpha(0.65 * alpha);
   }
 
   layout(x: number, y: number): void {
@@ -45,7 +63,8 @@ export class VirtualJoystick {
     const dx = p.x / zoom - this.base.x;
     const dy = p.y / zoom - this.base.y;
     const len = Math.hypot(dx, dy);
-    const k = len > RANGE ? RANGE / len : 1;
+    const range = RANGE * this.size;
+    const k = len > range ? range / len : 1;
     this.knob.setPosition(this.base.x + dx * k, this.base.y + dy * k);
     const active = len > DEAD_ZONE;
     this.output.x = active ? dx / len : 0;
@@ -60,7 +79,7 @@ export class VirtualJoystick {
   }
 
   private moveHome(): void {
-    this.base.setPosition(this.home.x, this.home.y).setAlpha(0.65);
+    this.base.setPosition(this.home.x, this.home.y).setAlpha(0.65 * this.alpha);
     this.knob.setPosition(this.home.x, this.home.y);
   }
 }

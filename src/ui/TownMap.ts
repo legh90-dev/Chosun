@@ -14,19 +14,26 @@ const PLACES: readonly { name: string; pos: Vec2 }[] = [
 const RATIO = TOWN_VIEW.width / TOWN_VIEW.height;
 /** 이보다 좁은 지도에는 주민이 아닌 곳의 이름을 넣지 않는다(CSS px) */
 const SMALL = 460;
+/** 주민을 고른 뒤 지도를 닫기까지의 시간(ms) */
+const PICKED_MS = 260;
 
 /** 미니맵을 누르면 게임 위에 펼쳐지는 마을 지도. 여는 동안 게임은 멈춰 있다. */
 export class TownMap {
   private readonly root = h('div', { id: 'map-back' });
   private readonly view = h('div', { class: 'view', id: 'map-view' });
   private readonly list = h('div', { class: 'list' });
+  private readonly note = h('span', { class: 'note', id: 'map-note' });
+  private readonly halt = h('button', { id: 'map-stop', class: 'halt', onClick: () => { this.onStop(); this.render(); } }, '그만 가기');
   private readonly sheet: HTMLElement;
+  /** 고른 주민을 잠깐 보여 준 뒤 닫는다 */
+  private closing = 0;
   private town: TownDef | null = null;
-  private chosen: NpcDef['id'] | null = null;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly world: World, private readonly onToggle: (open: boolean) => void) {
+  constructor(private readonly scene: Phaser.Scene, private readonly world: World, private readonly onToggle: (open: boolean) => void,
+    /** 주민을 고르면 부른다. 갈 수 없으면 false */
+    private readonly onPick: (npc: NpcDef) => boolean, private readonly onStop: () => void) {
     this.root.id = 'town-map';
-    this.sheet = h('div', { class: 'sheet' }, h('header', {}, h('b', {}, '청운마을 지도'), h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
+    this.sheet = h('div', { class: 'sheet' }, h('header', {}, h('b', {}, '청운마을 지도'), this.note, this.halt, h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
     this.sheet.querySelector('.close')!.setAttribute('aria-label', '지도 닫기');
     this.root.append(this.sheet);
     // 지도 바깥을 누르면 닫는다. 손을 뗀 뒤에 닫아야 같은 손짓이 게임까지 이어지지 않는다.
@@ -48,7 +55,6 @@ export class TownMap {
     const { town } = this.world.map;
     if (!town || this.isOpen) return;
     this.town = town;
-    this.chosen = null;
     this.root.classList.add('open');
     // 처음 열 때 받는다. 받지 못해도 표시와 이름은 그대로 보인다.
     this.view.style.backgroundImage = 'url(assets/town-map.webp)';
@@ -60,6 +66,7 @@ export class TownMap {
   close(): void {
     if (!this.isOpen) return;
     this.town = null;
+    window.clearTimeout(this.closing);
     this.root.classList.remove('open');
     this.onToggle(false);
   }
@@ -101,8 +108,14 @@ export class TownMap {
       return img;
     };
     const pick = (id: NpcDef['id']) => () => {
-      this.chosen = this.chosen === id ? null : id;
-      for (const el of this.root.querySelectorAll<HTMLElement>('[data-npc]')) el.classList.toggle('on', el.dataset.npc === this.chosen);
+      const npc = npcs.find((n) => n.id === id)!;
+      const ok = this.onPick(npc);
+      for (const el of this.root.querySelectorAll<HTMLElement>('[data-npc]')) el.classList.toggle('on', el.dataset.npc === id);
+      this.halt.hidden = true;
+      this.note.textContent = ok ? `${npc.role} ${npc.name}에게 갑니다` : `${npc.role}까지 가는 길이 없습니다`;
+      // 걷는 것이 보이도록 지도를 닫는다. 무엇을 골랐는지는 알아볼 만큼 남겨 둔다.
+      window.clearTimeout(this.closing);
+      if (ok) this.closing = window.setTimeout(() => this.close(), PICKED_MS);
     };
     const mark = <T extends HTMLElement>(el: T, id: string): T => {
       el.dataset.npc = id;
@@ -116,9 +129,11 @@ export class TownMap {
       ...npcs.map((npc) => mark(h('button', { class: `pin${npc === heading ? ' going' : ''}`, id: `pin-${npc.id}`, style: at(npc.pos), onClick: pick(npc.id) }, icon(npc), h('span', {}, npc.role)), npc.id)),
       h('div', { class: 'me', id: 'map-me', style: at(player.pos) }, h('i'), arrow, h('span', {}, '나')),
     );
+    this.note.textContent = heading ? `${heading.role} ${heading.name}에게 가는 중` : '주민을 누르면 그 앞까지 걸어갑니다';
+    this.halt.hidden = !heading;
     const near = [...npcs].sort((a, b) => dist(a.pos, player.pos) - dist(b.pos, player.pos));
     this.list.replaceChildren(
-      ...near.map((npc) => mark(h('button', { id: `map-${npc.id}`, onClick: pick(npc.id) }, icon(npc), h('span', {}, h('b', {}, npc.role), h('small', {}, npc.name)), h('em', {}, `${Math.round(dist(npc.pos, player.pos))}칸`)), npc.id)),
+      ...near.map((npc) => mark(h('button', { class: npc === heading ? 'going' : '', id: `map-${npc.id}`, onClick: pick(npc.id) }, icon(npc), h('span', {}, h('b', {}, npc.role), h('small', {}, npc.name)), h('em', {}, `${Math.round(dist(npc.pos, player.pos))}칸`)), npc.id)),
     );
   }
 }

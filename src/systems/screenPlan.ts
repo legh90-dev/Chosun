@@ -1,10 +1,14 @@
 /** 게임 화면과 UI의 배율을 화면 크기에 맞춰 정한다. 보이는 크기만 정하며 이동 속도나 사거리 같은 게임 규칙에는 쓰지 않는다. */
 
+import type { HudDevice } from './hud';
+
 /** wide: PC와 태블릿의 가로 화면, phone: 휴대폰의 가로 화면, tall: 세로 화면 */
 export type ScreenMode = 'wide' | 'phone' | 'tall';
 
 export interface ScreenPlan {
   mode: ScreenMode;
+  /** HUD의 배치와 설정을 나누는 기기의 종류. 돌려도 바뀌지 않는다 */
+  device: HudDevice;
   /** 캔버스의 기준 크기. 여기에 화질 배율을 곱한다 */
   base: { width: number; height: number };
   /** 기준 단위 하나, 게임 세계의 단위 하나, UI의 단위 하나가 차지하는 CSS 화소 */
@@ -29,10 +33,11 @@ const TALL_UI_WIDTH = 500;
 export function planScreen(width: number, height: number, touch: boolean): ScreenPlan {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
+  const device: HudDevice = Math.min(w, h) < PHONE_SIDE ? 'phone' : touch ? 'tablet' : 'pc';
   if (w < h) {
     const unit = Math.min(w / SHORT, h / LONG);
     return {
-      mode: 'tall', base: { width: SHORT, height: LONG }, unit,
+      mode: 'tall', device, base: { width: SHORT, height: LONG }, unit,
       field: Math.max(w / TALL_FIELD.width, h / TALL_FIELD.height),
       ui: Math.min(w / TALL_UI_WIDTH, Math.max(1, w / 660)),
     };
@@ -40,7 +45,7 @@ export function planScreen(width: number, height: number, touch: boolean): Scree
   const unit = Math.min(w / LONG, h / SHORT);
   const base = { width: LONG, height: SHORT };
   if (h < PHONE_SIDE) {
-    return { mode: 'phone', base, unit, field: unit * PHONE_FIELD, ui: Math.min(PHONE_UI.max, w / PHONE_UI.width, h / PHONE_UI.height) };
+    return { mode: 'phone', device, base, unit, field: unit * PHONE_FIELD, ui: Math.min(PHONE_UI.max, w / PHONE_UI.width, h / PHONE_UI.height) };
   }
-  return { mode: 'wide', base, unit, field: touch ? unit * TABLET_FIELD : unit, ui: unit };
+  return { mode: 'wide', device, base, unit, field: touch ? unit * TABLET_FIELD : unit, ui: unit };
 }

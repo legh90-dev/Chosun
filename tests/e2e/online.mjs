@@ -149,6 +149,10 @@ try {
   await phone.evaluate(() => window.__game.scene.getScene('UI').menu.close());
   /** 위쪽 단추줄에서 이름으로 단추를 찾아 진짜로 누른다 */
   const topTap = async (page, key) => {
+    // 휴대폰에서는 접힌 메뉴 단추를 먼저 눌러 편다
+    const more = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); if (ui.topButtons[0].image.visible) return null; const b = ui.more.image; const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom * (box.width / window.__game.scale.width); return [box.left + b.x * z, box.top + b.y * z]; });
+    if (more) await page.touchscreen.tap(...more);
+    await page.waitForTimeout(120);
     const at = await page.evaluate((k) => { const ui = window.__game.scene.getScene('UI'); const b = ui.topButtons.map((o) => o.image).find((i) => i.name === k); const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom; const r = box.width / window.__game.scale.width; return { x: box.left + b.x * z * r, y: box.top + b.y * z * r }; }, key);
     await page.touchscreen.tap(at.x, at.y);
   };
@@ -159,15 +163,19 @@ try {
     await phone.waitForTimeout(500);
     tight.push(...await phone.evaluate((size) => {
       const ui = window.__game.scene.getScene('UI'), v = ui.cameras.main.worldView;
+      // 휴대폰에서는 접힌 단추를 편 채로 본다
+      ui.menuOpen = ui.more.image.visible;
+      ui.layout();
       const bounds = (o) => o.getBounds();
       const buttons = ui.topButtons.map((o) => o.image);
       const others = ui.children.list.filter((o) => o.visible && o.alpha > 0 && o.displayWidth && o.displayWidth < v.width * 0.7 && o.text !== '' && !buttons.includes(o) && !/랭킹|사냥터|무공|인벤토리|상점/.test(o.text ?? ''));
       const hit = (p, q) => p.x < q.right && q.x < p.right && p.y < q.bottom && q.y < p.bottom;
-      const bad = buttons.length === 5 ? [] : [`${size} 단추 ${buttons.length}개`];
+      const bad = buttons.length === 5 && buttons.every((b) => b.visible) ? [] : [`${size} 단추 ${buttons.length}개`];
       for (const b of buttons) for (const o of [...others, ...buttons]) if (o !== b && hit(bounds(b), bounds(o))) bad.push(`${size} ${b.name}-${o.name || o.text || o.frame?.name || o.type}`);
       return bad;
     }, `${width}x${height}`));
     await phone.screenshot({ path: `${OUT}/online-top-${width}.png` });
+    await phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); ui.menuOpen = false; ui.layout(); });
   }
   check('작은 휴대폰부터 태블릿까지 위쪽 단추 다섯 개가 다른 표시와 겹치지 않는다', tight.length === 0, tight.join(' '));
   await topTap(phone, 'uiMenuRank');

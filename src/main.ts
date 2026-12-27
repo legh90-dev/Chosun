@@ -5,10 +5,12 @@ import { GameScene } from './scenes/GameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { UIScene } from './scenes/UIScene';
 import { setupLandscape } from './systems/landscape';
+import { loadHud } from './systems/hud';
 import { loadSettings } from './systems/settings';
 import { canvasSize, fitCanvas } from './systems/viewport';
 
 loadSettings();
+loadHud();
 setupLandscape();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
