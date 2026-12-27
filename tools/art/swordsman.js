@@ -18,7 +18,7 @@ const mix = (a, b, t) => ({
   L: mix3(a.L, b.L, t), R: mix3(a.R, b.R, t), blade: unit(mix3(a.blade, b.blade, t)), flutter: lerp(a.flutter, b.flutter, t), trail: undefined, power: 0,
 });
 
-function poseOf({ name, i, phase }) {
+export function poseOf({ name, i, phase }) {
   if (name === 'idle') {
     const b = sin(phase);
     return { ...READY, hip: 55 + b * 0.6, chest: b, L: add(READY.L, [0, 0, b * 0.6]), R: add(READY.R, [0, 0, b * 1.2]), blade: unit([0.8, -0.1, 0.42 + b * 0.02]), flutter: b * 0.25 };

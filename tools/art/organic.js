@@ -35,6 +35,8 @@ export class Body {
     this.view = [[c, -s, 0], [s * 0.5, c * 0.5, -0.866], [s * 0.866, c * 0.866, 0.5]];
     this.prims = []; this.marks = []; this.lights = []; this.hairs = [];
     this.tilt = { pitch: 0, roll: 0, pivot: 0, off: [0, 0, 0] };
+    /** 지금 더하는 부위의 갈래. 무기는 gear, 움직이며 공격할 때 따로 겹치는 몸은 legs와 upper */
+    this.part = 'upper';
   }
   /** 몸 전체의 기울기를 적용한 방향 */
   turn([f, r, u]) {
@@ -57,7 +59,7 @@ export class Body {
     if (abs(dot(ref, w)) > 0.97) ref = this.dirv([1, 0, 0]);
     const n = unit(sub(ref, mul(w, dot(ref, w)))), m = cross(w, n);
     const wide = o.wide ?? 1, R = max(ra, rb) * max(1, wide) + 1;
-    this.prims.push({ A, w, n, m, len, ra, rb, mat, group: o.group ?? 'body', k: o.k ?? 4, wide, uv: o.uv ?? [0, 1], disp: o.disp, flat: o.flat, fur: o.fur, soft: o.soft ?? 2.2, reach: R, box: [min(A[0], B[0]) - R, max(A[0], B[0]) + R, min(A[1], B[1]) - R, max(A[1], B[1]) + R, max(A[2], B[2]) + R, min(A[2], B[2]) - R], order: this.prims.length });
+    this.prims.push({ A, w, n, m, len, ra, rb, mat, group: o.group ?? 'body', k: o.k ?? 4, wide, uv: o.uv ?? [0, 1], disp: o.disp, flat: o.flat, fur: o.fur, soft: o.soft ?? 2.2, reach: R, part: this.part, box: [min(A[0], B[0]) - R, max(A[0], B[0]) + R, min(A[1], B[1]) - R, max(A[1], B[1]) + R, max(A[2], B[2]) + R, min(A[2], B[2]) - R], order: this.prims.length });
     return this;
   }
   /** 타원 덩어리. rf, rw, rh는 앞뒤, 좌우, 위아래 반지름이고 o.axis는 앞 방향 */
@@ -66,13 +68,13 @@ export class Body {
     let ref = this.dirv(o.ref ?? [0, 0, 1]);
     if (abs(dot(ref, w)) > 0.97) ref = this.dirv([1, 0, 0]);
     const n = unit(sub(ref, mul(w, dot(ref, w)))), m = cross(w, n), R = max(rf, rw, rh) + 1;
-    this.prims.push({ C, w, n, m, rad: [rf, rh, rw], mat, group: o.group ?? 'body', k: o.k ?? 4, uv: o.uv ?? [0, 1], disp: o.disp, fur: o.fur, soft: o.soft ?? 2.2, reach: R, box: [C[0] - R, C[0] + R, C[1] - R, C[1] + R, C[2] + R, C[2] - R], order: this.prims.length });
+    this.prims.push({ C, w, n, m, rad: [rf, rh, rw], mat, group: o.group ?? 'body', k: o.k ?? 4, uv: o.uv ?? [0, 1], disp: o.disp, fur: o.fur, soft: o.soft ?? 2.2, reach: R, part: this.part, box: [C[0] - R, C[0] + R, C[1] - R, C[1] + R, C[2] + R, C[2] - R], order: this.prims.length });
     return this;
   }
   /** 다 칠한 뒤 덧그리는 것(눈, 입, 끈). 가려지면 그려지지 않는다. draw(g, 화면 좌표들) */
-  mark(pts, draw, o = {}) { this.marks.push({ pts: pts.map((p) => this.V(p)), draw, normal: o.normal && this.dirv(o.normal), slack: o.slack ?? 1.8, top: o.top }); return this; }
+  mark(pts, draw, o = {}) { this.marks.push({ pts: pts.map((p) => this.V(p)), draw, normal: o.normal && this.dirv(o.normal), slack: o.slack ?? 1.8, top: o.top, part: this.part }); return this; }
   /** 길게 늘어지는 머리카락 한 올. pts를 지나고 끝으로 갈수록 가늘어진다 */
-  hair(pts, w, color, o = {}) { this.hairs.push({ pts: pts.map((p) => this.V(p)), w, color, slack: o.slack ?? 2, tip: o.tip }); return this; }
+  hair(pts, w, color, o = {}) { this.hairs.push({ pts: pts.map((p) => this.V(p)), w, color, slack: o.slack ?? 2, tip: o.tip, part: this.part }); return this; }
   light(p, draw) { const q = this.V(p); this.lights.push((g) => draw(g, q[0], q[1])); return this; }
 }
 
@@ -120,16 +122,26 @@ function colour(list, x, y, z) {
     const c = typeof p.mat === 'function' ? p.mat(scratch) : p.mat, k = w * w;
     r += c[0] * k; g += c[1] * k; b += c[2] * k; sp += (c[3] ?? 0) * k; sum += k;
   });
-  return [r / sum, g / sum, b / sum, sp / sum];
+  return [r / sum, g / sum, b / sum, sp / sum, who.part];
 }
 
 const KEY = unit([-0.55, -0.72, 0.62]);
 const DARK = [0.34, 0.33, 0.45], LIT = [1.46, 1.38, 1.22];
 
-export function renderOrganic(actor, dir, info) {
+/**
+ * layer를 주면 몸(body), 무기(gear), 다리(legs), 윗몸(upper) 가운데 하나만 그린다. 무기는 몸에 가려진 곳이 빠진다.
+ * actor.gear가 없는 몬스터와 주민은 언제나 모두 그린다.
+ */
+export function renderOrganic(actor, dir, info, layer) {
+  const only = actor.gear ? layer : undefined, gear = only === 'gear';
+  const mine = (p) => !only || gear || (only === 'body' ? p.part !== 'gear' : p.part === only);
   const c = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = c.getContext('2d', { willReadFrequently: true });
   const body = new Body(dir), k = SS * (actor.scale ?? 1), ox = FOOT[0] * SS, oy = FOOT[1] * SS;
   actor.pose(body, info);
+  body.prims = body.prims.filter(mine);
+  body.marks = body.marks.filter((p) => mine(p) && (!gear || p.part === 'gear'));
+  body.hairs = gear ? [] : body.hairs.filter(mine);
+  if (only && !gear) body.lights = [];
   const prims = [...body.prims].sort((a, b) => (a.group < b.group ? -1 : a.group > b.group ? 1 : a.order - b.order));
   const img = g.createImageData(S, S), px = img.data, depth = new Float32Array(S * S).fill(-1e9), lum = new Float32Array(S * S), base = new Float32Array(S * S * 3);
   // 16px 칸마다 닿을 수 있는 부위만 추려서 계산을 줄인다
@@ -163,6 +175,7 @@ export function renderOrganic(actor, dir, info) {
       const v = clamp((wrap * wrap * 0.78 + wrap * 0.12) * (0.4 + 0.6 * shadow) + sky * 0.2) * (0.3 + 0.7 * ao);
       const hv = unit([KEY[0], KEY[1], KEY[2] + 1]), gl = m[3] ? max(0, dot(nn, hv)) ** (8 + m[3] * 40) * m[3] * shadow : 0;
       depth[at] = z; lum[at] = v;
+      if (gear && m[4] !== 'gear') continue;
       for (let n = 0; n < 3; n++) { base[at * 3 + n] = m[n]; px[at * 4 + n] = 255 * clamp(m[n] * lerp(DARK[n], LIT[n], v) + gl * (n === 2 ? 0.95 : 1)); }
       px[at * 4 + 3] = 255;
     }
@@ -176,7 +189,7 @@ export function renderOrganic(actor, dir, info) {
   }
   g.putImageData(img, 0, 0);
   const scene = { g, body, prims, depth, lum, base, px: img.data, k, ox, oy };
-  drawFur(scene);
+  if (!gear) drawFur(scene);
   g.setTransform(k, 0, 0, k, ox, oy);
   drawHair(scene);
   const paint = (top) => { for (const m of body.marks) {

@@ -1,6 +1,7 @@
 /** 그림 파일과 그 안의 배우들 */
 const RIGS = {
   archer: ['archer', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'],
+  hero: ['swordsmanNew'],
   swordsman: ['swordsman', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword'],
   beasts: ['rabbit', 'boar', 'tigerling'],
   folk: ['bandit'],
@@ -22,6 +23,14 @@ window.art = {
     const { renderSheet } = await import('./paint.js');
     const mod = await import(/* @vite-ignore */ ACTORS[name]);
     return url(renderSheet(mod[name], layer, dirs, slots, cols), type);
+  },
+  /** 한 칸을 줄이지 않은 크기(480px)로 그린다. 시제품을 크게 살필 때 쓴다 */
+  async frame(name, dir, slot) {
+    const { renderFrame } = await import('./paint.js');
+    const mod = await import(/* @vite-ignore */ ACTORS[name]), actor = mod[name];
+    const out = renderFrame(actor, dir, slot, 'body');
+    if (actor.gear) out.getContext('2d').setTransform(1, 0, 0, 1, 0, 0), out.getContext('2d').drawImage(renderFrame(actor, dir, slot, 'gear'), 0, 0);
+    return url(out, 'image/png');
   },
   /** arg는 지면을 그릴 사냥터 */
   async images(group, arg) {
