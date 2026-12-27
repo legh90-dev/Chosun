@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { npcKey } from '../assets/manifest/town';
-import { NEWS, type NpcDef, type PlaceId, type TownAction } from '../data/town';
+import { NEWS, type NpcDef, type NpcId, type PlaceId, type TownAction } from '../data/town';
 import { dist } from '../systems/math';
 import { withDirection } from '../systems/text';
 import type { World } from '../systems/World';
@@ -27,6 +27,8 @@ export class TownDialog {
     private readonly toast: (message: string, color: string) => void,
     /** 떠날 곳을 고르는 팔도 지도를 편다 */
     private readonly openWorld: () => void,
+    /** 다른 주민 앞까지 걸어간다 */
+    private readonly guide: (id: NpcId) => void,
   ) {
     this.root.id = 'town-dialog';
     document.getElementById('game')!.append(this.root);
@@ -96,6 +98,8 @@ export class TownDialog {
         const { id, name } = this.world.zone!;
         return button(`${withDirection(name)} 돌아가기`, () => this.show(() => this.go(id)));
       }
+      case 'go': return button(action.label, () => this.show(() => this.go(action.to)));
+      case 'guide': return button(action.label, () => this.show(() => this.guide(action.npc)));
       case 'rest': return button('쉬어 가기', () => {
         this.world.rest();
         this.toast('푹 쉬어 HP와 MP가 가득 찼습니다', '#a6f28a');

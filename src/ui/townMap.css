@@ -22,7 +22,14 @@
 #town-map .view { position: relative; flex: none; overflow: hidden; border-radius: 5px; background: #46603a center/100% 100% no-repeat; box-shadow: inset 0 0 0 1px rgba(226, 186, 108, .5); }
 #town-map .view > * { position: absolute; }
 #town-map .place { transform: translate(-50%, -50%); font-size: .85em; color: #f2ead2; opacity: .9; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }
-#town-map .small .place { display: none; }
+#town-map .small .place:not(.major) { display: none; }
+#town-map .place.major { color: #ffe9b8; opacity: 1; }
+#town-map .view svg { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#town-map .view polyline { fill: none; stroke: rgba(255, 247, 219, .92); stroke-width: 2.6; stroke-dasharray: .5 6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1px #2b1508) drop-shadow(0 0 1px #2b1508); }
+#town-map .view polyline.on { stroke: #ffd35c; stroke-width: 4; stroke-dasharray: 7 6; filter: drop-shadow(0 0 2px #3a1c08); }
+#town-map .pin span small { font-size: .82em; color: #d9c79f; }
+#town-map .pin.on span small { color: #5a3a1e; }
+#town-map .pin:not(.on, .going) span small { display: none; }
 /* 아이콘의 가운데가 주민이 선 자리다 */
 #town-map .pin { width: 2.5em; height: 2.5em; margin: -1.25em 0 0 -1.25em; padding: 0; display: grid; place-items: center; }
 #town-map .pin img { width: 2.1em; height: 2.1em; pointer-events: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .7)); transition: transform .15s; }
@@ -32,6 +39,11 @@
 #town-map .small .pin span { top: 1.72em; padding: 0 .2em; font-size: .8em; line-height: 1.15; }
 /* 좁은 지도에서 바로 아래의 게시판 이름과 부딪히지 않게 한다 */
 #town-map .small .pin[data-npc="master"] span { top: -1.05em; }
+/* 이름이 서로 부딪히면 TownMap.spread가 옮긴다 */
+#town-map .view .pin.up span { top: auto; bottom: 88%; }
+#town-map .view .pin.right span { left: 92%; top: 50%; transform: translateY(-50%); }
+#town-map .view .pin.left span { left: auto; right: 92%; top: 50%; transform: translateY(-50%); }
+#town-map .place.hid { visibility: hidden; }
 #town-map .pin.on { z-index: 2; }
 #town-map .pin:is(.on, .going) img { transform: scale(1.35); filter: drop-shadow(0 0 6px #ffdf94) drop-shadow(0 0 3px #ffdf94); }
 #town-map .pin.on span { background: #ffdf94; color: #2b1d15; }

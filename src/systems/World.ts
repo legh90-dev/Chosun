@@ -12,7 +12,7 @@ import { createTownMap, createZoneMap, type GameMap } from '../data/gameMap';
 import { itemDef, scrollId, type EquipmentItem } from '../data/items';
 import { GROUND_ITEM_SEC, rollLoot, scrollChance } from '../data/loot';
 import { AWAKE_DISTANCE, levelFactor, type Ailments, type MonsterType } from '../data/monsters';
-import { TALK_RANGE, TOWN, TOWN_ID, type NpcDef, type PlaceId } from '../data/town';
+import { TALK_RANGE, TOWN_ID, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { ZONES, openZones, type ZoneDef, type ZoneId } from '../data/zones';
 import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
@@ -228,7 +228,7 @@ export class World {
   /** 모든 사냥터와 마을은 레벨과 상관없이 들어갈 수 있다 */
   canTravel(to: PlaceId): TravelResult {
     if (!this.player.alive) return 'dead';
-    if ((this.inTown ? TOWN_ID : this.zone?.id) === to) return 'same';
+    if ((this.map.town?.id ?? this.zone?.id) === to) return 'same';
     return 'ok';
   }
 
@@ -263,14 +263,16 @@ export class World {
   }
 
   /** 마을로 간다. 사냥터의 기록은 그대로 두므로 서버에 알릴 것이 없다. */
-  goTown(): TravelResult {
-    if (!this.player.alive) return 'dead';
-    if (this.inTown) return 'same';
+  goTown(id: TownId = TOWN_ID): TravelResult {
+    const result = this.canTravel(id);
+    if (result !== 'ok') return result;
     this.gatherDrops();
-    this.removeBoss(this.bosses?.abandon());
+    if (!this.inTown) this.removeBoss(this.bosses?.abandon());
     this.autoHunt.stop();
-    const map = createTownMap(this.zone!.id);
-    this.enter(map, map.playerStart, { x: 0, y: -1 });
+    const map = createTownMap(this.zone!.id, id);
+    // 다른 마을에서 왔으면 그쪽으로 난 문 앞에 선다.
+    const door = map.town!.gates.find((g) => g.to && g.to === this.map.town?.id)?.arrive;
+    this.enter(map, door ? { ...door } : map.playerStart, door ? { x: -1, y: 0 } : { x: 0, y: -1 });
     return 'ok';
   }
 
@@ -296,7 +298,7 @@ export class World {
     if (!this.inTown) return null;
     const { pos } = this.player;
     let best: NpcDef | null = null;
-    for (const n of TOWN.npcs) if (dist(n.pos, pos) <= Math.min(TALK_RANGE, best ? dist(best.pos, pos) : Infinity)) best = n;
+    for (const n of this.map.town!.npcs) if (dist(n.pos, pos) <= Math.min(TALK_RANGE, best ? dist(best.pos, pos) : Infinity)) best = n;
     return best;
   }
 
@@ -314,6 +316,15 @@ export class World {
     if (!flow.next(pos)) return 'blocked';
     this.errand = { npc, flow, best: Infinity, stuck: 0 };
     return 'going';
+  }
+
+  /** 지금 자리에서 주민 앞까지 걸어갈 길. 닿을 수 없으면 비어 있다 */
+  routeTo(npc: NpcDef): Vec2[] {
+    const flow = new FlowField(this.map.collision);
+    flow.update(npc.pos);
+    const route = [{ ...this.player.pos }];
+    for (let p = flow.next(this.player.pos); p; p = dist(p, npc.pos) <= TALK_RANGE * 0.7 ? null : flow.next(p)) route.push(p);
+    return dist(route[route.length - 1], npc.pos) <= TALK_RANGE ? route : [];
   }
 
   /** 주민에게 가던 것을 그만둔다. */

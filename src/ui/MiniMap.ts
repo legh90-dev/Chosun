@@ -12,8 +12,6 @@ const HALF_W = 92;
 const HALF_H = 52;
 /** 마을에서는 주민의 표시가 들어가므로 조금 크게 보인다 */
 const TOWN_SCALE = 1.16;
-/** 마을의 바깥 숲을 덜어 내고 가운데를 넓게 본다 */
-const TOWN_ZOOM = 1.24;
 /** 주민 표시의 크기(UI 단위)와 그 그림의 크기 */
 const PIN = 21;
 const PIN_TEXTURE = 36;
@@ -77,7 +75,7 @@ export class MiniMap {
     c.beginPath();
     for (const [x, y] of [[2, 0], [4, 2], [2, 4], [0, 2]]) c.lineTo(HALF_W * x, HALF_H * y);
     c.clip();
-    this.wide = town ? TOWN_ZOOM : 1;
+    this.wide = town ? town.mapZoom : 1;
     const [w, h] = [(HALF_W * 2 * this.wide) / map.size, (HALF_H * 2 * this.wide) / map.size];
     c.setTransform(w, h, -w, h, HALF_W * 2, HALF_H * 2 * (1 - this.wide));
     map.ground.forEach((g, i) => {

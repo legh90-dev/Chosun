@@ -1,10 +1,12 @@
+import { JONGNO } from './jongno';
 import type { ShopTab } from './shop';
 import type { Terrain, ZoneDef, ZoneId } from './zones';
 import { ZONES } from './zones';
 
 export const TOWN_ID = 'cheongun';
 /** 주인공이 있을 수 있는 곳. 마을은 사냥터가 아니므로 ZoneId에 넣지 않는다 */
-export type PlaceId = ZoneId | typeof TOWN_ID;
+export type TownId = typeof TOWN_ID | 'jongno';
+export type PlaceId = ZoneId | TownId;
 
 /** 마을이나 사냥터의 이름과 분위기 */
 export type Place = Pick<ZoneDef, 'name' | 'look'> & { id: PlaceId };
@@ -17,9 +19,14 @@ export type TownAction =
   | { do: 'shop'; tab: ShopTab | 'sell'; label: string }
   | { do: 'return' }
   | { do: 'world' }
-  | { do: 'rest' };
+  | { do: 'rest' }
+  /** 다른 마을로 간다 */
+  | { do: 'go'; to: TownId; label: string }
+  /** 다른 주민에게 데려다준다 */
+  | { do: 'guide'; npc: NpcId; label: string };
 
-export type NpcId = 'board' | 'pedlar' | 'smith' | 'grocer' | 'keeper' | 'master' | 'station' | 'inn';
+export type NpcId = 'board' | 'pedlar' | 'smith' | 'grocer' | 'keeper' | 'master' | 'station' | 'inn'
+  | 'clerk' | 'herald' | 'bellman' | 'teller' | 'groom' | 'sundry' | 'armorer' | 'papers' | 'porter' | 'broker';
 export interface NpcDef {
   id: NpcId;
   /** 하는 일과 이름 */
@@ -34,17 +41,41 @@ export interface NpcDef {
   planned: string[];
 }
 
+/** 길을 오가는 사람. 말은 걸 수 없고 부딪히지도 않는다. path의 끝에 닿으면 되돌아온다 */
+export type WalkerLook = 'scholar' | 'woman' | 'carrier';
+export interface WalkerDef {
+  look: WalkerLook;
+  path: readonly { x: number; y: number }[];
+  /** 초당 걷는 칸 */
+  pace: number;
+  /** 길의 어디쯤에서 시작하는지(0~1) */
+  from: number;
+}
+
 export interface TownDef extends Place {
-  id: typeof TOWN_ID;
+  id: TownId;
   description: string;
   size: number;
   terrain: Terrain;
   npcs: readonly NpcDef[];
+  walkers: readonly WalkerDef[];
+  /** 걸어서 나가는 문. to가 없으면 떠나온 사냥터로 돌아간다. arrive는 그 마을에서 올 때 서는 자리 */
+  gates: readonly { pos: { x: number; y: number }; to?: TownId; arrive?: { x: number; y: number } }[];
+  /** 넓은 지도에 적는 시설과 길의 이름 */
+  places: readonly { name: string; pos: { x: number; y: number }; major?: boolean }[];
+  /** 넓은 지도에 담는 범위(화면 단위)와 바탕 그림. 집과 길이 모두 들어가고 바깥 숲은 가장자리만 남는다 */
+  view: { x: number; y: number; width: number; height: number };
+  mapArt: string;
+  /** 미니맵에서 바깥을 덜어 내고 가운데를 넓혀 보는 비율 */
+  mapZoom: number;
+  /** 이 마을에서만 쓰는 그림 묶음 */
+  pages: readonly string[];
 }
 
 /** 게시판에 거는 소식. 새 판이 나올 때 위에 더한다 */
 export const NEWS: readonly { title: string; text: string }[] = [
-  { title: '팔도 지도가 걸렸습니다 (시험)', text: '역참 관리인에게 가면 조선 팔도의 지도를 펼쳐 가고 싶은 고장을 고를 수 있습니다. 한양 도성은 아직 단장하는 중입니다.' },
+  { title: '한양 종로가 열렸습니다 (시험)', text: '종로 시장과 종루 광장을 걸어 다닐 수 있습니다. 청운마을의 역참 관리인이나 동쪽 길로 가면 한양에 닿습니다. 다른 구역은 아직 단장하는 중입니다.' },
+  { title: '팔도 지도가 걸렸습니다 (시험)', text: '역참 관리인에게 가면 조선 팔도의 지도를 펼쳐 가고 싶은 고장을 고를 수 있습니다.' },
   { title: '청운마을이 문을 열었습니다 (시험)', text: '사냥을 떠나기 전에 들르는 마을입니다. 주민에게 다가가 말을 걸어 보세요. 역참 관리인에게 가면 사냥터로 떠날 수 있습니다.' },
   { title: '무형검 열 단계와 공유 창고', text: '검객의 무공 무형검이 열 단계로 자랍니다. 한 계정의 캐릭터가 함께 쓰는 창고 100칸이 생겼습니다.' },
   { title: '캐릭터 랭킹', text: '레벨이 높은 순서로 전체 순위를 볼 수 있습니다.' },
@@ -94,14 +125,24 @@ export const TOWN: TownDef = {
     { id: 'master', role: '무공 사범', name: '사범 청허', pos: { x: 24.5, y: 10.5 }, labelLift: 54, greeting: '초식을 외우는 것은 하루, 몸에 새기는 것은 평생이다. 무엇이 막혔느냐.',
       actions: [{ do: 'menu', tab: 'skill', label: '무공과 숙련도 보기' }, { do: 'shop', tab: 'book', label: '무공 비급 사기' }], planned: ['직업별 수련 안내'] },
     { id: 'station', role: '역참 관리인', name: '역졸 팔도', pos: { x: 20.5, y: 37.5 }, greeting: '말은 준비되어 있습니다. 어디로 모실까요?',
-      actions: [{ do: 'world' }, { do: 'return' }, { do: 'menu', tab: 'zone', label: '사냥터 고르기' }], planned: [] },
+      actions: [{ do: 'world' }, { do: 'return' }, { do: 'menu', tab: 'zone', label: '사냥터 고르기' }, { do: 'go', to: 'jongno', label: '한양으로 가기' }], planned: [] },
     { id: 'inn', role: '여관', name: '주모 월향', pos: { x: 16.5, y: 27.5 }, labelLift: 16, greeting: '국밥 한 그릇 하고 쉬어 가요. 산 너머 소식도 들려줄 테니.',
       actions: [{ do: 'rest' }, { do: 'talk', label: '산 너머 소식 듣기', text: '작은 동물의 숲에서 사람이 하나둘 사라진다지 뭐요. 산적 짓이라는 이도 있고, 요괴 짓이라는 이도 있고…' }], planned: ['출석 보상', '일일 의뢰'] },
   ],
+  walkers: [],
+  gates: [{ pos: { x: 24.5, y: 43.5 } }, { pos: { x: 44.5, y: 21.5 }, to: 'jongno', arrive: { x: 40.5, y: 21.5 } }],
+  places: [
+    { name: '마을 문', pos: { x: 24.5, y: 44.5 } }, { name: '정자', pos: { x: 33.5, y: 30.5 } }, { name: '돌다리', pos: { x: 24.5, y: 34.5 } }, { name: '당산나무', pos: { x: 28.5, y: 17 } },
+    { name: '한양 가는 길', pos: { x: 43.5, y: 23 } },
+  ],
+  view: { x: -1700, y: 120, width: 3400, height: 2080 }, mapArt: 'town-map', mapZoom: 1.24, pages: ['town', 'townsfolk'],
 };
 
-export const isTown = (id: PlaceId): id is typeof TOWN_ID => id === TOWN_ID;
-export const placeDef = (id: PlaceId): Place => (isTown(id) ? TOWN : (ZONES.find((z) => z.id === id) as Place));
+/** 걸어 다닐 수 있는 마을과 도성의 구역. 구역을 더하려면 자료 파일을 하나 만들어 여기에 넣는다 */
+export const TOWNS: readonly TownDef[] = [TOWN, JONGNO];
+export const townDef = (id: TownId): TownDef => TOWNS.find((t) => t.id === id)!;
+export const isTown = (id: PlaceId): id is TownId => TOWNS.some((t) => t.id === id);
+export const placeDef = (id: PlaceId): Place => (isTown(id) ? townDef(id) : (ZONES.find((z) => z.id === id) as Place));
 /** 주민을 누를 수 있는 자리(발에서 잰 화면 단위). 머리 위의 이름과 표시까지 들어가며 그림보다 넉넉하다 */
 export const npcTouch = ({ labelLift = 0 }: NpcDef): { width: number; above: number; below: number } => ({ width: 150, above: 164 + labelLift, below: 28 });
 /** 말을 걸 수 있는 거리(칸) */

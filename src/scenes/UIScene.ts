@@ -195,7 +195,10 @@ export class UIScene extends Phaser.Scene {
       void (this.scene.get('Game') as GameScene).travel(to);
     };
     this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town, () => this.worldMap.open());
-    this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color), () => this.worldMap.open(true));
+    this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color), () => this.worldMap.open(true), (id) => {
+      const npc = this.world.map.town?.npcs.find((n) => n.id === id);
+      if (npc) this.goTo(npc);
+    });
     const onMap = (open: boolean) => {
       this.releaseAll();
       if (open) {

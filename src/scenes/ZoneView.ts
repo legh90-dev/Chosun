@@ -4,7 +4,7 @@ import { GROUND_CHUNK, VARIANTS, type EnvironmentKey } from '../assets/manifest/
 import { VIEW_REACH, chunkNear, groundChunks, type GroundChunk } from '../assets/ground';
 import { loadTexture } from '../assets/loader';
 import { addImage, makeImage, setImage } from '../assets/textures';
-import { placeOf, type DecorType, type GameMap, type PropType } from '../data/gameMap';
+import { buildingHalf, placeOf, type DecorType, type GameMap, type PropType } from '../data/gameMap';
 import { placeDef } from '../data/town';
 import { TILE_H, TILE_W, toGround, toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
@@ -25,6 +25,8 @@ interface Scenery {
   flip: boolean;
   /** 주인공을 가릴 만큼 큰 물체인지 */
   tall: boolean;
+  /** 아래로 지나다니는 종루인지 */
+  tower: boolean;
   /** 저사양 모드에서 뺄 수 있는 장식인지 */
   optional: boolean;
   bounds: Phaser.Geom.Rectangle;
@@ -42,7 +44,8 @@ interface Gate {
 /** 좌표마다 항상 같은 모양이 나오도록 고른다. */
 const pick = <T>(list: readonly T[], seed: number): T => list[Math.abs(Math.imul(seed | 0, 2654435761) >> 8) % list.length];
 const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda', 'hut', 'tent', 'watchtower', 'hellGate', 'invaderFlag', 'stele',
-  'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch', 'board', 'lamp', 'rack']);
+  'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch', 'board', 'lamp', 'rack',
+  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut']);
 
 /** 사냥터의 지형과 물체를 그린다. 화면 둘레에 있는 것만 만들고 나머지는 자료로만 둔다. */
 export class ZoneView {
@@ -98,7 +101,7 @@ export class ZoneView {
 
   private addScenery(type: PropType | DecorType, pos: Vec2, seed: number, optional: boolean): void {
     const { x, y } = toScreen(pos);
-    const s: Scenery = { key: 'pine0', x, y, flip: !FIXED_SIDE.has(type) && pick([true, false], seed + 5), tall: false, optional, bounds: new Phaser.Geom.Rectangle(), image: null };
+    const s: Scenery = { key: 'pine0', x, y, flip: !FIXED_SIDE.has(type) && pick([true, false], seed + 5), tall: false, tower: false, optional, bounds: new Phaser.Geom.Rectangle(), image: null };
     this.setKey(s, pick(VARIANTS[type], seed));
     this.scenery.push(s);
   }
@@ -107,6 +110,7 @@ export class ZoneView {
     const { width, height, originX = 0.5, originY = 0.5 } = IMAGES[key];
     s.key = key;
     s.tall = height > 125;
+    s.tower = key === 'bellTower0';
     s.bounds.setTo(s.x - width * originX, s.y - height * originY, width, height);
   }
 
@@ -114,13 +118,23 @@ export class ZoneView {
     const view = this.scene.cameras.main.worldView;
     this.cull(view);
     const p = toScreen(playerPos);
-    for (const { image, bounds, y, x } of this.near) {
+    const under = this.towerFront(playerPos);
+    for (const { image, bounds, y: foot, x, tower } of this.near) {
       if (!image) continue;
+      const y = tower ? foot + under : foot;
+      if (tower) image.setDepth(y);
       // 주인공을 가리는 나무와 건물은 반투명하게 바꾼다.
       const covers = y > p.y && bounds.y < p.y - 20 && Math.abs(x - p.x) < bounds.width * 0.46;
       const target = covers ? COVER_ALPHA : 1;
       if (Math.abs(image.alpha - target) > 0.01) image.setAlpha(Phaser.Math.Linear(image.alpha, target, 0.18));
     }
+  }
+
+  /** 종루는 아래로 지나다닐 수 있어, 지붕 밑이나 뒤에 있으면 주인공보다 앞에, 두 앞면 바깥에 있으면 뒤에 그린다. */
+  private towerFront(pos: Vec2): number {
+    const t = this.map.props.find((p) => p.type === 'bellTower');
+    const half = t ? buildingHalf(t.type) + 0.5 : 0;
+    return t && (pos.x > t.tx + 0.5 + half || pos.y > t.ty + 0.5 + half) ? -half * TILE_H : half * TILE_H;
   }
 
   /** 이 자리에 선 사람의 몸이 앞에 있는 큰 물체에 가려지는지 */

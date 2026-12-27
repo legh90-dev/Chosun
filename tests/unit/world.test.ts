@@ -90,7 +90,7 @@ describe('팔도 지도', () => {
 
   it('역참 관리인이 팔도 지도를 편다', () => {
     const station = TOWN.npcs.find((n) => n.id === 'station')!;
-    expect(station.actions.map((a) => a.do)).toEqual(['world', 'return', 'menu']);
+    expect(station.actions.map((a) => a.do)).toEqual(['world', 'return', 'menu', 'go']);
     expect(TOWN.npcs).toHaveLength(8);
   });
 });

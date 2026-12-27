@@ -18,7 +18,7 @@ import {
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
 import { TOWN_OPEN } from '../../data/features';
-import { TOWN, TOWN_ID, type PlaceId } from '../../data/town';
+import { TOWN_ID, TOWNS, type PlaceId } from '../../data/town';
 import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
@@ -907,7 +907,7 @@ export class GameMenu {
       h('div', { class: 'actions' },
         h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
         back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`),
-        TOWN_OPEN && world.canTravel(TOWN_ID) === 'ok' && h('button', { id: 'travel-town', onClick: () => this.onTravel(TOWN_ID) }, `${withDirection(TOWN.name)} 돌아가기`),
+        ...(TOWN_OPEN ? TOWNS : []).map((t) => world.canTravel(t.id) === 'ok' && h('button', { id: t.id === TOWN_ID ? 'travel-town' : `travel-${t.id}`, onClick: () => this.onTravel(t.id) }, `${withDirection(t.name)} ${t.id === TOWN_ID ? '돌아가기' : '가기'}`)),
         TOWN_OPEN && h('button', { id: 'open-world', onClick: this.onWorld }, '팔도 지도 보기')));
   }
 

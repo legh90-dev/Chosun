@@ -3,24 +3,23 @@ import type { NpcDef, TownDef } from '../data/town';
 import { dist, type Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
 import { NPC_ICON, iconUrl } from './icons';
-import { TOWN_VIEW, facingAngle, onTownMap } from './mapMarks';
+import { facingAngle, fromTownMap, onTownMap } from './mapMarks';
 import { h } from './menu/dom';
 import './townMap.css';
 
-/** 주민이 없는 자리의 이름 */
-const PLACES: readonly { name: string; pos: Vec2 }[] = [
-  { name: '마을 문', pos: { x: 24.5, y: 44.5 } }, { name: '정자', pos: { x: 33.5, y: 30.5 } }, { name: '돌다리', pos: { x: 24.5, y: 34.5 } }, { name: '당산나무', pos: { x: 28.5, y: 17 } },
-];
-const RATIO = TOWN_VIEW.width / TOWN_VIEW.height;
+const SVG = 'http://www.w3.org/2000/svg';
 /** 이보다 좁은 지도에는 주민이 아닌 곳의 이름을 넣지 않는다(CSS px) */
+/** 이름을 다는 자리. 없으면 아래쪽이다 */
+const SIDES = ['up', 'right', 'left'];
 const SMALL = 460;
 /** 주민을 고른 뒤 지도를 닫기까지의 시간(ms) */
-const PICKED_MS = 260;
+const PICKED_MS = 420;
 
 /** 미니맵을 누르면 게임 위에 펼쳐지는 마을 지도. 여는 동안 게임은 멈춰 있다. */
 export class TownMap {
   private readonly root = h('div', { id: 'map-back' });
   private readonly view = h('div', { class: 'view', id: 'map-view' });
+  private readonly title = h('b', { id: 'map-title' });
   private readonly list = h('div', { class: 'list' });
   private readonly note = h('span', { class: 'note', id: 'map-note' });
   private readonly halt = h('button', { id: 'map-stop', class: 'halt', onClick: () => { this.onStop(); this.render(); } }, '그만 가기');
@@ -35,9 +34,10 @@ export class TownMap {
     /** 팔도 지도를 펼친다 */
     onWorld: () => void) {
     this.root.id = 'town-map';
-    this.sheet = h('div', { class: 'sheet' }, h('header', {}, h('b', {}, '청운마을 지도'), this.note, this.halt, h('button', { id: 'map-world', class: 'world', onClick: onWorld }, '팔도 지도'), h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
+    this.sheet = h('div', { class: 'sheet' }, h('header', {}, this.title, this.note, this.halt, h('button', { id: 'map-world', class: 'world', onClick: onWorld }, '팔도 지도'), h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
     this.sheet.querySelector('.close')!.setAttribute('aria-label', '지도 닫기');
     this.root.append(this.sheet);
+    this.view.addEventListener('click', (e) => this.tapGround(e));
     // 지도 바깥을 누르면 닫는다. 손을 뗀 뒤에 닫아야 같은 손짓이 게임까지 이어지지 않는다.
     this.root.addEventListener('click', (e) => e.target === this.root && this.close());
     for (const type of ['mousedown', 'touchstart']) this.root.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
@@ -59,7 +59,8 @@ export class TownMap {
     this.town = town;
     this.root.classList.add('open');
     // 처음 열 때 받는다. 받지 못해도 표시와 이름은 그대로 보인다.
-    this.view.style.backgroundImage = 'url(assets/town-map.webp)';
+    this.title.textContent = `${town.name} 지도`;
+    this.view.style.backgroundImage = `url(assets/${town.mapArt}.webp)`;
     this.layout();
     this.render();
     this.onToggle(true);
@@ -69,6 +70,7 @@ export class TownMap {
     if (!this.isOpen) return;
     this.town = null;
     window.clearTimeout(this.closing);
+    this.closing = 0;
     this.root.classList.remove('open');
     this.onToggle(false);
   }
@@ -85,23 +87,74 @@ export class TownMap {
     // 창의 여백과 목록이 차지하는 자리를 뺀 나머지
     const wide = tall ? w - 32 : Math.min(w - 48 - font * 14.5, 1120);
     const high = tall ? height - 40 - head - font * 19 : height - 40 - head;
-    const width = Math.floor(Math.min(wide, high * RATIO));
+    const { view } = this.town!;
+    const ratio = view.width / view.height;
+    const width = Math.floor(Math.min(wide, high * ratio));
     this.view.style.width = `${width}px`;
-    this.view.style.height = `${Math.floor(width / RATIO)}px`;
+    this.view.style.height = `${Math.floor(width / ratio)}px`;
     this.view.classList.toggle('small', width < SMALL);
+    this.spread();
+  }
+
+  /** 이름이 서로 겹치지 않게 표시의 아래, 위, 오른쪽, 왼쪽 가운데 가장 빈 쪽에 단다. 시설 이름은 주민 이름과 겹치면 감춘다. */
+  private spread(): void {
+    const box = (el: Element) => el.getBoundingClientRect();
+    const over = (a: DOMRect, b: DOMRect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const frame = box(this.view);
+    const pins = [...this.view.querySelectorAll('.pin')];
+    const icons = pins.map((p) => box(p.querySelector('img')!));
+    const taken: DOMRect[] = [];
+    // 처음 놓은 이름도 나중 것을 보고 비켜 설 수 있게 두 번 돈다
+    for (let turn = 0; turn < 2; turn++) pins.forEach((pin, i) => {
+      const name = pin.querySelector('span')!;
+      const cost = (side: string): number => {
+        pin.classList.remove(...SIDES);
+        if (side) pin.classList.add(side);
+        const r = box(name);
+        return [...taken, ...icons].filter((_, j) => j !== i && j !== i + taken.length).reduce((sum, b) => sum + over(r, b), 0) + (r.width * r.height - over(r, frame)) * 4;
+      };
+      const costs = ['', ...SIDES].map((side) => [side, cost(side)] as const);
+      cost(costs.reduce((a, b) => (b[1] < a[1] - 1 ? b : a))[0]);
+      taken[i] = box(name);
+    });
+    for (const place of this.view.querySelectorAll('.place')) place.classList.toggle('hid', [...taken, ...icons].some((r) => over(r, box(place)) > 0));
   }
 
   destroy(): void {
     this.root.remove();
   }
 
+  /** 주민이 아닌 곳을 누르면 걷지 않는다. 막힌 자리인지, 주민을 골라야 하는지만 알려 준다. */
+  private tapGround(e: MouseEvent): void {
+    if ((e.target as Element).closest('[data-npc]')) return;
+    const box = this.view.getBoundingClientRect();
+    const { x, y } = fromTownMap(this.town!, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+    this.note.textContent = this.world.map.collision.isOpen(Math.floor(x), Math.floor(y)) ? '주민이 없는 자리입니다. 주민을 눌러 주세요' : '갈 수 없는 자리입니다. 주민을 눌러 주세요';
+  }
+
+  /** 주민마다 걸어갈 길. 옅게 모두 그려 두고, 고르거나 가고 있는 길만 밝힌다. */
+  private roads(npcs: readonly NpcDef[], heading: NpcDef | null): SVGElement {
+    const art = document.createElementNS(SVG, 'svg');
+    art.setAttribute('viewBox', '0 0 100 100');
+    art.setAttribute('preserveAspectRatio', 'none');
+    for (const npc of [...npcs].sort((a, b) => Number(a === heading) - Number(b === heading))) {
+      const line = document.createElementNS(SVG, 'polyline');
+      line.setAttribute('points', this.world.routeTo(npc).map((p) => { const { left, top } = onTownMap(this.town!, p); return `${left.toFixed(2)},${top.toFixed(2)}`; }).join(' '));
+      line.dataset.road = npc.id;
+      line.classList.toggle('on', npc === heading);
+      art.append(line);
+    }
+    return art;
+  }
+
   private render(): void {
     const { player, heading } = this.world;
-    const { npcs } = this.town!;
+    const { npcs, places } = this.town!;
     const at = (pos: Vec2) => {
-      const { left, top } = onTownMap(pos);
+      const { left, top } = onTownMap(this.town!, pos);
       return `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%`;
     };
+    const far = (npc: NpcDef) => Math.round(dist(npc.pos, player.pos));
     const icon = (npc: NpcDef) => {
       const img = h('img');
       img.src = iconUrl(this.scene, NPC_ICON[npc.id]);
@@ -113,6 +166,7 @@ export class TownMap {
       const npc = npcs.find((n) => n.id === id)!;
       const ok = this.onPick(npc);
       for (const el of this.root.querySelectorAll<HTMLElement>('[data-npc]')) el.classList.toggle('on', el.dataset.npc === id);
+      light(id);
       this.halt.hidden = true;
       this.note.textContent = ok ? `${npc.role} ${npc.name}에게 갑니다` : `${npc.role}까지 가는 길이 없습니다`;
       // 걷는 것이 보이도록 지도를 닫는다. 무엇을 골랐는지는 알아볼 만큼 남겨 둔다.
@@ -123,19 +177,30 @@ export class TownMap {
       el.dataset.npc = id;
       return el;
     };
+    /** 이 주민에게 가는 길만 밝힌다. null이면 가고 있는 길로 되돌린다 */
+    const light = (id: string | null) => {
+      for (const el of this.view.querySelectorAll<SVGElement>('[data-road]')) el.classList.toggle('on', el.dataset.road === (id ?? heading?.id));
+    };
     const arrow = h('img', { style: `transform:rotate(${facingAngle(player.facing).toFixed(3)}rad)` });
     arrow.src = iconUrl(this.scene, 'mapArrow');
     arrow.alt = '';
     this.view.replaceChildren(
-      ...PLACES.map(({ name, pos }) => h('span', { class: 'place', style: at(pos) }, name)),
-      ...npcs.map((npc) => mark(h('button', { class: `pin${npc === heading ? ' going' : ''}`, id: `pin-${npc.id}`, style: at(npc.pos), onClick: pick(npc.id) }, icon(npc), h('span', {}, npc.role)), npc.id)),
+      this.roads(npcs, heading) as unknown as HTMLElement,
+      ...places.map(({ name, pos, major }) => h('span', { class: `place${major ? ' major' : ''}`, style: at(pos) }, name)),
+      ...npcs.map((npc) => mark(h('button', { class: `pin${npc === heading ? ' going' : ''}`, id: `pin-${npc.id}`, style: at(npc.pos), onClick: pick(npc.id) }, icon(npc), h('span', {}, npc.role, h('small', {}, ` ${far(npc)}칸`))), npc.id)),
       h('div', { class: 'me', id: 'map-me', style: at(player.pos) }, h('i'), arrow, h('span', {}, '나')),
     );
+    this.spread();
     this.note.textContent = heading ? `${heading.role} ${heading.name}에게 가는 중` : '주민을 누르면 그 앞까지 걸어갑니다';
     this.halt.hidden = !heading;
     const near = [...npcs].sort((a, b) => dist(a.pos, player.pos) - dist(b.pos, player.pos));
     this.list.replaceChildren(
-      ...near.map((npc) => mark(h('button', { class: npc === heading ? 'going' : '', id: `map-${npc.id}`, onClick: pick(npc.id) }, icon(npc), h('span', {}, h('b', {}, npc.role), h('small', {}, npc.name)), h('em', {}, `${Math.round(dist(npc.pos, player.pos))}칸`)), npc.id)),
+      ...near.map((npc) => mark(h('button', { class: npc === heading ? 'going' : '', id: `map-${npc.id}`, onClick: pick(npc.id) }, icon(npc), h('span', {}, h('b', {}, npc.role), h('small', {}, npc.name)), h('em', {}, `${far(npc)}칸`)), npc.id)),
     );
+    for (const el of this.root.querySelectorAll<HTMLElement>('[data-npc]')) {
+      // 손가락으로 누른 뒤에도 브라우저가 마우스가 올라온 것처럼 알리므로, 정말 움직일 때만 밝힌다
+      el.addEventListener('pointermove', (e) => e.pointerType === 'mouse' && !this.closing && light(el.dataset.npc!));
+      el.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !this.closing && light(null));
+    }
   }
 }

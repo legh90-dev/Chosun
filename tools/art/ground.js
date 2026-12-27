@@ -29,6 +29,7 @@ const PALETTES = {
   wraithvale: { grass: [[30, 50, 44], [58, 88, 64]], dry: [88, 100, 68], shadow: [16, 32, 34], path: [[72, 74, 58], [118, 120, 92]], water: [[96, 168, 92], [18, 74, 58]], blade: [[24, 48, 38], [112, 160, 98]], leaf: [['#2a3428', '#4a5a3c', '#3a4a4a'], 1800], light: 0.86 },
   ghostwood: { grass: [[46, 36, 50], [80, 62, 74]], dry: [106, 76, 78], shadow: [26, 20, 36], path: [[80, 62, 60], [128, 104, 94]], water: [[70, 60, 96], [22, 18, 52]], blade: [[42, 30, 48], [146, 104, 120]], leaf: [['#5a1a24', '#8a2c34', '#4a2a4a'], 5200], light: 0.86 },
   cheongun: { grass: [[62, 84, 38], [112, 128, 54]], dry: [146, 134, 76], shadow: [38, 58, 34], path: [[126, 104, 74], [180, 154, 112]], water: [[78, 110, 98], [24, 70, 90]], blade: [[52, 72, 30], [166, 174, 88]], leaf: [['#e8a8b8', '#f4ccd6', '#d98a9c'], 2600], light: 1.04, paving: true },
+  jongno: { grass: [[104, 94, 58], [142, 124, 80]], dry: [170, 146, 102], shadow: [76, 70, 44], path: [[136, 112, 80], [190, 164, 124]], water: [[84, 104, 92], [34, 64, 74]], blade: [[70, 78, 38], [170, 168, 96]], leaf: [['#7a6a48', '#a08a5c', '#5e5238'], 1400], light: 1.03 },
   hellgate: { grass: [[42, 28, 28], [78, 48, 44]], dry: [104, 62, 48], shadow: [22, 14, 18], path: [[90, 78, 76], [138, 122, 116]], water: [[200, 80, 24], [120, 24, 14]], blade: [[40, 22, 22], [130, 70, 54]], leaf: [['#141012', '#3a2a28', '#c8502a'], 4200], light: 0.86, paving: true },
 };
 
@@ -78,7 +79,7 @@ export async function build(zone) {
   // 물체 아래 깔리는 부드러운 그늘
   for (const p of map.props) {
     if (p.type === 'rail') continue;
-    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66, dojang: 300, smithy: 300, store: 300, warehouse: 300, inn: 300, station: 300, stall: 170, thatch: 210, cherry: 84, board: 80, cart: 84, lamp: 22 }[p.type] ?? 36;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66, dojang: 300, smithy: 300, store: 300, warehouse: 300, inn: 300, station: 300, stall: 170, thatch: 210, cherry: 84, bellTower: 330, giwa: 300, choga: 210, booth: 170, hangFish: 180, hangGoods: 180, hangCloth: 180, hangArms: 180, hangPaper: 180, hangGrain: 180, hangShut: 180, hangBack: 180, sideOpen: 180, sideShut: 180, matGreens: 50, matFish: 50, matPots: 50, sacks: 50, board: 80, cart: 84, lamp: 22 }[p.type] ?? 36;
     g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
   }
   // 풀잎
@@ -101,6 +102,11 @@ export async function build(zone) {
   for (const cells of bridges) {
   const x0 = min(...cells.map((c) => c[0])) - 0.02, x1 = max(...cells.map((c) => c[0])) + 1.02, y0 = min(...cells.map((c) => c[1])) - 0.5, y1 = max(...cells.map((c) => c[1])) + 1.5;
   g.fillStyle = 'rgba(4,12,16,.55)'; g.fill(poly([I(x0 + 0.25, y0 + 0.25), I(x1 + 0.35, y0 + 0.35), I(x1 + 0.35, y1 + 0.2), I(x0 + 0.25, y1 + 0.2)]));
+  if (map.town?.terrain.stoneBridge) { // 넓적한 돌을 이어 깐 돌다리와 돌난간
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) { const a = lerp(x0, x1, i / 6), b = lerp(x0, x1, (i + 0.97) / 6), c = lerp(y0, y1, j / 7), d = lerp(y0, y1, (j + 0.97) / 7), v = 0.84 + r() * 0.24; vol(g, poly([I(a, c), I(b, c), I(b, d), I(a, d)]), `rgb(${(164 * v) | 0},${(158 * v) | 0},${(144 * v) | 0})`, 3, { line: 'rgba(24,22,22,.75)' }); }
+    for (const x of [x0 + 0.06, x1 - 0.06]) { const up = (p, z) => [p[0], p[1] - z]; stroke(g, poly([up(I(x, y0), 17), up(I(x, y1), 17)], false), 'rgba(20,18,18,.7)', 8, 'butt'); stroke(g, poly([up(I(x, y0), 18), up(I(x, y1), 18)], false), '#b3ad9c', 5, 'butt'); for (let i = 0; i <= 5; i++) { const p = I(x, lerp(y0, y1, i / 5)); vol(g, poly([[p[0] - 4, p[1]], [p[0] + 4, p[1]], [p[0] + 4, p[1] - 23], [p[0] - 4, p[1] - 23]]), '#a29c8c', 2); } }
+    continue;
+  }
   for (const x of [x0 + 0.05, x1 - 0.05]) { const a = I(x, y0), b = I(x, y1); stroke(g, poly([[a[0], a[1] + 8], [b[0], b[1] + 8]], false), '#2e1c12', 12, 'butt'); }
   const n = Math.round((y1 - y0) * 5.2);
   for (let i = 0; i < n; i++) {

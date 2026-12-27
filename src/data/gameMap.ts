@@ -3,7 +3,7 @@ import { FlowField } from '../systems/FlowField';
 import { dist, pickWeighted, seededRandom, type Vec2 } from '../systems/math';
 import type { MonsterType } from './monsters';
 import { TOWN_OPEN } from './features';
-import { TOWN, TOWN_ID, isTown, type Place, type PlaceId, type TownDef } from './town';
+import { TOWN_ID, isTown, townDef, type Place, type PlaceId, type TownDef, type TownId } from './town';
 import { MAP_SIZE, ZONES, neighborZone, zoneDef, type BuildingType, type Lane, type Terrain, type ZoneDef, type ZoneId } from './zones';
 
 export type GroundType = 'grass0' | 'grass1' | 'grass2' | 'path' | 'water' | 'bridge' | 'ford';
@@ -69,6 +69,7 @@ const PROP_RADIUS = {
   well: 0.45, tomb: 0.45, pillar: 0.3, pagoda: 0.46,
   palisade: 0.5, brazier: 0.3, crate: 0.42, invaderFlag: 0.18, boat: 0.48, stele: 0.32, bones: 0.3, spiritTree: 0.34,
   board: 0.5, lamp: 0.2, jars: 0.45, hay: 0.46, cart: 0.5, rack: 0.4, cherry: 0.3,
+  matGreens: 0.45, matFish: 0.45, matPots: 0.45, sacks: 0.45,
 };
 export type SmallProp = keyof typeof PROP_RADIUS;
 
@@ -80,10 +81,13 @@ const AREA_RADIUS = 4.2;
 const GATE_AREAS = 3;
 const GATE_REACH = 17;
 const AREA_SPACING = 11;
-const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate', 'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch'] satisfies BuildingType[]);
+const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate', 'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch',
+  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut'] satisfies BuildingType[]);
 /** 가운데에서 양옆으로 두 칸씩, 다섯 칸 너비를 차지하는 큰 집 */
-const WIDE: ReadonlySet<PropType> = new Set(['dojang', 'smithy', 'store', 'warehouse', 'inn', 'station'] satisfies BuildingType[]);
-export const buildingHalf = (type: PropType): number => (WIDE.has(type) ? 2 : 1);
+const WIDE: ReadonlySet<PropType> = new Set(['dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'giwa'] satisfies BuildingType[]);
+export const buildingHalf = (type: PropType): number => (type === 'bellTower' ? 3 : WIDE.has(type) ? 2 : 1);
+/** 집의 가운데에서 dx, dy칸 떨어진 자리가 막혀 있는지. 종루는 네 귀퉁이만 막히고 아래로 열십자 길이 지난다 */
+const solid = (type: BuildingType, dx: number, dy: number): boolean => type !== 'bellTower' || (Math.abs(dx) > 1 && Math.abs(dy) > 1);
 /** 여러 칸을 차지하는 건물인지 */
 export const isBuilding = (type: PropType): boolean => BUILDINGS.has(type);
 
@@ -108,15 +112,16 @@ export function createZoneMap(id: ZoneId): GameMap {
   return { zone, ...land, spawns: placeMonsters(zone, land.collision, land.playerStart, land.exitStart, rand), portals };
 }
 
-/** 청운마을. from은 떠나온 사냥터이고, 마을 문을 나서면 그곳으로 돌아간다 */
-export function createTownMap(from: ZoneId): GameMap {
-  const { terrain, size } = TOWN;
+/** 마을. from은 떠나온 사냥터이고, 청운마을의 문을 나서면 그곳으로 돌아간다 */
+export function createTownMap(from: ZoneId, id: TownId = TOWN_ID): GameMap {
+  const town = townDef(id);
+  const { terrain, size } = town;
   const land = createLand(terrain, size, seededRandom(terrain.seed));
   // 주민은 한 칸의 가운데에 서 있고, 밀고 지나갈 수 없다.
-  for (const { pos } of TOWN.npcs) land.collision.set(Math.floor(pos.x), Math.floor(pos.y), { shape: 'circle', r: 0.3, blocksShots: false });
-  return { zone: zoneDef(from), town: TOWN, ...land, spawns: [], portals: [{ pos: { ...terrain.entrance }, to: from }] };
+  for (const { pos } of town.npcs) land.collision.set(Math.floor(pos.x), Math.floor(pos.y), { shape: 'circle', r: 0.3, blocksShots: false });
+  return { zone: zoneDef(from), town, ...land, spawns: [], portals: town.gates.map(({ pos, to }) => ({ pos: { ...pos }, to: to ?? from })) };
 }
-export const createPlaceMap = (id: PlaceId, from: ZoneId): GameMap => (isTown(id) ? createTownMap(from) : createZoneMap(id));
+export const createPlaceMap = (id: PlaceId, from: ZoneId): GameMap => (isTown(id) ? createTownMap(from, id) : createZoneMap(id));
 /** 지금 있는 곳의 이름과 분위기 */
 export const placeOf = (map: GameMap): Place => map.town ?? map.zone!;
 
@@ -166,7 +171,7 @@ function createLand(terrain: Terrain, size: number, rand: () => number) {
       const pick = rand();
       if (edge < 2) {
         // 맵 가장자리는 빈틈없이 막는다. 화면 위쪽 두 면은 절벽, 아래쪽 두 면은 나무다.
-        const back = Math.min(tx, ty) < 2;
+        const back = !terrain.backTrees && Math.min(tx, ty) < 2;
         if (stream) { /* 바다는 맵 끝까지 이어진다 */ } else if (!back) props.push({ type: pickWeighted(edgeTrees, pick).type, tx, ty });
         else if ((ty === 1 && tx >= 1 && tx % 2 === 1) || (tx === 1 && ty > 1 && ty % 2 === 1)) props.push({ type: 'cliff', tx, ty });
         collision.set(tx, ty, wall);
@@ -202,7 +207,7 @@ function createLand(terrain: Terrain, size: number, rand: () => number) {
   for (const b of terrain.buildings) {
     props.push({ ...b });
     const half = buildingHalf(b.type);
-    for (let y = b.ty - half; y <= b.ty + half; y++) for (let x = b.tx - half; x <= b.tx + half; x++) collision.set(x, y, wall);
+    for (let y = b.ty - half; y <= b.ty + half; y++) for (let x = b.tx - half; x <= b.tx + half; x++) if (solid(b.type, x - b.tx, y - b.ty)) collision.set(x, y, wall);
   }
 
   // 물과 맞닿은 다리 가장자리에 난간을 세운다(충돌은 물이 맡는다).
@@ -210,7 +215,7 @@ function createLand(terrain: Terrain, size: number, rand: () => number) {
   for (const { from, to } of terrain.streams.flatMap((s) => s.crossings.filter((c) => c.kind === 'bridge'))) {
     for (let ty = 0; ty < size; ty++) {
       for (const [tx, side] of [[from, -1], [to, 1]]) {
-        if (groundAt(tx, ty) === 'bridge' && groundAt(tx + side, ty) === 'water') props.push({ type: 'rail', tx, ty, offsetX: side * 0.5 });
+        if (!terrain.stoneBridge && groundAt(tx, ty) === 'bridge' && groundAt(tx + side, ty) === 'water') props.push({ type: 'rail', tx, ty, offsetX: side * 0.5 });
       }
     }
   }

@@ -226,7 +226,7 @@ export class GameScene extends Phaser.Scene {
   private showZone(): void {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
-    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.goToNpc(npc), (at) => this.zoneView.hides(at)) : null;
+    this.townView = map.town ? new TownView(this, map.town, (npc) => this.goToNpc(npc), (at) => this.zoneView.hides(at)) : null;
     const { id, look } = placeOf(map);
     this.effects.setZone(look);
     setAmbience(look.sound);
@@ -250,7 +250,7 @@ export class GameScene extends Phaser.Scene {
     const start = performance.now();
     const { playerStart } = createPlaceMap(to, world.zone!.id);
     await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
-    if (isTown(to)) world.goTown();
+    if (isTown(to)) world.goTown(to);
     else world.travel(to);
     world.drainEvents();
     this.clearViews();

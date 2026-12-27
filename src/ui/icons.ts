@@ -17,6 +17,7 @@ export const SLOT_ICON: Record<EquipSlot, UiKey> = {
 /** 마을 주민이 하는 일 */
 export const NPC_ICON: Record<NpcId, UiKey> = {
   board: 'mkBoard', pedlar: 'mkPedlar', smith: 'mkSmith', grocer: 'mkGrocer', keeper: 'mkKeeper', master: 'mkMaster', station: 'mkStation', inn: 'mkInn',
+  clerk: 'mkBoard', herald: 'mkRank', bellman: 'mkBell', teller: 'mkTale', groom: 'mkStation', sundry: 'mkGrocer', armorer: 'mkArms', papers: 'mkPaper', porter: 'mkPedlar', broker: 'mkGuide',
 };
 const ITEM_ICON: Record<string, UiKey | undefined> = {
   hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',

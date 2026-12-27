@@ -1,6 +1,6 @@
 /** 청운마을의 작은 물건과 주민 여덟 명. 주민은 산적과 같은 몸 그리는 도구로 그린다 */
 import { NPC_FRAMES, TOWN_THINGS, npcKey } from '/src/assets/manifest/town.ts';
-import { joint, sin, PI, abs, max, stroke, smooth, ellipse, poly, renderFrame, FRAME, SS } from './paint.js';
+import { joint, sin, cos, PI, abs, max, stroke, smooth, ellipse, poly, renderFrame, FRAME, SS } from './paint.js';
 import { renderOrganic, hex, mixc, noise, ss } from './organic.js';
 import { paintAll } from './town.js';
 
@@ -12,17 +12,18 @@ const HIP = 43;
 
 /**
  * 한 사람. coat는 저고리나 도포, hem은 자락이 끝나는 높이, skirt가 있으면 치마를 입는다.
+ * stride가 있으면 걷는다.
  * hat: gat 갓, topknot 상투와 망건, bun 쪽 찐 머리, straw 패랭이, band 두건. beard 0 없음, 1 수염, 2 긴 흰 수염
  */
-function person(o) {
+export function person(o) {
   return (body, { phase }) => {
     const b = sin(phase), skin = hex(o.skin ?? '#e0b08a'), coat = cloth(o.coat, 0.2, 2), pants = cloth(o.pants ?? '#cfc5ae', 0.25, 7), trim = o.trim ?? '#f2ead6';
     const up = b * 0.5, w = o.wide ?? 1, U = (f, r, u) => [f + u * 0.03, r * w, HIP + u + (u > 12 ? up : 0)];
     body.tilt = { pitch: 0, roll: 0, pivot: HIP, off: [0, 0, 0] };
     for (const s of [-1, 1]) {
-      const top = [0, s * 4.4, HIP - 1], ft = [s * 1.5, s * 6, 0], [kn, an] = joint(top, [ft[0] - 1, ft[1], 5.6], 19, 18.4, [1, s * 0.2, 0]), long = o.skirt || (o.hem ?? 26) < 20;
+      const top = [0, s * 4.4, HIP - 1], go = o.stride ? sin(phase) * s * (o.hem < 20 ? 0.55 : 1) : 0, rise = o.stride ? max(0, cos(phase) * s) * 4 : 0, ft = [s * (o.stride ? 0 : 1.5) + go * 9, s * (o.stride ? 4.6 : 6), rise], [kn, an] = joint(top, [ft[0] - 1, ft[1], 5.6 + rise], 19, 18.4, [1, s * 0.2, 0]), long = o.skirt || (o.hem ?? 26) < 20;
       body.tube(top, kn, long ? 3 : 4.6, long ? 2.6 : 4.6, pants, { group: 'leg', k: 5, disp: folds(5, 0.4, s) }); body.tube(kn, an, long ? 2.8 : 4.9, long ? 2.4 : 2.9, pants, { group: 'leg', k: 4, disp: folds(6, 0.3, s) });
-      body.tube([an[0] - 1.6, an[1], 2.4], [ft[0] + 5, ft[1] + s * 0.5, 2], 2.4, 2.2, hex(o.shoe ?? '#2a2422'), { group: `shoe${s}`, k: 1.5, wide: 1.1 });
+      body.tube([an[0] - 1.6, an[1], 2.4 + rise], [ft[0] + 5, ft[1] + s * 0.5, 2 + rise], 2.4, 2.2, hex(o.shoe ?? '#2a2422'), { group: `shoe${s}`, k: 1.5, wide: 1.1 });
     }
     const ap = o.apron && cloth(o.apron, 0.3, 3), front = (base, w1, t1 = 1) => (x) => { const e = abs(x.ang) - w1; return !ap || e > 0 || x.t > t1 ? base(x) : e > -0.08 || x.t > t1 - 0.04 ? ap(x).map((v) => v * 0.62) : ap(x); };
     const hem = o.hem ?? 26, low = front(o.skirt ? cloth(o.skirt, 0.18, 5) : coat, 0.85, 0.72), flare = o.skirt ? 15.5 : 11.5;
@@ -37,7 +38,7 @@ function person(o) {
     if (!o.skirt || o.ribbon) { const kn = U(9.2, -2.6, o.skirt ? 22 : 9.4), c = cloth(o.ribbon ?? o.sash ?? '#7a5a3a', 0.2, 4); body.blob(kn, [1.7, 1.9, 1.6], c, { group: 'knot', k: 1.4 }).tube(kn, add(kn, [1, -1.2, -11]), 1.2, 1.7, c, { group: 'knot', k: 1, wide: 0.45 }).tube(kn, add(kn, [1.2, 1.4, -9]), 1.2, 1.6, c, { group: 'knot', k: 1, wide: 0.45 }); }
     const hands = {};
     for (const [s, h0] of [[-1, o.L ?? [9, -9, 50]], [1, o.R ?? [9, 9, 50]]]) {
-      const hand = add(h0, [0, 0, up * 1.4]), sh = U(0, s * 10, 28), [el, h] = joint(sh, hand, 14.6, 13.6, [-0.5, s * 0.6, -0.65]), big = o.sleeve ?? 1;
+      const hand = add(h0, [o.stride && !o.still ? -sin(phase) * s * 6 : 0, 0, up * 1.4]), sh = U(0, s * 10, 28), [el, h] = joint(sh, hand, 14.6, 13.6, [-0.5, s * 0.6, -0.65]), big = o.sleeve ?? 1;
       body.tube(sh, el, 4.9, 4.7 * big, coat, { group: `arm${s}`, k: 4, disp: folds(5, 0.35, s) }); body.tube(el, mid(el, h, 0.86), 4.7 * big, 4.3 * big, coat, { group: `arm${s}`, k: 4, disp: folds(5, 0.5, s) });
       body.tube(mid(el, h, 0.8), mid(el, h, 0.9), 4.4 * big, 4.5 * big, hex(trim), { group: `cuff${s}`, k: 1, flat: true });
       body.blob(h, [2.7, 2.3, 2.7], skin, { group: `hand${s}`, k: 1.6 }); hands[s] = h;
@@ -67,6 +68,16 @@ function person(o) {
     o.extra?.(body, { U, H, hands, cloth, up });
   };
 }
+/** 사람 하나를 dir 쪽을 보고 선 n칸으로 그려 out에 담는다 */
+export function paintPerson(out, o, dir, n, key) {
+  const size = 138 * 1.5;
+  for (let i = 0; i < n; i++) {
+    const actor = { pose: person(o), render: (a, d, info) => renderOrganic(a, d, { ...info, phase: (i / n) * PI * 2 }), scale: 1.02, rim: 'rgba(255,232,200,.3)' };
+    const big = renderFrame(actor, dir, 0, 'body'), c = Object.assign(document.createElement('canvas'), { width: size, height: size }), g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, FRAME * SS, FRAME * SS, 0, 0, size, size); out[key(i)] = c;
+  }
+}
+export { add, cloth };
 const wood = hex('#7d5434'), steel = [...hex('#a7b0bc'), 0.6];
 /** 이장, 보따리상, 대장장이, 잡화상, 창고지기, 무공 사범, 역졸, 주모 */
 const FOLK = {
@@ -89,11 +100,7 @@ const FOLK = {
 /** 화면 아래쪽을 보고 선다. 오른쪽 아래(1), 아래(2), 왼쪽 아래(3) */
 const FACING = { board: 2, pedlar: 2, smith: 3, grocer: 2, keeper: 3, master: 2, station: 1, inn: 1 };
 export async function build() {
-  const out = paintAll(TOWN_THINGS), size = 138 * 1.5;
-  for (const [id, o] of Object.entries(FOLK)) for (let i = 0; i < NPC_FRAMES; i++) {
-    const actor = { pose: person(o), render: (a, dir, info) => renderOrganic(a, dir, { ...info, phase: (i / NPC_FRAMES) * PI * 2 }), scale: 1.02, rim: 'rgba(255,232,200,.3)' };
-    const big = renderFrame(actor, FACING[id], 0, 'body'), c = Object.assign(document.createElement('canvas'), { width: size, height: size }), g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, FRAME * SS, FRAME * SS, 0, 0, size, size); out[npcKey(id, i)] = c;
-  }
+  const out = paintAll(TOWN_THINGS);
+  for (const [id, o] of Object.entries(FOLK)) paintPerson(out, o, FACING[id], NPC_FRAMES, (i) => npcKey(id, i));
   void ss; return out;
 }

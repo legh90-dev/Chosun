@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { NPC_FRAMES, npcKey } from '../assets/manifest/town';
+import { NPC_FRAMES, WALK_FRAMES, npcKey, walkKey } from '../assets/manifest/town';
 import { addImage, setImage } from '../assets/textures';
-import { npcTouch, type NpcDef } from '../data/town';
+import { npcTouch, type NpcDef, type TownDef, type WalkerDef } from '../data/town';
 import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
+import { walkerAt } from '../systems/walkers';
 import { screenPlan } from '../systems/viewport';
 import { NPC_ICON } from '../ui/icons';
 import { FONT } from '../ui/theme';
@@ -41,11 +42,19 @@ interface Folk {
   pressed: boolean;
 }
 
+/** 걷는 한 칸이 보이는 시간(ms) */
+const STEP = 130;
+interface Walker {
+  def: WalkerDef;
+  image: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image;
+}
 /** 마을 주민의 그림과 머리 위의 이름, 하는 일 표시. 주민을 누르면 onTap을 부른다. */
 export class TownView {
   private readonly folk: Folk[];
+  private readonly walkers: Walker[];
 
-  constructor(private readonly scene: Phaser.Scene, npcs: readonly NpcDef[], onTap: (npc: NpcDef) => void, hidden: (at: Vec2) => boolean) {
+  constructor(private readonly scene: Phaser.Scene, { npcs, walkers }: TownDef, onTap: (npc: NpcDef) => void, hidden: (at: Vec2) => boolean) {
     this.folk = npcs.map((npc) => {
       const at = toScreen(npc.pos);
       const { x, y } = at;
@@ -75,6 +84,7 @@ export class TownView {
       });
       return folk;
     });
+    this.walkers = walkers.map((def) => ({ def, image: addImage(scene, walkKey(def.look, 'front', 0)), shadow: addImage(scene, 'actorShadow').setDepth(-1e6 + 10) }));
     this.layout();
   }
 
@@ -100,6 +110,13 @@ export class TownView {
   /** near는 지금 말을 걸 수 있는 주민, heading은 말을 걸러 가고 있는 주민 */
   update(near: NpcDef | null, heading: NpcDef | null, player: Vec2): void {
     const { now } = this.scene.time;
+    this.walkers.forEach(({ def, image, shadow }, i) => {
+      const { pos, dir } = walkerAt(def, now / 1000);
+      const { x, y } = toScreen(pos);
+      const d = toScreen(dir);
+      setImage(image, walkKey(def.look, d.y >= 0 ? 'front' : 'back', Math.floor(now / STEP + i * 2) % WALK_FRAMES)).setPosition(x, y).setDepth(y).setFlipX(d.x < 0);
+      shadow.setPosition(x, y);
+    });
     this.folk.forEach((f, i) => {
       // 모두 한꺼번에 숨 쉬지 않게 조금씩 어긋나게 한다.
       const frame = Math.floor(now / BREATH + i * 1.7) % NPC_FRAMES;
@@ -121,6 +138,7 @@ export class TownView {
   }
 
   destroy(): void {
+    for (const w of this.walkers) for (const o of [w.image, w.shadow]) o.destroy();
     for (const f of this.folk) for (const o of [f.image, f.ghost, f.ring, f.halo, f.icon, f.tag, f.role, f.name, ...f.others]) o?.destroy();
   }
 }

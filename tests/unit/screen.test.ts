@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOWN, npcTouch } from '../../src/data/town';
 import { toScreen } from '../../src/systems/iso';
 import { planScreen } from '../../src/systems/screenPlan';
-import { TOWN_VIEW, facingAngle, onTownMap } from '../../src/ui/mapMarks';
+import { facingAngle, onTownMap } from '../../src/ui/mapMarks';
 
 describe('화면 배율', () => {
   it('PC는 전과 똑같이 1280x720을 기준으로 한다', () => {
@@ -56,7 +56,7 @@ describe('화면 배율', () => {
 describe('마을 지도와 주민', () => {
   it('주민과 집이 모두 넓은 지도 안에 있다', () => {
     for (const pos of [...TOWN.npcs.map((n) => n.pos), ...TOWN.terrain.buildings!.map((b) => ({ x: b.tx, y: b.ty })), TOWN.terrain.entrance]) {
-      const { left, top } = onTownMap(pos);
+      const { left, top } = onTownMap(TOWN, pos);
       expect(left).toBeGreaterThan(1);
       expect(left).toBeLessThan(99);
       expect(top).toBeGreaterThan(1);
@@ -64,9 +64,9 @@ describe('마을 지도와 주민', () => {
     }
   });
   it('바깥으로 나간 자리는 지도의 가장자리에 둔다', () => {
-    expect(onTownMap({ x: 0, y: 0 })).toEqual({ left: 50, top: 0 });
-    expect(onTownMap({ x: 48, y: 0 }).left).toBe(100);
-    expect(TOWN_VIEW.width / TOWN_VIEW.height).toBeGreaterThan(1.5);
+    expect(onTownMap(TOWN, { x: 0, y: 0 })).toEqual({ left: 50, top: 0 });
+    expect(onTownMap(TOWN, { x: 48, y: 0 }).left).toBe(100);
+    expect(TOWN.view.width / TOWN.view.height).toBeGreaterThan(1.5);
   });
   it('화살표는 화면에서 보는 쪽을 가리킨다', () => {
     expect(facingAngle({ x: 1, y: -1 })).toBeCloseTo(0);

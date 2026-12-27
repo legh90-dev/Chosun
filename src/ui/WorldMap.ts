@@ -1,5 +1,5 @@
 import { MONSTERS } from '../data/monsters';
-import { TOWN, TOWN_ID, type PlaceId } from '../data/town';
+import { TOWN_ID, TOWNS, isTown, placeDef, type PlaceId } from '../data/town';
 import { areaLevel, areaOf, areasIn, onMap, STAGE_LABEL, viewDef, viewShape, VIEWS, type MapArea, type Point, type ViewId } from '../data/worldMap';
 import { recommendedZone, zoneDef } from '../data/zones';
 import type { World } from '../systems/World';
@@ -104,7 +104,7 @@ export class WorldMap {
   }
 
   private get place(): PlaceId {
-    return this.world.inTown ? TOWN_ID : this.world.zone!.id;
+    return this.world.map.town?.id ?? this.world.zone!.id;
   }
 
   private get area(): MapArea {
@@ -204,14 +204,14 @@ export class WorldMap {
       h('div', { class: 'picture' }, img, h('div', { class: 'title' }, h('h2', { id: 'world-name' }, a.name), h('span', {}, a.motto)), h('em', { class: `stage ${a.stage}` }, STAGE_LABEL[a.stage])),
       h('p', {}, a.text),
       ...places.map((to) => {
-        const zone = to === TOWN_ID ? null : zoneDef(to);
+        const zone = isTown(to) ? null : zoneDef(to);
         const here = to === this.place;
         const ok = this.canGo && !here && world.canTravel(to) === 'ok';
-        const name = zone?.name ?? TOWN.name;
-        return h('div', { class: 'place' }, h('span', {}, h('b', {}, name), h('small', {}, zone ? `권장 레벨 ${zone.level[0]}~${zone.level[1]}` : '초보 무사의 마을')),
+        const { name } = placeDef(to);
+        return h('div', { class: 'place' }, h('span', {}, h('b', {}, name), h('small', {}, zone ? `권장 레벨 ${zone.level[0]}~${zone.level[1]}` : to === TOWN_ID ? '초보 무사의 마을' : '걸어 다니는 도성 구역')),
           here ? h('em', {}, '지금 있는 곳') : this.canGo && h('button', { id: `go-${to}`, class: 'main', disabled: !ok, onClick: () => { this.close(); this.go(to); } }, ok ? '말 타고 가기' : '지금은 못 갑니다'));
       }),
-      places.length > 0 && !this.canGo && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWN.name}의 역참 관리인에게 가세요.`),
+      places.length > 0 && !this.canGo && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWNS.map((t) => `${t.name}의 ${t.npcs.find((n) => n.actions.some((a) => a.do === 'world'))!.role}`).join('이나 ')}에게 가세요.`),
       a.stage === 'locked' && h('p', { class: 'hint' }, a.route === 'boat' ? '아직 뱃길이 열리지 않았습니다.' : '아직 길이 열리지 않았습니다.'),
       other && h('button', { id: 'world-more', class: 'wide', onClick: () => this.show(other.id, other.id === 'peninsula' ? areaOf(this.place).id : areasIn(other.id)[0].id) }, `${other.name} 펼치기`),
       level && row('권장 레벨', `${level[0]}~${level[1]}`),

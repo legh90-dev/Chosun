@@ -2,7 +2,7 @@ import type { DecorType, GroundType, PropType } from '../../data/gameMap';
 import type { PlaceId } from '../../data/town';
 import { TILE_H, TILE_W } from '../../systems/iso';
 import { draw } from '../placeholder/images';
-import { TOWN_HOUSES, TOWN_THINGS } from './town';
+import { CITY_HOUSES, CITY_THINGS, TOWN_HOUSES, TOWN_THINGS } from './town';
 import type { ImageAsset, SheetAsset } from './types';
 
 type Draw = SheetAsset['draw'];
@@ -59,7 +59,7 @@ export const ENVIRONMENT = {
   bush0: small(88, 70, '#4d6e39'), bush1: small(74, 60, '#63803d'),
 } satisfies Record<string, ImageAsset>;
 
-export type EnvironmentKey = keyof typeof ENVIRONMENT | keyof typeof TOWN_HOUSES | keyof typeof TOWN_THINGS;
+export type EnvironmentKey = keyof typeof ENVIRONMENT | keyof typeof TOWN_HOUSES | keyof typeof TOWN_THINGS | keyof typeof CITY_HOUSES | keyof typeof CITY_THINGS;
 
 /** 종류별로 돌려 쓰는 모양 */
 export const VARIANTS: Record<PropType | DecorType, EnvironmentKey[]> = {
@@ -71,5 +71,7 @@ export const VARIANTS: Record<PropType | DecorType, EnvironmentKey[]> = {
   well: ['well0'], tomb: ['tomb0', 'tomb1'], pillar: ['pillar0', 'pillar1'], pagoda: ['pagoda0'],
   dojang: ['dojang0'], smithy: ['smithy0'], store: ['store0'], warehouse: ['warehouse0'], inn: ['inn0'], station: ['station0'], stall: ['stall0'], thatch: ['thatch0'],
   board: ['board0'], lamp: ['lamp0'], jars: ['jars0'], hay: ['hay0'], cart: ['cart0'], rack: ['rack0'], cherry: ['cherry0', 'cherry1'],
+  bellTower: ['bellTower0'], giwa: ['giwa0'], choga: ['choga0'], booth: ['booth0'], hangFish: ['hangFish0'], hangGoods: ['hangGoods0'], hangCloth: ['hangCloth0'], hangArms: ['hangArms0'], hangPaper: ['hangPaper0'], hangGrain: ['hangGrain0'],
+  hangShut: ['hangShut0'], hangBack: ['hangBack0'], sideOpen: ['sideOpen0'], sideShut: ['sideShut0'], matGreens: ['matGreens0'], matFish: ['matFish0'], matPots: ['matPots0'], sacks: ['sacks0'],
   tuft: ['tuft0', 'tuft1', 'tuft2'], flower: ['flower0', 'flower1', 'flower2'], reed: ['reed0', 'reed1'], bush: ['bush0', 'bush1'],
 };

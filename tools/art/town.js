@@ -3,7 +3,7 @@ import { TOWN_HOUSES, TOWN_THINGS } from '/src/assets/manifest/town.ts';
 import { I, bark, broad, house, pillar, planks, quad, rgb, roofFace, tilePattern } from './props.js';
 import { capsule, ellipse, glow, lerp, mix3, poly, rng, smooth, stroke, vol, max, min, sin, cos, PI } from './paint.js';
 
-const RES = 1.5, SS = 2;
+const SS = 2;
 const FONT = '"Noto Serif CJK KR","Noto Serif KR","Nanum Myeongjo","Noto Sans CJK KR","Noto Sans KR",serif';
 const RED = '#8e2f26', GRN = '#2f6e5c', WOOD = '#6b4730', PLASTER = [214, 200, 170];
 
@@ -212,12 +212,13 @@ const rack = (g) => {
 };
 const PINK = [[88, 44, 66], [146, 78, 104], [206, 128, 152], [240, 178, 194], [255, 224, 230]];
 
-const DRAW = {
+export { GRN, HALL, PLASTER, RED, WOOD, base, cloth, jar, tiled, wall };
+const TOWN_DRAW = {
   dojang0: dojang, smithy0: smithy, store0: store, warehouse0: warehouse, inn0: inn, station0: station, stall0: stall, thatch0: house(83, false),
   board0: board, lamp0: lamp, jars0: jars, hay0: hay, cart0: cart, rack0: rack,
   cherry0: broad(61, 200, 11, PINK, [[-44, -120, 44], [42, -126, 46], [0, -160, 50], [-8, -112, 44], [30, -96, 32]]), cherry1: broad(62, 158, 9, PINK, [[-32, -98, 36], [34, -102, 36], [2, -132, 38], [0, -88, 34]]),
 };
-export function paintAll(assets) {
+export function paintAll(assets, DRAW = TOWN_DRAW, RES = 1.5) {
   const out = {};
   for (const [key, a] of Object.entries(assets)) {
     const big = Object.assign(document.createElement('canvas'), { width: a.width * RES * SS, height: a.height * RES * SS }), g = big.getContext('2d');

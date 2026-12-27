@@ -1,6 +1,6 @@
 /**
  * 넓은 마을 지도의 바탕 그림(art/town-map.webp)을 게임 화면에서 그대로 찍는다. playwright와 Chromium이 필요하다.
- *   node tools/art/town-map.mjs       마을의 지형이나 집을 바꾼 뒤에 다시 찍고, node tools/art/pack.mjs로 묶는다
+ *   node tools/art/town-map.mjs [cheongun|jongno]   마을의 지형이나 집을 바꾼 뒤에 다시 찍고, node tools/art/pack.mjs로 묶는다
  */
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const WIDTH = 1360;
+const TOWN = process.argv[2] ?? 'cheongun';
 const server = await createServer({ mode: 'town', logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
 await server.listen();
 const browser = await chromium.launch();
@@ -19,8 +20,11 @@ try {
   await at('make').click();
   await at('start').click();
   await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 60000 });
-  const url = await page.evaluate(async (width) => {
-    const { TOWN_VIEW } = await import('/src/ui/mapMarks.ts');
+  if (TOWN !== 'cheongun') await page.evaluate((id) => window.__game.scene.getScene('Game').travel(id), TOWN);
+  await page.waitForFunction((id) => { const s = window.__game.scene.getScene('Game'); return s.world.map.town?.id === id && !s.travelling; }, TOWN);
+  await page.waitForTimeout(1500);
+  const { url, name } = await page.evaluate(async (width) => {
+    const { view: TOWN_VIEW, mapArt: name } = window.__game.scene.getScene('Game').world.map.town;
     const game = window.__game;
     const scene = game.scene.getScene('Game');
     const { zoneView, cameras } = scene;
@@ -45,11 +49,11 @@ try {
     const g = c.getContext('2d');
     g.filter = 'saturate(1.08) brightness(1.12)';
     g.drawImage(image, 0, 0);
-    return c.toDataURL('image/webp', 0.82);
+    return { url: c.toDataURL('image/webp', 0.82), name };
   }, WIDTH);
   const file = Buffer.from(url.split(',')[1], 'base64');
-  writeFileSync('art/town-map.webp', file);
-  console.log(`art/town-map.webp  ${(file.length / 1024) | 0}KB`);
+  writeFileSync(`art/${name}.webp`, file);
+  console.log(`art/${name}.webp  ${(file.length / 1024) | 0}KB`);
 } finally {
   await browser.close();
   await server.close();

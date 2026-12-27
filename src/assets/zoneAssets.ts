@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { MonsterType } from '../data/monsters';
-import { isTown, type PlaceId } from '../data/town';
+import { isTown, townDef, type PlaceId } from '../data/town';
 import { zoneDef } from '../data/zones';
 import { toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
@@ -8,7 +8,7 @@ import { VIEW_REACH, chunkNear, groundChunks } from './ground';
 import { loadTexture } from './loader';
 import { loadImages, loadSheet, unloadImages, unloadSheet } from './textures';
 
-const TOWN_PAGES = ['town', 'townsfolk'];
+const pagesOf = (place: PlaceId): readonly string[] => (isTown(place) ? townDef(place).pages : []);
 const bossesOf = (zone: PlaceId): MonsterType[] => {
   if (isTown(zone)) return [];
   const { midBoss, lord } = zoneDef(zone);
@@ -20,7 +20,7 @@ const normalsOf = (zone: PlaceId): MonsterType[] => isTown(zone) ? [] : zoneDef(
 export async function loadZone(scene: Phaser.Scene, zone: PlaceId, start: Vec2, onProgress: (ratio: number) => void = () => undefined): Promise<void> {
   const at = toScreen(start);
   const jobs: (() => Promise<unknown>)[] = [
-    ...(isTown(zone) ? TOWN_PAGES : []).map((page) => () => loadImages(scene, page)),
+    ...pagesOf(zone).map((page) => () => loadImages(scene, page)),
     ...normalsOf(zone).map((type) => () => loadSheet(scene, type)),
     ...groundChunks(zone).filter((c) => chunkNear(c, at, VIEW_REACH) && !scene.textures.exists(c.key)).map((c) => () => loadTexture(scene, c.key, c.url)),
   ];
@@ -33,7 +33,8 @@ export const loadBosses = (scene: Phaser.Scene, zone: PlaceId): Promise<unknown>
 
 /** 떠난 사냥터의 몬스터 그림을 내린다. next도 쓰는 그림은 남긴다. 지면은 ZoneView가 스스로 정리한다. */
 export function unloadZone(scene: Phaser.Scene, zone: PlaceId, next: PlaceId | null): void {
-  if (isTown(zone) && next !== zone) for (const page of TOWN_PAGES) unloadImages(scene, page);
+  const pages = next ? pagesOf(next) : [];
+  for (const page of pagesOf(zone)) if (!pages.includes(page)) unloadImages(scene, page);
   const keep = new Set(next ? [...normalsOf(next), ...bossesOf(next)] : []);
   for (const type of [...normalsOf(zone), ...bossesOf(zone)]) if (!keep.has(type)) unloadSheet(scene, type);
 }

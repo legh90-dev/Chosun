@@ -23,7 +23,9 @@ export interface Stream extends Omit<Lane, 'axis'> {
 
 export type BuildingType = 'pavilion' | 'ruin' | 'hut' | 'tent' | 'watchtower' | 'hellGate' | TownBuilding;
 /** 청운마을의 집. 그림은 마을에 들어갈 때만 불러온다 */
-export type TownBuilding = 'dojang' | 'smithy' | 'store' | 'warehouse' | 'inn' | 'station' | 'stall' | 'thatch';
+export type TownBuilding = 'dojang' | 'smithy' | 'store' | 'warehouse' | 'inn' | 'station' | 'stall' | 'thatch' | CityBuilding;
+/** 한양의 집. hang은 길 북쪽에서 남쪽을 보는 행랑, side는 길 서쪽에서 동쪽을 보는 행랑의 한 토막이다. 토막을 이어 놓아 긴 행랑을 만든다 */
+export type CityBuilding = 'bellTower' | 'giwa' | 'choga' | 'booth' | 'hangFish' | 'hangGoods' | 'hangCloth' | 'hangArms' | 'hangPaper' | 'hangGrain' | 'hangShut' | 'hangBack' | 'sideOpen' | 'sideShut';
 
 export interface Terrain {
   seed: number;
@@ -43,6 +45,10 @@ export interface Terrain {
   props: Partial<Record<SmallProp, number>>;
   /** 물체 밀도: 어디나 [0], 우거진 곳에서 더해지는 양 [1] */
   density: [number, number];
+  /** 다리를 돌로 놓는다. 나무 난간을 세우지 않고 지면 그림에 돌난간을 그린다 */
+  stoneBridge?: boolean;
+  /** 화면 위쪽 두 면도 절벽 대신 나무로 막는다. 도성 안에는 절벽이 없다 */
+  backTrees?: boolean;
   /** 아래쪽 가장자리를 막는 나무 */
   edge: Partial<Record<SmallProp, number>>;
   decor: Partial<Record<DecorType, number>>;
