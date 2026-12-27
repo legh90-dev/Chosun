@@ -74,7 +74,8 @@ try {
   check('창고지기가 공유 창고를 연다', await until(async () => (await at('store-go').count()) + (await page.locator('#menu [data-id="tab-storage"].on').count()) > 0));
   await page.screenshot({ path: 'test-output/town-08-storage.png' });
   await page.locator('#menu [data-id="close"]').click();
-  await talk('station', 0);
+  // 0번은 팔도 지도, 1번이 떠나온 사냥터로 돌아가기다
+  await talk('station', 1);
   await place(false);
   await game(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
   check('사냥터로 나가 사냥하면 경험치가 쌓인다', await until(async () => { const { level, state } = await row(); return level > 1 || state.exp > 0; }, 45000));

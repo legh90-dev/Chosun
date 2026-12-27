@@ -137,6 +137,8 @@ export class GameMenu {
     /** 계정 공유 창고를 보거나 옮긴다. 온라인이 아니면 없고, 창고 탭도 보이지 않는다 */
     moveStorage: ((moves: readonly StorageMove[]) => Promise<StorageAnswer>) | null = null,
     town: TownServices | null = null,
+    /** 팔도 지도를 편다. 마을을 켠 빌드에서만 쓴다 */
+    private readonly onWorld: () => void = () => undefined,
   ) {
     this.store = moveStorage && new StorageView({
       world, move: moveStorage, img: (key) => this.img(key), head: (def, level) => this.itemHead(def, level), details: (def, stack) => this.details(def, stack),
@@ -905,7 +907,8 @@ export class GameMenu {
       h('div', { class: 'actions' },
         h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
         back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`),
-        TOWN_OPEN && world.canTravel(TOWN_ID) === 'ok' && h('button', { id: 'travel-town', onClick: () => this.onTravel(TOWN_ID) }, `${withDirection(TOWN.name)} 돌아가기`)));
+        TOWN_OPEN && world.canTravel(TOWN_ID) === 'ok' && h('button', { id: 'travel-town', onClick: () => this.onTravel(TOWN_ID) }, `${withDirection(TOWN.name)} 돌아가기`),
+        TOWN_OPEN && h('button', { id: 'open-world', onClick: this.onWorld }, '팔도 지도 보기')));
   }
 
   private searchBox(id: string, label: string, input: (text: string) => void): HTMLInputElement {

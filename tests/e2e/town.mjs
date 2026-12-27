@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields', 'hud', 'goto', 'pins'];
+const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields', 'hud', 'goto', 'pins', 'world', 'sizes'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -128,7 +128,7 @@ try {
       await page.locator(`${D} [data-id="talk-${n}"]`).click();
     };
     const menuTab = () => page.evaluate(() => { const m = window.__game.scene.getScene('UI').menu; return m.isOpen ? `${m.tab}/${m.shopTab}` : ''; });
-    for (const [id, n, want] of [['pedlar', 0, 'pedlar/'], ['pedlar', 1, 'shop/equipment'], ['smith', 0, 'forge/'], ['smith', 1, 'character/'], ['smith', 2, 'shop/sell'], ['board', 0, 'board/'], ['grocer', 0, 'shop/goods'], ['grocer', 1, 'shop/sell'], ['master', 0, 'skill/'], ['master', 1, 'shop/book'], ['station', 1, 'zone/']]) {
+    for (const [id, n, want] of [['pedlar', 0, 'pedlar/'], ['pedlar', 1, 'shop/equipment'], ['smith', 0, 'forge/'], ['smith', 1, 'character/'], ['smith', 2, 'shop/sell'], ['board', 0, 'board/'], ['grocer', 0, 'shop/goods'], ['grocer', 1, 'shop/sell'], ['master', 0, 'skill/'], ['master', 1, 'shop/book'], ['station', 2, 'zone/']]) {
       await choose(id, n);
       const got = await menuTab();
       check(`${id} ${n}번 일은 ${want} 창을 연다`, got.startsWith(want), got);
@@ -148,7 +148,7 @@ try {
     check('여관에서 소식을 듣는다', (await page.locator(`${D} [data-id="talk-text"]`).innerText()).includes('작은 동물의 숲'));
     await page.keyboard.press('Escape');
     await choose('board', 1);
-    check('게시판에서 소식을 읽는다', (await page.locator(`${D} .news`).count()) === 3);
+    check('게시판에서 소식을 읽는다', (await page.locator(`${D} .news`).count()) === 4);
     await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 24.5, y: 28 }; });
     await page.waitForTimeout(300);
     check('자리를 떠나면 창이 닫힌다', !(await page.locator(`${D}.open`).count()));
@@ -188,7 +188,7 @@ try {
     await stand(page, 'station');
     await page.waitForTimeout(250);
     await page.keyboard.press('Space');
-    await page.locator(`${D} [data-id="talk-0"]`).click();
+    await page.locator(`${D} button`, { hasText: '돌아가기' }).click();
     await travelled(page, false);
     let s = await state(page);
     check('역참에서 떠나온 사냥터로 간다', s.zone === 'forest' && s.monsters > 0, JSON.stringify(s));
@@ -677,30 +677,183 @@ try {
   const arrive = (page, id) => page.waitForFunction((n) => { const { talk } = window.__game.scene.getScene('UI'); return talk.isOpen && talk.npc.id === n; }, id, { timeout: 25000 }).then(() => true, () => false);
 
   if (part === 'pins') {
-    // 미니맵의 여덟 표시를 하나씩 손가락으로 눌러 끝까지 걸어가 본다
+    // 미니맵은 넓은 지도를 여는 데에만 쓴다. 주민은 넓은 지도에서 고른다
     const ids = ['board', 'pedlar', 'smith', 'grocer', 'keeper', 'master', 'station', 'inn'];
-    await Promise.all([['휴대폰 가로', [800, 360]], ['휴대폰 세로', [360, 800]], ['태블릿', [1280, 800]]].map(async ([name, [width, height]]) => {
-      const page = await open({ viewport: { width, height }, ...TOUCH });
+    const TOWN_MAP = '#town-map.open';
+    await Promise.all([['휴대폰 가로', [800, 360]], ['휴대폰 세로', [360, 800]], ['태블릿', [1280, 800]], ['PC', [1366, 768]]].map(async ([name, [width, height]]) => {
+      const pc = name === 'PC';
+      const page = await open({ viewport: { width, height }, ...(pc ? {} : TOUCH) });
+      const press = (x, y) => (pc ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
       const wrong = [];
+      const missed = [];
       for (const [i, id] of ids.entries()) {
         await toGo(page, 24.5, i % 2 ? 36.5 : 22);
         await page.waitForTimeout(150);
-        await page.touchscreen.tap(...(await uiSpot(page, `miniMap.pins.${await page.evaluate((n) => window.__game.scene.getScene('Game').world.map.town.npcs.findIndex((v) => v.id === n), id)}.icon`)));
-        await page.waitForTimeout(100);
+        const at = await page.evaluate((n) => window.__game.scene.getScene('Game').world.map.town.npcs.findIndex((v) => v.id === n), id);
+        await press(...(await uiSpot(page, `miniMap.pins.${at}.icon`)));
+        if (!(await page.waitForSelector(TOWN_MAP, { timeout: 2000 }).then(() => true, () => false))) missed.push(`${id} 안 열림`);
+        await page.waitForTimeout(400);
+        if ((await heading(page)) !== null || !(await page.locator(TOWN_MAP).count()) || (await page.locator('#town-map .pin.on').count())) missed.push(`${id} 바로 움직임`);
+        // 아이콘과 이름을 번갈아 고른다
+        const spot = page.locator(`#town-map [data-id="${i % 2 ? 'map' : 'pin'}-${id}"]`);
+        await (pc ? spot.click() : spot.tap());
+        await page.waitForTimeout(400);
         const to = (await heading(page)) ?? (await talkingTo(page));
         const chip = await page.evaluate(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return goal.text.visible && miniMap.goal.visible ? goal.text.text : ''; });
         if (to !== id) wrong.push(`${id}→${to}`);
         else if ((await heading(page)) && !chip.includes('가는 중')) wrong.push(`${id} 표시 없음`);
+        if (await page.locator(TOWN_MAP).count()) wrong.push(`${id} 지도 안 닫힘`);
         if (i === 2) await page.screenshot({ path: `${OUT}/goto-${width}.png` });
         if (!(await arrive(page, id))) wrong.push(`${id} 도착 못함`);
         else if (!(await page.waitForFunction(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return window.__game.scene.getScene('Game').world.heading === null && !goal.text.visible && !miniMap.goal.visible; }, null, { timeout: 1500 }).then(() => true, () => false))) wrong.push(`${id} 선택 남음`);
       }
-      check(`${name}: 미니맵에서 고른 여덟 주민에게 걸어가 이야기 창이 열리고 선택이 풀린다`, wrong.length === 0, wrong.join());
+      check(`${name}: 미니맵의 여덟 표시를 눌러도 걷지 않고 넓은 지도가 열린다`, missed.length === 0, missed.join());
+      check(`${name}: 넓은 지도에서 고른 여덟 주민에게 걸어가 이야기 창이 열리고 선택이 풀린다`, wrong.length === 0, wrong.join());
       await page.evaluate(() => window.__game.scene.getScene('UI').talk.close());
-      await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
-      check(`${name}: 돋보기를 누르면 넓은 지도가 열린다`, await page.waitForSelector('#town-map.open', { timeout: 2000 }).then(() => true, () => false));
+      await press(...(await uiSpot(page, 'miniMap.zoom')));
+      check(`${name}: 돋보기를 눌러도 넓은 지도가 열린다`, await page.waitForSelector(TOWN_MAP, { timeout: 2000 }).then(() => true, () => false));
+      // 주민이 없는 빈 땅과 자리 이름을 누른다
+      const box = await page.locator('#map-view, [data-id="map-view"]').first().boundingBox();
+      for (const [x, y] of [[0.03, 0.05], [0.5, 0.97], [0.97, 0.5]]) await press(box.x + box.width * x, box.y + box.height * y);
+      await page.waitForTimeout(350);
+      check(`${name}: 지도의 빈 곳을 누르면 아무 데도 가지 않고 지도도 그대로다`, (await heading(page)) === null && (await page.locator(TOWN_MAP).count()) === 1 && (await page.locator('#town-map .on').count()) === 0);
       await page.context().close();
     }));
+  }
+
+  if (part === 'world') {
+    const at = (page, id) => page.locator(`#world-map [data-id="${id}"]`);
+    const shown = (page) => page.evaluate(() => ({ open: !!document.querySelector('#world-map.open'), name: document.querySelector('#world-map [data-id="world-name"]')?.textContent, go: [...document.querySelectorAll('#world-map [data-id^="go-"]')].map((b) => `${b.dataset.id}${b.disabled ? '×' : ''}`), on: document.querySelector('#world-map .name.on')?.dataset.id }));
+    const page = await open({ viewport: { width: 1280, height: 800 }, ...TOUCH });
+    const { attack } = await page.evaluate(() => ({ attack: window.__game.scene.getScene('Game').world.zone.id }));
+    // 역참 관리인에게서 연다
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const npc = g.world.map.town.npcs.find((n) => n.id === 'station'); g.world.player.pos = { x: npc.pos.x, y: npc.pos.y + 1.2 }; g.talkTo(npc); });
+    await page.locator('#town-dialog button', { hasText: '팔도 지도에서 고르기' }).tap();
+    await page.waitForSelector('#world-map.open');
+    let now = await shown(page);
+    check('역참 관리인에게서 팔도 지도를 열면 지금 있는 고장이 골라져 있다', now.name === '경기도' && now.go.join() === 'go-forest', JSON.stringify(now));
+    check('마을 지도와 이야기 창은 함께 열리지 않고 게임은 멈춘다', !(await page.locator('#town-map.open').count()) && (await talkingTo(page)) === null && (await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    check('그림을 모두 받았다', await page.evaluate(async () => { const urls = [...['peninsula', 'northeast', 'hanyang'], ...['hanyang', 'gyeonggi', 'gangwon', 'chungcheong', 'jeolla', 'gyeongsang', 'hwanghae', 'pyeongan', 'hamgyeong', 'jeju', 'north', 'japan'].map((n) => `scene_${n}`)]; return (await Promise.all(urls.map(async (u) => { const i = new Image(); i.src = `assets/world-${u}.webp`; return i.decode().then(() => i.naturalWidth > 0, () => false); }))).every(Boolean); }));
+    const seen = {};
+    for (const id of ['hanyang', 'gyeonggi', 'gangwon', 'chungcheong', 'jeolla', 'gyeongsang', 'hwanghae', 'pyeongan', 'hamgyeong', 'jeju']) {
+      await at(page, `area-${id}`).tap();
+      now = await shown(page);
+      seen[id] = now.on === `area-${id}` ? now.go.join('+') : '안 골라짐';
+    }
+    check('한양과 팔도, 제주를 이름으로 고르면 저마다의 사냥터가 나온다', JSON.stringify(seen) === JSON.stringify({ hanyang: 'go-hellgate', gyeonggi: 'go-forest', gangwon: 'go-valley+go-blackwood', chungcheong: 'go-stronghold', jeolla: 'go-field', gyeongsang: 'go-coast', hwanghae: 'go-graves', pyeongan: 'go-wraithvale', hamgyeong: 'go-ghostwood', jeju: '' }), JSON.stringify(seen));
+    check('잠긴 제주는 떠날 단추 없이 까닭을 알린다', (await page.locator('#world-map .info').innerText()).includes('아직 뱃길이 열리지 않았습니다'));
+    // 이름이 아니라 땅을 누른다: 강릉 근처
+    const spot = await page.evaluate(() => { const r = document.querySelector('#world-map .land').getBoundingClientRect(); return [r.left + ((128.75 - 122.2) / 10) * r.width, r.top + ((43.4 - 37.62) / 10.6) * r.height]; });
+    await page.touchscreen.tap(...spot);
+    check('땅을 눌러도 그 고장이 골라진다', (await shown(page)).name === '강원도');
+    const sea = await page.evaluate(() => { const r = document.querySelector('#world-map .land').getBoundingClientRect(); return [r.left + 0.12 * r.width, r.top + 0.75 * r.height]; });
+    await page.touchscreen.tap(...sea);
+    check('바다를 누르면 고른 고장이 그대로다', (await shown(page)).name === '강원도');
+    const size = () => page.evaluate(() => document.querySelector('#world-map .land').offsetWidth);
+    const before = await size();
+    await at(page, 'world-in').tap();
+    const big = await size();
+    for (let i = 0; i < 3; i++) await at(page, 'world-out').tap();
+    check('크게와 작게 단추로 지도가 커지고, 전체보다 작아지지는 않는다', big > before * 1.3 && (await size()) <= before && (await size()) > 300, `${before}→${big}→${await size()}`);
+    // 두 손가락으로 벌린다
+    const cdp = await page.context().newCDPSession(page);
+    const f = await page.locator('#world-map .view').boundingBox();
+    const [cx, cy] = [f.x + f.width / 2, f.y + f.height / 2];
+    const two = (d) => [{ id: 1, x: cx - d, y: cy }, { id: 2, x: cx + d, y: cy }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(40) });
+    for (const d of [50, 65, 80, 100]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(d) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('두 손가락을 벌리면 지도가 커진다', (await size()) > before * 1.4, `${await size()}`);
+    await at(page, 'world-tab-northeast').tap();
+    const far = [];
+    for (const id of ['north', 'japan']) { await at(page, `area-${id}`).tap(); far.push(`${(await shown(page)).name}${(await shown(page)).go.length}`); }
+    check('북방과 일본은 볼 수 있지만 떠날 수 없다', far.join() === '북방 개척지0,일본 본토0', far.join());
+    await at(page, 'area-joseon').tap();
+    await at(page, 'world-more').tap();
+    check('조선을 고르면 팔도로 돌아간다', (await shown(page)).name === '경기도');
+    await at(page, 'area-hanyang').tap();
+    await at(page, 'world-more').tap();
+    const districts = [];
+    for (const id of ['palace', 'office', 'market', 'forge', 'training', 'community', 'storage', 'travel']) { await at(page, `area-${id}`).tap(); if ((await shown(page)).on !== `area-${id}`) districts.push(id); }
+    check('한양 도성도에서 여덟 구역을 모두 고를 수 있다', districts.length === 0, districts.join());
+    // 떠난다
+    await at(page, 'world-tab-peninsula').tap();
+    await at(page, 'area-jeolla').tap();
+    await at(page, 'go-field').tap();
+    check('떠나면 지도가 닫히고 그 사냥터에 닿는다', await page.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return !g.traveling && !g.world.inTown && g.world.zone.id === 'field'; }, null, { timeout: 15000 }).then(() => true, () => false) && !(await shown(page)).open && attack !== 'field');
+    check('떠난 뒤에는 게임이 다시 움직인다', !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    await page.waitForTimeout(500);
+    // 사냥터에서는 보기만 한다
+    await page.evaluate(() => window.__game.scene.getScene('UI').menu.open('zone'));
+    await page.locator('#menu [data-id="open-world"], [data-id="open-world"]').first().tap();
+    now = await shown(page);
+    check('사냥터에서는 지금 있는 고장이 보이고, 떠날 단추 대신 역참을 알려 준다', now.open && now.name === '전라도' && now.go.length === 0 && (await at(page, 'world-hint').innerText()).includes('역참'), JSON.stringify(now));
+    await at(page, 'world-close').tap();
+    check('닫으면 게임이 이어진다', !(await shown(page)).open && !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    await page.context().close();
+
+    const pc = await open({ viewport: { width: 1366, height: 768 } });
+    await pc.keyboard.press('b');
+    check('PC: B로 팔도 지도를 연다', (await shown(pc)).open);
+    await at(pc, 'world-in').click();
+    const move = () => pc.evaluate(() => { const v = document.querySelector('#world-map .view'); return [v.scrollLeft, v.scrollTop]; });
+    const a = await move();
+    const v = await pc.locator('#world-map .view').boundingBox();
+    const picked = (await shown(pc)).name;
+    await pc.mouse.move(v.x + v.width / 2, v.y + v.height / 2);
+    await pc.mouse.down();
+    await pc.mouse.move(v.x + v.width / 2 - 20, v.y + v.height / 2 + 90, { steps: 5 });
+    await pc.mouse.up();
+    const b = await move();
+    check('PC: 마우스로 끌면 지도가 움직이고 고장은 바뀌지 않는다', a[1] - b[1] > 60 && (await shown(pc)).name === picked, `${a}→${b}`);
+    const w0 = await pc.evaluate(() => document.querySelector('#world-map .land').offsetWidth);
+    await pc.mouse.wheel(0, -200);
+    await pc.waitForTimeout(100);
+    check('PC: 휠로 키운다', (await pc.evaluate(() => document.querySelector('#world-map .land').offsetWidth)) > w0);
+    await pc.keyboard.press('n');
+    check('PC: 팔도 지도가 열려 있으면 마을 지도는 열리지 않는다', !(await pc.locator('#town-map.open').count()));
+    await pc.keyboard.press('Escape');
+    check('PC: ESC로 닫는다', !(await shown(pc)).open);
+    await pc.keyboard.press('n');
+    await pc.locator('#town-map [data-id="map-world"]').click();
+    check('마을 지도의 단추로 팔도 지도로 넘어간다', (await shown(pc)).open && !(await pc.locator('#town-map.open').count()) && (await pc.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    await pc.mouse.click(2, 2);
+    check('바깥을 누르면 닫힌다', !(await shown(pc)).open && !(await pc.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    await pc.context().close();
+  }
+
+  if (part === 'sizes') {
+    // 팔도 지도가 화면마다 제대로 놓이는지 잰다
+    const SIZES = [[360, 800], [390, 844], [412, 915], [800, 360], [844, 390], [915, 412], [800, 1280], [1280, 800], [1366, 768]];
+    const measure = async ([width, height]) => {
+      const page = await open({ viewport: { width, height }, ...(width === 1366 ? {} : TOUCH) });
+      await page.evaluate(() => window.__game.scene.getScene('UI').worldMap.open(true));
+      const bad = [];
+      for (const view of ['peninsula', 'northeast', 'hanyang']) {
+        await page.locator(`#world-map [data-id="world-tab-${view}"]`).click();
+        await page.waitForTimeout(250);
+        bad.push(...(await page.evaluate((id) => {
+          const out = [];
+          const box = (s) => document.querySelector(s).getBoundingClientRect();
+          const sheet = box('#world-map .sheet');
+          const [frame, info] = [box('#world-map .frame'), box('#world-map .info')];
+          if (sheet.left < 0 || sheet.top < 0 || sheet.right > innerWidth || sheet.bottom > innerHeight) out.push('창이 화면을 벗어남');
+          if (frame.width < 280 || frame.height < 220) out.push(`지도 ${frame.width}x${frame.height}`);
+          if (info.width < 240 || info.height < 220) out.push(`설명 ${info.width}x${info.height}`);
+          if (info.left < frame.right && info.top < frame.bottom) out.push('설명이 지도를 가림');
+          const names = [...document.querySelectorAll('#world-map .name b')].map((e) => [e.textContent, e.getBoundingClientRect()]);
+          names.forEach(([n, a], i) => names.slice(i + 1).forEach(([m, b]) => { if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(`${n}-${m} 겹침`); }));
+          for (const b of document.querySelectorAll('#world-map :is(nav button, .zoom button, [data-id="world-close"], .main, .wide)')) if (b.getBoundingClientRect().height < 44) out.push(`${b.textContent} 단추가 낮음`);
+          if (document.querySelector('#world-map .info').scrollWidth > document.querySelector('#world-map .info').clientWidth) out.push('설명이 옆으로 넘침');
+          return out.map((t) => `${id}: ${t}`);
+        }, view)));
+        await page.screenshot({ path: `${OUT}/world-${width}x${height}-${view}.png` });
+      }
+      check(`${width}×${height}: 세 지도의 이름이 겹치지 않고 창과 단추가 화면에 맞는다`, bad.length === 0, bad.join(' / '));
+      await page.context().close();
+    };
+    const queue = [...SIZES];
+    await Promise.all([0, 1, 2].map(async () => { for (let s = queue.shift(); s; s = queue.shift()) await measure(s); }));
   }
 
   if (part === 'goto') {
@@ -782,6 +935,10 @@ try {
     await toGo(pc, 24.5, 22);
     await pc.mouse.click(...(await uiSpot(pc, 'miniMap.pins.0.icon')));
     await pc.waitForTimeout(100);
+    const opened = await pc.locator('#town-map.open').count();
+    const still = await heading(pc);
+    await pc.locator('#town-map [data-id="pin-board"]').click();
+    await pc.waitForTimeout(400);
     const to = (await heading(pc)) ?? (await talkingTo(pc));
     // 한 프레임 안에 여러 키가 몰려도 저마다 한 번씩만 듣는다
     await pc.evaluate(() => { const ui = window.__game.scene.getScene('UI'); window.__game.scene.getScene('Game').world.stay(); ui.talk.close(); });
@@ -792,7 +949,7 @@ try {
     await pc.waitForTimeout(100);
     const bag = await burst([['Escape', 27], ['i', 73]]);
     check('빠르게 누른 단축키가 두 번 먹지 않는다', map[0] && shut[0] && !bag[0] && bag[1], JSON.stringify([map, shut, bag]));
-    check('PC에서도 마우스로 미니맵의 주민을 고른다', to !== null, String(to));
+    check('PC에서도 미니맵을 누르면 넓은 지도가 열리고, 거기에서 마우스로 고른 주민에게 간다', opened === 1 && still === null && to === 'board', JSON.stringify([opened, still, to]));
   }
 
   if (part === 'market') {
@@ -931,7 +1088,11 @@ try {
     check('마을을 켜지 않은 빌드는 예전처럼 사냥터에서 시작한다', !s.town && s.monsters > 0);
     check('마을을 켜지 않은 빌드에는 강화, 보따리상, 게시판이 없다', await page.evaluate(() => { const { menu } = window.__game.scene.getScene('UI'); return menu.townViews === null && window.__game.scene.getScene('Game').town === null; }));
     await page.keyboard.press('m');
-    check('마을을 켜지 않은 빌드에는 마을 단추가 없다', !(await page.locator('#menu [data-id="travel-town"]').count()));
+    check('마을을 켜지 않은 빌드에는 마을 단추가 없다', !(await page.locator('[data-id="travel-town"], [data-id="open-world"]').count()));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('b');
+    await page.waitForTimeout(150);
+    check('마을을 켜지 않은 빌드에서는 팔도 지도가 열리지 않는다', !(await page.locator('#world-map.open').count()));
   }
   check('브라우저 오류가 없다', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

@@ -1,0 +1,95 @@
+/* 팔도 지도. 마을 지도와 같은 높이에 뜨며 둘이 함께 열리지 않는다 */
+#world-map {
+  position: absolute; inset: 0; z-index: 5; display: none; place-items: center; box-sizing: border-box; padding: 6px; background: rgba(6, 5, 8, .7); color: #f0e4ca;
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; font-weight: 600; line-height: 1.35; animation: map-in .16s ease-out;
+}
+#world-map.open { display: grid; }
+@media (prefers-reduced-motion: reduce) { #world-map, #world-map * { animation: none !important; transition: none !important; } }
+#world-map * { box-sizing: border-box; min-width: 0; }
+#world-map .sheet { width: 100%; height: 100%; max-width: 1240px; max-height: 900px; overflow: hidden; display: flex; flex-direction: column; padding: 0 8px 8px; background: linear-gradient(#2b1d15f8, #1b120dfa); border: 1px solid #b98d4b; border-radius: 8px; box-shadow: 0 10px 36px rgba(0, 0, 0, .6); }
+#world-map button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+#world-map button:focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
+#world-map header { flex: none; display: flex; align-items: center; height: 48px; gap: 6px; }
+#world-map nav { display: flex; gap: 4px; }
+#world-map nav button { height: 44px; padding: 0 .8em; border-bottom: 3px solid transparent; color: #cdb992; white-space: nowrap; }
+#world-map nav .on { border-color: #e2ba6c; color: #ffe9b8; }
+#world-map .note { flex: 1; text-align: right; color: #bda988; font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#world-map [data-id="world-close"] { flex: none; width: 48px; height: 44px; font-size: 20px; color: #f3d9a0; }
+#world-map .body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+#world-map .frame { position: relative; flex: 1; border-radius: 5px; overflow: hidden; background: #16303f; box-shadow: 0 0 0 1px rgba(226, 186, 108, .5); }
+#world-map .view { width: 100%; height: 100%; overflow: auto; display: grid; place-items: center; place-items: safe center; touch-action: pan-x pan-y; overscroll-behavior: contain; scrollbar-width: none; cursor: grab; }
+#world-map .view::-webkit-scrollbar { display: none; }
+#world-map .land { position: relative; flex: none; background: #1d4358 center/100% 100% no-repeat; user-select: none; -webkit-user-select: none; }
+#world-map .zoom { position: absolute; right: 8px; bottom: 8px; display: grid; gap: 6px; }
+#world-map .zoom button { width: 44px; height: 44px; border-radius: 6px; background: rgba(27, 18, 13, .86); box-shadow: inset 0 0 0 1px #b98d4b; color: #ffe9b8; font-size: 22px; }
+#world-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#world-map .area { fill: transparent; stroke: rgba(255, 236, 190, .55); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-dasharray: 5 3; cursor: pointer; transition: fill .15s; }
+#world-map .area:hover { fill: rgba(255, 226, 150, .16); }
+/* 잠긴 고장은 먹을 덮은 듯 가라앉힌다 */
+#world-map .area.locked { fill: rgba(22, 20, 30, .38); stroke: rgba(210, 205, 215, .55); }
+#world-map .area.on { fill: rgba(255, 214, 120, .24); stroke: #ffe08a; stroke-width: 3; stroke-dasharray: none; }
+#world-map .area.locked.on { fill: rgba(60, 50, 60, .45); }
+#world-map .line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
+#world-map .line.road { stroke: #6b2f1c; stroke-dasharray: 2 4; stroke-linecap: round; opacity: .85; }
+#world-map .line.boat { stroke: #e9f4ee; stroke-dasharray: 7 6; opacity: .75; }
+#world-map .mark { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-size: .8em; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 5px #000; }
+#world-map .small .minor { display: none; }
+#world-map .mark.peak { color: #f7efdc; }
+#world-map .mark.peak::before { content: "▲"; margin-right: .15em; font-size: .75em; color: #ffcf7a; }
+#world-map .mark.range { color: #dcebc6; letter-spacing: .3em; opacity: .85; }
+#world-map .mark.river { color: #a9e6f2; }
+#world-map .mark.sea { color: #bfe0ea; font-size: 1.3em; letter-spacing: .5em; opacity: .8; }
+#world-map .mark.isle { color: #ffe9b8; transform: translate(-50%, .45em); }
+#world-map :is(.mark.gate, .mark.port) { color: #f7e2b4; transform: translate(-50%, .7em); }
+#world-map .mark.port::before { content: ""; position: absolute; left: 50%; top: -.75em; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #ffcf7a; box-shadow: 0 0 0 2px #3a2417; }
+#world-map .seat { position: absolute; width: 9px; height: 9px; margin: -4.5px; background: #b5382c; border: 1.5px solid #ffe9b8; transform: rotate(45deg); pointer-events: none; }
+#world-map .name { position: absolute; transform: translate(-50%, -50%); min-width: 44px; min-height: 40px; padding: 0 .3em; display: grid; place-content: center; justify-items: center; line-height: 1.12; white-space: nowrap; }
+#world-map .name b { padding: .1em .5em; border-radius: 3px; background: rgba(38, 24, 16, .82); box-shadow: 0 0 0 1px rgba(226, 186, 108, .6); color: #ffe9b8; }
+#world-map .name small { margin-top: 1px; font-size: .74em; color: #fff3d2; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 5px #000; }
+#world-map .name.capital b { background: #8a2f2b; box-shadow: 0 0 0 2px #ffdf94; font-size: 1.12em; color: #fff3d2; }
+#world-map .name.locked b { background: rgba(40, 38, 46, .85); box-shadow: 0 0 0 1px rgba(200, 196, 205, .5); color: #cfcad2; }
+#world-map .name.on { z-index: 2; }
+#world-map .name.on b { background: #ffdf94; color: #2b1d15; }
+#world-map .name .lock { display: inline-block; position: relative; width: .62em; height: .5em; margin-right: .3em; border-radius: 1px; background: currentColor; }
+#world-map .name .lock::before { content: ""; position: absolute; left: .11em; top: -.36em; width: .4em; height: .42em; border: .1em solid currentColor; border-bottom: 0; border-radius: .2em .2em 0 0; }
+#world-map .tiny .name { min-height: 0; }
+#world-map .tiny .name b { padding: .3em .45em; font-size: .92em; }
+#world-map .tiny .name:not(.on, .locked) small, #world-map .tiny .mark:is(.range, .river) { display: none; }
+#world-map .name em { position: absolute; right: -.5em; top: -.2em; padding: 0 .4em; border-radius: .7em; font-style: normal; font-size: .72em; background: #4f9a4c; color: #fff; }
+#world-map .name .here { background: #e8b83c; color: #2b1d15; }
+#world-map .info { flex: none; width: 22em; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #b98d4b transparent; }
+#world-map .picture { position: relative; border-radius: 5px; overflow: hidden; background: #33463f; aspect-ratio: 640 / 300; }
+#world-map .scene { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 65%; }
+#world-map .title { position: absolute; inset: auto 0 0; padding: 1.6em .7em .4em; background: linear-gradient(transparent, rgba(14, 9, 7, .88)); }
+#world-map h2 { margin: 0; font-size: 1.5em; line-height: 1.15; color: #ffe9b8; }
+#world-map .title span { font-size: .92em; }
+#world-map .stage { position: absolute; right: .5em; top: .5em; padding: .1em .6em; border-radius: 3px; font-style: normal; font-size: .85em; background: #3f7a40; color: #fff; }
+#world-map .stage.soon { background: #a8691f; }
+#world-map .stage.locked { background: #55505c; }
+#world-map .info p { margin: .55em 2px; font-weight: 500; color: #e6d8ba; }
+#world-map .info .hint { color: #ffd38a; }
+#world-map .place { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 50px; margin: 5px 0; padding: 3px 4px 3px .7em; border-radius: 5px; background: rgba(255, 240, 210, .08); }
+#world-map .place :is(b, small) { display: block; }
+#world-map .place b { color: #ffe9b8; }
+#world-map .place small { color: #d9c79f; font-size: .85em; }
+#world-map .place em { padding-right: .6em; font-style: normal; color: #ffdf94; font-size: .9em; white-space: nowrap; }
+#world-map .main, #world-map .wide { min-height: 44px; padding: 0 1em; border-radius: 5px; background: #a5562a; box-shadow: inset 0 0 0 1px #e2ba6c; color: #fff3d2; white-space: nowrap; }
+#world-map .main:disabled { opacity: .5; cursor: default; }
+#world-map .wide { width: 100%; margin: 5px 0; background: #4a3420; }
+#world-map .row { display: flex; gap: .8em; padding: .35em 2px; border-top: 1px solid rgba(226, 186, 108, .18); }
+#world-map .row span { flex: none; width: 5.8em; color: #bda988; }
+#world-map .row b { flex: 1; font-weight: 600; }
+#world-map ul { margin: 0; padding: .3em 2px; list-style: none; border-top: 1px solid rgba(226, 186, 108, .18); font-weight: 500; }
+#world-map li { display: flex; align-items: flex-start; gap: .5em; padding: .16em 0; }
+#world-map li i { flex: none; width: 2.8em; margin-top: .1em; text-align: center; font-style: normal; font-size: .85em; border-radius: 3px; background: #2f5c74; color: #e6f4fa; }
+#world-map .lore i { background: #6d3b70; color: #f8e6f8; }
+#world-map .planned i { background: #4d4a40; color: #e8e2d0; }
+/* 세로 화면: 지도는 위, 설명은 아래 */
+#world-map.tall .sheet { max-width: 900px; max-height: none; }
+#world-map.tall .body { flex-direction: column; }
+#world-map.tall .frame { flex: 1.25; min-height: 0; }
+#world-map.tall .info { flex: 1; width: 100%; min-height: 0; }
+#world-map.tall .picture { aspect-ratio: auto; height: clamp(96px, 15vh, 240px); }
+#world-map.tall .note { display: none; }
+#world-map.tall nav { flex: 1; }
+@media (max-height: 420px) { #world-map .note { display: none; } #world-map nav { flex: 1; } #world-map .picture { aspect-ratio: 640 / 230; } }

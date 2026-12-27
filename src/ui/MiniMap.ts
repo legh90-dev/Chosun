@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { addImage, imageRef, setImage } from '../assets/textures';
 import { buildingHalf, isBuilding, placeOf } from '../data/gameMap';
-import type { NpcDef, NpcId } from '../data/town';
+import type { NpcId } from '../data/town';
 import type { Vec2 } from '../systems/math';
-import { screenPlan, uiZoom } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { NPC_ICON } from './icons';
 import { bossMarks, facingAngle, markSize } from './mapMarks';
@@ -18,10 +17,6 @@ const TOWN_ZOOM = 1.24;
 /** 주민 표시의 크기(UI 단위)와 그 그림의 크기 */
 const PIN = 21;
 const PIN_TEXTURE = 36;
-/** 주민의 표시에서 이만큼(CSS px) 안을 누르면 그 주민을 고른 것으로 본다. 여럿이면 가장 가까운 쪽이다 */
-const PIN_TOUCH = 17;
-/** 돋보기에서 이만큼 안을 누르면 늘 넓은 지도를 연다 */
-const ZOOM_TOUCH = 20;
 /** 누를 수 있는 자리의 여유 */
 const TOUCH_PAD = 10;
 
@@ -52,13 +47,13 @@ export class MiniMap {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly world: World,
-    /** 마을에서 미니맵을 눌렀을 때. 주민의 표시를 눌렀으면 그 주민을 준다 */
-    onTap: (npc: NpcDef | null) => void,
+    /** 마을에서 미니맵을 눌렀을 때. 주민의 표시를 눌러도 바로 걷지 않는다. 주민은 넓은 지도에서 고른다 */
+    onTap: () => void,
   ) {
     const frame = addImage(scene, 'uiMapFrame');
     const { width: w, height: h } = frame;
     const pad = TOUCH_PAD / frame.scale;
-    frame.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-pad, -pad, w + pad * 2, h + pad * 2), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true }).on('pointerdown', (p: Phaser.Input.Pointer) => onTap(this.npcAt(p.x / uiZoom(scene), p.y / uiZoom(scene))));
+    frame.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-pad, -pad, w + pad * 2, h + pad * 2), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true }).on('pointerdown', onTap);
     if (!scene.textures.exists(KEY)) scene.textures.createCanvas(KEY, HALF_W * 4, HALF_H * 4);
     this.parts = [frame, scene.add.image(0, 0, KEY).setScale(0.5)];
     this.sizes = this.parts.map((p) => p.scale);
@@ -139,20 +134,6 @@ export class MiniMap {
     this.parts[0].setAlpha(alpha);
     this.parts[1].setAlpha((this.world.map.town ? 1 : 0.85) * alpha);
     for (const { icon } of this.pins) icon.setAlpha(Math.max(0.85, alpha));
-  }
-
-  /** 누른 자리(UI 단위)에 있는 주민. 돋보기나 빈 곳이면 null */
-  npcAt(x: number, y: number): NpcDef | null {
-    const css = screenPlan(this.scene).ui;
-    const away = (o: Vec2) => Math.hypot(o.x - x, o.y - y) * css;
-    let best: { at: number; far: number } | null = null;
-    this.pins.forEach(({ icon }, at) => {
-      const far = away(icon);
-      if (far <= PIN_TOUCH && far < (best?.far ?? Infinity)) best = { at, far };
-    });
-    const found = best as { at: number; far: number } | null;
-    if (!found || (away(this.zoom) <= ZOOM_TOUCH && away(this.zoom) < found.far)) return null;
-    return this.world.map.town!.npcs[found.at];
   }
 
   /** 큰 그림을 그대로 줄이면 뭉개지므로 작은 그림을 한 번 만들어 둔다. */

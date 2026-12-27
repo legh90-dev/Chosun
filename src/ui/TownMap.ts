@@ -31,9 +31,11 @@ export class TownMap {
 
   constructor(private readonly scene: Phaser.Scene, private readonly world: World, private readonly onToggle: (open: boolean) => void,
     /** 주민을 고르면 부른다. 갈 수 없으면 false */
-    private readonly onPick: (npc: NpcDef) => boolean, private readonly onStop: () => void) {
+    private readonly onPick: (npc: NpcDef) => boolean, private readonly onStop: () => void,
+    /** 팔도 지도를 펼친다 */
+    onWorld: () => void) {
     this.root.id = 'town-map';
-    this.sheet = h('div', { class: 'sheet' }, h('header', {}, h('b', {}, '청운마을 지도'), this.note, this.halt, h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
+    this.sheet = h('div', { class: 'sheet' }, h('header', {}, h('b', {}, '청운마을 지도'), this.note, this.halt, h('button', { id: 'map-world', class: 'world', onClick: onWorld }, '팔도 지도'), h('button', { id: 'map-close', class: 'close', onClick: () => this.close() }, '✕')), h('div', { class: 'body' }, this.view, this.list));
     this.sheet.querySelector('.close')!.setAttribute('aria-label', '지도 닫기');
     this.root.append(this.sheet);
     // 지도 바깥을 누르면 닫는다. 손을 뗀 뒤에 닫아야 같은 손짓이 게임까지 이어지지 않는다.

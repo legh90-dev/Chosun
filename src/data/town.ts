@@ -16,6 +16,7 @@ export type TownAction =
   | { do: 'menu'; tab: 'rank' | 'storage' | 'skill' | 'zone' | 'character' | 'forge' | 'pedlar' | 'board'; label: string }
   | { do: 'shop'; tab: ShopTab | 'sell'; label: string }
   | { do: 'return' }
+  | { do: 'world' }
   | { do: 'rest' };
 
 export type NpcId = 'board' | 'pedlar' | 'smith' | 'grocer' | 'keeper' | 'master' | 'station' | 'inn';
@@ -43,6 +44,7 @@ export interface TownDef extends Place {
 
 /** 게시판에 거는 소식. 새 판이 나올 때 위에 더한다 */
 export const NEWS: readonly { title: string; text: string }[] = [
+  { title: '팔도 지도가 걸렸습니다 (시험)', text: '역참 관리인에게 가면 조선 팔도의 지도를 펼쳐 가고 싶은 고장을 고를 수 있습니다. 한양 도성은 아직 단장하는 중입니다.' },
   { title: '청운마을이 문을 열었습니다 (시험)', text: '사냥을 떠나기 전에 들르는 마을입니다. 주민에게 다가가 말을 걸어 보세요. 역참 관리인에게 가면 사냥터로 떠날 수 있습니다.' },
   { title: '무형검 열 단계와 공유 창고', text: '검객의 무공 무형검이 열 단계로 자랍니다. 한 계정의 캐릭터가 함께 쓰는 창고 100칸이 생겼습니다.' },
   { title: '캐릭터 랭킹', text: '레벨이 높은 순서로 전체 순위를 볼 수 있습니다.' },
@@ -92,7 +94,7 @@ export const TOWN: TownDef = {
     { id: 'master', role: '무공 사범', name: '사범 청허', pos: { x: 24.5, y: 10.5 }, labelLift: 54, greeting: '초식을 외우는 것은 하루, 몸에 새기는 것은 평생이다. 무엇이 막혔느냐.',
       actions: [{ do: 'menu', tab: 'skill', label: '무공과 숙련도 보기' }, { do: 'shop', tab: 'book', label: '무공 비급 사기' }], planned: ['직업별 수련 안내'] },
     { id: 'station', role: '역참 관리인', name: '역졸 팔도', pos: { x: 20.5, y: 37.5 }, greeting: '말은 준비되어 있습니다. 어디로 모실까요?',
-      actions: [{ do: 'return' }, { do: 'menu', tab: 'zone', label: '사냥터 고르기' }], planned: ['한반도 지도'] },
+      actions: [{ do: 'world' }, { do: 'return' }, { do: 'menu', tab: 'zone', label: '사냥터 고르기' }], planned: [] },
     { id: 'inn', role: '여관', name: '주모 월향', pos: { x: 16.5, y: 27.5 }, labelLift: 16, greeting: '국밥 한 그릇 하고 쉬어 가요. 산 너머 소식도 들려줄 테니.',
       actions: [{ do: 'rest' }, { do: 'talk', label: '산 너머 소식 듣기', text: '작은 동물의 숲에서 사람이 하나둘 사라진다지 뭐요. 산적 짓이라는 이도 있고, 요괴 짓이라는 이도 있고…' }], planned: ['출석 보상', '일일 의뢰'] },
   ],

@@ -25,6 +25,8 @@ export class TownDialog {
     private readonly menu: GameMenu,
     private readonly go: (to: PlaceId) => void,
     private readonly toast: (message: string, color: string) => void,
+    /** 떠날 곳을 고르는 팔도 지도를 편다 */
+    private readonly openWorld: () => void,
   ) {
     this.root.id = 'town-dialog';
     document.getElementById('game')!.append(this.root);
@@ -89,6 +91,7 @@ export class TownDialog {
       case 'news': return button('소식 읽기', () => this.render(...NEWS.map((n) => h('div', { class: 'news' }, h('b', {}, n.title), h('p', {}, n.text)))));
       case 'menu': return button(action.label, () => this.show(() => this.menu.open(action.tab)), this.menu.has(action.tab) ? '' : '온라인 게임에서만');
       case 'shop': return button(action.label, () => this.show(() => this.menu.openShop(action.tab)));
+      case 'world': return button('팔도 지도에서 고르기', () => this.show(this.openWorld));
       case 'return': {
         const { id, name } = this.world.zone!;
         return button(`${withDirection(name)} 돌아가기`, () => this.show(() => this.go(id)));

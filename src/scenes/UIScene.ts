@@ -8,6 +8,7 @@ import { VITALS } from '../data/potions';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
 import { SKILLS, SKILL_SLOTS } from '../data/skills';
+import { TOWN_OPEN } from '../data/features';
 import { placeOf } from '../data/gameMap';
 import type { NpcDef, Place, PlaceId } from '../data/town';
 import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
@@ -30,6 +31,7 @@ import { PotionPanel } from '../ui/PotionPanel';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { TownDialog } from '../ui/TownDialog';
 import { TownMap } from '../ui/TownMap';
+import { WorldMap } from '../ui/WorldMap';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
 import { LootFeed } from '../ui/LootFeed';
@@ -119,6 +121,7 @@ export class UIScene extends Phaser.Scene {
   private menu!: GameMenu;
   private talk!: TownDialog;
   private townMap!: TownMap;
+  private worldMap!: WorldMap;
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
@@ -156,7 +159,7 @@ export class UIScene extends Phaser.Scene {
     this.exp = new StatBar(this, 130, 86, 268, 14, COLORS.exp, 'EXP');
     this.level = this.label(68, 114, 19, '#ffe6a6').setOrigin(0.5);
     this.expShare = this.label(0, 0, 16, '#cfe6a8').setOrigin(1, 0.5);
-    this.miniMap = new MiniMap(this, this.world, (npc) => (npc ? this.goTo(npc) : this.townMap.open()));
+    this.miniMap = new MiniMap(this, this.world, () => this.townMap.open());
     this.zoneName = this.label(0, 0, 15, '#e8dcc0').setOrigin(0.5);
     this.expRate = this.label(0, 0, 17, '#cfc4ae').setOrigin(0.5).setName('expRate');
     this.bossBar = new BossBar(this);
@@ -191,9 +194,9 @@ export class UIScene extends Phaser.Scene {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
     };
-    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town);
-    this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color));
-    this.townMap = new TownMap(this, this.world, (open) => {
+    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town, () => this.worldMap.open());
+    this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color), () => this.worldMap.open(true));
+    const onMap = (open: boolean) => {
       this.releaseAll();
       if (open) {
         this.talk.close();
@@ -201,7 +204,12 @@ export class UIScene extends Phaser.Scene {
         this.potionPanel.close();
       }
       (this.scene.get('Game') as GameScene).paused = open;
-    }, (npc) => this.goTo(npc), () => this.world.stay());
+    };
+    this.townMap = new TownMap(this, this.world, onMap, (npc) => this.goTo(npc), () => this.world.stay(), () => {
+      this.townMap.close();
+      this.worldMap.open();
+    });
+    this.worldMap = new WorldMap(this.world, onMap, go);
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
       this.world.potions.toggle(stat);
@@ -253,13 +261,16 @@ export class UIScene extends Phaser.Scene {
       if (this.talk.isOpen && this.talk.openedFrame !== this.game.loop.frame) this.talk.close();
     });
     for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone'], ['L', 'rank']] as const) {
-      onKey(this, key, () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !this.townMap.isOpen && this.menu.toggle(tab));
+      onKey(this, key, () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && this.menu.toggle(tab));
     }
-    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) onKey(this, key, () => player.alive && !this.hudPanel.isOpen && !this.townMap.isOpen && this.world.potions.drink(stat));
+    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) onKey(this, key, () => player.alive && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && this.world.potions.drink(stat));
     // 마을 지도는 마을에서만 열린다.
-    onKey(this, 'N', () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && this.townMap.toggle());
+    onKey(this, 'N', () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.worldMap.isOpen && this.townMap.toggle());
+    // 팔도 지도는 어디에서나 볼 수 있다. 떠나는 것은 역참에서만 한다.
+    if (TOWN_OPEN) onKey(this, 'B', () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.townMap.isOpen && this.worldMap.toggle());
     onKey(this, 'ESC', () => {
       this.townMap.close();
+      this.worldMap.close();
       this.hudPanel.close();
       this.talk.close();
       this.menu.close();
@@ -296,6 +307,7 @@ export class UIScene extends Phaser.Scene {
       this.menu.destroy();
       this.talk.destroy();
       this.townMap.destroy();
+      this.worldMap.destroy();
       this.hudPanel.destroy();
       if (this.monitor.shown) this.monitor.toggle();
       this.account.onChange = () => undefined;
@@ -446,7 +458,7 @@ export class UIScene extends Phaser.Scene {
 
   /** 도착해도 바로 이야기 창을 띄우면 안 되는 다른 창이 열려 있는지 */
   get busy(): boolean {
-    return this.menu.isOpen || this.potionPanel.isOpen || this.settings.isOpen || this.hudPanel.isOpen || this.townMap.isOpen;
+    return this.menu.isOpen || this.potionPanel.isOpen || this.settings.isOpen || this.hudPanel.isOpen || this.townMap.isOpen || this.worldMap.isOpen;
   }
 
   /** 주민에게 가기 시작할 때 보고 있던 창을 닫는다. 지도는 스스로 닫는다. */
@@ -512,6 +524,7 @@ export class UIScene extends Phaser.Scene {
   beginTravel(zone: Place): void {
     this.releaseAll();
     this.townMap.close();
+    this.worldMap.close();
     this.hudPanel.close();
     this.talk.close();
     this.menu.close();
@@ -525,6 +538,7 @@ export class UIScene extends Phaser.Scene {
   beginLeave(): void {
     this.releaseAll();
     this.townMap.close();
+    this.worldMap.close();
     this.hudPanel.close();
     this.talk.close();
     this.menu.close();
@@ -578,6 +592,7 @@ export class UIScene extends Phaser.Scene {
     this.menu.layout();
     this.talk.layout();
     this.townMap.layout();
+    this.worldMap.layout();
     this.hudPanel.layout();
     for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
   }

@@ -23,6 +23,10 @@ Phaser 3 · TypeScript · Vite
 
 사냥 사이에 들르는 마을과 주민 여덟 명이다. `npm run build:town`으로 만든 시험판에만 나타나고 운영 빌드에서는 꺼져 있다. 설계는 `docs/v0.14.0-cheongun-village.md`에 있다. 대장간 강화, 보따리상의 공통 재고, 게시판의 규칙과 운영에 올릴 때의 차례는 `docs/v0.14.0-stage4.md`에 있다.
 
+## 개발 중: 한양과 팔도 지도 (v0.15.0)
+
+청운마을과 같은 시험판에서만 보인다. 지도와 고증은 `docs/v0.15.0-world.md`, 한양 설계와 청운마을을 다시 쓰는 방안은 `docs/v0.15.0-hanyang.md`에 있다.
+
 ## 실행
 
 ```bash
