@@ -127,6 +127,16 @@
 #menu.short .info .actions:is(.pick, .stack) > :is(button, p) { flex: none; }
 #menu.short .info h3:has(~ .pick) { display: none; }
 
+/* 세로 화면에서는 목록 아래에 설명을 놓는다 */
+#menu.narrow { border-left: 0; }
+#menu.narrow header { flex-wrap: wrap; }
+#menu.narrow header button { font-size: 16px; min-height: 48px; }
+#menu.narrow header button.close { flex: 0 0 50px; }
+#menu.narrow .body { flex-direction: column; gap: 8px; padding: 8px; }
+#menu.narrow .list { flex: 1 1 50%; min-height: 0; }
+#menu.narrow .info { flex: 1 1 50%; min-height: 0; }
+#menu.narrow .grid { grid-template-columns: repeat(5, 1fr); }
+
 /* 인증 코드 입력 */
 #code-dialog { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(8, 5, 3, .72); padding: 12px; color: #f0e4ca; font: 600 17px/1.45 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
 #code-dialog form { width: min(440px, 100%); box-sizing: border-box; padding: 18px; background: linear-gradient(#35241a, #20150f); border: 3px double #b98d4b; display: flex; flex-direction: column; gap: 10px; }

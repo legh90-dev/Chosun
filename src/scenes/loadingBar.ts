@@ -4,7 +4,7 @@ import { FONT } from '../ui/theme';
 /** 가운데에 제목과 진행 막대를 그린다. 돌려준 함수에 0~1을 넣으면 막대가 찬다. */
 export function loadingBar(scene: Phaser.Scene, title: string): (ratio: number) => void {
   const { width, height } = scene.scale;
-  const k = height / 720;
+  const k = Math.min(height / 720, width / 640);
   const w = 420 * k;
   scene.add
     .text(width / 2, height / 2 - 54 * k, title, { fontFamily: FONT, fontStyle: 'bold', fontSize: 40 * k, color: '#e8cf98' })

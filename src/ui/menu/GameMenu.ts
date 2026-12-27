@@ -277,8 +277,11 @@ export class GameMenu {
   /** 작은 화면에서도 글자와 단추가 너무 작아지지 않게 게임 화면과 따로 배율을 정한다. */
   layout(): void {
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
-    const k = Math.min(1.8, Math.max(0.8, height / 720));
-    this.root.style.width = `${Math.min(WIDTH, (w / k) * 0.97)}px`;
+    // 세로 화면에서는 폭을 다 쓰고, 목록과 설명을 위아래로 나눈다.
+    const tall = w < height;
+    const k = tall ? Math.min(1.5, Math.max(0.78, w < 600 ? w / 480 : w / WIDTH)) : Math.min(1.8, Math.max(0.8, height / 720));
+    this.root.classList.toggle('narrow', tall && w / k < 600);
+    this.root.style.width = `${Math.min(WIDTH, (w / k) * (tall ? 1 : 0.97))}px`;
     this.root.style.height = `${height / k}px`;
     this.root.style.transform = `scale(${k})`;
     this.root.classList.toggle('short', height / k < 600);

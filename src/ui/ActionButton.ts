@@ -3,6 +3,9 @@ import type { UiKey } from '../assets/manifest/ui';
 import { addImage, setImage } from '../assets/textures';
 import { FONT } from './theme';
 
+/** 그림보다 이만큼 넓게 눌린다(UI 단위) */
+const TOUCH_PAD = 7;
+
 /** 둥근 그림 버튼. 누르고 있는 상태(held)와 누른 순간(onPress), 쿨타임 표시를 지원한다. */
 export class ActionButton {
   private readonly image: Phaser.GameObjects.Image;
@@ -20,7 +23,8 @@ export class ActionButton {
     this.baseScale = this.image.scale;
     this.radius = this.image.displayWidth / 2;
     const w = this.image.width;
-    this.image.setInteractive({ hitArea: new Phaser.Geom.Circle(w / 2, w / 2, w / 2), hitAreaCallback: Phaser.Geom.Circle.Contains, useHandCursor: true });
+    const pad = scene.sys.game.device.input.touch ? TOUCH_PAD / this.baseScale : 0;
+    this.image.setInteractive({ hitArea: new Phaser.Geom.Circle(w / 2, w / 2, w / 2 + pad), hitAreaCallback: Phaser.Geom.Circle.Contains, useHandCursor: true });
     const text = (size: number) =>
       scene.add.text(0, 0, '', { fontFamily: FONT, fontStyle: 'bold', fontSize: size * 2, color: '#fff3d2' }).setStroke('#120d0c', 8).setScale(0.5).setOrigin(0.5).setDepth(1);
     this.label = text(15).setText(label);
@@ -46,6 +50,11 @@ export class ActionButton {
     for (const o of [this.image, this.count, this.cover]) o?.setPosition(x, y);
     this.label.setPosition(x, y + this.radius - 7);
     return this;
+  }
+
+  /** 작은 화면에서 이름표를 키운다 */
+  setLabelScale(scale: number): void {
+    this.label.setScale(0.5 * scale);
   }
 
   setImage(key: UiKey, label: string): void {

@@ -66,7 +66,9 @@ export class CharacterSelect {
   /** 작은 화면에서도 글자와 단추가 너무 작아지지 않게 배율에 아래쪽 한계를 둔다. */
   layout(): void {
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
-    const k = Math.min(1.8, Math.max(0.78, Math.min(height / 720, w / 1100)));
+    const tall = w < height;
+    const k = tall ? Math.min(1.5, Math.max(0.78, w / 520)) : Math.min(1.8, Math.max(0.78, Math.min(height / 720, w / 1100)));
+    this.stage.classList.toggle('narrow', tall);
     this.stage.style.width = `${w / k}px`;
     this.stage.style.height = `${height / k}px`;
     this.stage.style.transform = `scale(${k})`;

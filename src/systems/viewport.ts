@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
+import { planScreen, type ScreenPlan } from './screenPlan';
 
-/** UI와 시야의 기준 크기. 실제 캔버스는 여기에 viewport.scale을 곱한 크기다 */
-export const BASE_WIDTH = 1280;
-export const BASE_HEIGHT = 720;
+/** 기준 화면의 짧은 쪽. 화질 배율은 이 크기에 대한 비율이다 */
+const BASE_SHORT = 720;
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 export const QUALITIES: readonly Quality[] = ['auto', 'high', 'medium', 'low'];
@@ -13,43 +13,58 @@ const AUTO_STEPS = [1.25, 1, 0.85];
 
 const touchDevice = navigator.maxTouchPoints > 0;
 /** 화면의 실제 화소 수에 맞는 배율. 이보다 크게 그려도 더 선명해지지 않는다 */
-const nativeScale = (): number => (Math.min(window.innerWidth, window.innerHeight) * window.devicePixelRatio) / BASE_HEIGHT;
+const nativeScale = (): number => (Math.min(window.innerWidth, window.innerHeight) * window.devicePixelRatio) / BASE_SHORT;
 const fit = (max: number): number => Math.max(0.7, Math.min(max, Math.round(nativeScale() * 20) / 20));
 
 export const viewport = {
   quality: 'auto' as Quality,
-  /** 기준 크기 대비 캔버스 배율. 카메라 확대율과 같다 */
+  /** 기준 크기 대비 캔버스 배율 */
   scale: fit(touchDevice ? AUTO_STEPS[0] : MAX_SCALE.high),
 };
 
-/** 짧은 쪽이 이보다 작은 화면(CSS px)은 스마트폰으로 본다 */
-const PHONE_SIDE = 480;
-const MAX_UI_SCALE = 1.2;
-
-/** 작은 화면에서는 단추와 글자를 키운다. 기준 폭 1280이 모자라지 않을 만큼만 키워 서로 겹치지 않게 한다 */
-function uiScale(scene: Phaser.Scene): number {
-  const side = Math.min(window.innerWidth, window.innerHeight);
-  return side < PHONE_SIDE ? Math.min(MAX_UI_SCALE, Math.max(1, scene.scale.width / viewport.scale / BASE_WIDTH)) : 1;
+/** 지금 화면에 맞는 배치. 노치와 둥근 모서리를 뺀 게임 영역을 기준으로 한다 */
+export function screenPlan(scene?: { scale: Phaser.Scale.ScaleManager }): ScreenPlan {
+  const area = scene?.scale.parentSize;
+  return planScreen(area?.width || window.innerWidth, area?.height || window.innerHeight, touchDevice);
 }
 /** UI 화면의 카메라 확대율 */
-export const uiZoom = (scene: Phaser.Scene): number => viewport.scale * uiScale(scene);
+export function uiZoom(scene: Phaser.Scene): number {
+  const { ui, unit } = screenPlan(scene);
+  return (viewport.scale * ui) / unit;
+}
+/** 게임 세계를 비추는 카메라의 확대율. UI와 따로 정한다 */
+export function fieldZoom(scene: Phaser.Scene): number {
+  const { field, unit } = screenPlan(scene);
+  return (viewport.scale * field) / unit;
+}
 /** UI 단위로 본 화면 크기 */
 export const viewSize = (scene: Phaser.Scene): { width: number; height: number } => ({
   width: scene.scale.width / uiZoom(scene),
   height: scene.scale.height / uiZoom(scene),
 });
 
+/** 처음 만들 캔버스의 크기 */
+export function canvasSize(plan = screenPlan()): { width: number; height: number } {
+  return { width: plan.base.width * viewport.scale, height: plan.base.height * viewport.scale };
+}
+
+/** 가로와 세로가 바뀌거나 화질이 바뀌면 캔버스의 기준 크기를 다시 정한다. 바꿨으면 true */
+export function fitCanvas(game: Phaser.Game): boolean {
+  // EXPAND 방식은 설정값을 기준으로 캔버스 크기를 다시 계산한다.
+  const config = game.config as { width: number | string; height: number | string };
+  const { width, height } = canvasSize(screenPlan(game));
+  if (config.width === width && config.height === height) return false;
+  Object.assign(config, { width, height });
+  game.scale.refresh();
+  return true;
+}
+
 /** 캔버스 해상도를 바꾼다. 보이는 범위와 UI 크기는 그대로다. */
 function applyScale(game: Phaser.Game, scale: number): void {
   if (Math.abs(scale - viewport.scale) < 0.01) return;
   viewport.scale = scale;
-  // EXPAND 방식은 설정값을 기준으로 캔버스 크기를 다시 계산한다.
-  const config = game.config as { width: number | string; height: number | string };
-  config.width = BASE_WIDTH * scale;
-  config.height = BASE_HEIGHT * scale;
-  // UI의 확대율은 크기가 바뀔 때 UIScene이 스스로 맞춘다.
-  game.scene.getScene('Game')?.cameras.main?.setZoom(scale);
-  game.scale.refresh();
+  // 카메라의 확대율은 크기가 바뀔 때 각 장면이 스스로 맞춘다.
+  fitCanvas(game);
 }
 
 /** 자동 화질: 시작 직후부터 프레임을 재서, 모자라고 효과가 있을 때만 해상도를 낮춘다. */

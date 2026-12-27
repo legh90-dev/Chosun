@@ -28,8 +28,8 @@ export class VirtualJoystick {
     });
   }
 
-  layout(height: number): void {
-    this.home = { x: 138, y: height - 148 };
+  layout(x: number, y: number): void {
+    this.home = { x, y };
     if (!this.pointer) this.moveHome();
   }
 

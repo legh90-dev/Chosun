@@ -56,7 +56,7 @@ export class TownDialog {
 
   layout(): void {
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
-    const k = Math.min(1.8, Math.max(0.72, height / 720));
+    const k = Math.min(1.8, Math.max(0.72, Math.min(height / 720, w < height ? w / 480 : Infinity)));
     this.root.style.width = `${Math.min(720, (w / k) * 0.94)}px`;
     this.root.style.maxHeight = `${(height / k) * 0.9}px`;
     this.root.style.transform = `translateX(-50%) scale(${k})`;

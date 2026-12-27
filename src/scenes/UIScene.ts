@@ -14,7 +14,7 @@ import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
 import type { Account } from '../systems/authority';
 import type { Controls } from '../systems/Controls';
 import { withSubject } from '../systems/text';
-import { uiZoom, viewSize } from '../systems/viewport';
+import { screenPlan, uiZoom, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton } from '../ui/ActionButton';
 import { SKILL_ICON } from '../ui/icons';
@@ -26,6 +26,7 @@ import { PotionButton } from '../ui/PotionButton';
 import { PotionPanel } from '../ui/PotionPanel';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { TownDialog } from '../ui/TownDialog';
+import { TownMap } from '../ui/TownMap';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
 import { LootFeed } from '../ui/LootFeed';
@@ -92,6 +93,7 @@ export class UIScene extends Phaser.Scene {
   private points!: Phaser.GameObjects.Text;
   private menu!: GameMenu;
   private talk!: TownDialog;
+  private townMap!: TownMap;
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
@@ -125,7 +127,7 @@ export class UIScene extends Phaser.Scene {
     this.mp = new StatBar(this, 130, 57, 268, 19, COLORS.mp, 'MP');
     this.exp = new StatBar(this, 130, 86, 268, 14, COLORS.exp, 'EXP');
     this.level = this.label(68, 114, 19, '#ffe6a6').setOrigin(0.5);
-    this.miniMap = new MiniMap(this, this.world);
+    this.miniMap = new MiniMap(this, this.world, () => this.townMap.open());
     this.zoneName = this.label(0, 0, 15, '#e8dcc0').setOrigin(0.5);
     this.expRate = this.label(0, 0, 17, '#cfc4ae').setOrigin(0.5).setName('expRate');
     this.bossBar = new BossBar(this);
@@ -161,6 +163,15 @@ export class UIScene extends Phaser.Scene {
     };
     this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town);
     this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color));
+    this.townMap = new TownMap(this, this.world, (open) => {
+      this.releaseAll();
+      if (open) {
+        this.talk.close();
+        this.menu.close();
+        this.potionPanel.close();
+      }
+      (this.scene.get('Game') as GameScene).paused = open;
+    });
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
       this.world.potions.toggle(stat);
@@ -193,10 +204,13 @@ export class UIScene extends Phaser.Scene {
       if (this.talk.isOpen && this.talk.openedFrame !== this.game.loop.frame) this.talk.close();
     });
     for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone'], ['L', 'rank']] as const) {
-      this.input.keyboard?.on(`keydown-${key}`, () => player.alive && !this.settings.isOpen && this.menu.toggle(tab));
+      this.input.keyboard?.on(`keydown-${key}`, () => player.alive && !this.settings.isOpen && !this.townMap.isOpen && this.menu.toggle(tab));
     }
-    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && player.alive && this.world.potions.drink(stat));
+    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && player.alive && !this.townMap.isOpen && this.world.potions.drink(stat));
+    // 마을 지도는 마을에서만 열린다.
+    this.input.keyboard?.on('keydown-N', (e: KeyboardEvent) => !e.repeat && player.alive && !this.settings.isOpen && !(this.scene.get('Game') as GameScene).traveling && this.townMap.toggle());
     this.input.keyboard?.on('keydown-ESC', () => {
+      this.townMap.close();
       this.talk.close();
       this.menu.close();
       this.potionPanel.close();
@@ -226,6 +240,7 @@ export class UIScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
       this.menu.destroy();
       this.talk.destroy();
+      this.townMap.destroy();
       if (this.monitor.shown) this.monitor.toggle();
       this.account.onChange = () => undefined;
       document.getElementById('code-dialog')?.remove();
@@ -309,9 +324,14 @@ export class UIScene extends Phaser.Scene {
     this.loot.add(`알맞은 사냥터: ${zone.name}`, `추천 레벨 ${zone.level[0]}~${zone.level[1]}`, '#8fe8ff');
   }
 
+  /** 좁은 화면에서 긴 알림이 잘리지 않게 줄이는 비율. 글자는 두 배로 그려 두었으므로 절반이 원래 크기다 */
+  private fitText(t: Phaser.GameObjects.Text): number {
+    return Math.min(0.5, (viewSize(this).width - 28) / Math.max(1, t.width));
+  }
+
   toast(message: string, color: string): void {
     this.tweens.killTweensOf(this.message);
-    this.message.setText(message).setColor(color).setAlpha(1);
+    this.message.setText(message).setColor(color).setAlpha(1).setScale(this.fitText(this.message));
     this.tweens.add({ targets: this.message, alpha: 0, delay: 1100, duration: 400 });
   }
 
@@ -370,8 +390,8 @@ export class UIScene extends Phaser.Scene {
   private showBanner(title: string, note: string, color: string, hold: number): void {
     this.tweens.killTweensOf(this.banner);
     this.banner[0].setText(title).setColor(color).setScale(0.62);
-    this.banner[1].setText(note);
-    this.tweens.add({ targets: this.banner[0], scale: 0.5, duration: 260, ease: 'Back.easeOut' });
+    this.banner[1].setText(note).setScale(this.fitText(this.banner[1]));
+    this.tweens.add({ targets: this.banner[0], scale: this.fitText(this.banner[0]), duration: 260, ease: 'Back.easeOut' });
     for (const t of this.banner) {
       t.setAlpha(0);
       this.tweens.chain({ targets: t, tweens: [{ alpha: 1, duration: 200 }, { alpha: 0, delay: hold, duration: 500 }] });
@@ -389,6 +409,7 @@ export class UIScene extends Phaser.Scene {
 
   beginTravel(zone: Place): void {
     this.releaseAll();
+    this.townMap.close();
     this.talk.close();
     this.menu.close();
     this.tweens.killTweensOf(this.curtain);
@@ -400,6 +421,7 @@ export class UIScene extends Phaser.Scene {
   /** 캐릭터 선택 화면으로 나가는 동안 화면을 덮는다 */
   beginLeave(): void {
     this.releaseAll();
+    this.townMap.close();
     this.talk.close();
     this.menu.close();
     this.potionPanel.close();
@@ -410,6 +432,7 @@ export class UIScene extends Phaser.Scene {
 
   endTravel(): void {
     this.miniMap.redraw();
+    this.layout();
     this.showSky();
     this.tweens.killTweensOf(this.curtain);
     this.tweens.add({ targets: this.curtain, alpha: 0, duration: 380, onComplete: () => this.curtain.setVisible(false) });
@@ -430,42 +453,119 @@ export class UIScene extends Phaser.Scene {
   private layout(): void {
     this.cameras.main.setZoom(uiZoom(this));
     const { width, height } = viewSize(this);
+    const { mode } = screenPlan(this);
     this.curtain.setDisplaySize(width, height);
     this.veil.setDisplaySize(width, height);
     this.moon.setPosition(width * 0.5, 34);
-    const cx = width / 2;
-    const barY = height - 44;
     const [edgeX, edgeY] = [width * 0.1875, height * 0.1875];
     const [top, bottom, left, right] = this.vignette;
     top.setDisplaySize(width, edgeY);
     bottom.setPosition(0, height - edgeY).setDisplaySize(width, edgeY);
     left.setPosition(0, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
     right.setPosition(width - edgeX, edgeY).setDisplaySize(edgeX, height - edgeY * 2);
-    this.potionButtons.forEach((b, i) => b.setPosition(cx - 112 + i * 108, height - 122));
-    this.potionSetup.setPosition(cx + 98, height - 120);
-    this.miniMap.setPosition(width - 116, 72);
-    this.bar.setPosition(cx, barY);
-    this.coin.setPosition(cx - 244, barY);
-    this.gold.setPosition(cx - 224, barY);
-    this.status.setPosition(cx + 28, barY);
-    this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
-    this.points.setPosition(cx + 72, barY - 22);
-    this.zoneName.setPosition(width - 116, 138);
-    this.expRate.setPosition(width - 116, 163);
-    this.bossBar.setPosition(cx, 152);
-    this.message.setPosition(cx, Math.max(214, height * 0.3) + 76); // 사냥터 이름과 추천 레벨의 바로 아래
-    this.banner[0].setPosition(cx, Math.max(214, height * 0.3));
-    this.banner[1].setPosition(cx, Math.max(214, height * 0.3) + 38);
-    this.loot.setPosition(26, 176);
-    this.joystick.layout(height);
-    this.attackButton.setPosition(width - 118, height - 128);
-    this.skillButton.setPosition(width - 252, height - 98);
-    this.autoButton.setPosition(width - 72, height - 262);
-    [[334, 160], [240, 204], [162, 252]].forEach(([dx, dy], i) => this.slotButtons[i].setPosition(width - dx, height - dy));
-    this.topButtons.forEach((b, i) => b.setPosition(width - 264 - (this.topButtons.length - 1 - i) * 84, 44));
+
+    // 작은 화면에서는 아래쪽 판을 없애고 이름표를 키운다.
+    const small = mode !== 'wide';
+    const labels = small ? 1.14 : 1;
+    this.bar.setVisible(!small);
+    for (const b of [this.attackButton, this.skillButton, this.autoButton, this.potionSetup, ...this.slotButtons, ...this.menuButtons, ...this.topButtons]) b.setLabelScale(labels);
+    for (const b of this.potionButtons) b.setCompact(small, labels);
+    if (mode === 'wide') this.layoutWide(width, height);
+    else if (mode === 'phone') this.layoutPhone(width, height);
+    else this.layoutTall(width, height);
+
     this.menu.layout();
     this.talk.layout();
+    this.townMap.layout();
     for (const p of [this.settings, this.potionPanel, this.death]) p.layout(width, height);
+  }
+
+  /** PC와 태블릿의 가로 화면 */
+  private layoutWide(width: number, height: number): void {
+    const cx = width / 2;
+    const barY = height - 44;
+    this.potionButtons.forEach((b, i) => b.setPosition(cx - 112 + i * 108, height - 122));
+    this.potionSetup.setPosition(cx + 98, height - 120);
+    this.bar.setPosition(cx, barY);
+    this.placePurse(cx - 244, cx - 224, cx + 28, barY);
+    this.menuButtons.forEach((b, i) => b.setPosition(cx + 72 + i * 80, barY - 2));
+    this.points.setPosition(cx + 72, barY - 22);
+    this.buffs.setPosition(26, 134);
+    this.placeMap(width - 116, 72);
+    this.placeNotices(cx, 152, Math.max(214, height * 0.3), 176);
+    this.joystick.layout(138, height - 148);
+    this.placeActions(width, height, [[118, 128], [252, 98], [72, 262], [334, 160], [240, 204], [162, 252]]);
+    this.topButtons.forEach((b, i) => b.setPosition(width - 264 - (this.topButtons.length - 1 - i) * 84, 44));
+  }
+
+  /** 휴대폰의 가로 화면. 골드를 체력 아래로 올리고 아래 단추를 한 줄로 모아 가운데를 비운다. */
+  private layoutPhone(width: number, height: number): void {
+    const cx = width / 2;
+    // 조이스틱과 공격 단추들 사이
+    this.placeBottomRow((226 + width - 376) / 2, height - 48);
+    this.placePurse(34, 52, 312, 142);
+    this.buffs.setPosition(26, 156);
+    this.placeMap(width - 116, 72);
+    // 가운데의 주인공을 가리지 않게 알림을 위로 붙인다.
+    this.placeNotices(cx, 122, 174, 182, 2);
+    // 상태 판과 미니맵 사이
+    this.bossBar.setPosition((414 + width - 232) / 2, 122);
+    this.joystick.layout(126, height - 124);
+    this.placeActions(width, height, [[118, 128], [252, 98], [72, 262], [334, 160], [240, 204], [162, 252]]);
+    this.topButtons.forEach((b, i) => b.setPosition(width - 264 - (this.topButtons.length - 1 - i) * 80, 44));
+  }
+
+  /** 세로 화면. 위에서부터 체력, 단추와 미니맵, 게임, 조작 단추, 물약과 메뉴 순서로 쌓는다. */
+  private layoutTall(width: number, height: number): void {
+    const cx = width / 2;
+    const perRow = Math.max(3, Math.floor((width - 250) / 78));
+    this.topButtons.forEach((b, i) => b.setPosition(50 + (i % perRow) * 78, 214 + Math.floor(i / perRow) * 82));
+    this.placePurse(34, 52, 400, 142);
+    this.buffs.setPosition(26, 156);
+    this.placeMap(width - 122, 214);
+    this.placeNotices(cx, 372, 430, 540, 3);
+    this.placeBottomRow(cx, height - 50);
+    this.joystick.layout(114, height - 214);
+    this.placeActions(width, height, [[96, 196], [226, 160], [58, 438], [238, 262], [152, 324], [56, 338]]);
+  }
+
+  /** 물약 둘, 물약 설정, 메뉴 단추를 한 줄로 놓는다. */
+  private placeBottomRow(cx: number, y: number): void {
+    const gaps = [0, 90, 82, ...this.menuButtons.map(() => 76)];
+    let x = cx - gaps.reduce((a, b) => a + b, 0) / 2;
+    [...this.potionButtons, this.potionSetup, ...this.menuButtons].forEach((b, i) => {
+      x += gaps[i];
+      b.setPosition(x, y);
+      if (i === 3) this.points.setPosition(x, y - 24);
+    });
+  }
+
+  private placePurse(coinX: number, goldX: number, statusX: number, y: number): void {
+    this.coin.setPosition(coinX, y);
+    this.gold.setPosition(goldX, y);
+    this.status.setPosition(statusX, y);
+  }
+
+  /** 미니맵과 그 아래의 이름, 경험치 배율. 마을에서는 미니맵이 커진 만큼 내려간다. */
+  private placeMap(x: number, y: number): void {
+    const grown = this.miniMap.halfHeight - 61;
+    const [mx, my] = [x - grown * 0.6, y + grown];
+    this.miniMap.setPosition(mx, my);
+    this.zoneName.setPosition(mx, my + 66 + grown);
+    this.expRate.setPosition(mx, my + 91 + grown);
+  }
+
+  private placeNotices(cx: number, bossY: number, bannerY: number, lootY: number, lootRows?: number): void {
+    this.bossBar.setPosition(cx, bossY);
+    this.banner[0].setPosition(cx, bannerY);
+    this.banner[1].setPosition(cx, bannerY + 38);
+    this.message.setPosition(cx, bannerY + 76); // 사냥터 이름과 추천 레벨의 바로 아래
+    this.loot.setPosition(26, lootY, lootRows);
+  }
+
+  /** 공격, 기본 무공, 자동사냥, 무공 세 칸의 자리(오른쪽 아래에서부터 잰다) */
+  private placeActions(width: number, height: number, spots: readonly (readonly [number, number])[]): void {
+    [this.attackButton, this.skillButton, this.autoButton, ...this.slotButtons].forEach((b, i) => b.setPosition(width - spots[i][0], height - spots[i][1]));
   }
 }
 

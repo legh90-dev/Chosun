@@ -4,6 +4,7 @@ import type { UiKey } from '../assets/manifest/ui';
 import { imageRef } from '../assets/textures';
 import type { EquipSlot, ItemDef } from '../data/items';
 import type { SkillId } from '../data/skills';
+import type { NpcId } from '../data/town';
 
 export const SKILL_ICON: Record<SkillId, UiKey> = {
   heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
@@ -12,6 +13,10 @@ export const SKILL_ICON: Record<SkillId, UiKey> = {
 };
 export const SLOT_ICON: Record<EquipSlot, UiKey> = {
   weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',
+};
+/** 마을 주민이 하는 일 */
+export const NPC_ICON: Record<NpcId, UiKey> = {
+  board: 'mkBoard', pedlar: 'mkPedlar', smith: 'mkSmith', grocer: 'mkGrocer', keeper: 'mkKeeper', master: 'mkMaster', station: 'mkStation', inn: 'mkInn',
 };
 const ITEM_ICON: Record<string, UiKey | undefined> = {
   hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',

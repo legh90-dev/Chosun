@@ -84,6 +84,7 @@ class LoginScreen {
     // 글자판이 올라와 화면이 낮아져도 글자가 작아지지 않게 하고, 넘치면 밀어서 본다.
     const k = Math.min(1.6, Math.max(1, Math.min(height / 720, w / 1100)));
     Object.assign(this.stage.style, { width: `${w / k}px`, height: `${height / k}px`, transform: `scale(${k})` });
+    this.stage.classList.toggle('narrow', w < height);
     this.stage.classList.toggle('short', height / k < 600);
   }
 

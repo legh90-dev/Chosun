@@ -302,6 +302,11 @@ export class World {
     this.errand = { npc, flow };
   }
 
+  /** 지금 말을 걸러 가고 있는 주민 */
+  get heading(): NpcDef | null {
+    return this.errand?.npc ?? null;
+  }
+
   private errandMove(): Vec2 {
     const still = { x: 0, y: 0 };
     if (!this.errand) return still;

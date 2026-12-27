@@ -7,6 +7,8 @@ type Turnable = ScreenOrientation & { lock?: (to: 'landscape') => Promise<void> 
 export function setupLandscape(): void {
   const game = document.getElementById('game')!;
   const button = document.getElementById('rotate-start') as HTMLButtonElement;
+  // 세로로도 할 수 있다. 고르면 새로 열 때까지 다시 묻지 않는다.
+  document.getElementById('rotate-stay')!.addEventListener('click', () => document.getElementById('rotate')!.classList.add('stay'));
   const orientation = screen.orientation as Turnable | undefined;
   if (!document.fullscreenEnabled || typeof orientation?.lock !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
 

@@ -174,6 +174,7 @@ try {
     }
     console.log(`지면 ${zone}  ${atlas.ground[zone].length}조각`);
   }
+  copyFileSync('art/town-map.webp', `${OUT}/town-map.webp`);
   // 그리는 순서와 상관없이 늘 같은 파일이 나오게 이름순으로 적는다
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   writeFileSync('src/assets/atlas.json', JSON.stringify({ pages: sorted(atlas.pages), sheets: sorted(atlas.sheets), ground: atlas.ground }));

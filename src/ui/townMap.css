@@ -1,0 +1,48 @@
+/* 미니맵을 눌러 펼치는 마을 지도. 메뉴와 이야기 창보다 위에 뜬다 */
+#town-map {
+  position: absolute; inset: 0; z-index: 5; display: none; place-items: center; box-sizing: border-box; padding: 6px; background: rgba(6, 5, 8, .62); color: #f0e4ca;
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; font-weight: 600; line-height: 1.3; touch-action: none; animation: map-in .16s ease-out;
+}
+#town-map.open { display: grid; }
+@keyframes map-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #town-map, #town-map * { animation: none !important; } }
+#town-map * { box-sizing: border-box; min-width: 0; }
+#town-map .sheet { max-width: 100%; max-height: 100%; overflow: hidden; padding: 0 8px 8px; background: linear-gradient(#2b1d15f5, #1b120df8); border: 1px solid #b98d4b; border-radius: 8px; box-shadow: 0 10px 36px rgba(0, 0, 0, .6); }
+#town-map header { display: flex; align-items: center; justify-content: space-between; height: 46px; padding-left: 6px; }
+#town-map header b { font-size: 1.25em; color: #ffe9b8; }
+#town-map button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+#town-map button:focus-visible { outline: 2px solid #ffdf94; outline-offset: 1px; }
+#town-map .close { width: 52px; height: 44px; font-size: 20px; color: #f3d9a0; }
+#town-map .body { display: flex; gap: 8px; }
+#town-map.tall .body { flex-direction: column; align-items: center; }
+#town-map .view { position: relative; flex: none; overflow: hidden; border-radius: 5px; background: #46603a center/100% 100% no-repeat; box-shadow: inset 0 0 0 1px rgba(226, 186, 108, .5); }
+#town-map .view > * { position: absolute; }
+#town-map .place { transform: translate(-50%, -50%); font-size: .85em; color: #f2ead2; opacity: .9; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }
+#town-map .small .place { display: none; }
+/* 아이콘의 가운데가 주민이 선 자리다 */
+#town-map .pin { width: 2.5em; height: 2.5em; margin: -1.25em 0 0 -1.25em; padding: 0; display: grid; place-items: center; }
+#town-map .pin img { width: 2.1em; height: 2.1em; pointer-events: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .7)); transition: transform .15s; }
+#town-map .pin span { position: absolute; left: 50%; top: 2.2em; transform: translateX(-50%); padding: 0 .4em; border-radius: .7em; background: rgba(16, 11, 10, .78); color: #ffe9b8; font-size: .92em; white-space: nowrap; pointer-events: none; }
+#town-map .small .pin { width: 1.9em; height: 1.9em; margin: -.95em 0 0 -.95em; }
+#town-map .small .pin img { width: 1.5em; height: 1.5em; }
+#town-map .small .pin span { top: 1.72em; padding: 0 .2em; font-size: .8em; line-height: 1.15; }
+/* 좁은 지도에서 바로 아래의 게시판 이름과 부딪히지 않게 한다 */
+#town-map .small .pin[data-npc="master"] span { top: -1.05em; }
+#town-map .pin.on { z-index: 2; }
+#town-map .pin:is(.on, .going) img { transform: scale(1.35); filter: drop-shadow(0 0 6px #ffdf94) drop-shadow(0 0 3px #ffdf94); }
+#town-map .pin.on span { background: #ffdf94; color: #2b1d15; }
+#town-map .me { z-index: 3; width: 0; height: 0; pointer-events: none; }
+#town-map .me img { position: absolute; left: -.8em; top: -.64em; width: 1.6em; height: 1.28em; }
+#town-map .me i { position: absolute; left: -1.3em; top: -1.3em; width: 2.6em; height: 2.6em; border-radius: 50%; background: rgba(255, 224, 120, .35); box-shadow: 0 0 0 2px rgba(255, 240, 190, .85); animation: map-me 1.4s ease-out infinite; }
+#town-map .me span { position: absolute; right: .9em; top: -.75em; padding: 0 .45em; border-radius: .7em; background: #ffdf94; color: #2b1d15; font-size: .85em; }
+@keyframes map-me { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+#town-map .list { width: 14em; display: flex; flex-direction: column; gap: 3px; }
+#town-map.tall .list { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#town-map .list button { flex: 1 1 0; max-height: 4em; min-height: 0; display: flex; align-items: center; gap: .5em; padding: 0 .5em; text-align: left; border-radius: 5px; background: rgba(255, 240, 210, .06); }
+#town-map.tall .list button { min-height: 44px; }
+#town-map .list button.on { background: rgba(255, 223, 148, .24); }
+#town-map .list img { width: 2em; height: 2em; flex: none; }
+#town-map .list span { flex: 1; line-height: 1.15; }
+#town-map .list b { display: block; color: #ffe9b8; white-space: nowrap; }
+#town-map .list small { display: block; font-size: .8em; color: #bda988; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#town-map .list em { font-style: normal; font-size: .88em; color: #d9c79f; white-space: nowrap; }

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market'];
+const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -54,6 +54,7 @@ async function open(options, classId) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(URL_);
+  if (await page.locator('#rotate-stay').isVisible()) await page.locator('#rotate-stay').tap();
   await enter(page, classId);
   return page;
 }
@@ -234,6 +235,289 @@ try {
     await page.waitForTimeout(1200);
     const after = await count();
     check('네 번 오가도 그림과 물체가 쌓이지 않는다', after[0] <= before[0] + 2 && after[1] <= before[1] + 12, `${before} -> ${after}`);
+  }
+
+  // --- 지도, 주민 표시, 화면 크기 ---
+  const TOUCH = { hasTouch: true, isMobile: true, deviceScaleFactor: 1 };
+  const uiSpot = (page, path) => page.evaluate((p) => {
+    const g = window.__game, ui = g.scene.getScene('UI');
+    const o = p.split('.').reduce((v, k) => v[k], ui);
+    const k = ui.cameras.main.zoom * (g.canvas.clientWidth / g.canvas.width), box = g.canvas.getBoundingClientRect();
+    return [box.left + o.x * k, box.top + o.y * k];
+  }, path);
+  /** HUD의 단추와 표시가 화면 안에 있고 서로 겹치지 않는지, 단추가 충분히 큰지(CSS px) */
+  const hud = (page) => page.evaluate(() => {
+    const g = window.__game, ui = g.scene.getScene('UI');
+    const k = ui.cameras.main.zoom * (g.canvas.clientWidth / g.canvas.width);
+    const { inTown } = g.scene.getScene('Game').world;
+    const round = (name, o) => ({ name, x: o.x * k, y: o.y * k, r: (o.displayWidth / 2) * k });
+    const buttons = [
+      round('공격', ui.attackButton.image), ...(inTown ? [] : [round('무공', ui.skillButton.image), round('자동', ui.autoButton.image), ...ui.slotButtons.map((b, i) => round(`칸${i}`, b.image))]),
+      ...ui.topButtons.map((b, i) => round(`위${i}`, b.image)), ...ui.menuButtons.map((b, i) => round(`메뉴${i}`, b.image)), ...ui.potionButtons.map((b, i) => round(`물약${i}`, b.button.image)), round('물약설정', ui.potionSetup.image), round('조이스틱', ui.joystick.base),
+    ];
+    const box = (name, o) => { const b = o.getBounds(); return { name, x: b.x * k, y: b.y * k, w: b.width * k, h: b.height * k }; };
+    const map = ui.miniMap.parts[0].getBounds();
+    const boxes = [box('이름', ui.zoneName), box('배율', ui.expRate), box('골드', ui.gold), box('능력', ui.status), { name: '상태', x: 14 * k, y: 12 * k, w: 400 * k, h: 116 * k }];
+    // 미니맵은 마름모이므로 안쪽 절반의 네모로 본다
+    boxes.push({ name: '미니맵', x: (map.x + map.width / 4) * k, y: (map.y + map.height / 4) * k, w: (map.width / 2) * k, h: (map.height / 2) * k });
+    const bad = [];
+    for (const b of buttons) if (b.x - b.r < -1 || b.x + b.r > innerWidth + 1 || b.y - b.r < -1 || b.y + b.r > innerHeight + 1) bad.push(`${b.name} 밖`);
+    for (const b of boxes) if (b.x < -1 || b.y < -1 || b.x + b.w > innerWidth + 1 || b.y + b.h > innerHeight + 1) bad.push(`${b.name} 밖`);
+    buttons.forEach((a, i) => buttons.slice(i + 1).forEach((b) => { if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 6) bad.push(`${a.name}-${b.name}`); }));
+    for (const b of buttons) for (const q of boxes) { const dx = b.x - Math.max(q.x, Math.min(b.x, q.x + q.w)), dy = b.y - Math.max(q.y, Math.min(b.y, q.y + q.h)); if (Math.hypot(dx, dy) < b.r - 4 && !(b.name === '공격' && inTown)) bad.push(`${b.name}-${q.name}`); }
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.x < b.x + b.w - 2 && b.x < a.x + a.w - 2 && a.y < b.y + b.h - 2 && b.y < a.y + a.h - 2) bad.push(`${a.name}-${b.name}`); }));
+    const text = [ui.zoneName, ui.gold, ui.status, ...ui.topButtons.map((b) => b.label)].map((t) => (parseFloat(t.style.fontSize) * t.scale * k));
+    return { bad: bad.join(' '), smallest: Math.round(Math.min(...buttons.map((b) => b.r * 2))), attack: Math.round(buttons[0].r * 2), text: Math.round(Math.min(...text) * 10) / 10, fill: [g.canvas.clientWidth, g.canvas.clientHeight] };
+  });
+  const openMap = async (page) => {
+    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.parts.0')));
+    await page.waitForSelector('#town-map.open', { timeout: 3000 });
+    await page.waitForTimeout(250);
+  };
+  /** 넓은 지도가 화면에 들어오고, 여덟 주민이 게임에서와 같은 자리에 이름과 함께 있는지 */
+  const mapCheck = (page) => page.evaluate(() => {
+    const inside = (r) => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+    const rect = (s) => document.querySelector(`#town-map ${s}`).getBoundingClientRect();
+    const view = rect('.view');
+    const { npcs } = window.__game.scene.getScene('Game').world.map.town;
+    const wrong = [];
+    const pins = npcs.map((n) => {
+      const el = document.querySelector(`#town-map [data-id="pin-${n.id}"]`);
+      const r = el.getBoundingClientRect(), c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      const want = { x: view.x + (((n.pos.x - n.pos.y) * 48 + 1700) / 3400) * view.width, y: view.y + (((n.pos.x + n.pos.y) * 24 - 120) / 2080) * view.height };
+      const tag = el.querySelector('span').getBoundingClientRect();
+      if (Math.hypot(c.x - want.x, c.y - want.y) > 2 || !inside(tag) || !el.textContent.includes(n.role) || !el.querySelector('img').src.startsWith('data:')) wrong.push(n.id);
+      const row = document.querySelector(`#town-map [data-id="map-${n.id}"]`);
+      if (!inside(row.getBoundingClientRect()) || !row.textContent.includes(n.role) || !row.textContent.includes(n.name)) wrong.push(`${n.id} 목록`);
+      return { id: n.id, icon: el.querySelector('img').getBoundingClientRect(), tag };
+    });
+    const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    pins.forEach((a, i) => pins.forEach((b, j) => { if (i !== j && (hit(a.icon, b.icon) || hit(a.tag, b.tag) || hit(a.tag, b.icon))) wrong.push(`${a.id}×${b.id}`); }));
+    const close = rect('.close');
+    if (!inside(rect('.sheet')) || !inside(close) || close.width < 44 || close.height < 44) wrong.push('창');
+    return { wrong: wrong.join(' '), map: [Math.round(view.width), Math.round(view.height)], me: document.querySelector('#town-map [data-id="map-me"] img').style.transform };
+  });
+  const place = (page, x, y) => page.evaluate(([px, py]) => {
+    const g = window.__game.scene.getScene('Game');
+    g.world.player.pos = { x: px, y: py };
+    g.playerView.update(null);
+    g.cameras.main.centerOn(g.playerView.sprite.x, g.playerView.sprite.y - 46);
+  }, [x, y]);
+  const byScreen = async (page, name, [width, height]) => {
+    await page.waitForTimeout(3200); // 마을 이름이 사라진 뒤에 찍는다
+    await place(page, 24.5, 21);
+    await page.waitForTimeout(500);
+    const h = await hud(page);
+    check(`${name}: 마을의 HUD가 화면 안에 있고 겹치지 않는다`, !h.bad && Math.abs(h.fill[0] - width) < 2 && Math.abs(h.fill[1] - height) < 2, JSON.stringify(h));
+    if (name.startsWith('휴대폰')) check(`${name}: 단추는 44px, 글자는 10px보다 크다`, h.smallest >= 44 && h.attack >= 88 && h.text >= 10, `${h.smallest} ${h.attack} ${h.text}`);
+    await page.screenshot({ path: `${OUT}/ui-${width}x${height}-town.png` });
+    const labels = await page.evaluate(() => {
+      const g = window.__game, s = g.scene.getScene('Game');
+      const k = s.cameras.main.zoom * (g.canvas.clientWidth / g.canvas.width);
+      return s.townView.folk.map((f) => ({ px: (parseFloat(f.role.style.fontSize) * f.role.scale) * k, icon: f.icon.displayWidth * k, over: f.role.y < f.at.y - 80 && f.icon.y < f.role.y && f.role.depth > f.image.depth && f.icon.visible, text: f.role.text }));
+    });
+    check(`${name}: 여덟 주민의 머리 위에 하는 일과 표시가 읽을 만한 크기로 있다`, labels.length === 8 && labels.every((l) => l.over && l.text && l.px >= 12.9 && l.icon >= 24), JSON.stringify(labels[0]));
+  };
+  const goField = async (page) => {
+    await page.evaluate(() => window.__game.scene.getScene('Game').travel('forest'));
+    await travelled(page, false);
+    await page.waitForTimeout(400);
+  };
+
+  if (part === 'map') {
+    const page = await open({ viewport: { width: 1152, height: 720 }, ...TOUCH });
+    await place(page, 24.5, 21);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.approach(world.map.town.npcs[0]); });
+    const frozen = () => page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const { player } = g.world; return JSON.stringify([player.pos, player.hp, player.gold, g.world.inTown, player.inventory.items.length]); });
+    await openMap(page);
+    const before = await frozen();
+    const m = await mapCheck(page);
+    check('미니맵을 누르면 넓은 지도에 여덟 주민의 자리와 이름이 보인다', !m.wrong, JSON.stringify(m));
+    const images = await page.evaluate(async () => { const i = new Image(); i.src = 'assets/town-map.webp'; await i.decode(); return i.naturalWidth; });
+    check('지도 바탕 그림을 불러온다', images === 1360, String(images));
+    await page.keyboard.down('d');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('d');
+    check('지도를 보는 동안 캐릭터가 움직이거나 상태가 바뀌지 않는다', (await frozen()) === before);
+    await page.keyboard.press('c');
+    check('지도를 보는 동안 다른 창이 열리지 않는다', !(await page.locator('#menu.open').count()));
+    await page.locator('#town-map [data-id="map-keeper"]').tap();
+    check('목록에서 고르면 지도에서 그 주민이 강조된다', (await page.locator('#town-map .pin.on').getAttribute('data-id')) === 'pin-keeper');
+    await page.screenshot({ path: `${OUT}/ui-map-chosen.png` });
+    await page.locator('#town-map [data-id="map-close"]').tap();
+    check('닫기 단추로 닫힌다', !(await page.locator('#town-map.open').count()));
+    await page.waitForSelector(`${D}.open`, { timeout: 6000 });
+    check('닫으면 하던 일(주민에게 걸어가기)을 이어서 한다', true);
+    await page.locator(`${D} [data-id="talk-close"]`).tap();
+    await openMap(page);
+    const stood = (await state(page)).pos;
+    await page.touchscreen.tap(576, 712);
+    await page.waitForTimeout(500);
+    const now = (await state(page)).pos;
+    check('지도 바깥을 누르면 닫히고 그 손짓으로 캐릭터가 움직이지 않는다', !(await page.locator('#town-map.open').count()) && now.x === stood.x && now.y === stood.y && !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    // 바라보는 쪽
+    const arrow = () => page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return { angle: ui.miniMap.arrow.rotation, shown: ui.miniMap.arrow.visible }; });
+    const face = async (key) => { await page.keyboard.down(key); await page.waitForTimeout(250); const a = await arrow(); await page.keyboard.up(key); return a; };
+    const [right, down] = [await face('d'), await face('s')];
+    check('미니맵의 화살표가 바라보는 쪽을 가리킨다', right.shown && Math.abs(right.angle) < 0.1 && Math.abs(down.angle - Math.PI / 2) < 0.1, `${right.angle.toFixed(2)} ${down.angle.toFixed(2)}`);
+    const pins = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); const seen = miniMap.pins.map((p) => ({ x: p.icon.x, y: p.icon.y, w: p.icon.displayWidth })); let gap = 99; seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => (gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y) - a.w)))); return { n: seen.length, gap }; });
+    check('미니맵의 여덟 표시가 서로 가리지 않는다', pins.n === 8 && pins.gap > -4, JSON.stringify(pins));
+    await goField(page);
+    await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.parts.0')));
+    await page.waitForTimeout(200);
+    const plain = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); return !miniMap.arrow.visible && !miniMap.zoom.visible && miniMap.pins.length === 0 && miniMap.scale === 1; });
+    check('사냥터의 미니맵은 전과 같다', plain && !(await page.locator('#town-map.open').count()));
+  }
+
+  if (part === 'phone' || part === 'tall' || part === 'wide') {
+    const SIZES = {
+      phone: [['휴대폰 가로 800x360', [800, 360]], ['휴대폰 가로 844x390', [844, 390]], ['휴대폰 가로 915x412', [915, 412]]],
+      tall: [['휴대폰 세로 360x800', [360, 800]], ['휴대폰 세로 390x844', [390, 844]], ['휴대폰 세로 412x915', [412, 915]], ['태블릿 세로 800x1280', [800, 1280]]],
+      wide: [['태블릿 1280x800', [1280, 800]], ['PC 1366x768', [1366, 768]], ['PC 1920x1080', [1920, 1080]]],
+    }[part];
+    await Promise.all(SIZES.map(async ([name, size]) => {
+      const [width, height] = size;
+      const pc = name.startsWith('PC');
+      const context = await browser.newContext({ viewport: { width, height }, ...(pc ? {} : TOUCH) });
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.goto(URL_);
+      if (part === 'tall') {
+        await page.waitForSelector('#rotate');
+        const asked = await page.locator('#rotate').isVisible();
+        await page.locator('#rotate-stay').tap();
+        check(`${name}: 가로로 돌리라고 권하되 세로로도 이어 갈 수 있다`, asked && !(await page.locator('#rotate').isVisible()));
+      }
+      await enter(page);
+      await byScreen(page, name, size);
+      if (pc) {
+        await page.mouse.click(...(await uiSpot(page, 'miniMap.parts.0')));
+        await page.waitForSelector('#town-map.open');
+        await page.keyboard.press('Escape');
+        check(`${name}: 마우스로 지도를 열고 ESC로 닫는다`, !(await page.locator('#town-map.open').count()));
+        await page.keyboard.press('n');
+        await page.waitForSelector('#town-map.open');
+        await page.waitForTimeout(200);
+      } else await openMap(page);
+      const m = await mapCheck(page);
+      check(`${name}: 넓은 지도 전체가 화면에 들어오고 이름이 겹치지 않는다`, !m.wrong, JSON.stringify(m));
+      await page.screenshot({ path: `${OUT}/ui-${width}x${height}-map.png` });
+      await page.locator('#town-map [data-id="map-close"]').click();
+      // 여덟 주민을 하나씩 멀찍이서 누른다. 이름표와 표시를 눌러도 되고, 다른 주민이 걸리지 않아야 한다.
+      const wrong = [];
+      for (const [i, id] of ['board', 'pedlar', 'smith', 'grocer', 'keeper', 'master', 'station', 'inn'].entries()) {
+        const p = await page.evaluate((n) => { const f = window.__game.scene.getScene('Game').townView.folk.find((v) => v.npc.id === n); return { x: f.npc.pos.x, y: f.npc.pos.y, at: [[f.at.x, f.at.y - 45], [f.icon.x, f.icon.y], [f.at.x - 55, f.at.y - 60]] }; }, id);
+        await place(page, p.x, p.y + 0.9);
+        await page.waitForTimeout(130);
+        const spot = await onScreen(page, ...p.at[i % 3]);
+        if (pc) await page.mouse.click(...spot);
+        else await page.touchscreen.tap(...spot);
+        const got = await page.waitForSelector(`${D}.open`, { timeout: 3500 }).then(() => page.evaluate(() => window.__game.scene.getScene('UI').talk.npc?.id), () => 'none');
+        if (got !== id) wrong.push(`${id}→${got}`);
+        else await page.locator(`${D} [data-id="talk-close"]`).click();
+        await page.waitForTimeout(60);
+      }
+      check(`${name}: 여덟 주민을 누르면 누른 주민과 이야기한다`, wrong.length === 0, wrong.join());
+      await goField(page);
+      const h = await hud(page);
+      check(`${name}: 사냥터의 HUD가 화면 안에 있고 겹치지 않는다`, !h.bad, JSON.stringify(h));
+      await page.waitForTimeout(2600);
+      await page.screenshot({ path: `${OUT}/ui-${width}x${height}-field.png` });
+      const press = async (path) => { const s = await uiSpot(page, path); if (pc) await page.mouse.click(...s); else await page.touchscreen.tap(...s); await page.waitForTimeout(150); };
+      await press('autoButton.image');
+      const auto = (await state(page)).auto;
+      await press('autoButton.image');
+      await press('skillButton.image');
+      const cooled = await page.evaluate(() => window.__game.scene.getScene('Game').world.player.skillCooldown > 0);
+      await press('topButtons.0.image');
+      const menu = await page.locator('#menu [data-id="zone-forest"]').isVisible();
+      check(`${name}: 자동사냥, 무공, 메뉴 단추가 보이는 자리에서 눌린다`, auto && cooled && menu, `${auto} ${cooled} ${menu}`);
+      await page.waitForTimeout(300); // 밀려 들어오는 움직임이 끝난 뒤
+      const over = await page.evaluate(() => { const r = document.querySelector('#menu').getBoundingClientRect(); return [...document.querySelectorAll('#menu button')].filter((b) => !b.closest('.list')).map((b) => b.getBoundingClientRect()).filter((b) => b.right > innerWidth + 1 || b.bottom > innerHeight + 1 || b.left < -1).length + (r.right > innerWidth + 1 ? 1 : 0); });
+      check(`${name}: 메뉴가 화면 밖으로 나가지 않는다`, over === 0, String(over));
+      await context.close();
+    }));
+  }
+
+  if (part === 'turn') {
+    const page = await open({ viewport: { width: 412, height: 915 }, ...TOUCH });
+    const turnTo = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
+      return { ...(await hud(page)), zoom: await page.evaluate(() => { const g = window.__game; const k = g.canvas.clientWidth / g.canvas.width; return [g.scene.getScene('Game').cameras.main.zoom * k, g.scene.getScene('UI').cameras.main.zoom * k].map((v) => +v.toFixed(3)); }) };
+    };
+    for (const [w, h] of [[412, 915], [915, 412], [412, 915], [800, 1280], [1280, 800], [360, 800], [800, 360]]) {
+      const r = await turnTo(w, h);
+      check(`${w}x${h}로 돌리면 바로 다시 맞춘다`, !r.bad && Math.abs(r.fill[0] - w) < 2 && Math.abs(r.fill[1] - h) < 2, JSON.stringify(r));
+    }
+    await openMap(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.waitForTimeout(500);
+    const m = await mapCheck(page);
+    check('지도를 연 채 돌려도 지도가 화면에 맞는다', !m.wrong, JSON.stringify(m));
+    await page.locator('#town-map [data-id="map-close"]').tap();
+    // 전체화면: 크기를 흉내 내지 않은 진짜 창에서 단추로 켜고 끈다
+    const windowed = await chromium.launch({ args: ['--window-size=900,640', '--screen-info={1366x768}'] });
+    const wide = await (await windowed.newContext({ viewport: null })).newPage();
+    wide.on('pageerror', (e) => errors.push(String(e)));
+    await wide.goto(URL_);
+    await enter(wide);
+    const sizes = [];
+    for (const on of [false, true, false]) {
+      if (sizes.length) await wide.mouse.click(...(await uiSpot(wide, 'menuButtons.2.image')));
+      await wide.waitForTimeout(700);
+      const h = await hud(wide);
+      sizes.push({ ok: !h.bad && (await wide.evaluate(([w, ht]) => Math.abs(innerWidth - w) < 2 && Math.abs(innerHeight - ht) < 2, h.fill)) && (await wide.evaluate(() => document.fullscreenElement?.id === 'game')) === on, fill: h.fill.join('x'), bad: h.bad });
+    }
+    check('전체화면으로 바꾸고 되돌리면 HUD를 다시 놓는다', sizes.every((v) => v.ok), JSON.stringify(sizes));
+    check('시험한 창의 크기가 전체화면에서 실제로 달라졌다', sizes[0].fill !== sizes[1].fill, `${sizes[0].fill} → ${sizes[1].fill}`);
+    await windowed.close();
+    // 배율이 달라도 규칙은 같다: 같은 시간에 걷는 거리(칸)와 사거리
+    const walked = [];
+    for (const [w, h] of [[800, 360], [360, 800], [1280, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await place(page, 24.5, 21);
+      await page.waitForTimeout(500);
+      walked.push(await page.evaluate(() => {
+        const { world } = window.__game.scene.getScene('Game');
+        const from = { ...world.player.pos };
+        for (let i = 0; i < 30; i++) world.update(1 / 60, { move: { x: 1, y: 0 }, attack: false, skill: false, slot: null });
+        return +Math.hypot(world.player.pos.x - from.x, world.player.pos.y - from.y).toFixed(4);
+      }));
+    }
+    check('화면 크기가 달라도 같은 시간에 걷는 거리가 같다', walked[0] > 0.5 && walked.every((v) => Math.abs(v - walked[0]) < 1e-6), walked.join());
+  }
+
+  if (part === 'fields') {
+    // 사냥터 열 곳을 휴대폰 가로와 태블릿 가로에서 실제로 돌며 싸운다
+    await Promise.all([[844, 390], [1280, 800]].map(async ([width, height]) => {
+      const page = await open({ viewport: { width, height }, ...TOUCH });
+      await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 950; player.refreshStats(); player.hp = player.maxHp; });
+      const zones = await page.evaluate(() => { window.__game.scene.getScene('UI').menu.open('zone'); const ids = [...document.querySelectorAll('#menu [data-id^="zone-"]')].map((e) => e.dataset.id.slice(5)).filter((id) => id !== 'advice'); window.__game.scene.getScene('UI').menu.close(); return ids; });
+      check(`${width}x${height}: 사냥터가 열 곳이다`, zones.length === 10, zones.join());
+      for (const zone of zones) {
+        await page.evaluate((z) => window.__game.scene.getScene('Game').travel(z), zone);
+        await page.waitForFunction((z) => { const g = window.__game.scene.getScene('Game'); return g.world.zone.id === z && !g.world.inTown && !g.traveling; }, zone, { timeout: 20000 });
+        const r = await page.evaluate(async () => {
+          const g = window.__game.scene.getScene('Game'), { world } = g, { player } = world;
+          player.hp = player.maxHp;
+          const target = world.monsters.filter((m) => m.alive && m.def.rank === 'normal').sort((a, b) => Math.hypot(a.pos.x - player.pos.x, a.pos.y - player.pos.y) - Math.hypot(b.pos.x - player.pos.x, b.pos.y - player.pos.y))[0];
+          player.pos = { x: target.pos.x + 1.5, y: target.pos.y };
+          const total = () => world.monsters.reduce((n, m) => n + (m.alive ? m.hp : 0), 0);
+          const [hp, exp] = [total(), player.exp];
+          if (!world.autoHunt.enabled) world.toggleAutoHunt();
+          for (let i = 0; i < 25 && total() >= hp && player.exp === exp; i++) await new Promise((d) => setTimeout(d, 200));
+          const fought = total() < hp || player.exp !== exp;
+          if (world.autoHunt.enabled) world.toggleAutoHunt();
+          return { fought, tiles: g.zoneView.tiles.length, alive: player.alive };
+        });
+        const h = await hud(page);
+        check(`${width}x${height} ${zone}: 싸움이 되고 지면이 있으며 HUD가 겹치지 않는다`, r.fought && r.tiles === 0 && !h.bad, `${JSON.stringify(r)} ${h.bad}`);
+        if (width === 844) await page.screenshot({ path: `${OUT}/ui-zone-${zone}.png` });
+      }
+      await page.context().close();
+    }));
   }
 
   if (part === 'market') {

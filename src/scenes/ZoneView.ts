@@ -123,6 +123,12 @@ export class ZoneView {
     }
   }
 
+  /** 이 자리에 선 사람의 몸이 앞에 있는 큰 물체에 가려지는지 */
+  hides({ x, y }: Vec2): boolean {
+    const body = new Phaser.Geom.Rectangle(x - 16, y - 76, 32, 64);
+    return this.scenery.some((s) => s.tall && s.y > y && Phaser.Geom.Rectangle.Overlaps(s.bounds, body));
+  }
+
   private cull(view: Phaser.Geom.Rectangle): void {
     const center = toGround({ x: view.centerX, y: view.centerY });
     const x = Math.floor(center.x);

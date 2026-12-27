@@ -32,7 +32,8 @@
         font: inherit; touch-action: manipulation;
       }
       #rotate-start[hidden] { display: none; }
-      @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+      #rotate-stay { padding: 12px 24px; border: 1px solid #7d6a48; border-radius: 6px; background: none; color: #d8c9a4; font: inherit; font-size: .85em; touch-action: manipulation; }
+      @media (orientation: portrait) and (pointer: coarse) { #rotate:not(.stay) { display: flex; } }
     </style>
   </head>
   <body>
@@ -40,6 +41,7 @@
       <div id="rotate">
         <div>가로 화면 게임입니다.<br />기기를 옆으로 돌려 주세요.</div>
         <button id="rotate-start" type="button" hidden>가로로 시작하기</button>
+        <button id="rotate-stay" type="button">세로로 계속하기</button>
       </div>
     </div>
     <div id="loading">게임을 준비하고 있습니다</div>

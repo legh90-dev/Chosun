@@ -27,6 +27,8 @@ export interface NpcDef {
   pos: { x: number; y: number };
   greeting: string;
   actions: TownAction[];
+  /** 머리 위의 이름을 이만큼 더 올린다. 뒤에 있는 현판을 가리지 않게 한다(화면 단위) */
+  labelLift?: number;
   /** 아직 만들지 않은 일. 단추를 누를 수 없게 보여 준다 */
   planned: string[];
 }
@@ -81,22 +83,24 @@ export const TOWN: TownDef = {
       actions: [{ do: 'menu', tab: 'board', label: '게시판 보기' }, { do: 'news' }, { do: 'menu', tab: 'rank', label: '랭킹' }], planned: [] },
     { id: 'pedlar', role: '보따리상', name: '떠돌이 만복', pos: { x: 28.5, y: 26.5 }, greeting: '팔도를 돌며 구한 물건이오. 다음에 올 때는 다른 것을 들고 오리다.',
       actions: [{ do: 'menu', tab: 'pedlar', label: '새로 들어온 물건 보기' }, { do: 'shop', tab: 'equipment', label: '늘 파는 물건 보기' }], planned: [] },
-    { id: 'smith', role: '대장간', name: '대장장이 무쇠', pos: { x: 34.5, y: 17.5 }, greeting: '쇠는 거짓말을 안 하지. 자네 병장기를 좀 보세.',
+    { id: 'smith', role: '대장간', name: '대장장이 무쇠', pos: { x: 34.5, y: 17.5 }, labelLift: 34, greeting: '쇠는 거짓말을 안 하지. 자네 병장기를 좀 보세.',
       actions: [{ do: 'menu', tab: 'forge', label: '장비 강화하기' }, { do: 'menu', tab: 'character', label: '내 장비 살피기' }, { do: 'shop', tab: 'sell', label: '안 쓰는 장비 팔기' }], planned: ['장비 수리'] },
-    { id: 'grocer', role: '잡화상', name: '장터댁 순심', pos: { x: 14.5, y: 17.5 }, greeting: '먼 길 떠나려면 약부터 챙겨야지요. 천천히 골라 봐요.',
+    { id: 'grocer', role: '잡화상', name: '장터댁 순심', pos: { x: 14.5, y: 17.5 }, labelLift: 42, greeting: '먼 길 떠나려면 약부터 챙겨야지요. 천천히 골라 봐요.',
       actions: [{ do: 'shop', tab: 'goods', label: '물약과 잡화 사기' }, { do: 'shop', tab: 'sell', label: '물건 팔기' }], planned: ['공격, 방어, 경험치, 이동속도 버프', '귀환 부적'] },
-    { id: 'keeper', role: '창고지기', name: '곳간지기 덕삼', pos: { x: 42.5, y: 17.5 }, greeting: '맡긴 물건은 낟알 하나 축나지 않소. 한 계정의 식구라면 누구든 찾아가시오.',
+    { id: 'keeper', role: '창고지기', name: '곳간지기 덕삼', pos: { x: 42.5, y: 17.5 }, labelLift: 44, greeting: '맡긴 물건은 낟알 하나 축나지 않소. 한 계정의 식구라면 누구든 찾아가시오.',
       actions: [{ do: 'menu', tab: 'storage', label: '공유 창고 열기' }], planned: [] },
-    { id: 'master', role: '무공 사범', name: '사범 청허', pos: { x: 24.5, y: 10.5 }, greeting: '초식을 외우는 것은 하루, 몸에 새기는 것은 평생이다. 무엇이 막혔느냐.',
+    { id: 'master', role: '무공 사범', name: '사범 청허', pos: { x: 24.5, y: 10.5 }, labelLift: 54, greeting: '초식을 외우는 것은 하루, 몸에 새기는 것은 평생이다. 무엇이 막혔느냐.',
       actions: [{ do: 'menu', tab: 'skill', label: '무공과 숙련도 보기' }, { do: 'shop', tab: 'book', label: '무공 비급 사기' }], planned: ['직업별 수련 안내'] },
     { id: 'station', role: '역참 관리인', name: '역졸 팔도', pos: { x: 20.5, y: 37.5 }, greeting: '말은 준비되어 있습니다. 어디로 모실까요?',
       actions: [{ do: 'return' }, { do: 'menu', tab: 'zone', label: '사냥터 고르기' }], planned: ['한반도 지도'] },
-    { id: 'inn', role: '여관', name: '주모 월향', pos: { x: 16.5, y: 27.5 }, greeting: '국밥 한 그릇 하고 쉬어 가요. 산 너머 소식도 들려줄 테니.',
+    { id: 'inn', role: '여관', name: '주모 월향', pos: { x: 16.5, y: 27.5 }, labelLift: 16, greeting: '국밥 한 그릇 하고 쉬어 가요. 산 너머 소식도 들려줄 테니.',
       actions: [{ do: 'rest' }, { do: 'talk', label: '산 너머 소식 듣기', text: '작은 동물의 숲에서 사람이 하나둘 사라진다지 뭐요. 산적 짓이라는 이도 있고, 요괴 짓이라는 이도 있고…' }], planned: ['출석 보상', '일일 의뢰'] },
   ],
 };
 
 export const isTown = (id: PlaceId): id is typeof TOWN_ID => id === TOWN_ID;
 export const placeDef = (id: PlaceId): Place => (isTown(id) ? TOWN : (ZONES.find((z) => z.id === id) as Place));
+/** 주민을 누를 수 있는 자리(발에서 잰 화면 단위). 머리 위의 이름과 표시까지 들어가며 그림보다 넉넉하다 */
+export const npcTouch = ({ labelLift = 0 }: NpcDef): { width: number; above: number; below: number } => ({ width: 150, above: 164 + labelLift, below: 28 });
 /** 말을 걸 수 있는 거리(칸) */
 export const TALK_RANGE = 2.2;

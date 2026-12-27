@@ -30,7 +30,7 @@ import { browserStorage } from '../systems/save';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
 import { withSubject } from '../systems/text';
-import { autoQuality, viewport } from '../systems/viewport';
+import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
@@ -114,7 +114,7 @@ export class GameScene extends Phaser.Scene {
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
   /** 사냥터를 옮기는 중 */
-  private traveling = false;
+  traveling = false;
   private readonly shots: Projectile[] = [];
   private readonly spareImages: Phaser.GameObjects.Image[] = [];
   private readonly nearMonsters: Monster[] = [];
@@ -154,7 +154,9 @@ export class GameScene extends Phaser.Scene {
     this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
-    this.cameras.main.setZoom(viewport.scale);
+    this.fitCamera();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this));
     this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
     this.showZone();
 
@@ -179,6 +181,12 @@ export class GameScene extends Phaser.Scene {
     }, { signal });
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
+  }
+
+  /** 화면 크기에 맞춰 보이는 배율만 바꾼다. 게임 규칙은 모두 칸 단위라서 달라지지 않는다. */
+  private fitCamera(): void {
+    this.cameras.main.setZoom(fieldZoom(this));
+    this.townView?.layout();
   }
 
   get remote(): boolean {
@@ -215,7 +223,7 @@ export class GameScene extends Phaser.Scene {
   private showZone(): void {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
-    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.world.approach(npc)) : null;
+    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.world.approach(npc), (at) => this.zoneView.hides(at)) : null;
     const { id, look } = placeOf(map);
     this.effects.setZone(look);
     setAmbience(look.sound);
@@ -345,7 +353,7 @@ export class GameScene extends Phaser.Scene {
     this.orbs.update(deltaMs, this.world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
-    this.townView?.update(this.world.nearNpc);
+    this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite);
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
   }
 
