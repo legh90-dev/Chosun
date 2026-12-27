@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { classDef } from '../data/classes';
-import { AUTO_SKILL, SKILLS, atMastery, masteryLevel, type MartialArt, type PracticeTrigger, type SkillId, type SkillType } from '../data/skills';
+import { AUTO_SKILL, DISCIPLINES, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
 import { dirTo, dist, type Vec2 } from '../systems/math';
@@ -39,6 +39,15 @@ const AUTO_ORDER: readonly SkillType[] = ['heal', 'move', 'guard', 'buff', 'area
 export class SkillSystem {
   /** 이어서 나갈 화살이나 검격 */
   private volley: { cast: Cast; target: Monster | null; left: number; timer: number; total: number } | null = null;
+
+  /** 기운을 모으는 중인 무공. ratio는 0에서 1로 찬다 */
+  get charging(): { id: SkillId; ratio: number; tier: number } | null {
+    const { volley } = this;
+    const effect = volley && SKILLS[volley.cast.id].effect;
+    if (effect?.kind !== 'shot' || !effect.charge) return null;
+    const { id } = volley!.cast;
+    return { id, ratio: Math.min(1, Math.max(0, 1 - volley!.timer / effect.charge.windup)), tier: this.ctx.player.skills.masteryLevel(id) };
+  }
 
   /** 패시브마다 다음 숙련까지 남은 시간 */
   private readonly practiceLeft = new Map<SkillId, number>();
@@ -106,6 +115,15 @@ export class SkillSystem {
       case 'shot': {
         const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map());
         player.attackCooldown = Math.max(player.attackCooldown, attackTime);
+        if (effect.charge) {
+          // 모으는 동안 다른 공격이 끼어들지 않고, 쏘는 순간의 자리에서 다시 겨눈다.
+          const { windup } = effect.charge;
+          player.attackCooldown = Math.max(player.attackCooldown, attackTime + windup);
+          player.castLock += windup;
+          player.beginAttack(aim(player, target), true);
+          this.volley = { cast, target, left: 1, timer: windup, total: 1 };
+          break;
+        }
         this.volley = null;
         this.fire(cast, target);
         const left = Math.round(atMastery(effect.arrows, mastery)) - 1;
@@ -147,7 +165,7 @@ export class SkillSystem {
       }
     }
     ctx.emit(event);
-    this.train(id, skill.training.use);
+    if (!DISCIPLINES[id]) this.train(id, 'use');
     return 'ok';
   }
 
@@ -155,10 +173,11 @@ export class SkillSystem {
   onHit(cast: Cast, m: Monster): void {
     if (cast.hit.has(m)) return;
     cast.hit.add(m);
-    const { hit, extra, extraMax } = SKILLS[cast.id].training;
+    if (DISCIPLINES[cast.id]) return this.drill(cast.id, 0, cast.hit.size === 1 ? 1 : 0, 0);
+    const { extra, extraMax } = SKILLS[cast.id].training;
     const extras = cast.hit.size - 1;
-    if (extras === 0) this.train(cast.id, hit);
-    else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, extra);
+    if (extras === 0) this.train(cast.id, 'hit');
+    else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, 'extra');
   }
 
   /** 전투 중 trigger가 일어났을 때 장착한 패시브의 숙련도를 올린다. 오른 만큼 능력치도 바로 바뀐다. */
@@ -169,22 +188,32 @@ export class SkillSystem {
       if (!rule || rule.trigger !== trigger || (this.practiceLeft.get(id) ?? 0) > 0) continue;
       this.practiceLeft.set(id, rule.interval);
       const before = skills.states[id].mastery;
-      this.train(id, rule.gain);
+      this.train(id, 'practice');
       if (skills.states[id].mastery > before) this.ctx.player.refreshStats();
     }
   }
 
-  private train(id: SkillId, amount: number): void {
-    const { skills } = this.ctx.player;
+  /** 쓴 횟수를 센다. 화면에는 알리지 않고 무공 창에서만 보여 준다. */
+  private drill(id: SkillId, uses: number, hits: number, real: number): void {
+    if (uses + hits === 0) return;
+    const { skills, record } = this.ctx.player;
+    skills.practice(id, uses, hits, real);
+    record?.(['train', id, uses, hits, 0, real]);
+  }
+
+  private train(id: SkillId, how: TrainKind): void {
+    const { skills, record } = this.ctx.player;
     const before = skills.states[id].mastery;
-    const gain = skills.train(id, amount);
+    const gain = skills.train(id, trainGain(id, how));
     if (gain <= 0) return;
+    record?.(['train', id, ...TRAIN_KINDS.map((k) => (k === how ? 1 : 0)) as [number, number, number, number]]);
     const level = skills.masteryLevel(id);
     this.ctx.emit({ type: 'mastery', id, gain, ...(level > masteryLevel(before) ? { level } : {}) });
   }
 
   private damageRate(skill: MartialArt): number {
-    return atMastery([skill.baseDamage, skill.masterDamage], this.ctx.player.skills.states[skill.skillId].mastery);
+    const { skills, stats } = this.ctx.player;
+    return skills.damageRate(skill.skillId) * (1 + stats.skillDamage);
   }
 
   private fire(cast: Cast, target: Monster | null): void {
@@ -192,15 +221,19 @@ export class SkillSystem {
     const skill = SKILLS[cast.id];
     if (skill.effect.kind !== 'shot') return;
     const { mastery } = player.skills.states[cast.id];
-    const live = target?.alive ? target : findTarget(player.pos, monsters(), skill.range, map());
+    const { charge } = skill.effect;
+    // 모으는 사이에 쓰러졌거나 멀어졌으면 다른 적을 겨눈다.
+    const live = target?.alive && (!charge || dist(player.pos, target.pos) <= skill.range) ? target : findTarget(player.pos, monsters(), skill.range, map());
     const dir = aim(player, live);
     const targets = Math.round(atMastery(skill.effect.targets, mastery));
     player.beginAttack(dir, true);
     shoot(new Projectile({
-      kind: skill.effect.interval > 0 ? 'arrow' : 'piercingArrow',
+      kind: charge?.look ?? (skill.effect.interval > 0 ? 'arrow' : 'piercingArrow'), accel: charge?.accel, tier: player.skills.masteryLevel(cast.id),
       pos: player.pos, dir, speed: skill.effect.arrowSpeed, range: skill.range + 1, radius: skill.effect.arrowRadius,
       attack: player.stats.attack * this.damageRate(skill), pierce: targets > 1, maxTargets: targets, cast,
     }));
+    // 쏘는 순간에 센다. 겨눌 적이 있었던 것만 실전 수련이다.
+    if (DISCIPLINES[cast.id]) this.drill(cast.id, 1, 0, live ? 1 : 0);
   }
 
   /** 한 번 휘두른다. 이어 벨 때는 두 동작을 번갈아 쓰고 마지막은 크게 휘두른다. */
@@ -271,7 +304,9 @@ export class SkillSystem {
     const enemyWithin = (range: number) => (this.nearest()?.d ?? Infinity) <= range;
     switch (skill.effect.kind) {
       case 'shot':
-        return attacking && dist(player.pos, hunt.target!.pos) <= skill.range;
+        if (!hunt.target || dist(player.pos, hunt.target.pos) > skill.range) return false;
+        // 칼이 닿기 전에 다가가면서도 쏜다. 사이가 막혔으면 쏘지 않는다.
+        return attacking || (skill.effect.charge !== undefined && hunt.state === 'chase' && this.ctx.map().lineClear(player.pos, hunt.target.pos, 'shot'));
       case 'slash': {
         const reach = atMastery(skill.effect.reach, player.skills.states[skill.skillId].mastery);
         if (!attacking || dist(player.pos, hunt.target!.pos) > reach + hunt.target!.radius) return false;

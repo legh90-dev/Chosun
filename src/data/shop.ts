@@ -1,5 +1,5 @@
 import type { ClassId } from './classes';
-import { ITEMS, itemFor, usableBy, type Grade } from './items';
+import { ITEMS, RESET_ITEM, itemFor, usableBy, type Grade } from './items';
 
 export type ShopTab = 'equipment' | 'book' | 'goods';
 
@@ -13,9 +13,9 @@ function stock(grade: Grade, minLevel: number): string[] {
 
 /** 언제나 살 수 있는 상품. 궁수를 기준으로 적으며, 다른 직업은 fixedGoods가 짝이 되는 것으로 바꾼다. 가격과 필요 레벨은 items.ts에 있다 */
 export const FIXED_GOODS: Record<ShopTab, readonly string[]> = {
-  equipment: ['longbow1', 'bow1', 'longbow15', 'longbow25', 'longbow40', 'longbow50', 'quiver1', 'helmet1', 'armor1', 'gloves1', 'shoes1', 'necklace1', 'ring1', ...stock('common', 11)],
+  equipment: ['longbow1', 'bow1', 'longbow15', 'longbow25', 'longbow40', 'longbow50', 'quiver1', 'helmet1', 'armor1', 'gloves1', 'shoes1', 'necklace1', 'ring1', ...stock('common', 101)],
   book: ['book_heavyShot', 'book_volley', 'book_waterGuard', 'book_calmMind'],
-  goods: ['hpPotion', 'mpPotion', 'hpPotion2', 'mpPotion2'],
+  goods: ['hpPotion', 'mpPotion', 'hpPotion2', 'mpPotion2', RESET_ITEM],
 };
 
 /** 일정 시간마다 바뀌는 귀한 상품. 한 번 사면 다음 갱신까지 품절된다 */
@@ -30,7 +30,7 @@ export const RANDOM_GOODS = {
     equipment: [
       ...['bow2', 'quiver2', 'helmet2', 'armor2', 'gloves2', 'shoes2', 'necklace2', 'ring2'].map((item) => ({ item, weight: 10 })),
       ...['bow3', 'quiver3', 'helmet3', 'armor3', 'gloves3', 'shoes3', 'necklace3', 'ring3'].map((item) => ({ item, weight: 7 })),
-      ...stock('uncommon', 11).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 3 })), ...stock('rare', 11).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 1.6 })),
+      ...stock('uncommon', 101).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 3 })), ...stock('rare', 101).filter((id) => !id.startsWith('longbow')).map((item) => ({ item, weight: 1.6 })),
     ],
     book: [{ item: 'book_skyStep', weight: 10 }, { item: 'book_insight', weight: 10 }, { item: 'book_fullMoon', weight: 6 }, { item: 'book_arhat', weight: 6 }, { item: 'book_swiftHand', weight: 4 }, { item: 'book_armorBreak', weight: 3 }],
     goods: [{ item: 'starIron', weight: 1 }],

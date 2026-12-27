@@ -1,16 +1,22 @@
 import type Phaser from 'phaser';
+import type { ImageKey } from '../assets/manifest';
 import type { UiKey } from '../assets/manifest/ui';
 import { imageRef } from '../assets/textures';
 import type { EquipSlot, ItemDef } from '../data/items';
 import type { SkillId } from '../data/skills';
+import type { NpcId } from '../data/town';
 
 export const SKILL_ICON: Record<SkillId, UiKey> = {
   heavyShot: 'skHeavyShot', volley: 'skVolley', insight: 'skInsight', waterGuard: 'skWaterGuard',
   fullMoon: 'skFullMoon', arhat: 'skArhat', skyStep: 'skSkyStep', calmMind: 'skCalmMind', swiftHand: 'skSwiftHand', armorBreak: 'skArmorBreak',
-  flash: 'skFlash', chainBlade: 'skChainBlade', crescent: 'skCrescent', ironWall: 'skIronWall', swordAura: 'skSwordAura',
+  flash: 'skFlash', chainBlade: 'skChainBlade', crescent: 'skCrescent', muhyeong: 'skMuhyeong', ironWall: 'skIronWall', swordAura: 'skSwordAura',
 };
 export const SLOT_ICON: Record<EquipSlot, UiKey> = {
   weapon: 'itWeapon', quiver: 'itQuiver', helmet: 'itHelmet', armor: 'itArmor', gloves: 'itGloves', shoes: 'itShoes', necklace: 'itNecklace', ring: 'itRing',
+};
+/** 마을 주민이 하는 일 */
+export const NPC_ICON: Record<NpcId, UiKey> = {
+  board: 'mkBoard', pedlar: 'mkPedlar', smith: 'mkSmith', grocer: 'mkGrocer', keeper: 'mkKeeper', master: 'mkMaster', station: 'mkStation', inn: 'mkInn',
 };
 const ITEM_ICON: Record<string, UiKey | undefined> = {
   hpPotion: 'itHpPotion', mpPotion: 'itMpPotion', hide: 'itHide', soulBead: 'itSoulBead', horn: 'itHorn', starIron: 'itStarIron',
@@ -18,7 +24,7 @@ const ITEM_ICON: Record<string, UiKey | undefined> = {
   softFur: 'itFur', feather: 'itFeather', wakoTag: 'itWakoTag', foxBead: 'itFoxBead', deathScroll: 'itDeathScroll',
   uForestBow: 'itUniqueBow', uGhostwoodBow: 'itUniqueBow', uHellBow: 'itUniqueBow',
   uForestSword: 'itUniqueSword', uGhostwoodSword: 'itUniqueSword', uHellSword: 'itUniqueSword', flameSword: 'itFlameSword', whiteTigerSword: 'itTigerSword',
-  hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2',
+  hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2', resetPill: 'itFoxBead',
   flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };
 export function itemIcon(def: ItemDef): UiKey {
@@ -27,9 +33,9 @@ export function itemIcon(def: ItemDef): UiKey {
   return def.type === 'book' ? 'itBook' : (ITEM_ICON[def.id] ?? 'itStarIron');
 }
 
-const urls = new Map<UiKey, string>();
+const urls = new Map<ImageKey, string>();
 /** 이미 불러온 텍스처에서 그림을 잘라 HTML 메뉴에서 쓸 주소로 만든다. 파일을 다시 받지 않는다. */
-export function iconUrl(scene: Phaser.Scene, key: UiKey): string {
+export function iconUrl(scene: Phaser.Scene, key: ImageKey): string {
   let url = urls.get(key);
   if (!url) {
     const f = scene.textures.getFrame(...imageRef(scene, key));

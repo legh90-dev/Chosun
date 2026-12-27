@@ -11,6 +11,19 @@ export interface TouchState {
 
 type KeyName = 'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'j';
 
+const handled = new WeakSet<KeyboardEvent>();
+/**
+ * 키를 누른 순간에 한 번만 부른다. Phaser는 키 이벤트가 올 때마다 그 프레임에 쌓인 것을 처음부터 다시 전하므로,
+ * 그대로 받으면 켜고 끄는 단축키가 켜지자마자 꺼진다. 한 키에는 이것을 한 번만 건다.
+ */
+export function onKey(scene: Phaser.Scene, key: string, act: () => void): void {
+  scene.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => {
+    if (e.repeat || handled.has(e)) return;
+    handled.add(e);
+    act();
+  });
+}
+
 /** 키보드와 터치 입력을 하나의 PlayerIntent로 합친다. */
 export class Controls {
   readonly touch: TouchState = { stick: { x: 0, y: 0 }, attack: false };
@@ -26,9 +39,9 @@ export class Controls {
           w: 'W', a: 'A', s: 'S', d: 'D', space: 'SPACE', j: 'J',
         }) as Record<KeyName, Phaser.Input.Keyboard.Key>)
       : null;
-    for (const key of ['K', 'ONE']) kb?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && this.pressSkill());
-    ['TWO', 'THREE', 'FOUR'].forEach((key, i) => kb?.on(`keydown-${key}`, (e: KeyboardEvent) => !e.repeat && this.pressSlot(i)));
-    kb?.on('keydown-Q', (e: KeyboardEvent) => !e.repeat && onToggleAuto());
+    for (const key of ['K', 'ONE']) onKey(scene, key, () => this.pressSkill());
+    ['TWO', 'THREE', 'FOUR'].forEach((key, i) => onKey(scene, key, () => this.pressSlot(i)));
+    onKey(scene, 'Q', onToggleAuto);
   }
 
   pressSkill(): void {

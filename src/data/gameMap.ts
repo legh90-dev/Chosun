@@ -2,7 +2,9 @@ import { CollisionMap } from '../systems/CollisionMap';
 import { FlowField } from '../systems/FlowField';
 import { dist, pickWeighted, seededRandom, type Vec2 } from '../systems/math';
 import type { MonsterType } from './monsters';
-import { MAP_SIZE, neighborZone, zoneDef, type BuildingType, type Lane, type ZoneDef, type ZoneId } from './zones';
+import { TOWN_OPEN } from './features';
+import { TOWN, TOWN_ID, isTown, type Place, type PlaceId, type TownDef } from './town';
+import { MAP_SIZE, ZONES, neighborZone, zoneDef, type BuildingType, type Lane, type Terrain, type ZoneDef, type ZoneId } from './zones';
 
 export type GroundType = 'grass0' | 'grass1' | 'grass2' | 'path' | 'water' | 'bridge' | 'ford';
 export type PropType = SmallProp | BuildingType | 'cliff' | 'rail';
@@ -36,14 +38,17 @@ export interface SpawnPlacement {
   area?: SpawnArea;
 }
 
-/** 이웃 사냥터로 넘어가는 자리 */
+/** 이웃 사냥터나 마을로 넘어가는 자리 */
 export interface Portal {
   pos: Vec2;
-  to: ZoneId;
+  to: PlaceId;
 }
 
 export interface GameMap {
+  /** 이 맵의 사냥터. 마을이면 떠나온 사냥터이며, 저장과 서버의 기록은 언제나 이것을 따른다 */
   zone?: ZoneDef;
+  /** 마을이면 있다. 몬스터가 없고 싸울 수 없다 */
+  town?: TownDef;
   size: number;
   /** [ty * size + tx] */
   ground: GroundType[];
@@ -63,6 +68,7 @@ const PROP_RADIUS = {
   pine: 0.3, maple: 0.3, oak: 0.32, deadtree: 0.26, rock: 0.42, stump: 0.34, cairn: 0.32, lantern: 0.28, jangseung: 0.25,
   well: 0.45, tomb: 0.45, pillar: 0.3, pagoda: 0.46,
   palisade: 0.5, brazier: 0.3, crate: 0.42, invaderFlag: 0.18, boat: 0.48, stele: 0.32, bones: 0.3, spiritTree: 0.34,
+  board: 0.5, lamp: 0.2, jars: 0.45, hay: 0.46, cart: 0.5, rack: 0.4, cherry: 0.3,
 };
 export type SmallProp = keyof typeof PROP_RADIUS;
 
@@ -74,8 +80,11 @@ const AREA_RADIUS = 4.2;
 const GATE_AREAS = 3;
 const GATE_REACH = 17;
 const AREA_SPACING = 11;
-const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate'] satisfies BuildingType[]);
-/** 세 칸 너비를 차지하는 건물인지 */
+const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate', 'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch'] satisfies BuildingType[]);
+/** 가운데에서 양옆으로 두 칸씩, 다섯 칸 너비를 차지하는 큰 집 */
+const WIDE: ReadonlySet<PropType> = new Set(['dojang', 'smithy', 'store', 'warehouse', 'inn', 'station'] satisfies BuildingType[]);
+export const buildingHalf = (type: PropType): number => (WIDE.has(type) ? 2 : 1);
+/** 여러 칸을 차지하는 건물인지 */
 export const isBuilding = (type: PropType): boolean => BUILDINGS.has(type);
 
 const inLane = ({ axis, at, amp, period, phase = 0, half, from, to }: Lane, x: number, y: number): boolean => {
@@ -87,9 +96,32 @@ const entries = <K extends string>(table: Partial<Record<K, number>>) => (Object
 /** 사냥터 데이터로 지형, 장애물, 장식, 몬스터 자리를 만든다. 같은 사냥터는 언제나 같은 모양이다. */
 export function createZoneMap(id: ZoneId): GameMap {
   const zone = zoneDef(id);
-  const { terrain } = zone;
-  const size = MAP_SIZE;
-  const rand = seededRandom(terrain.seed);
+  const rand = seededRandom(zone.terrain.seed);
+  const land = createLand(zone.terrain, MAP_SIZE, rand);
+  const { entrance, exit } = zone.terrain;
+  const portals: Portal[] = ([[entrance, -1], [exit, 1]] as const).flatMap(([pos, step]) => {
+    const to = neighborZone(id, step);
+    return to ? [{ pos: { ...pos }, to: to.id }] : [];
+  });
+  // 첫 사냥터의 입구는 마을로 이어진다.
+  if (TOWN_OPEN && id === ZONES[0].id) portals.push({ pos: { ...entrance }, to: TOWN_ID });
+  return { zone, ...land, spawns: placeMonsters(zone, land.collision, land.playerStart, land.exitStart, rand), portals };
+}
+
+/** 청운마을. from은 떠나온 사냥터이고, 마을 문을 나서면 그곳으로 돌아간다 */
+export function createTownMap(from: ZoneId): GameMap {
+  const { terrain, size } = TOWN;
+  const land = createLand(terrain, size, seededRandom(terrain.seed));
+  // 주민은 한 칸의 가운데에 서 있고, 밀고 지나갈 수 없다.
+  for (const { pos } of TOWN.npcs) land.collision.set(Math.floor(pos.x), Math.floor(pos.y), { shape: 'circle', r: 0.3, blocksShots: false });
+  return { zone: zoneDef(from), town: TOWN, ...land, spawns: [], portals: [{ pos: { ...terrain.entrance }, to: from }] };
+}
+export const createPlaceMap = (id: PlaceId, from: ZoneId): GameMap => (isTown(id) ? createTownMap(from) : createZoneMap(id));
+/** 지금 있는 곳의 이름과 분위기 */
+export const placeOf = (map: GameMap): Place => map.town ?? map.zone!;
+
+/** 지형, 장애물, 장식을 만든다. */
+function createLand(terrain: Terrain, size: number, rand: () => number) {
   // 장식용 난수는 따로 두어 장식을 바꿔도 지형 배치가 달라지지 않게 한다.
   const decorRand = seededRandom(terrain.seed + 7);
   const collision = new CollisionMap(size, size);
@@ -103,7 +135,7 @@ export function createZoneMap(id: ZoneId): GameMap {
 
   const streamAt = (x: number, y: number) => terrain.streams.find((s) => inLane({ ...s, axis: s.axis ?? 'x' }, x, y));
   const inYard = (x: number, y: number) => terrain.yards.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
-  const nearBuilding = (x: number, y: number, r: number) => terrain.buildings.some((b) => Math.abs(x - b.tx) <= r && Math.abs(y - b.ty) <= r);
+  const nearBuilding = (x: number, y: number, r: number) => terrain.buildings.some((b) => Math.max(Math.abs(x - b.tx), Math.abs(y - b.ty)) <= r + buildingHalf(b.type) - 1);
   const nearCrossing = (x: number, y: number) =>
     terrain.streams.some((s) => s.crossings.some((c) => x >= c.from - 1 && x <= c.to + 1) && Math.abs(y - s.at) < s.amp + s.half + 3);
   /** 절벽은 두 줄, 목책은 한 줄을 차지한다 */
@@ -169,7 +201,8 @@ export function createZoneMap(id: ZoneId): GameMap {
   for (const [type, tx, ty] of terrain.landmarks) addProp(type, tx, ty);
   for (const b of terrain.buildings) {
     props.push({ ...b });
-    for (let y = b.ty - 1; y <= b.ty + 1; y++) for (let x = b.tx - 1; x <= b.tx + 1; x++) collision.set(x, y, wall);
+    const half = buildingHalf(b.type);
+    for (let y = b.ty - half; y <= b.ty + half; y++) for (let x = b.tx - half; x <= b.tx + half; x++) collision.set(x, y, wall);
   }
 
   // 물과 맞닿은 다리 가장자리에 난간을 세운다(충돌은 물이 맡는다).
@@ -182,11 +215,7 @@ export function createZoneMap(id: ZoneId): GameMap {
     }
   }
 
-  const portals: Portal[] = ([[entrance, -1], [exit, 1]] as const).flatMap(([pos, step]) => {
-    const to = neighborZone(id, step);
-    return to ? [{ pos: { ...pos }, to: to.id }] : [];
-  });
-  return { zone, size, ground, props, decor, spawns: placeMonsters(zone, collision, playerStart, exitStart, rand), portals, playerStart, exitStart, collision };
+  return { size, ground, props, decor, playerStart, exitStart, collision };
 }
 
 /** 입구에서 실제로 걸어갈 수 있는 곳에 무리를 고르게 흩어 놓는다. 깊이 들어갈수록 강한 몬스터가 나온다. */

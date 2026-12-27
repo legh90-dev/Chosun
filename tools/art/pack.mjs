@@ -24,6 +24,9 @@ const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWi
 const PAGES = [
   { file: 'world', images: [...inDir('environment'), ...inDir('effects')], sheets: [] },
   { file: 'ui', images: inDir('ui'), sheets: [] },
+  // 마을의 집과, 작은 물건과 주민. 마을에 있을 때만 불러온다
+  { file: 'town', images: inDir('town'), sheets: [] },
+  { file: 'townsfolk', images: inDir('townsfolk'), sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
   { file: 'swordsman', images: [], sheets: [{ name: 'swordsman', src: dataUrl('art/characters/swordsman_body.webp') }, { name: 'ironSword', src: dataUrl('art/characters/swordsman_sword.webp') }] },
   // 움직이며 공격할 때 겹치는 윗몸과 다리
@@ -171,6 +174,7 @@ try {
     }
     console.log(`지면 ${zone}  ${atlas.ground[zone].length}조각`);
   }
+  copyFileSync('art/town-map.webp', `${OUT}/town-map.webp`);
   // 그리는 순서와 상관없이 늘 같은 파일이 나오게 이름순으로 적는다
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   writeFileSync('src/assets/atlas.json', JSON.stringify({ pages: sorted(atlas.pages), sheets: sorted(atlas.sheets), ground: atlas.ground }));

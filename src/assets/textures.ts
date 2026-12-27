@@ -75,6 +75,16 @@ async function readPage(scene: Phaser.Scene, page: string): Promise<boolean> {
   return true;
 }
 
+/** 한곳에서만 쓰는 낱장 그림 묶음을 불러온다. */
+export const loadImages = (scene: Phaser.Scene, page: string): Promise<boolean> => loadPage(scene, page);
+
+/** 그 묶음을 내린다. 쓰는 그림을 모두 없앤 뒤에 불러야 한다. */
+export function unloadImages(scene: Phaser.Scene, page: string): void {
+  if (!pages.delete(page)) return;
+  for (const [name, [texture]] of refs) if (texture === `atlas-${page}`) refs.delete(name);
+  scene.textures.remove(`atlas-${page}`);
+}
+
 /** 어느 사냥터에서나 쓰는 그림을 불러온다. */
 export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: number) => void): Promise<void> {
   // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.

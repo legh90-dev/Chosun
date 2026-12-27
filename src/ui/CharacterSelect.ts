@@ -3,17 +3,20 @@ import type { UiKey } from '../assets/manifest/ui';
 import { CLASSES, CLASS_IDS, isPlayable, type ClassId } from '../data/classes';
 import { STAT_LABEL, combatPower, formatStat, type Stats } from '../data/stats';
 import { zoneDef } from '../data/zones';
-import { MAX_CHARACTERS, type CharacterInfo, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
+import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CharacterActions, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
 import { iconUrl } from './icons';
 import { h } from './menu/dom';
 import './select.css';
 
 const NAME_FAIL: Record<Exclude<CreateResult, { ok: true }>['reason'], string> = {
   name: '이름은 한글, 영문, 숫자로 2~10자여야 합니다', duplicate: '이미 쓰고 있는 이름입니다', full: '빈 슬롯이 없습니다',
-  class: '아직 고를 수 없는 직업입니다', storage: '저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요',
+  class: '아직 고를 수 없는 직업입니다', server: '서버에 저장하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요', storage: '저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요',
 };
 /** 지우기 전에 직접 입력해야 하는 말 */
 const DELETE_WORD = '삭제';
+const REVERT_WORD = '되돌리기';
+/** 새 체계의 끝에 해당하는 옛 레벨. 이보다 높던 캐릭터만 기본 능력치가 준다 */
+const OLD_TOP_LEVEL = 100;
 const SHOWN_STATS: (keyof Stats)[] = ['maxHp', 'maxMp', 'attack', 'defense', 'critChance', 'evasion'];
 const BAD_STATUS = {
   missing: '기록이 없습니다', broken: '기록이 상해 읽을 수 없습니다. 기록은 지우지 않고 그대로 두었습니다',
@@ -32,12 +35,17 @@ export class CharacterSelect {
   private warning = '';
   private dialog: HTMLElement | null = null;
   private started = false;
+  /** 서버의 답을 기다리는 중. 두 번 눌러도 한 번만 보낸다 */
+  private working = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly roster: Roster,
-    private readonly news: { imported: ImportResult; notice?: string },
+    private readonly news: { imported: ImportResult; converted: Conversion[]; notice?: string },
     private readonly onStart: (id: string) => void,
+    private readonly actions: CharacterActions = roster,
+    /** 온라인에서 제목 줄에 보일 계정과 로그아웃 */
+    private readonly account: { loginId: string; signOut: () => void } | null = null,
   ) {
     this.root.id = 'select';
     this.root.append(this.stage);
@@ -58,7 +66,9 @@ export class CharacterSelect {
   /** 작은 화면에서도 글자와 단추가 너무 작아지지 않게 배율에 아래쪽 한계를 둔다. */
   layout(): void {
     const { clientWidth: w, clientHeight: height } = this.root.parentElement!;
-    const k = Math.min(1.8, Math.max(0.78, Math.min(height / 720, w / 1100)));
+    const tall = w < height;
+    const k = tall ? Math.min(1.5, Math.max(0.78, w / 520)) : Math.min(1.8, Math.max(0.78, Math.min(height / 720, w / 1100)));
+    this.stage.classList.toggle('narrow', tall);
     this.stage.style.width = `${w / k}px`;
     this.stage.style.height = `${height / k}px`;
     this.stage.style.transform = `scale(${k})`;
@@ -86,7 +96,8 @@ export class CharacterSelect {
   private render(): void {
     const scroll = this.stage.querySelector('.list')?.scrollTop ?? 0;
     this.stage.replaceChildren(
-      h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`)),
+      h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`),
+        this.account && h('span', { class: 'account' }, this.account.loginId, h('button', { id: 'sign-out', onClick: this.account.signOut }, '로그아웃'))),
       ...this.notices(),
       h('div', { class: 'cols' }, ...(this.making ? this.makeView(this.making) : this.listView())),
     );
@@ -105,6 +116,17 @@ export class CharacterSelect {
       add('import-failed', '이전 버전의 궁수를 옮기지 못했습니다. 원래 기록은 그대로 있습니다.', false, h('button', { id: 'retry', onClick: () => { news.imported = roster.importLegacy(); this.refresh(); } }, '다시 옮기기'));
     } else if (roster.canRestoreLegacy) {
       add('restorable', '이전 버전의 궁수 기록이 남아 있어 되살릴 수 있습니다.', false, h('button', { id: 'restore', onClick: () => { news.imported = roster.restoreLegacy(); this.picked = roster.last; this.making = null; this.refresh(); } }, '궁수 되살리기'));
+    }
+    const done = news.converted.filter((c) => c.result === 'done');
+    const failed = news.converted.filter((c) => c.result === 'failed');
+    if (done.length > 0) {
+      add('converted', `최고 레벨이 1,000으로 늘어 레벨을 새 기준으로 옮겼습니다: ${done.map((c) => `${c.name} ${c.from} → ${c.to}`).join(', ')}. 장비와 소지품은 그대로이며, 레벨만큼의 스텟 포인트를 캐릭터 창에서 투자할 수 있습니다. 옮기기 전의 기록도 보관합니다.`, true);
+    }
+    const capped = done.filter((c) => c.from > OLD_TOP_LEVEL);
+    if (capped.length > 0) add('capped', `${capped.map((c) => c.name).join(', ')}: 새 최고 레벨을 넘는 기록이라 1,000레벨로 맞췄습니다. 기본 능력치가 줄었습니다.`);
+    if (failed.length > 0) {
+      add('convert-failed', `${failed.map((c) => c.name).join(', ')}: 새 레벨로 옮기지 못했습니다. 원래 기록은 그대로 있습니다. 브라우저의 저장 공간을 확인해 주세요.`, false,
+        h('button', { id: 'convert-retry', onClick: () => { news.converted = roster.convertLevels(); this.refresh(); } }, '다시 옮기기'));
     }
     if (!roster.persistent) add('volatile', '이 브라우저가 저장을 막고 있어, 게임을 닫으면 캐릭터와 진행 상황이 사라집니다.');
     return out;
@@ -129,8 +151,9 @@ export class CharacterSelect {
   private detail(c: CharacterInfo): HTMLElement {
     const cls = c.classId && CLASSES[c.classId];
     const remove = h('button', { id: 'delete', class: 'danger', onClick: () => this.askDelete(c) }, '삭제');
+    const revert = c.originalLevel !== null && h('button', { id: 'revert', onClick: () => this.askRevert(c) }, '옮기기 전으로');
     if (!cls?.playable || !c.stats) {
-      return h('div', { class: 'card' }, h('div', { class: 'detail' }, h('div', { class: 'facts' }, h('h2', {}, c.name), h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]))), h('div', { class: 'actions' }, remove));
+      return h('div', { class: 'card' }, h('div', { class: 'detail' }, h('div', { class: 'facts' }, h('h2', {}, c.name), h('p', { class: 'warn' }, BAD_STATUS[c.status as keyof typeof BAD_STATUS]))), h('div', { class: 'actions' }, remove, revert));
     }
     const { stats } = c;
     return h('div', { class: 'card' },
@@ -138,10 +161,10 @@ export class CharacterSelect {
         h('div', { class: 'facts' },
           h('h2', { id: 'picked-name' }, c.name), h('p', { style: `color:${cls.look.color}` }, `Lv.${c.level} ${cls.name}`),
           c.status === 'recovered' && h('p', { class: 'warn' }, '마지막 기록이 상해 바로 전 기록으로 시작합니다'),
-          this.statList(stats, [['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`]]),
+          this.statList(stats, [['전투력', combatPower(stats).toLocaleString()], ['골드', `${c.gold.toLocaleString()}냥`], ...(c.points > 0 ? [['남은 스텟 포인트', c.points.toLocaleString()] as [string, string]] : [])]),
           h('p', { class: 'dim' }, `있는 곳  ${zoneDef(c.zone).name}`),
           c.savedAt > 0 && h('p', { class: 'dim' }, `마지막 저장  ${new Date(c.savedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}`))),
-      h('div', { class: 'actions' }, remove, h('button', { id: 'rename', onClick: () => this.askName(c) }, '이름 바꾸기'), h('button', { id: 'start', class: 'main', onClick: () => this.start(c.id) }, '게임 시작')));
+      h('div', { class: 'actions' }, remove, revert, h('button', { id: 'rename', onClick: () => this.askName(c) }, '이름 바꾸기'), h('button', { id: 'start', class: 'main', onClick: () => this.start(c.id) }, '게임 시작')));
   }
 
   private statList(stats: Stats, extra: [string, string][] = []): HTMLElement {
@@ -187,8 +210,13 @@ export class CharacterSelect {
         h('div', { class: 'actions' }, this.list.length > 0 && h('button', { id: 'cancel', onClick: () => { this.making = null; this.render(); } }, '돌아가기'), h('button', { id: 'make', class: 'main', onClick: () => this.make(id) }, '만들기')))];
   }
 
-  private make(classId: ClassId): void {
-    const result = this.roster.create(this.typed, classId);
+  private async make(classId: ClassId): Promise<void> {
+    if (this.working) return;
+    this.working = true;
+    const answer = this.actions.create(this.typed, classId);
+    // 기기에 저장할 때는 기다리지 않고 바로 이어 간다.
+    const result = answer instanceof Promise ? await answer : answer;
+    this.working = false;
     if (!result.ok) {
       this.warning = NAME_FAIL[result.reason];
       this.render();
@@ -203,7 +231,7 @@ export class CharacterSelect {
   // --- 확인 창 ---
 
   /** 글자를 입력받는 창. act가 문장을 돌려주면 그 문장을 보여 주고 닫지 않는다. */
-  private prompt(title: string, body: HTMLElement[], value: string, verb: string, act: (text: string) => string | null): void {
+  private prompt(title: string, body: HTMLElement[], value: string, verb: string, act: (text: string) => string | null | Promise<string | null>): void {
     const input = h('input', { id: 'answer' });
     Object.assign(input, { type: 'text', value, maxLength: 10, autocomplete: 'off', spellcheck: false });
     input.setAttribute('aria-label', title);
@@ -213,9 +241,13 @@ export class CharacterSelect {
     const ok = h('button', { id: 'dialog-ok', class: 'main' }, verb);
     ok.type = 'submit';
     const form = h('form', {}, h('h2', {}, title), ...body, input, warn, h('div', { class: 'row' }, cancel, ok));
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const failed = act(input.value.trim());
+      if (this.working) return;
+      this.working = true;
+      const answer = act(input.value.trim());
+      const failed = answer instanceof Promise ? await answer : answer;
+      this.working = false;
       if (failed !== null) {
         warn.textContent = failed;
         return;
@@ -234,9 +266,18 @@ export class CharacterSelect {
   }
 
   private askName(c: CharacterInfo): void {
-    this.prompt('이름 바꾸기', [h('p', { class: 'dim' }, '한글, 영문, 숫자로 2~10자')], c.name, '바꾸기', (text) => {
-      const result = this.roster.rename(c.id, text);
+    this.prompt('이름 바꾸기', [h('p', { class: 'dim' }, '한글, 영문, 숫자로 2~10자')], c.name, '바꾸기', async (text) => {
+      const result = await this.actions.rename(c.id, text);
       return result === 'ok' ? null : NAME_FAIL[result];
+    });
+  }
+
+  private askRevert(c: CharacterInfo): void {
+    this.prompt('레벨을 옮기기 전으로 되돌리기', [
+      h('p', {}, `보관해 둔 옛 ${c.originalLevel}레벨의 기록에서 다시 옮깁니다.`), h('p', { class: 'warn' }, '레벨을 옮긴 뒤에 얻은 경험치, 아이템, 골드, 스텟 투자는 사라집니다.'), h('p', { class: 'dim' }, `되돌리려면 아래에 '${REVERT_WORD}'라고 입력하세요.`),
+    ], '', '되돌리기', (text) => {
+      if (text !== REVERT_WORD) return `'${REVERT_WORD}'라고 정확히 입력해야 합니다`;
+      return this.roster.revertToOriginal(c.id) ? null : NAME_FAIL.storage;
     });
   }
 
@@ -244,9 +285,9 @@ export class CharacterSelect {
     const who = c.classId ? `${c.name} (Lv.${c.level} ${CLASSES[c.classId].name})` : c.name;
     this.prompt('캐릭터 삭제', [
       h('p', {}, who), h('p', { class: 'warn' }, '레벨, 장비, 아이템, 골드, 무공이 모두 사라지며 되돌릴 수 없습니다.'), h('p', { class: 'dim' }, `지우려면 아래에 '${DELETE_WORD}'라고 입력하세요.`),
-    ], '', '삭제', (text) => {
+    ], '', '삭제', async (text) => {
       if (text !== DELETE_WORD) return `'${DELETE_WORD}'라고 정확히 입력해야 지워집니다`;
-      return this.roster.remove(c.id) ? null : NAME_FAIL.storage;
+      return (await this.actions.remove(c.id)) ? null : this.actions === this.roster ? NAME_FAIL.storage : NAME_FAIL.server;
     });
   }
 }

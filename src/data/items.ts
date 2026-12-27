@@ -1,7 +1,9 @@
+import { TOWN_OPEN } from './features';
 import { CLASSES, type ClassId, type GearKind } from './classes';
 import type { SkillId } from './skills';
 import { SKILLS, SKILL_IDS } from './skills';
 import { withObject } from '../systems/text';
+import { fromOldLevel } from './levels';
 import type { Stats } from './stats';
 import type { WeaponEffectId } from './weaponEffects';
 import { ZONES, type ZoneId } from './zones';
@@ -54,12 +56,12 @@ export interface EquipmentItem extends BaseItem {
   weaponEffect: WeaponEffectId | null;
   /** 정해진 몬스터만 떨어뜨리는 장비. 일반 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
   unique: boolean;
+  /** 강화할 수 있는 끝 단계. 확률과 오르는 양은 enhance.ts에 있다 */
   enhancementMaxLevel: number;
-  /** 강화 1단계마다 능력치에 더해지는 비율 */
-  enhancementBonus: number;
 }
 export interface BookItem extends BaseItem { type: 'book'; skill: SkillId }
-export interface ConsumableItem extends BaseItem { type: 'consumable'; restore: { stat: 'hp' | 'mp'; rate: number } }
+/** restore가 없는 것은 투자한 스텟을 되돌리는 약이다(actions.ts의 resetAttributes) */
+export interface ConsumableItem extends BaseItem { type: 'consumable'; restore: { stat: 'hp' | 'mp'; rate: number } | null }
 export interface MaterialItem extends BaseItem { type: 'material' }
 /** zone에서만 쓸 수 있고, 그곳의 boss를 불러낸다 */
 export interface ScrollItem extends BaseItem { type: 'scroll'; zone: ZoneId; boss: MonsterType }
@@ -67,9 +69,10 @@ export type ItemDef = EquipmentItem | BookItem | ConsumableItem | MaterialItem |
 export type ItemType = ItemDef['type'];
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = { equipment: '장비', book: '무공', consumable: '소모품', scroll: '주문서', material: '재료' };
 
+/** level은 옛 레벨로 적는다(data/levels.ts) */
 const gear = (id: string, slot: EquipSlot, grade: Grade, level: number, price: number, name: string, stats: Partial<Stats>, description: string, more: Partial<EquipmentItem> = {}): EquipmentItem => ({
-  id, type: 'equipment', slot, grade, level, price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
-  appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, enhancementBonus: 0.05, ...more,
+  id, type: 'equipment', slot, grade, level: fromOldLevel(level), price, name, stats, description, maxStack: 1, kind: slot === 'weapon' ? 'bow' : slot === 'quiver' ? 'quiver' : null,
+  appearanceId: slot === 'weapon' ? BOW_LOOK[grade] : null, weaponEffect: null, unique: false, enhancementMaxLevel: 10, ...more,
 });
 
 const EQUIPMENT: EquipmentItem[] = [
@@ -137,7 +140,8 @@ const EQUIPMENT: EquipmentItem[] = [
   gear('uHellBow', 'weapon', 'unique', 100, 900000, '명부의 심판', { attack: 196, critChance: 0.15, attackSpeed: 0.13, penetration: 0.08 }, '원귀의 군주가 지옥문을 열 때 쓰던 활.', { unique: true, appearanceId: 'tigerBow', weaponEffect: 'tigerFang' }),
 ];
 
-/** 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
+/** 옛 11레벨부터의 장비는 사냥터 단계와 등급으로 능력치를 정한다. 단계를 늘리면 장비도 함께 늘어난다 */
+/** level은 옛 레벨. 요구 레벨은 gear가 바꾼다 */
 const TIERS = [
   { id: 't2', level: 12, name: '도깨비골', price: 900 }, { id: 't3', level: 22, name: '안개골', price: 3200 },
   { id: 't4', level: 32, name: '흑림', price: 8500 }, { id: 't5', level: 42, name: '산사', price: 18000 },
@@ -218,7 +222,7 @@ const COUNTERPARTS: Partial<Record<ClassId, ReadonlyMap<string, string>>> = {
     ...SWORD_PAIRS.map(([from, id]): [string, string] => [from, id]),
     ...(Object.entries({
       heavyShot: 'flash', volley: 'chainBlade', waterGuard: 'ironWall', calmMind: 'swordAura', skyStep: 'ironWall', insight: 'swordAura',
-      fullMoon: 'crescent', arhat: 'crescent', swiftHand: 'flash', armorBreak: 'chainBlade',
+      fullMoon: 'crescent', arhat: 'crescent', swiftHand: 'muhyeong', armorBreak: 'chainBlade',
     }) as [SkillId, SkillId][]).map(([from, to]): [string, string] => [`book_${from}`, `book_${to}`]),
   ]),
 };
@@ -251,28 +255,34 @@ const BOOK: Record<SkillId, { price: number; grade: Grade }> = {
   heavyShot: { price: 90, grade: 'common' }, volley: { price: 130, grade: 'common' }, waterGuard: { price: 160, grade: 'common' }, calmMind: { price: 180, grade: 'common' },
   skyStep: { price: 420, grade: 'uncommon' }, insight: { price: 460, grade: 'uncommon' }, fullMoon: { price: 700, grade: 'rare' }, arhat: { price: 850, grade: 'rare' },
   swiftHand: { price: 1600, grade: 'rare' }, armorBreak: { price: 2400, grade: 'rare' },
-  flash: { price: 90, grade: 'common' }, chainBlade: { price: 130, grade: 'common' }, ironWall: { price: 160, grade: 'uncommon' }, swordAura: { price: 460, grade: 'rare' }, crescent: { price: 700, grade: 'rare' },
+  flash: { price: 90, grade: 'common' }, chainBlade: { price: 130, grade: 'common' }, ironWall: { price: 160, grade: 'uncommon' }, swordAura: { price: 460, grade: 'rare' }, crescent: { price: 700, grade: 'rare' }, muhyeong: { price: 1600, grade: 'rare' },
 };
 const BOOKS: BookItem[] = SKILL_IDS.map((skill) => ({
   id: `book_${skill}`, type: 'book', maxStack: 99, skill, ...BOOK[skill], level: SKILLS[skill].unlockCondition.level,
   name: `${SKILLS[skill].skillName} 비법서`, description: `펼쳐 읽으면 ${withObject(SKILLS[skill].skillName)} 영구히 익힌다.`,
 }));
 
+/** 스텟 초기화 아이템 */
+export const RESET_ITEM = 'resetPill';
 const potion = (id: string, stat: 'hp' | 'mp', rate: number, level: number, price: number, name: string, description: string): ConsumableItem => ({
   id, type: 'consumable', grade: level > 1 ? 'uncommon' : 'common', level, price, name, maxStack: 999, restore: { stat, rate }, description: `${description} 최대 ${stat.toUpperCase()}의 ${Math.round(rate * 100)}%를 채운다.`,
 });
 const CONSUMABLES: ConsumableItem[] = [
   potion('hpPotion', 'hp', 0.4, 1, 12, 'HP 회복약', '약초를 달인 탕약.'),
   potion('mpPotion', 'mp', 0.5, 1, 14, 'MP 회복약', '솔잎과 이슬로 빚었다.'),
-  potion('hpPotion2', 'hp', 0.7, 20, 60, '산삼탕', '깊은 산의 삼을 오래 고았다.'),
-  potion('mpPotion2', 'mp', 0.85, 20, 66, '백화 청명주', '백 가지 꽃으로 빚은 맑은 술.'),
+  potion('hpPotion2', 'hp', 0.7, 191, 60, '산삼탕', '깊은 산의 삼을 오래 고았다.'),
+  potion('mpPotion2', 'mp', 0.85, 191, 66, '백화 청명주', '백 가지 꽃으로 빚은 맑은 술.'),
+  {
+    id: RESET_ITEM, type: 'consumable', grade: 'rare', level: 1, price: 20000, name: '환골탈태단', maxStack: 999, restore: null,
+    description: '몸의 기운을 처음으로 되돌리는 단약. 투자한 스텟 포인트를 모두 돌려받는다.',
+  },
 ];
 const material = (id: string, grade: Grade, price: number, name: string, description: string, keep = false): MaterialItem => ({ id, type: 'material', grade, level: 1, price, name, description, keep, maxStack: 9999 });
 const MATERIALS: MaterialItem[] = [
   material('hide', 'common', 12, '짐승 가죽', '질기고 따뜻한 가죽. 상점에 팔 수 있다.'),
   material('soulBead', 'common', 22, '원혼의 구슬', '차가운 빛이 맴돈다. 상점에 팔 수 있다.'),
   material('horn', 'uncommon', 48, '도깨비 뿔 조각', '두드리면 맑은 소리가 난다. 상점에 팔 수 있다.'),
-  material('starIron', 'rare', 380, '운철 조각', '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.', true),
+  material('starIron', 'rare', 380, '운철 조각', TOWN_OPEN ? '하늘에서 떨어진 쇠. 대장간에서 장비를 강화할 때 쓴다. 팔 수 없다.' : '하늘에서 떨어진 쇠. 훗날 장비 강화에 쓰이므로 팔 수 없다.', true),
   material('banditTag', 'common', 30, '산적의 호패', '이름이 긁혀 나간 나무패. 상점에 팔 수 있다.'),
   material('venomSac', 'common', 60, '독주머니', '약재상이 비싸게 쳐준다. 상점에 팔 수 있다.'),
   material('fiendClaw', 'uncommon', 110, '흉수의 발톱', '쇠도 가르는 발톱. 상점에 팔 수 있다.'),
@@ -289,7 +299,7 @@ const MATERIALS: MaterialItem[] = [
 /** 사냥터마다 한 가지씩, 그곳의 보스와 이어진 주문서 */
 export const scrollId = (zone: ZoneId): string => `scroll_${zone}`;
 const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
-  id: scrollId(z.id), type: 'scroll', maxStack: 99, grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 120, keep: true, zone: z.id, boss: z.lord.type,
+  id: scrollId(z.id), type: 'scroll', maxStack: 99, grade: 'hero', level: z.level[0], price: 1000 + z.level[1] * 12, keep: true, zone: z.id, boss: z.lord.type,
   name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
 }));
 
@@ -308,10 +318,10 @@ export const isPrecious = (def: ItemDef): boolean => def.type === 'book' || !['c
 /**
  * 여러 개를 한꺼번에 팔 때의 구분.
  * - normal: 일반과 고급. 전체 선택에 들어간다.
- * - precious: 희귀 이상과 비법서. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
+ * - precious: 희귀 이상과 비법서, 강화한 장비. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
  * - never: 주요 재료처럼 어떤 방법으로도 팔 수 없는 것.
  */
-export const bulkSellKind = (def: ItemDef): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : isPrecious(def) ? 'precious' : 'normal');
+export const bulkSellKind = (def: ItemDef, enhancementLevel = 0): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : enhancementLevel > 0 || isPrecious(def) ? 'precious' : 'normal');
 
 /** 가방의 칸 수 */
 export const BAG_SIZE = 300;

@@ -15,13 +15,15 @@ export class Drop {
 
   constructor(
     readonly kind: DropKind,
-    readonly amount: number,
+    public amount: number,
     from: Vec2,
     private readonly scatter: Vec2,
     /** kind가 item일 때의 아이템 */
     readonly itemId = '',
     /** 떨어뜨린 몬스터 */
     readonly source: MonsterType | null = null,
+    /** 온라인에서 어느 처치의 몇 번째 전리품인지 */
+    readonly ref: readonly [no: number, index: number] | null = null,
   ) {
     this.pos = { ...from };
   }

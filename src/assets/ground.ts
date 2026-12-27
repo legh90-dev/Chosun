@@ -1,4 +1,4 @@
-import type { ZoneId } from '../data/zones';
+import type { PlaceId } from '../data/town';
 import atlas from './atlas.json';
 import { GROUND_CHUNK, groundChunkKey, groundChunkUrl } from './manifest/environment';
 
@@ -8,10 +8,10 @@ export interface GroundChunk {
   x: number;
   y: number;
 }
-const CHUNKS = atlas.ground as Partial<Record<ZoneId, string[]>>;
+const CHUNKS = atlas.ground as Partial<Record<PlaceId, string[]>>;
 
 /** 사냥터의 지면 조각. 배경색뿐인 조각은 파일이 없으므로 빠져 있다. 새 사냥터에 그림이 없으면 비어 있다. */
-export function groundChunks(zone: ZoneId): GroundChunk[] {
+export function groundChunks(zone: PlaceId): GroundChunk[] {
   const { x, y, width, height } = GROUND_CHUNK;
   return (CHUNKS[zone] ?? []).map((name) => {
     const [col, row] = name.split('_').map(Number);

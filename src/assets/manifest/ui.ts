@@ -16,6 +16,7 @@ export const UI_IMAGES = {
   uiFigureArcher: ui(200, 240, draw.disc(200, '#3f6296')), uiFigureSword: ui(200, 240, draw.disc(200, '#8a4a40')),
   uiAttackSword: ui(152, 152, draw.disc(152, '#9c3530')),
   uiLunge: ui(108, 108, draw.disc(108, '#b96024')),
+  uiTalk: ui(152, 152, draw.disc(152, '#3a6a78')),
   uiAttack: ui(152, 152, draw.disc(152, '#9c3530')),
   uiSkill: ui(108, 108, draw.disc(108, '#b98524')),
   uiAutoOn: ui(92, 92, draw.disc(92, '#4c8a45')),
@@ -25,6 +26,7 @@ export const UI_IMAGES = {
   uiBar: ui(560, 76, draw.panel(560, 76)),
   uiMenuCharacter: ui(68, 68, draw.disc(68, '#4d5f7c')),
   uiMenuSettings: ui(68, 68, draw.disc(68, '#5c5c5c')),
+  uiMenuMore: ui(68, 68, draw.disc(68, '#5a5470')),
   uiMenuFullscreen: ui(68, 68, draw.disc(68, '#4f6b5a')),
   uiPanel: ui(460, 400, draw.panel(460, 400)),
   uiButton: ui(260, 72, draw.panel(260, 72)),
@@ -33,11 +35,12 @@ export const UI_IMAGES = {
   uiMenuBag: ui(68, 68, draw.disc(68, '#7a6240')),
   uiMenuZone: ui(68, 68, draw.disc(68, '#5a6a3a')),
   uiBossBar: ui(520, 60, draw.panel(520, 60)),
+  uiMenuRank: ui(68, 68, draw.disc(68, '#a8843a')),
   uiMenuShop: ui(68, 68, draw.disc(68, '#45705f')),
   // 무공
   skHeavyShot: skill('#b3482c'), skVolley: skill('#b3842f'), skInsight: skill('#6450a4'), skWaterGuard: skill('#3581a8'),
   skFullMoon: skill('#d9c88c'), skArhat: skill('#a3702c'), skSkyStep: skill('#478a76'), skCalmMind: skill('#5d8546'), skSwiftHand: skill('#3f8f9c'), skArmorBreak: skill('#8a5a5a'), skEmpty: skill('rgba(40,36,44,.7)'),
-  skFlash: skill('#b3402c'), skChainBlade: skill('#b3702f'), skCrescent: skill('#4a68a4'), skIronWall: skill('#5f6a80'), skSwordAura: skill('#7048a4'),
+  skFlash: skill('#b3402c'), skChainBlade: skill('#b3702f'), skCrescent: skill('#4a68a4'), skMuhyeong: skill('#3f86c4'), skIronWall: skill('#5f6a80'), skSwordAura: skill('#7048a4'),
   // 아이템
   itSword: item('#9aa6b8'), itScabbard: item('#5a3428'), itFlameSword: item('#e0672a'), itTigerSword: item('#dfe6ee'), itUniqueSword: item('#3fe0d0'), itHpPotion2: item('#e8602c'), itMpPotion2: item('#7a5ae0'),
   itWeapon: item('#a9743c'), itQuiver: item('#8a5a30'), itHelmet: item('#6f7a8c'), itArmor: item('#9a3a34'),
@@ -49,6 +52,11 @@ export const UI_IMAGES = {
   itUniqueBow: item('#3fe0d0'),
   /** 미니맵에서 준보스와 보스를 알리는 표시 */
   mapMidBoss: ui(30, 30, draw.disc(30, '#ffa02a')), mapBoss: ui(38, 38, draw.disc(38, '#ff3a3a')),
+  /** 마을 주민의 일을 알리는 표시. 머리 위, 미니맵, 지도에 함께 쓴다 */
+  mkBoard: ui(60, 60, draw.disc(60, '#5d7fa8')), mkPedlar: ui(60, 60, draw.disc(60, '#b0713a')), mkSmith: ui(60, 60, draw.disc(60, '#a8483a')), mkGrocer: ui(60, 60, draw.disc(60, '#3f8a6c')),
+  mkKeeper: ui(60, 60, draw.disc(60, '#7a5fa8')), mkMaster: ui(60, 60, draw.disc(60, '#c0912f')), mkStation: ui(60, 60, draw.disc(60, '#4a86a8')), mkInn: ui(60, 60, draw.disc(60, '#4a5490')),
+  /** 글자 뒤에 까는 옅은 바탕, 주인공이 보는 쪽, 지도를 넓게 보는 표시 */
+  uiTag: ui(160, 24, draw.panel(160, 24)), mapArrow: ui(40, 32, draw.disc(32, '#ffe08a')), uiZoom: ui(60, 60, draw.disc(60, '#4a5a78')),
   itFlameBow: item('#e0672a'), itTigerBow: item('#dfe6ee'),
 } satisfies Record<string, ImageAsset>;
 export type UiKey = keyof typeof UI_IMAGES;

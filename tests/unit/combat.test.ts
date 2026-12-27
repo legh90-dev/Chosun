@@ -5,7 +5,8 @@ import { Projectile } from '../../src/combat/Projectile';
 import { findTarget } from '../../src/combat/targeting';
 import type { GameMap } from '../../src/data/gameMap';
 import { MONSTERS, MONSTER_RESPAWN_SEC, type MonsterType } from '../../src/data/monsters';
-import { PLAYER, expToNext, statsForLevel } from '../../src/data/player';
+import { expToNext } from '../../src/data/levels';
+import { PLAYER, statsForLevel } from '../../src/data/player';
 import { classDef } from '../../src/data/classes';
 import { CollisionMap } from '../../src/systems/CollisionMap';
 import { dist, type Vec2 } from '../../src/systems/math';
@@ -201,7 +202,7 @@ describe('성장과 사망', () => {
     expect(p.gainExp(expToNext(1) + expToNext(2) + 5)).toBe(2);
     expect(p.level).toBe(3);
     expect(p.exp).toBe(5);
-    expect(p.stats).toEqual(statsForLevel(3));
+    expect(p.stats).toEqual({ ...statsForLevel(3), maxHp: 104 });
     expect(p.stats.attack).toBeGreaterThan(statsForLevel(1).attack);
     expect(p.hp).toBe(p.maxHp);
   });

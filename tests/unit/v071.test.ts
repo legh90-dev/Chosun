@@ -3,6 +3,8 @@ import atlas from '../../src/assets/atlas.json';
 import { currentEvent, type ExpEvent } from '../../src/data/events';
 import { createZoneMap } from '../../src/data/gameMap';
 import { EQUIP_SLOTS, ITEMS, itemDef } from '../../src/data/items';
+import { earnedPoints, recommend } from '../../src/data/attributes';
+import { fromOldLevel } from '../../src/data/levels';
 import { MONSTERS, levelFactor, type MonsterType } from '../../src/data/monsters';
 import { ZONES, levelGap, zoneAdvice, zoneDef, type ZoneId } from '../../src/data/zones';
 import { Monster } from '../../src/monsters/Monster';
@@ -11,7 +13,7 @@ import { DEV_EXP_KEY, EVENT_KEY } from '../../src/systems/ExpRates';
 import { Account, type Permission, type Role } from '../../src/systems/authority';
 import { seededRandom } from '../../src/systems/math';
 import { MemoryStorage, Roster, SaveGame } from '../../src/systems/roster';
-import { restore, snapshot, type SaveStorage } from '../../src/systems/save';
+import { convertLevel, restore, snapshot, type SaveStorage } from '../../src/systems/save';
 import { World, type WorldEvent } from '../../src/systems/World';
 import V07_SAVE from '../fixtures/save-0.7.0.json';
 
@@ -24,16 +26,17 @@ const DOUBLE: ExpEvent = { name: '시험', rate: 2 };
 type Memory = SaveStorage & { data: Record<string, string> };
 const saveOf = (w: World, storage: MemoryStorage) => new SaveGame(w, new Roster(storage), 'c1');
 const memory = (data: Record<string, string> = {}): Memory => ({ data, getItem: (k) => data[k] ?? null, setItem: (k, v) => void (data[k] = v) });
+/** level은 옛 레벨(1~100)로 적는다. 게임에는 새 레벨로 바꿔 넣는다 */
 function world({ can = [] as Permission[], storage = memory() as SaveStorage, events = [] as ExpEvent[], zone = 'forest' as ZoneId, level = 1, now = Date.now, seed = 1 } = {}): World {
   const w = new World(createZoneMap(zone), seededRandom(seed), now, { authority: { can: (p) => can.includes(p) }, storage, expEvents: events });
-  w.player.level = level;
+  w.player.level = fromOldLevel(level);
   w.player.refreshStats();
   w.player.hp = w.player.maxHp;
   return w;
 }
 /** 몬스터 하나를 쓰러뜨려 실제로 얻은 경험치 */
 function earn(w: World, type: MonsterType): { gained: number; shown: number } {
-  w.player.level = 100;
+  w.player.level = 990;
   w.player.exp = 0;
   w.player.refreshStats();
   const m = new Monster(type, { x: w.player.pos.x + 1, y: w.player.pos.y });
@@ -167,10 +170,10 @@ describe('사냥터 입장', () => {
   });
 
   it('추천 레벨을 벗어나면 안내하고, 알맞으면 안내하지 않는다', () => {
-    expect(levelGap(zoneDef('blackwood'), 25)).toBe(-6);
-    expect(zoneAdvice(zoneDef('blackwood'), 25)).toMatchObject({ danger: true, text: expect.stringContaining('주의') });
-    expect(zoneAdvice(zoneDef('hellgate'), 1)!.text).not.toBe(zoneAdvice(zoneDef('blackwood'), 25)!.text);
-    expect(zoneAdvice(zoneDef('forest'), 60)).toMatchObject({ danger: false });
+    expect(levelGap(zoneDef('blackwood'), 241)).toBe(-60);
+    expect(zoneAdvice(zoneDef('blackwood'), 241)).toMatchObject({ danger: true, text: expect.stringContaining('주의') });
+    expect(zoneAdvice(zoneDef('hellgate'), 1)!.text).not.toBe(zoneAdvice(zoneDef('blackwood'), 241)!.text);
+    expect(zoneAdvice(zoneDef('forest'), 600)).toMatchObject({ danger: false });
     for (const z of ZONES) for (const l of z.level) expect(zoneAdvice(z, l)).toBeNull();
   });
 
@@ -181,7 +184,7 @@ describe('사냥터 입장', () => {
     saveOf(w, storage).save();
     const b = world();
     expect(saveOf(b, storage).load()).toBe('loaded');
-    expect([b.zone?.id, b.player.level, b.previousZone]).toEqual(['hellgate', 3, 'forest']);
+    expect([b.zone?.id, b.player.level, b.previousZone]).toEqual(['hellgate', 21, 'forest']);
   });
 });
 
@@ -192,7 +195,7 @@ describe('레벨 차이와 전투', () => {
     for (const id of gear) {
       w.player.inventory.add(id, 1);
       const got = w.player.inventory.items.find((i) => i.itemId === id)!;
-      expect(itemDef(id).level, id).toBeLessThanOrEqual(level);
+      expect(itemDef(id).level, id).toBeLessThanOrEqual(fromOldLevel(level));
       w.player.inventory.equip(got.uid);
     }
     for (const [i, id] of (['heavyShot', 'volley'] as const).entries()) {
@@ -207,7 +210,7 @@ describe('레벨 차이와 전투', () => {
     const out = { kills: 0, deaths: 0, retreats: 0, events: [] as WorldEvent[] };
     let was = w.autoHunt.state;
     for (let t = 0; t < seconds; t += DT) {
-      w.player.level = level;
+      w.player.level = fromOldLevel(level);
       w.update(DT, IDLE);
       if (w.autoHunt.state === 'retreat' && was !== 'retreat') out.retreats++;
       was = w.autoHunt.state;
@@ -223,7 +226,7 @@ describe('레벨 차이와 전투', () => {
     return out;
   }
   /** 그 레벨에 낄 수 있는 것 가운데 가장 좋은 grade 등급 장비 한 벌 */
-  const set = (level: number, grade: string) => ['weapon', 'quiver', 'helmet', 'armor', 'gloves', 'shoes', 'necklace', 'ring'].map((s) => [...ITEMS.values()].filter((i) => i.type === 'equipment' && i.slot === s && i.grade === grade && i.level <= level).sort((a, b) => b.level - a.level)[0]?.id).filter((id) => id !== undefined);
+  const set = (level: number, grade: string) => ['weapon', 'quiver', 'helmet', 'armor', 'gloves', 'shoes', 'necklace', 'ring'].map((s) => [...ITEMS.values()].filter((i) => i.type === 'equipment' && i.slot === s && i.grade === grade && i.level <= fromOldLevel(level)).sort((a, b) => b.level - a.level)[0]?.id).filter((id) => id !== undefined);
 
   it('옮겨 간 뒤에도 자동사냥이 이어져 상위 사냥터의 몬스터를 잡고, 장비가 좋을수록 더 잘 싸운다', () => {
     const geared = hunt('blackwood', 25, 180, set(25, 'hero'));
@@ -243,14 +246,14 @@ describe('레벨 차이와 전투', () => {
       (w as unknown as { damageMonster(m: Monster, a: number, d: { x: number; y: number }, s: string): void }).damageMonster(m, w.player.stats.attack, { x: 1, y: 0 }, 'basic');
       expect(m.hp, type).toBeLessThan(before);
     }
-    expect(levelFactor(1, 100)).toEqual({ dealt: 0.3, taken: 1.6, exp: 1 });
+    expect(levelFactor(1, 1000)).toEqual({ dealt: 0.3, taken: 1.6, exp: 1 });
   });
 
   it('높은 레벨은 낮은 사냥터를 쉽게 정리하지만 경험치는 줄어든다', () => {
     const easy = hunt('forest', 60, 60);
     expect(easy.deaths).toBe(0);
     expect(easy.kills).toBeGreaterThan(15);
-    expect(levelFactor(60, 5).exp).toBeLessThan(0.2);
+    expect(levelFactor(600, 50).exp).toBeLessThan(0.2);
   });
 
   it('레벨이 모자란 사냥터에서도 보스 앞에서 HP가 줄면 물러난다', () => {
@@ -276,9 +279,10 @@ describe('레벨 차이와 전투', () => {
         w.player.inventory.add(id, 1);
         w.player.inventory.equip(w.player.inventory.items.find((i) => i.itemId === id)!.uid);
       }
+      w.player.attributes = recommend('archer', earnedPoints(w.player.level));
       w.player.refreshStats();
       const m = new Monster('fox', { ...w.player.pos });
-      return Array.from({ length: 3000 }, () => w.bosses!.onKill(m, level, w.player.stats)).some(Boolean);
+      return Array.from({ length: 3000 }, () => w.bosses!.onKill(m, fromOldLevel(level), w.player.stats)).some(Boolean);
     };
     expect(roll(20, [])).toBe(false);
     expect(roll(24, set(24, 'legend'))).toBe(true);
@@ -292,8 +296,9 @@ describe('저장 호환과 그림', () => {
     expect(restore(w, structuredClone(V07_SAVE))).toBe(true);
     const old = V07_SAVE as unknown as Record<string, unknown> & { inventory: unknown[]; equipped: Record<string, { itemId: string } | null>; unlocked: string[] };
     const now = JSON.parse(JSON.stringify(snapshot(w))) as Record<string, unknown> & { inventory: unknown[]; equipped: Record<string, { itemId: string } | null>; unlocked: string[] };
-    expect(now).toMatchObject({ version: 4, classId: 'archer' });
-    for (const key of ['level', 'exp', 'gold', 'inventory', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop']) expect(now[key], key).toEqual(old[key]);
+    expect(now).toMatchObject({ version: 5, classId: 'archer' });
+    expect(now).toMatchObject(convertLevel(old.level, old.exp));
+    for (const key of ['gold', 'inventory', 'skills', 'slots', 'passiveSlots', 'zone', 'previousZone', 'progress', 'auto', 'shop']) expect(now[key], key).toEqual(old[key]);
     for (const slot of EQUIP_SLOTS) expect(now.equipped[slot]).toEqual(old.equipped[slot]);
     for (const id of old.unlocked) expect(now.unlocked).toContain(id);
     expect(w.expRates.final).toBe(1);

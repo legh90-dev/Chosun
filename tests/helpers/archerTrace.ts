@@ -17,9 +17,9 @@ export function seeded(seed: number): () => number {
 interface Scene { name: string; seed: number; zone: ZoneId; level: number; gear: string[]; skills: SkillId[]; mastery: number; sec: number; auto: boolean }
 export const ARCHER_SCENES: Scene[] = [
   { name: '맨손의 첫걸음', seed: 11, zone: 'forest', level: 1, gear: [], skills: ['heavyShot'], mastery: 0, sec: 90, auto: true },
-  { name: '직접 조작', seed: 23, zone: 'field', level: 16, gear: ['longbow15', 'quiver2', 'armor3'], skills: ['volley', 'fullMoon', 'skyStep'], mastery: 40, sec: 60, auto: false },
-  { name: '검은 숲의 자동사냥', seed: 37, zone: 'blackwood', level: 38, gear: ['whiteTigerBow', 't4_quiver_rare', 't4_armor_rare', 't4_helmet_rare', 'ring3'], skills: ['heavyShot', 'fullMoon', 'waterGuard', 'insight', 'arhat', 'swiftHand'], mastery: 70, sec: 120, auto: true },
-  { name: '지옥문', seed: 53, zone: 'hellgate', level: 100, gear: ['uHellBow', 't10_quiver_hero', 't10_armor_hero', 't10_gloves_hero', 'guardianRing'], skills: ['volley', 'calmMind', 'fullMoon', 'armorBreak', 'insight'], mastery: 100, sec: 90, auto: true },
+  { name: '직접 조작', seed: 23, zone: 'field', level: 151, gear: ['longbow15', 'quiver2', 'armor3'], skills: ['volley', 'fullMoon', 'skyStep'], mastery: 40, sec: 60, auto: false },
+  { name: '검은 숲의 자동사냥', seed: 37, zone: 'blackwood', level: 371, gear: ['whiteTigerBow', 't4_quiver_rare', 't4_armor_rare', 't4_helmet_rare', 'ring3'], skills: ['heavyShot', 'fullMoon', 'waterGuard', 'insight', 'arhat', 'swiftHand'], mastery: 70, sec: 120, auto: true },
+  { name: '지옥문', seed: 53, zone: 'hellgate', level: 991, gear: ['uHellBow', 't10_quiver_hero', 't10_armor_hero', 't10_gloves_hero', 'guardianRing'], skills: ['volley', 'calmMind', 'fullMoon', 'armorBreak', 'insight'], mastery: 100, sec: 90, auto: true },
 ];
 
 /** 궁수로 한동안 싸우게 하고 일어난 일을 숫자로 간추린다. 규칙이 조금이라도 달라지면 값이 어긋난다. */

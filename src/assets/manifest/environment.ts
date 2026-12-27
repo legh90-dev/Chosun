@@ -1,7 +1,8 @@
 import type { DecorType, GroundType, PropType } from '../../data/gameMap';
-import type { ZoneId } from '../../data/zones';
+import type { PlaceId } from '../../data/town';
 import { TILE_H, TILE_W } from '../../systems/iso';
 import { draw } from '../placeholder/images';
+import { TOWN_HOUSES, TOWN_THINGS } from './town';
 import type { ImageAsset, SheetAsset } from './types';
 
 type Draw = SheetAsset['draw'];
@@ -23,8 +24,8 @@ const tile = (fn: Draw): ImageAsset => ({ width: TILE_W, height: TILE_H, originY
 
 /** 한 장으로 그린 지면을 나눈 조각. 하나라도 없으면 아래 GROUND_TILES로 대신 깐다 */
 export const GROUND_CHUNK = { x: -4096, y: -128, width: 1024, height: 1024, columns: 8, rows: 4 };
-export const groundChunkKey = (zone: ZoneId, chunk: string): string => `ground_${zone}_${chunk}`;
-export const groundChunkUrl = (zone: ZoneId, chunk: string): string => `assets/ground/${zone}/${chunk}.webp`;
+export const groundChunkKey = (zone: PlaceId, chunk: string): string => `ground_${zone}_${chunk}`;
+export const groundChunkUrl = (zone: PlaceId, chunk: string): string => `assets/ground/${zone}/${chunk}.webp`;
 
 export const GROUND_TILES: Record<GroundType, ImageAsset> = {
   grass0: tile(draw.grass0), grass1: tile(draw.grass1), grass2: tile(draw.grass2),
@@ -58,7 +59,7 @@ export const ENVIRONMENT = {
   bush0: small(88, 70, '#4d6e39'), bush1: small(74, 60, '#63803d'),
 } satisfies Record<string, ImageAsset>;
 
-export type EnvironmentKey = keyof typeof ENVIRONMENT;
+export type EnvironmentKey = keyof typeof ENVIRONMENT | keyof typeof TOWN_HOUSES | keyof typeof TOWN_THINGS;
 
 /** 종류별로 돌려 쓰는 모양 */
 export const VARIANTS: Record<PropType | DecorType, EnvironmentKey[]> = {
@@ -68,5 +69,7 @@ export const VARIANTS: Record<PropType | DecorType, EnvironmentKey[]> = {
   hut: ['hut0'], tent: ['tent0'], watchtower: ['watchtower0'], hellGate: ['hellGate0'], palisade: ['palisade0'], brazier: ['brazier0'], crate: ['crate0'],
   invaderFlag: ['invaderFlag0'], boat: ['boat0'], stele: ['stele0'], bones: ['bones0'], spiritTree: ['spiritTree0'],
   well: ['well0'], tomb: ['tomb0', 'tomb1'], pillar: ['pillar0', 'pillar1'], pagoda: ['pagoda0'],
+  dojang: ['dojang0'], smithy: ['smithy0'], store: ['store0'], warehouse: ['warehouse0'], inn: ['inn0'], station: ['station0'], stall: ['stall0'], thatch: ['thatch0'],
+  board: ['board0'], lamp: ['lamp0'], jars: ['jars0'], hay: ['hay0'], cart: ['cart0'], rack: ['rack0'], cherry: ['cherry0', 'cherry1'],
   tuft: ['tuft0', 'tuft1', 'tuft2'], flower: ['flower0', 'flower1', 'flower2'], reed: ['reed0', 'reed1'], bush: ['bush0', 'bush1'],
 };

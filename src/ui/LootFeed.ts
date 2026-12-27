@@ -15,6 +15,7 @@ export class LootFeed {
   private readonly rows: Row[];
   private x = 0;
   private y = 0;
+  private shown = ROWS;
 
   constructor(private readonly scene: Phaser.Scene) {
     const text = (size: number, color: string) =>
@@ -22,7 +23,9 @@ export class LootFeed {
     this.rows = Array.from({ length: ROWS }, () => ({ title: text(18, '#ffffff'), source: text(13, '#d8ccb0') }));
   }
 
-  setPosition(x: number, y: number): void {
+  /** shown은 한꺼번에 보여 줄 줄 수. 낮은 화면에서는 줄여 조이스틱을 가리지 않는다 */
+  setPosition(x: number, y: number, shown = ROWS): void {
+    this.shown = shown;
     this.x = x;
     this.y = y;
     this.place();
@@ -43,6 +46,7 @@ export class LootFeed {
 
   private place(): void {
     this.rows.forEach(({ title, source }, i) => {
+      for (const t of [title, source]) t.setVisible(i < this.shown);
       title.setPosition(this.x, this.y + i * ROW_H);
       source.setPosition(this.x + 2, this.y + i * ROW_H + 21);
     });

@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.14.0-dev.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,12 +9,29 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs"
+    "test:e2e": "npm run build -- --logLevel error && node tests/e2e/smoke.mjs",
+    "balance": "node tools/balance/run.mjs",
+    "build:online": "tsc --noEmit && vite build --mode online",
+    "test:server": "node --experimental-strip-types --no-warnings tests/server/accounts.mjs",
+    "test:online": "node --experimental-strip-types --no-warnings tests/e2e/online.mjs",
+    "build:town": "tsc --noEmit && vite build --mode town",
+    "test:town": "npm run build:town -- --logLevel error && node tests/e2e/town.mjs",
+    "test:town-online": "node --experimental-strip-types --no-warnings tests/e2e/town-online.mjs",
+    "build:play": "node tools/build-play.mjs",
+    "test:play": "node --no-warnings tests/server/play.mjs",
+    "test:ranking": "node --no-warnings tests/server/ranking.mjs",
+    "test:storage": "node --no-warnings tests/server/storage.mjs",
+    "test:recovery": "node --no-warnings tests/server/recovery.mjs",
+    "test:forge": "node --no-warnings tests/server/forge.mjs",
+    "test:pedlar": "node --no-warnings tests/server/pedlar.mjs",
+    "test:market-online": "node --experimental-strip-types --no-warnings tests/e2e/market-online.mjs",
+    "test:board": "node --no-warnings tests/server/board.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"
   },
   "devDependencies": {
+    "pg": "^8.23.1",
     "typescript": "5.9",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

@@ -4,6 +4,8 @@ import { MONSTER_SHEETS } from '../../src/assets/manifest/monsters';
 import { createZoneMap } from '../../src/data/gameMap';
 import { EQUIP_SLOTS, GRADES, ITEMS, itemDef, scrollId, usableBy, type EquipmentItem, type Grade } from '../../src/data/items';
 import { DROPS, rollLoot, scrollChance } from '../../src/data/loot';
+import { earnedPoints, recommend } from '../../src/data/attributes';
+import { fromOldLevel, toOldLevel } from '../../src/data/levels';
 import { MONSTERS, dangerOf, levelFactor, type MonsterType } from '../../src/data/monsters';
 import { FIXED_GOODS, RANDOM_GOODS } from '../../src/data/shop';
 import { SCROLL_CHANCE, ZONES, zoneDef, type ZoneId } from '../../src/data/zones';
@@ -11,7 +13,7 @@ import { Monster } from '../../src/monsters/Monster';
 import { NEAR_DISTANCE } from '../../src/monsters/MonsterSpawner';
 import type { Permission } from '../../src/systems/authority';
 import { MemoryStorage, Roster, SaveGame } from '../../src/systems/roster';
-import { restore, snapshot, type SaveStorage } from '../../src/systems/save';
+import { convertLevel, restore, snapshot, type SaveStorage } from '../../src/systems/save';
 import { useItem } from '../../src/systems/actions';
 import { dist, seededRandom } from '../../src/systems/math';
 import { World, type PlayerIntent, type WorldEvent } from '../../src/systems/World';
@@ -36,6 +38,7 @@ function run(w: World, seconds: number, intent = IDLE): WorldEvent[] {
   }
   return events;
 }
+/** level은 옛 레벨(1~100)로 적는다. 게임에는 새 레벨로 바꿔 넣는다 */
 function worldIn(zone: ZoneId, level = 60, { seed = 1, can = [] as Permission[], rand = seededRandom(seed) } = {}): World {
   const w = new World(createZoneMap(zone), rand, Date.now, { authority: { can: (p) => can.includes(p) }, storage: memory() });
   setLevel(w, level);
@@ -43,7 +46,9 @@ function worldIn(zone: ZoneId, level = 60, { seed = 1, can = [] as Permission[],
   return w;
 }
 function setLevel(w: World, level: number): void {
-  w.player.level = level;
+  w.player.level = fromOldLevel(level);
+  // 추천대로 스텟을 투자한 캐릭터로 본다.
+  w.player.attributes = recommend('archer', earnedPoints(w.player.level));
   w.player.refreshStats();
   w.player.hp = w.player.maxHp;
   w.unlockZones();
@@ -71,7 +76,7 @@ describe('장비의 착용 레벨', () => {
     const bows = [['초보자 장궁', 1], ['산적 토벌 장궁', 15], ['안개 계곡 장궁', 25], ['산군의 장궁', 40], ['나찰의 장궁', 50]] as const;
     for (const [name, level] of bows) {
       const def = [...ITEMS.values()].find((i) => i.name === name)!;
-      expect(def.level).toBe(level);
+      expect(def.level).toBe(fromOldLevel(level));
       w.player.gold = def.price;
       const offer = w.shop.offers('equipment').fixed.find((o) => o.itemId === def.id)!;
       expect(w.shop.check(offer)).toBe('ok');
@@ -232,7 +237,7 @@ describe('보스소환주문서', () => {
   });
 
   it('위험도는 레벨 차이를 따른다', () => {
-    expect(dangerOf(60, 'blackGoat')).toEqual({ label: '낮음', deadly: false });
+    expect(dangerOf(600, 'blackGoat')).toEqual({ label: '낮음', deadly: false });
     expect(dangerOf(1, 'blackGoat')).toEqual({ label: '매우 높음', deadly: true });
   });
 });
@@ -396,7 +401,7 @@ describe('밀집도', () => {
 
   it.each(IDS)('%s: 자동사냥이 이동만 되풀이하지 않는다', (id) => {
     const z = zoneDef(id);
-    const w = worldIn(id, Math.min(100, z.level[1] + 6), { seed: 5 });
+    const w = worldIn(id, Math.min(100, z.level[1] / 10 + 6), { seed: 5 });
     w.player.autoAttack = true;
     w.toggleAutoHunt();
     let [idle, longest, kills] = [0, 0, 0];
@@ -414,7 +419,7 @@ describe('밀집도', () => {
 
 describe('새 공격 방식', () => {
   const duel = (type: MonsterType, seconds: number) => {
-    const w = worldIn('forest', MONSTERS[type].level, { seed: 2 });
+    const w = worldIn('forest', toOldLevel(MONSTERS[type].level), { seed: 2 });
     const m = new Monster(type, { x: w.player.pos.x + 3, y: w.player.pos.y });
     w.monsters = [m];
     const seen = { shots: new Set<string>(), hidden: false, slow: false, curse: false, poison: false, dash: false, events: [] as WorldEvent[] };
@@ -444,11 +449,11 @@ describe('새 공격 방식', () => {
   });
 
   it('레벨 차이가 크면 피해와 경험치의 배율이 달라지고, 알맞은 사냥터에서는 1이다', () => {
-    expect(levelFactor(30, 32)).toEqual({ dealt: 1, taken: 1, exp: 1 });
-    expect(levelFactor(10, 30).dealt).toBeLessThan(0.5);
-    expect(levelFactor(10, 30).taken).toBeGreaterThan(1.4);
-    expect(levelFactor(60, 5).exp).toBeLessThan(0.2);
-    for (const z of ZONES) for (const m of z.monsters) if (MONSTERS[m.type].level - z.level[0] <= 5) expect(levelFactor(z.level[0], MONSTERS[m.type].level).dealt).toBe(1);
+    expect(levelFactor(300, 320)).toEqual({ dealt: 1, taken: 1, exp: 1 });
+    expect(levelFactor(100, 300).dealt).toBeLessThan(0.5);
+    expect(levelFactor(100, 300).taken).toBeGreaterThan(1.4);
+    expect(levelFactor(600, 50).exp).toBeLessThan(0.2);
+    for (const z of ZONES) for (const m of z.monsters) if (MONSTERS[m.type].level - z.level[0] <= 50) expect(levelFactor(z.level[0], MONSTERS[m.type].level).dealt).toBe(1);
   });
 });
 
@@ -457,8 +462,8 @@ describe('알맞은 사냥터 알림과 저장', () => {
     const w = worldIn('forest', 7);
     expect([...w.unlocked]).toEqual(['forest']);
     w.player.exp = 0;
-    w.player.level = 7;
-    (w as unknown as { collect(d: unknown): void }).collect({ kind: 'exp', amount: 5000, itemId: '', source: null });
+    w.player.level = 95;
+    (w as unknown as { collect(d: unknown): void }).collect({ kind: 'exp', amount: 1e5, itemId: '', source: null });
     const events = w.drainEvents().filter((e) => e.type === 'zoneUnlocked');
     expect(events[0]).toEqual({ type: 'zoneUnlocked', zone: 'field' });
     expect(w.canTravel('field')).toBe('ok');
@@ -470,7 +475,7 @@ describe('알맞은 사냥터 알림과 저장', () => {
     expect(restore(w, structuredClone(V06_SAVE))).toBe(true);
     const { player } = w;
     const old = V06_SAVE as unknown as { level: number; exp: number; gold: number; inventory: { itemId: string; count: number; enhancementLevel: number }[]; equipped: Record<string, { itemId: string } | null>; progress: Record<string, unknown>; skills: Record<string, { mastery: number; isLearned: boolean }> };
-    expect(player).toMatchObject({ level: old.level, exp: old.exp, gold: old.gold });
+    expect(player).toMatchObject({ ...convertLevel(old.level, old.exp), gold: old.gold });
     const strip = (i: { itemId: string; count: number; enhancementLevel: number }) => [i.itemId, i.count, i.enhancementLevel];
     expect(player.inventory.items.map(strip)).toEqual(old.inventory.map(strip));
     for (const slot of EQUIP_SLOTS) expect(player.inventory.equipped[slot]?.itemId ?? null).toBe(old.equipped[slot]?.itemId ?? null);

@@ -28,7 +28,7 @@ export class SettingsPanel extends Panel {
   /** 계정 탭. 로그인 상태에 따라 내용이 달라진다 */
   private readonly accountPage: Phaser.GameObjects.Container;
 
-  constructor(scene: Phaser.Scene, private readonly world: World, private readonly account: Account, monitor: PerfMonitor, onToggle: (open: boolean) => void) {
+  constructor(scene: Phaser.Scene, private readonly world: World, private readonly account: Account, monitor: PerfMonitor, onToggle: (open: boolean) => void, onHud: (() => void) | null = null) {
     super(scene, '설정 (일시정지)', onToggle);
     const { config } = world.autoHunt;
     const { player } = world;
@@ -52,7 +52,8 @@ export class SettingsPanel extends Panel {
         toggle('준보스가 나타나면 먼저 공격', () => config.bossPriority, (v) => (config.bossPriority = v)),
         toggle('위험하면 물러나 일반 사냥으로', () => config.bossRetreat, (v) => (config.bossRetreat = v)),
       ]],
-      ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 안개)')]],
+      ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 안개)'),
+        ...(onHud ? [{ label: 'HUD 크기와 투명도', active: () => true, value: () => '조절하기', next: onHud }] : [])]],
       ['소리', [setting('sound', '효과음')]],
       ['성능', [
         {
@@ -64,7 +65,7 @@ export class SettingsPanel extends Panel {
       ]],
     ];
 
-    const pages = tabs.map(([, rows]) => scene.add.container(0, 0, rows.flatMap((row, i) => this.createRow(row, -50 + i * 56))));
+    const pages = tabs.map(([, rows]) => scene.add.container(0, 0, rows.flatMap((row, i) => this.createRow(row, rows.length > 3 ? -58 + i * 47 : -50 + i * 56, rows.length > 3 ? 43 : 50))));
     this.accountPage = scene.add.container(0, 0);
     pages.push(this.accountPage);
     this.fillAccount();
@@ -97,7 +98,7 @@ export class SettingsPanel extends Panel {
       parts.push(out, this.text(-70, ACCOUNT_Y, '로그아웃', 17, '#efe3c8').setOrigin(0.5));
     }
     let y = ACCOUNT_Y + 46;
-    if (roles.length < 2) {
+    if (account.takesCodes && roles.length < 2) {
       parts.push(...this.createRow({ label: '인증 코드', active: () => true, value: () => '입력', next: () => askCode(account) }, y));
       y += 46;
     }
@@ -134,10 +135,10 @@ export class SettingsPanel extends Panel {
     this.accountPage.add(parts);
   }
 
-  private createRow(row: Row, y: number): Phaser.GameObjects.GameObject[] {
+  private createRow(row: Row, y: number, height = 50): Phaser.GameObjects.GameObject[] {
     const value = this.text(188, y, '', 21, '#ffffff').setOrigin(1, 0.5);
     const refresh = () => value.setText(row.value()).setColor(row.active() ? '#9ff0bd' : '#a49aa0');
-    const back = this.scene.add.rectangle(0, y, 404, 50, 0xffffff, 0.05).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+    const back = this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
       row.next();
       refresh();
     });

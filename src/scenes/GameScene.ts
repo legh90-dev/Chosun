@@ -6,30 +6,41 @@ import { loadBosses, loadZone, unloadZone } from '../assets/zoneAssets';
 import { ActorView } from '../characters/ActorView';
 import { PlayerView } from '../characters/PlayerView';
 import type { Projectile } from '../combat/Projectile';
-import { classDef } from '../data/classes';
-import { createZoneMap } from '../data/gameMap';
+import { classDef, type ClassId } from '../data/classes';
+import { TOWN_OPEN } from '../data/features';
+import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
-import { zoneDef, type ZoneId } from '../data/zones';
+import { TALK_RANGE, isTown, placeDef, type NpcDef, type PlaceId } from '../data/town';
+import { zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import type { Account } from '../systems/authority';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
-import type { Vec2 } from '../systems/math';
+import { dist, normalize, type Vec2 } from '../systems/math';
+import { LocalTown, type TownServices } from '../systems/localTown';
 import { loadTimes } from '../systems/perf';
+import type { OnlineGame, Ranking } from '../online/OnlineGame';
+import type { StorageAnswer } from '../online/PlayLink';
+import type { StorageMove } from '../online/storage';
 import type { SaveGame } from '../systems/roster';
+import { browserStorage } from '../systems/save';
 import { settings } from '../systems/settings';
 import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
 import { withSubject } from '../systems/text';
-import { autoQuality, viewport } from '../systems/viewport';
+import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
+import { SwordOrbs } from './SwordOrbs';
+import { HonorAura } from './HonorAura';
+import { ORB_LOOKS } from './orbLooks';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import type { SelectSceneData } from './SelectScene';
 import type { UIScene, UISceneData } from './UIScene';
+import { TownView } from './TownView';
 import { ZoneView } from './ZoneView';
 
 /** 화살이 지면에서 떠 있는 높이(픽셀) */
@@ -58,6 +69,7 @@ export interface GameSceneData {
   saveGame: SaveGame;
   /** recovered는 상한 기록 대신 바로 전 기록으로 시작한 것 */
   loaded: 'loaded' | 'recovered';
+  online?: OnlineGame;
 }
 
 /** World를 진행시키고 그 상태를 화면에 옮긴다. */
@@ -66,8 +78,11 @@ export class GameScene extends Phaser.Scene {
   private account!: Account;
   controls!: Controls;
   private saveGame!: SaveGame;
+  private online?: OnlineGame;
   private loaded!: GameSceneData['loaded'];
   private zoneView!: ZoneView;
+  /** 마을에 있을 때만 있다 */
+  private townView: TownView | null = null;
   private playerView!: PlayerView;
   /** 지금 손에 든 무기의 모습 */
   private weapon!: GearKey;
@@ -78,13 +93,17 @@ export class GameScene extends Phaser.Scene {
   private listeners!: AbortController;
   /** 캐릭터 선택 화면으로 나가는 중 */
   private leaving = false;
+  /** 나가기 전에 저장이 끝나기를 기다리는 중 */
+  private closing = false;
   private floating!: FloatingText;
   private effects!: CombatEffects;
+  private orbs!: SwordOrbs;
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
   private anchorMark!: Phaser.GameObjects.Image;
   /** 수벽이 남아 있는 동안 몸을 감싸는 빛 */
   private aura!: Phaser.GameObjects.Image;
+  private honor!: HonorAura;
   /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽이 한 쌍 */
   private danger!: Phaser.GameObjects.Image[][];
   private saveWarned = false;
@@ -94,8 +113,10 @@ export class GameScene extends Phaser.Scene {
   private waterSpots: Vec2[] = [];
   /** 설정 창이 열려 있는 동안 게임을 멈춘다 */
   paused = false;
+  /** 앞에 닿았지만 다른 창이 열려 있어 아직 말을 걸지 못한 주민 */
+  private waiting: NpcDef | null = null;
   /** 사냥터를 옮기는 중 */
-  private traveling = false;
+  traveling = false;
   private readonly shots: Projectile[] = [];
   private readonly spareImages: Phaser.GameObjects.Image[] = [];
   private readonly nearMonsters: Monster[] = [];
@@ -108,11 +129,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data: GameSceneData): void {
+    this.online = undefined;
     Object.assign(this, data);
     // 캐릭터를 바꾸면 같은 화면 객체를 다시 쓰므로 지난 캐릭터의 것을 비운다.
     for (const views of [this.monsterViews, this.shotViews, this.dropViews, this.masteryGains]) views.clear();
     for (const list of [this.shots, this.spareImages, this.nearMonsters]) list.length = 0;
-    this.paused = this.traveling = this.leaving = this.saveWarned = false;
+    this.waiting = null;
+    this.paused = this.traveling = this.leaving = this.closing = this.saveWarned = false;
     this.saveTimer = this.masteryTimer = this.swings = 0;
     this.pickupLine.at = 0;
     this.listeners = new AbortController();
@@ -130,62 +153,105 @@ export class GameScene extends Phaser.Scene {
     this.danger = [];
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
+    this.orbs = new SwordOrbs(this, this.effects);
+    this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
-    this.cameras.main.setZoom(viewport.scale);
+    this.fitCamera();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this));
     this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
     this.showZone();
 
     const data: UISceneData = { world: this.world, account: this.account, controls: this.controls };
     this.scene.launch('UI', data);
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
-      this.ui.showZoneName(this.world.zone!);
+      this.ui.showPlaceName();
       if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
       this.persist();
     });
+    if (this.online) this.online.onRefused = () => this.ui.toast('서버가 받지 않은 일이 있어 서버의 기록으로 맞췄습니다', '#ffb4a0');
     // 창을 닫거나 다른 앱으로 넘어갈 때 마지막 상태를 남긴다.
     const { signal } = this.listeners;
-    window.addEventListener('pagehide', () => this.persist(), { signal });
+    const persistNow = () => {
+      this.persist();
+      this.saveGame.roster.hurry();
+    };
+    window.addEventListener('pagehide', persistNow, { signal });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.persist();
+      if (document.hidden) persistNow();
       pauseSound(document.hidden);
     }, { signal });
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
 
+  /** 화면 크기에 맞춰 보이는 배율만 바꾼다. 게임 규칙은 모두 칸 단위라서 달라지지 않는다. */
+  private fitCamera(): void {
+    this.cameras.main.setZoom(fieldZoom(this));
+    this.townView?.layout();
+  }
+
+  get remote(): boolean {
+    return this.saveGame.roster.remote;
+  }
+
+  /** 서버의 랭킹을 묻는 길. 온라인에서만 있다 */
+  get ranking(): ((from: number, classId: ClassId | null) => Promise<Ranking>) | null {
+    const { online } = this;
+    return online ? (from, classId) => (classId ? online.classRanking(from, classId) : online.ranking(from)) : null;
+  }
+
+  /** 마을의 대장간, 보따리상, 게시판. 온라인이면 서버가, 아니면 이 기기가 맡는다 */
+  get town(): TownServices | null {
+    if (!TOWN_OPEN) return null;
+    return this.online?.town ?? new LocalTown(this.world, browserStorage(), () => void this.persist());
+  }
+
+  /** 계정 공유 창고. 온라인에서만 있다 */
+  get storage(): ((moves: readonly StorageMove[]) => Promise<StorageAnswer>) | null {
+    const { online } = this;
+    return online ? (moves) => online.accountStorage(moves) : null;
+  }
+
   private get ui(): UIScene {
     return this.scene.get('UI') as UIScene;
+  }
+
+  private get place(): PlaceId {
+    return placeOf(this.world.map).id;
   }
 
   /** 지금 사냥터의 지형을 새로 만들고, 준보스의 그림을 뒤에서 불러온다. */
   private showZone(): void {
     const { map } = this.world;
     this.zoneView = new ZoneView(this, map);
-    this.effects.setZone(map.zone!.look);
-    setAmbience(map.zone!.look.sound);
+    this.townView = map.town ? new TownView(this, map.town.npcs, (npc) => this.goToNpc(npc), (at) => this.zoneView.hides(at)) : null;
+    const { id, look } = placeOf(map);
+    this.effects.setZone(look);
+    setAmbience(look.sound);
     this.waterSpots = map.ground.flatMap((g, i) => (g === 'water' ? [toScreen({ x: (i % map.size) + 0.5, y: Math.floor(i / map.size) + 0.5 })] : []));
-    const { id } = map.zone!;
     void loadBosses(this, id).then(() => {
       // 불러오는 사이에 다른 사냥터로 떠났으면 바로 내린다.
-      const now = this.world.zone!.id;
+      const now = this.place;
       if (now !== id && !this.traveling) unloadZone(this, id, now);
     });
   }
 
-  /** 사냥터를 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
-  async travel(to: ZoneId): Promise<TravelResult> {
+  /** 사냥터나 마을로 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
+  async travel(to: PlaceId): Promise<TravelResult> {
     const { world, ui } = this;
     const result = world.canTravel(to);
     if (this.traveling || result !== 'ok') return result;
-    const from = world.zone!.id;
+    const from = this.place;
     this.traveling = true;
-    ui.beginTravel(zoneDef(to));
+    ui.beginTravel(placeDef(to));
     play('travel');
     const start = performance.now();
-    const { playerStart } = createZoneMap(to);
+    const { playerStart } = createPlaceMap(to, world.zone!.id);
     await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
-    world.travel(to);
+    if (isTown(to)) world.goTown();
+    else world.travel(to);
     world.drainEvents();
     this.clearViews();
     this.zoneView.destroy();
@@ -196,7 +262,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.centerOn(x, y - 46);
     loadTimes.zone = performance.now() - start;
     this.traveling = false;
-    ui.endTravel(zoneDef(to));
+    ui.endTravel();
     this.persist();
     return 'ok';
   }
@@ -206,12 +272,17 @@ export class GameScene extends Phaser.Scene {
    * force면 저장하지 못했어도 나간다.
    */
   async leave(force = false): Promise<boolean> {
-    if (this.leaving || this.traveling) return true;
+    if (this.leaving || this.closing || this.traveling) return true;
     this.world.shop.refresh();
-    if (!this.saveGame.save() && !force) return false;
+    const saved = this.saveGame.save();
+    // 서버에 저장하는 동안에는 답이 올 때까지 멈춰 둔다. 그사이 얻은 것이 사라지지 않게 한다.
+    this.closing = true;
+    const kept = saved && (await this.saveGame.roster.flush());
+    this.closing = false;
+    if (!kept && !force) return false;
     this.leaving = true;
     this.ui.beginLeave();
-    const zone = this.world.zone!.id;
+    const zone = this.place;
     // 뒤에서 불러오던 그림까지 마저 받은 뒤에 내려야 남는 것이 없다.
     await Promise.all([loadBosses(this, zone), loadSheet(this, this.weaponWanted), new Promise((done) => this.time.delayedCall(280, done))]);
     this.clearViews();
@@ -222,7 +293,7 @@ export class GameScene extends Phaser.Scene {
     for (const key of new Set([this.weapon, this.weaponWanted])) if (key !== gear) unloadSheet(this, key);
     this.listeners.abort();
     setAmbience(null);
-    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, imported: 'none' };
+    const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, online: this.online, imported: 'none' };
     this.scene.stop('UI');
     this.scene.start('Select', data);
     return true;
@@ -235,17 +306,21 @@ export class GameScene extends Phaser.Scene {
       views.clear();
     }
     this.monsterViews.clear();
+    this.townView?.destroy();
+    this.townView = null;
   }
 
-  /** 저장하고, 저장할 수 없는 환경이면 한 번만 알린다. */
-  persist(): void {
+  /** 저장하고 성공했는지를 돌려준다. 저장할 수 없는 환경이면 한 번만 알린다. */
+  persist(): boolean {
     // 나가는 중에는 이미 저장했다. 다른 캐릭터로 바뀐 뒤에 덮어쓰지 않는다.
-    if (this.leaving) return;
+    if (this.leaving) return false;
     this.world.shop.refresh();
     const { persistent } = this.saveGame.roster;
-    if ((this.saveGame.save() && persistent) || this.saveWarned) return;
+    const saved = this.saveGame.save();
+    if ((saved && persistent) || this.saveWarned) return saved;
     this.saveWarned = true;
     this.ui.toast(persistent ? '저장하지 못했습니다. 저장 공간을 확인해 주세요' : '이 브라우저에는 진행 상황이 저장되지 않습니다', '#ffb4a0');
+    return saved;
   }
 
   update(_time: number, deltaMs: number): void {
@@ -256,9 +331,10 @@ export class GameScene extends Phaser.Scene {
       this.persist();
     }
     tickAmbience(deltaMs / 1000);
-    if (this.paused || this.traveling || this.leaving) return;
+    if (this.paused || this.traveling || this.leaving || this.closing || this.online?.paused) return;
     this.world.update(deltaMs / 1000, intent);
     for (const e of this.world.drainEvents()) this.onWorldEvent(e);
+    this.updateWaiting();
 
     // 프레임 속도와 무관하게 같은 빠르기로 따라가도록 경과 시간으로 보간 비율을 정한다.
     const lerp = 1 - Math.exp((-CAMERA_FOLLOW_RATE * Math.min(deltaMs, 250)) / 1000);
@@ -268,6 +344,7 @@ export class GameScene extends Phaser.Scene {
     this.playerView.update(null);
     const { sprite } = this.playerView;
     this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
+    this.honor.update(deltaMs, this.world.player, sprite.x, sprite.y);
     this.aura.setVisible(this.world.player.shield !== null);
     if (this.aura.visible) this.aura.setPosition(sprite.x, sprite.y - 42).setDepth(sprite.y + 1).setScale(2.1 + Math.sin(_time / 180) * 0.12);
     this.showMasteryGains(deltaMs, sprite.x, sprite.y);
@@ -277,9 +354,43 @@ export class GameScene extends Phaser.Scene {
     this.syncMonsters();
     this.showDanger();
     this.syncShots();
+    this.orbs.update(deltaMs, this.world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
+    this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite);
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
+  }
+
+  /** 주민에게 걸어가 말을 건다. 이미 앞이면 바로 이야기하고, 길이 없으면 알린다. 갈 수 있으면 true */
+  goToNpc(npc: NpcDef): boolean {
+    if (this.traveling || this.leaving) return false;
+    this.waiting = null;
+    const result = this.world.approach(npc);
+    if (result === 'blocked') this.ui.toast(`${npc.role}까지 가는 길이 없습니다`, '#ffb0a0');
+    if (result === 'going' || result === 'near') this.ui.clearWindows();
+    return result === 'going' || result === 'near';
+  }
+
+  /** 도착했을 때 다른 창을 보고 있었으면 창을 닫은 뒤에 말을 건다. 그사이 자리를 떠나면 그만둔다. */
+  private updateWaiting(): void {
+    const npc = this.waiting;
+    if (!npc) return;
+    if (!this.world.inTown || this.world.heading || dist(npc.pos, this.world.player.pos) > TALK_RANGE) this.waiting = null;
+    else if (!this.ui.busy) this.talkTo(npc);
+  }
+
+  /** 마을에서는 공격 단추가 가까운 주민에게 말을 거는 단추가 된다. */
+  talkToNearest(): void {
+    const { nearNpc } = this.world;
+    if (nearNpc && !this.ui.talking && !this.paused && !this.traveling && !this.leaving) this.talkTo(nearNpc);
+  }
+
+  private talkTo(npc: NpcDef): void {
+    const { player } = this.world;
+    this.waiting = null;
+    this.world.stay();
+    player.facing = normalize({ x: npc.pos.x - player.pos.x, y: npc.pos.y - player.pos.y });
+    this.ui.talkTo(npc);
   }
 
   /** 장착한 무기의 외형을 따른다. 그림을 받는 동안에는 이전 무기를 그대로 든다. */
@@ -347,6 +458,13 @@ export class GameScene extends Phaser.Scene {
       case 'bagFull':
         ui.toast('가방이 가득 찼습니다', '#ffb4a0');
         break;
+      case 'orbHit': {
+        const s = toScreen(e.pos);
+        this.orbs.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, e.tier);
+        if (ORB_LOOKS[e.tier].shake) this.shake(110, ORB_LOOKS[e.tier].shake);
+        play('orbHit');
+        break;
+      }
       case 'skillUsed': {
         const s = toScreen(e.from);
         this.effects.skill(e.id, s.x, s.y, e.radius);
@@ -385,7 +503,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'levelUp':
         this.effects.levelUp(player.x, player.y);
-        ui.toast(`레벨 ${e.level} 달성!`, '#ffd34d');
+        ui.toast(`레벨 ${e.level} 달성! 남은 스텟 포인트 ${this.world.player.pointsLeft.toLocaleString()}`, '#ffd34d');
         break;
       case 'skillFailed':
         ui.toast(SKILL_FAIL[e.reason], '#c9d6e8');
@@ -425,6 +543,13 @@ export class GameScene extends Phaser.Scene {
         play('bossDeath');
         break;
       }
+      case 'talk':
+        if (ui.busy) this.waiting = e.npc;
+        else this.talkTo(e.npc);
+        break;
+      case 'errandFailed':
+        ui.toast(`길이 막혀 ${e.npc.role}까지 가지 못했습니다`, '#ffb0a0');
+        break;
       case 'portal':
         void this.travel(e.to);
         break;
@@ -522,7 +647,7 @@ export class GameScene extends Phaser.Scene {
   private syncShots(): void {
     const { shots } = this;
     shots.length = 0;
-    shots.push(...this.world.playerShots, ...this.world.monsterShots);
+    for (const list of [this.world.playerShots, this.world.monsterShots]) for (const s of list) if (s.kind !== 'swordOrb') shots.push(s);
     syncViews(
       shots, this.shotViews,
       (shot) => {

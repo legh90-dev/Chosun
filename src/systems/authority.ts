@@ -61,6 +61,8 @@ export class Account implements Authority {
   constructor(
     provider: AccountProvider,
     private readonly storage: SaveStorage | null,
+    /** 인증 코드를 받는지. 온라인에서는 서버가 권한을 정하므로 받지 않는다 */
+    readonly takesCodes = true,
   ) {
     this.#provider = provider;
   }

@@ -1,5 +1,6 @@
 import type { ActorSheetKey, GearKey, PartKey } from '../assets/manifest';
 import type { UiKey } from '../assets/manifest/ui';
+import { toOldLevel } from './levels';
 import { PLAYER, statsForLevel } from './player';
 import type { Stats } from './stats';
 
@@ -89,7 +90,7 @@ export interface PlannedClass {
 }
 
 const swordsmanStats = (level: number): Stats => {
-  const n = level - 1;
+  const n = toOldLevel(level) - 1;
   return {
     ...statsForLevel(level),
     maxHp: 135 + 25 * n, maxMp: 34 + 4 * n, attack: 17 + 3.5 * n, defense: 5 + 1.6 * n, evasion: 0.03,

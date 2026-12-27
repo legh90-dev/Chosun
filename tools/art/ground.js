@@ -1,6 +1,6 @@
 /** 맵 데이터에서 사냥터의 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
 import { GROUND_CHUNK as K, groundChunkKey } from '/src/assets/manifest/environment.ts';
-import { createZoneMap, isBuilding } from '/src/data/gameMap.ts';
+import { buildingHalf, createPlaceMap, isBuilding } from '/src/data/gameMap.ts';
 import { ellipse, lerp, mix3, poly, rng, smooth, stroke, vol, sin, cos, PI, abs, max, min } from './paint.js';
 
 const W = K.width * K.columns, H = K.height * K.rows;
@@ -28,11 +28,14 @@ const PALETTES = {
   graves: { grass: [[44, 50, 42], [82, 84, 60]], dry: [106, 98, 70], shadow: [26, 32, 38], path: [[78, 70, 62], [126, 114, 98]], water: [[50, 72, 78], [12, 34, 48]], blade: [[36, 44, 36], [138, 134, 96]], leaf: [['#3a3432', '#5a5048', '#7a6e5c'], 3000], light: 0.88 },
   wraithvale: { grass: [[30, 50, 44], [58, 88, 64]], dry: [88, 100, 68], shadow: [16, 32, 34], path: [[72, 74, 58], [118, 120, 92]], water: [[96, 168, 92], [18, 74, 58]], blade: [[24, 48, 38], [112, 160, 98]], leaf: [['#2a3428', '#4a5a3c', '#3a4a4a'], 1800], light: 0.86 },
   ghostwood: { grass: [[46, 36, 50], [80, 62, 74]], dry: [106, 76, 78], shadow: [26, 20, 36], path: [[80, 62, 60], [128, 104, 94]], water: [[70, 60, 96], [22, 18, 52]], blade: [[42, 30, 48], [146, 104, 120]], leaf: [['#5a1a24', '#8a2c34', '#4a2a4a'], 5200], light: 0.86 },
+  cheongun: { grass: [[62, 84, 38], [112, 128, 54]], dry: [146, 134, 76], shadow: [38, 58, 34], path: [[126, 104, 74], [180, 154, 112]], water: [[78, 110, 98], [24, 70, 90]], blade: [[52, 72, 30], [166, 174, 88]], leaf: [['#e8a8b8', '#f4ccd6', '#d98a9c'], 2600], light: 1.04, paving: true },
   hellgate: { grass: [[42, 28, 28], [78, 48, 44]], dry: [104, 62, 48], shadow: [22, 14, 18], path: [[90, 78, 76], [138, 122, 116]], water: [[200, 80, 24], [120, 24, 14]], blade: [[40, 22, 22], [130, 70, 54]], leaf: [['#141012', '#3a2a28', '#c8502a'], 4200], light: 0.86, paving: true },
 };
 
 export async function build(zone) {
-  const map = createZoneMap(zone), S = map.size, T = PALETTES[zone];
+  const map = createPlaceMap(zone, 'forest'), S = map.size, T = PALETTES[zone], stones = map.town?.terrain.paved ?? [];
+  // 마을은 광장과 큰길에만 돌을 깔고 나머지 길은 흙길로 둔다
+  const paved = (x, y) => T.paving && (!stones.length || stones.some(([x0, y0, x1, y1]) => x > x0 - 0.2 && x < x1 + 1.2 && y > y0 - 0.2 && y < y1 + 1.2));
   const mask = (types) => { const m = Float32Array.from(map.ground, (t) => (types.includes(t) ? 1 : 0)); return (x, y) => { // 타일 중심 사이를 보간해 매끈한 경계를 만든다
     x = max(0, min(S - 1.001, x - 0.5)); y = max(0, min(S - 1.001, y - 0.5)); const i = x | 0, j = y | 0, fx = x - i, fy = y - j;
     return lerp(lerp(m[j * S + i], m[j * S + i + 1], fx), lerp(m[(j + 1) * S + i], m[(j + 1) * S + i + 1], fx), fy); }; };
@@ -51,11 +54,11 @@ export async function build(zone) {
     let c = mix3(T.grass[0], T.grass[1], sstep(0.3, 0.7, n1)); c = mix3(c, T.dry, sstep(0.56, 0.78, n2) * 0.5); c = mix3(c, T.shadow, sstep(0.5, 0.25, fbm(gx * 0.7 + 90, gy * 0.7)) * 0.65);
     let shade = 0.84 + fine * 0.32;
     const w = water(gx + wob, gy + wob * 0.6), p = path(gx + wob * 0.9, gy - wob * 0.7);
-    for (const b of build3) { const d = max(abs(gx - b.tx - 0.5), abs(gy - b.ty - 0.5)); c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
-    if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3(T.path[0], T.path[1], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); if (T.paving && p > 0.5) { // 어긋나게 깐 네모난 박석
+    for (const b of build3) { const d = max(abs(gx - b.tx - 0.5), abs(gy - b.ty - 0.5)) - buildingHalf(b.type) + 1; c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
+    if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3(T.path[0], T.path[1], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); if (p > 0.5 && paved(gx, gy)) { // 어긋나게 깐 네모난 박석
       const v = gy * 1.25, row = Math.floor(v), u = gx * 1.25 + (row & 1) * 0.5, col = Math.floor(u), jx = min(u - col, 1 - u + col), jy = min(v - row, 1 - v + row), gap = min(jx, jy), tone = noise(col * 7.3 + 11, row * 5.1 + 3), lost = noise(col * 3.7 + 50, row * 4.9 + 70);
       if (lost > 0.24) { c = mix3(c, T.path[1], 0.25 + tone * 0.35); shade *= 0.84 + tone * 0.3; if (gap < 0.05) { c = mix3(c, [52, 48, 36], 0.75); } else if (gap < 0.09) shade *= 1.1; } else c = mix3(c, T.grass[0], 0.55);
-    } c = mix3(c, [66, 56, 34], sstep(0.16, 0.36, p) * (1 - e) * 0.6); if (p > 0.6 && !T.paving) shade *= 1 - 0.1 * abs(sin(gx * 9 + n1 * 14)); }
+    } c = mix3(c, [66, 56, 34], sstep(0.16, 0.36, p) * (1 - e) * 0.6); if (p > 0.6 && !paved(gx, gy)) shade *= 1 - 0.1 * abs(sin(gx * 9 + n1 * 14)); }
     if (w > 0.1) {
       c = mix3(c, [70, 58, 40], sstep(0.14, 0.42, w));
       if (w > 0.46) {
@@ -75,7 +78,7 @@ export async function build(zone) {
   // 물체 아래 깔리는 부드러운 그늘
   for (const p of map.props) {
     if (p.type === 'rail') continue;
-    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66 }[p.type] ?? 36;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66, dojang: 300, smithy: 300, store: 300, warehouse: 300, inn: 300, station: 300, stall: 170, thatch: 210, cherry: 84, board: 80, cart: 84, lamp: 22 }[p.type] ?? 36;
     g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
   }
   // 풀잎
@@ -90,7 +93,7 @@ export async function build(zone) {
   if (T.leaf) for (let i = 0; i < T.leaf[1]; i++) { const x = r() * S, y = r() * S; if (water(x, y) > 0.2) continue; const [sx, sy] = I(x, y); g.fillStyle = T.leaf[0][(r() * 3) | 0]; g.globalAlpha = 0.8; g.fill(ellipse(sx, sy, 1.6 + r() * 1.6, 1 + r() * 0.5, r() * 3)); g.globalAlpha = 1; }
   // 길의 자갈과 물가의 돌
   const pebble = (x, y, s) => { const [sx, sy] = I(x, y); g.fillStyle = 'rgba(20,16,12,.45)'; g.fill(ellipse(sx + s * 0.2, sy + s * 0.3, s, s * 0.55)); const v = 96 + r() * 66; vol(g, ellipse(sx, sy, s, s * 0.62, r() - 0.5), `rgb(${v | 0},${(v * 0.95) | 0},${(v * 0.84) | 0})`, s * 0.6, { line: 'rgba(16,12,12,.45)' }); };
-  for (let i = 0; i < 30000; i++) { const x = r() * S, y = r() * S, w = water(x, y), p = path(x, y); if (w > 0.26 && w < 0.56 && p < 0.3) pebble(x, y, 2 + r() * r() * 8); else if (!T.paving && p > 0.3 && w < 0.1 && r() < 0.42) pebble(x, y, 1 + r() * r() * 3.4); }
+  for (let i = 0; i < 30000; i++) { const x = r() * S, y = r() * S, w = water(x, y), p = path(x, y); if (w > 0.26 && w < 0.56 && p < 0.3) pebble(x, y, 2 + r() * r() * 8); else if (p > 0.3 && !paved(x, y) && w < 0.1 && r() < 0.42) pebble(x, y, 1 + r() * r() * 3.4); }
   // 징검다리
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (map.ground[y * S + x] === 'ford') for (const [dx, dy, s] of [[0.32, 0.3, 19], [0.72, 0.72, 17]]) { const [sx, sy] = I(x + dx, y + dy); g.fillStyle = 'rgba(8,24,30,.6)'; g.fill(ellipse(sx + 2, sy + 5, s * 1.1, s * 0.6)); vol(g, smooth(Array.from({ length: 9 }, (_, i) => { const a = i * 0.698, k = s * (0.85 + r() * 0.25); return [sx + cos(a) * k, sy + sin(a) * k * 0.55]; })), '#8c8a7e', 7, { shade: 'rgba(16,24,34,.7)' }); }
   // 나무다리 상판. 이어진 칸끼리 다리 하나로 묶는다

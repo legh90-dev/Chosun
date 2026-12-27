@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createZoneMap, isBuilding } from '../../src/data/gameMap';
 import { GRADES, ITEMS, itemDef, type EquipmentItem, type Grade } from '../../src/data/items';
 import { DROPS, gearPool, rollLoot } from '../../src/data/loot';
+import { earnedPoints, recommend } from '../../src/data/attributes';
+import { MAX_LEVEL, fromOldLevel } from '../../src/data/levels';
 import { MONSTERS, type MonsterType } from '../../src/data/monsters';
 import { FIXED_GOODS, RANDOM_GOODS, SHOP_GRADES } from '../../src/data/shop';
 import { WEAPON_EFFECTS } from '../../src/data/weaponEffects';
@@ -24,9 +26,12 @@ function run(w: World, seconds: number, intent = IDLE): WorldEvent[] {
   }
   return events;
 }
+/** level은 옛 레벨(1~100)로 적는다. 게임에는 새 레벨로 바꿔 넣는다 */
 function worldIn(zone: ZoneId, level = 60, seed = 1): World {
   const w = new World(createZoneMap(zone), seededRandom(seed));
-  w.player.level = level;
+  w.player.level = Math.min(MAX_LEVEL, fromOldLevel(level));
+  // 추천대로 스텟을 투자한 캐릭터로 본다.
+  w.player.attributes = recommend('archer', earnedPoints(w.player.level));
   w.player.refreshStats();
   w.player.hp = w.player.maxHp;
   w.player.autoAttack = false;
@@ -52,8 +57,8 @@ function kill(w: World, m: Monster): WorldEvent[] {
 describe('사냥터', () => {
   it('열 곳의 이름, 추천 레벨, 몬스터가 기획과 같다', () => {
     expect(ZONES.map((z) => [z.name, ...z.level])).toEqual([
-      ['작은 동물의 숲', 1, 10], ['산짐승의 들판', 11, 20], ['중소형 맹수의 계곡', 21, 30], ['대형 맹수의 검은 숲', 31, 40], ['산적과 도적의 산채', 41, 50],
-      ['왜구와 해안의 침략자', 51, 60], ['원혼의 묘역', 61, 70], ['망령의 계곡', 71, 80], ['귀곡의 숲', 81, 90], ['지옥문과 사령의 전당', 91, 100],
+      ['작은 동물의 숲', 1, 100], ['산짐승의 들판', 101, 200], ['중소형 맹수의 계곡', 201, 300], ['대형 맹수의 검은 숲', 301, 400], ['산적과 도적의 산채', 401, 500],
+      ['왜구와 해안의 침략자', 501, 600], ['원혼의 묘역', 601, 700], ['망령의 계곡', 701, 800], ['귀곡의 숲', 801, 900], ['지옥문과 사령의 전당', 901, 1000],
     ]);
     const names = ZONES.map((z) => z.monsters.map((m) => MONSTERS[m.type].name).sort());
     const plan = [
@@ -117,10 +122,10 @@ describe('사냥터', () => {
   });
 
   it('추천 사냥터는 레벨에 따라 정해지고, 추천 레벨에서 벗어난 만큼을 안다', () => {
-    expect([1, 10, 11, 20, 21, 35, 41, 99].map((l) => recommendedZone(l).id)).toEqual(['forest', 'forest', 'field', 'field', 'valley', 'blackwood', 'stronghold', 'hellgate']);
-    expect(levelGap(ZONES[1], 9)).toBeLessThan(0);
-    expect(levelGap(ZONES[1], 15)).toBe(0);
-    expect(levelGap(ZONES[0], 15)).toBeGreaterThan(0);
+    expect([1, 100, 101, 200, 201, 350, 401, 990].map((l) => recommendedZone(l).id)).toEqual(['forest', 'forest', 'field', 'field', 'valley', 'blackwood', 'stronghold', 'hellgate']);
+    expect(levelGap(ZONES[1], 60)).toBeLessThan(0);
+    expect(levelGap(ZONES[1], 150)).toBe(0);
+    expect(levelGap(ZONES[0], 150)).toBeGreaterThan(0);
     expect(neighborZone('forest', 1)?.id).toBe('field');
     expect(neighborZone('forest', -1)).toBeNull();
   });
@@ -259,8 +264,8 @@ describe('준보스', () => {
       const victim = new Monster(w.zone!.monsters[0].type, { x: 40, y: 40 });
       let hits = 0;
       const rolls = 40000;
-      for (let i = 0; i < minKills - 1; i++) expect(director.onKill(victim, 110)).toBeNull();
-      for (let i = 0; i < rolls; i++) if (director.onKill(victim, 110)) hits++;
+      for (let i = 0; i < minKills - 1; i++) expect(director.onKill(victim, MAX_LEVEL)).toBeNull();
+      for (let i = 0; i < rolls; i++) if (director.onKill(victim, MAX_LEVEL)) hits++;
       expect(hits / rolls).toBeGreaterThan(chance * 0.85);
       expect(hits / rolls).toBeLessThan(chance * 1.15);
     }
@@ -269,7 +274,7 @@ describe('준보스', () => {
   it('주인공의 레벨이 한참 모자라면 나타나지 않는다', () => {
     const w = worldIn('field', 8);
     const victim = new Monster('rabbit', { x: 40, y: 40 });
-    for (let i = 0; i < 2000; i++) expect(w.bosses!.onKill(victim, 8)).toBeNull();
+    for (let i = 0; i < 2000; i++) expect(w.bosses!.onKill(victim, 71)).toBeNull();
   });
 
   it('걸어서 닿는 가까운 곳에 나타나고, 처치하면 대기 시간 동안 다시 나타나지 않는다', () => {
@@ -292,9 +297,9 @@ describe('준보스', () => {
       expect(boss.def.exp).toBeGreaterThan(normal.exp * 8);
       expect(w.drops.filter((x) => x.kind === 'item').length + events.filter((e) => e.type === 'pickup' && e.kind === 'item').length).toBeGreaterThan(0);
       const victim = new Monster(w.zone!.monsters[0].type, { x: 40, y: 40 });
-      for (let i = 0; i < 3000; i++) expect(w.bosses!.onKill(victim, 110)).toBeNull();
+      for (let i = 0; i < 3000; i++) expect(w.bosses!.onKill(victim, MAX_LEVEL)).toBeNull();
       w.bosses!.update(cooldownSec + 1, w.player.pos);
-      expect(Array.from({ length: 3000 }, () => w.bosses!.onKill(victim, 110)).some(Boolean)).toBe(true);
+      expect(Array.from({ length: 3000 }, () => w.bosses!.onKill(victim, MAX_LEVEL)).some(Boolean)).toBe(true);
     }
   });
 
@@ -306,7 +311,7 @@ describe('준보스', () => {
       w.bosses!.update(1e4, w.player.pos);
       const victim = new Monster('dhole', { x: 40, y: 40 });
       for (;;) {
-        const t = w.bosses!.onKill(victim, 110);
+        const t = w.bosses!.onKill(victim, MAX_LEVEL);
         if (t) return t;
       }
     };
@@ -417,7 +422,7 @@ describe('자동사냥과 준보스', () => {
   });
 
   it('이길 수 없으면 물러났다가 일반 사냥으로 돌아가고, 멈추지 않는다', () => {
-    const w = worldIn('forest', 9, 8);
+    const w = worldIn('forest', 16, 8);
     run(w, 0.1);
     w.toggleAutoHunt();
     const boss = new Monster('bullKing', { x: w.player.pos.x + 5, y: w.player.pos.y - 5 });
@@ -447,7 +452,7 @@ describe('드롭과 상점', () => {
 
   it('등급별 획득처가 기획과 같다', () => {
     /** 신화 장비는 산채부터의 보스만 떨어뜨린다 */
-    const top = (t: MonsterType) => MONSTERS[t].rank === 'boss' && MONSTERS[t].level > 50;
+    const top = (t: MonsterType) => MONSTERS[t].rank === 'boss' && MONSTERS[t].level > 500;
     for (const t of types) {
       const { gear, items } = DROPS[t];
       const { rank } = MONSTERS[t];
