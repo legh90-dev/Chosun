@@ -70,6 +70,7 @@ const PROP_RADIUS = {
   palisade: 0.5, brazier: 0.3, crate: 0.42, invaderFlag: 0.18, boat: 0.48, stele: 0.32, bones: 0.3, spiritTree: 0.34,
   board: 0.5, lamp: 0.2, jars: 0.45, hay: 0.46, cart: 0.5, rack: 0.4, cherry: 0.3,
   matGreens: 0.45, matFish: 0.45, matPots: 0.45, sacks: 0.45,
+  lotus: 0.4, horse: 0.45, gwanyeok: 0.45, heosu: 0.3, mokin: 0.3, gungi: 0.2,
 };
 export type SmallProp = keyof typeof PROP_RADIUS;
 
@@ -82,12 +83,27 @@ const GATE_AREAS = 3;
 const GATE_REACH = 17;
 const AREA_SPACING = 11;
 const BUILDINGS: ReadonlySet<PropType> = new Set(['pavilion', 'ruin', 'hut', 'tent', 'watchtower', 'hellGate', 'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch',
-  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut'] satisfies BuildingType[]);
+  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut',
+  'sungnyemun', 'seong', 'yeokgwan', 'gotgan', 'naruboat', 'dotbae', 'gwanghwamun', 'gungdam', 'jeongak', 'cheong', 'gwanmun', 'damx', 'damy', 'sacheong', 'dajang'] satisfies BuildingType[]);
 /** 가운데에서 양옆으로 두 칸씩, 다섯 칸 너비를 차지하는 큰 집 */
-const WIDE: ReadonlySet<PropType> = new Set(['dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'giwa'] satisfies BuildingType[]);
-export const buildingHalf = (type: PropType): number => (type === 'bellTower' ? 3 : WIDE.has(type) ? 2 : 1);
-/** 집의 가운데에서 dx, dy칸 떨어진 자리가 막혀 있는지. 종루는 네 귀퉁이만 막히고 아래로 열십자 길이 지난다 */
-const solid = (type: BuildingType, dx: number, dy: number): boolean => type !== 'bellTower' || (Math.abs(dx) > 1 && Math.abs(dy) > 1);
+const WIDE: ReadonlySet<PropType> = new Set(['dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'giwa', 'yeokgwan', 'gotgan', 'cheong', 'sacheong', 'dajang'] satisfies BuildingType[]);
+/** 가로와 세로의 길이가 다른 집이 가운데에서 동서로, 남북으로 차지하는 칸 */
+const LONG: Partial<Record<PropType, readonly [x: number, y: number]>> = {
+  sungnyemun: [4, 2], gwanghwamun: [4, 2], jeongak: [3, 2], gungdam: [1, 0], damx: [1, 0], damy: [0, 1], naruboat: [2, 1], dotbae: [2, 1],
+};
+/** 집이 가운데에서 동서로, 남북으로 차지하는 칸 */
+export const footprint = (type: PropType): readonly [x: number, y: number] => {
+  const half = type === 'bellTower' ? 3 : WIDE.has(type) ? 2 : 1;
+  return LONG[type] ?? [half, half];
+};
+/** 앞면이 길어 화면에서 한 줄로 앞뒤를 가릴 수 없는 집인지 */
+export const isLong = (type: PropType): boolean => LONG[type] !== undefined;
+/**
+ * 집의 가운데에서 dx, dy칸 떨어진 자리가 막혀 있는지. 종루는 네 귀퉁이만 막히고 아래로 열십자 길이 지난다.
+ * 숭례문은 가운데 무지개문으로 남북을 오간다.
+ */
+const solid = (type: BuildingType, dx: number, dy: number): boolean =>
+  type === 'bellTower' ? Math.abs(dx) > 1 && Math.abs(dy) > 1 : type !== 'sungnyemun' || Math.abs(dx) > 1;
 /** 여러 칸을 차지하는 건물인지 */
 export const isBuilding = (type: PropType): boolean => BUILDINGS.has(type);
 
@@ -140,7 +156,7 @@ function createLand(terrain: Terrain, size: number, rand: () => number) {
 
   const streamAt = (x: number, y: number) => terrain.streams.find((s) => inLane({ ...s, axis: s.axis ?? 'x' }, x, y));
   const inYard = (x: number, y: number) => terrain.yards.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
-  const nearBuilding = (x: number, y: number, r: number) => terrain.buildings.some((b) => Math.max(Math.abs(x - b.tx), Math.abs(y - b.ty)) <= r + buildingHalf(b.type) - 1);
+  const nearBuilding = (x: number, y: number, r: number) => terrain.buildings.some((b) => { const [hx, hy] = footprint(b.type); return Math.max(Math.abs(x - b.tx) - hx, Math.abs(y - b.ty) - hy) <= r - 1; });
   const nearCrossing = (x: number, y: number) =>
     terrain.streams.some((s) => s.crossings.some((c) => x >= c.from - 1 && x <= c.to + 1) && Math.abs(y - s.at) < s.amp + s.half + 3);
   /** 절벽은 두 줄, 목책은 한 줄을 차지한다 */
@@ -206,8 +222,8 @@ function createLand(terrain: Terrain, size: number, rand: () => number) {
   for (const [type, tx, ty] of terrain.landmarks) addProp(type, tx, ty);
   for (const b of terrain.buildings) {
     props.push({ ...b });
-    const half = buildingHalf(b.type);
-    for (let y = b.ty - half; y <= b.ty + half; y++) for (let x = b.tx - half; x <= b.tx + half; x++) if (solid(b.type, x - b.tx, y - b.ty)) collision.set(x, y, wall);
+    const [hx, hy] = footprint(b.type);
+    for (let y = Math.max(0, b.ty - hy); y <= Math.min(size - 1, b.ty + hy); y++) for (let x = Math.max(0, b.tx - hx); x <= Math.min(size - 1, b.tx + hx); x++) if (solid(b.type, x - b.tx, y - b.ty)) collision.set(x, y, wall);
   }
 
   // 물과 맞닿은 다리 가장자리에 난간을 세운다(충돌은 물이 맡는다).

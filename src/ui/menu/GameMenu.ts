@@ -907,7 +907,7 @@ export class GameMenu {
       h('div', { class: 'actions' },
         h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
         back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`),
-        ...(TOWN_OPEN ? TOWNS : []).map((t) => world.canTravel(t.id) === 'ok' && h('button', { id: t.id === TOWN_ID ? 'travel-town' : `travel-${t.id}`, onClick: () => this.onTravel(t.id) }, `${withDirection(t.name)} ${t.id === TOWN_ID ? '돌아가기' : '가기'}`)),
+        ...(TOWN_OPEN ? TOWNS.filter((t) => t.id === TOWN_ID || t.id === 'jongno') : []).map((t) => world.canTravel(t.id) === 'ok' && h('button', { id: t.id === TOWN_ID ? 'travel-town' : `travel-${t.id}`, onClick: () => this.onTravel(t.id) }, `${withDirection(t.name)} ${t.id === TOWN_ID ? '돌아가기' : '가기'}`)),
         TOWN_OPEN && h('button', { id: 'open-world', onClick: this.onWorld }, '팔도 지도 보기')));
   }
 

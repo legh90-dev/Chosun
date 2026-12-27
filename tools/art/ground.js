@@ -1,6 +1,6 @@
 /** 맵 데이터에서 사냥터의 지면 전체를 한 장으로 그린 뒤 조각으로 나눈다. 맵을 바꾸면 다시 만들어야 한다 */
 import { GROUND_CHUNK as K, groundChunkKey } from '/src/assets/manifest/environment.ts';
-import { buildingHalf, createPlaceMap, isBuilding } from '/src/data/gameMap.ts';
+import { createPlaceMap, footprint, isBuilding } from '/src/data/gameMap.ts';
 import { ellipse, lerp, mix3, poly, rng, smooth, stroke, vol, sin, cos, PI, abs, max, min } from './paint.js';
 
 const W = K.width * K.columns, H = K.height * K.rows;
@@ -30,6 +30,10 @@ const PALETTES = {
   ghostwood: { grass: [[46, 36, 50], [80, 62, 74]], dry: [106, 76, 78], shadow: [26, 20, 36], path: [[80, 62, 60], [128, 104, 94]], water: [[70, 60, 96], [22, 18, 52]], blade: [[42, 30, 48], [146, 104, 120]], leaf: [['#5a1a24', '#8a2c34', '#4a2a4a'], 5200], light: 0.86 },
   cheongun: { grass: [[62, 84, 38], [112, 128, 54]], dry: [146, 134, 76], shadow: [38, 58, 34], path: [[126, 104, 74], [180, 154, 112]], water: [[78, 110, 98], [24, 70, 90]], blade: [[52, 72, 30], [166, 174, 88]], leaf: [['#e8a8b8', '#f4ccd6', '#d98a9c'], 2600], light: 1.04, paving: true },
   jongno: { grass: [[104, 94, 58], [142, 124, 80]], dry: [170, 146, 102], shadow: [76, 70, 44], path: [[136, 112, 80], [190, 164, 124]], water: [[84, 104, 92], [34, 64, 74]], blade: [[70, 78, 38], [170, 168, 96]], leaf: [['#7a6a48', '#a08a5c', '#5e5238'], 1400], light: 1.03 },
+  sungnyemun: { grass: [[70, 84, 42], [118, 128, 62]], dry: [156, 140, 86], shadow: [46, 60, 36], path: [[132, 108, 76], [186, 160, 118]], water: [[78, 104, 88], [28, 66, 76]], blade: [[56, 74, 32], [168, 172, 92]], leaf: [['#7a6a48', '#a08a5c', '#5e5238'], 1200], light: 1.03, paving: true },
+  hangang: { grass: [[78, 88, 46], [128, 130, 70]], dry: [178, 158, 108], shadow: [54, 64, 40], path: [[150, 126, 88], [204, 180, 136]], water: [[92, 134, 132], [22, 74, 98]], blade: [[62, 80, 36], [178, 176, 100]], leaf: [['#8a7a54', '#b09a68', '#6a5c40'], 1000], light: 1.04 },
+  yukjo: { grass: [[84, 86, 50], [130, 122, 74]], dry: [168, 148, 104], shadow: [58, 62, 42], path: [[146, 124, 92], [198, 174, 134]], water: [[78, 104, 88], [28, 66, 76]], blade: [[62, 76, 36], [170, 168, 98]], leaf: [['#7a6a48', '#a08a5c', '#5e5238'], 900], light: 1.04, paving: true },
+  hunryeon: { grass: [[72, 84, 42], [120, 126, 62]], dry: [164, 144, 92], shadow: [48, 60, 36], path: [[142, 114, 78], [196, 166, 120]], water: [[78, 104, 88], [28, 66, 76]], blade: [[56, 74, 32], [168, 170, 92]], leaf: [['#7a6a48', '#a08a5c', '#5e5238'], 1200], light: 1.03, paving: true },
   hellgate: { grass: [[42, 28, 28], [78, 48, 44]], dry: [104, 62, 48], shadow: [22, 14, 18], path: [[90, 78, 76], [138, 122, 116]], water: [[200, 80, 24], [120, 24, 14]], blade: [[40, 22, 22], [130, 70, 54]], leaf: [['#141012', '#3a2a28', '#c8502a'], 4200], light: 0.86, paving: true },
 };
 
@@ -44,7 +48,7 @@ export async function build(zone) {
   const water = mask(['water', 'bridge', 'ford']), path = mask(['path', 'bridge', 'ford']);
   const big = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = big.getContext('2d');
   const img = g.createImageData(W, H), px = img.data;
-  const build3 = map.props.filter((p) => isBuilding(p.type));
+  const build3 = map.props.filter((p) => isBuilding(p.type) && p.type !== 'naruboat' && p.type !== 'dotbae').map((p) => ({ x: p.tx + 0.5, y: p.ty + 0.5, half: footprint(p.type) }));
   let o = 0;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++, o += 4) {
     const wx = i + K.x, wy = j + K.y, gx = (wx / 48 + wy / 24) / 2, gy = (wy / 24 - wx / 48) / 2;
@@ -55,7 +59,7 @@ export async function build(zone) {
     let c = mix3(T.grass[0], T.grass[1], sstep(0.3, 0.7, n1)); c = mix3(c, T.dry, sstep(0.56, 0.78, n2) * 0.5); c = mix3(c, T.shadow, sstep(0.5, 0.25, fbm(gx * 0.7 + 90, gy * 0.7)) * 0.65);
     let shade = 0.84 + fine * 0.32;
     const w = water(gx + wob, gy + wob * 0.6), p = path(gx + wob * 0.9, gy - wob * 0.7);
-    for (const b of build3) { const d = max(abs(gx - b.tx - 0.5), abs(gy - b.ty - 0.5)) - buildingHalf(b.type) + 1; c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
+    for (const b of build3) { const d = max(abs(gx - b.x) - b.half[0], abs(gy - b.y) - b.half[1]) + 1; c = mix3(c, [116, 94, 64], sstep(2.7, 1.7, d + wob) * 0.8); }
     if (p > 0.12) { const e = sstep(0.28, 0.62, p); c = mix3(c, mix3(T.path[0], T.path[1], sstep(0.25, 0.75, n2) * 0.7 + fine * 0.3), e); if (p > 0.5 && paved(gx, gy)) { // 어긋나게 깐 네모난 박석
       const v = gy * 1.25, row = Math.floor(v), u = gx * 1.25 + (row & 1) * 0.5, col = Math.floor(u), jx = min(u - col, 1 - u + col), jy = min(v - row, 1 - v + row), gap = min(jx, jy), tone = noise(col * 7.3 + 11, row * 5.1 + 3), lost = noise(col * 3.7 + 50, row * 4.9 + 70);
       if (lost > 0.24) { c = mix3(c, T.path[1], 0.25 + tone * 0.35); shade *= 0.84 + tone * 0.3; if (gap < 0.05) { c = mix3(c, [52, 48, 36], 0.75); } else if (gap < 0.09) shade *= 1.1; } else c = mix3(c, T.grass[0], 0.55);
@@ -79,7 +83,7 @@ export async function build(zone) {
   // 물체 아래 깔리는 부드러운 그늘
   for (const p of map.props) {
     if (p.type === 'rail') continue;
-    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66, dojang: 300, smithy: 300, store: 300, warehouse: 300, inn: 300, station: 300, stall: 170, thatch: 210, cherry: 84, bellTower: 330, giwa: 300, choga: 210, booth: 170, hangFish: 180, hangGoods: 180, hangCloth: 180, hangArms: 180, hangPaper: 180, hangGrain: 180, hangShut: 180, hangBack: 180, sideOpen: 180, sideShut: 180, matGreens: 50, matFish: 50, matPots: 50, sacks: 50, board: 80, cart: 84, lamp: 22 }[p.type] ?? 36;
+    const [x, y] = I(p.tx + 0.5, p.ty + 0.5), R = { pine: 74, maple: 78, oak: 88, cliff: 120, pavilion: 230, ruin: 220, hut: 210, tent: 180, watchtower: 150, hellGate: 230, boat: 110, spiritTree: 90, palisade: 52, pagoda: 84, well: 62, tomb: 66, dojang: 300, smithy: 300, store: 300, warehouse: 300, inn: 300, station: 300, stall: 170, thatch: 210, cherry: 84, bellTower: 330, giwa: 300, choga: 210, booth: 170, hangFish: 180, hangGoods: 180, hangCloth: 180, hangArms: 180, hangPaper: 180, hangGrain: 180, hangShut: 180, hangBack: 180, sideOpen: 180, sideShut: 180, matGreens: 50, matFish: 50, matPots: 50, sacks: 50, board: 80, cart: 84, lamp: 22, yeokgwan: 300, gotgan: 300, dajang: 300, cheong: 300, sacheong: 300, gwanmun: 180, seong: 190, sungnyemun: 420, gwanghwamun: 420, jeongak: 380, gungdam: 110, damx: 100, damy: 100, naruboat: 1, dotbae: 1, lotus: 1, horse: 60, gungi: 22 }[p.type] ?? 36;
     g.save(); g.translate(x + R * 0.16, y + R * 0.08); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(8,16,18,.6)'); q.addColorStop(0.55, 'rgba(8,16,18,.34)'); q.addColorStop(1, 'rgba(8,16,18,0)'); g.fillStyle = q; g.fillRect(-R, -R, R * 2, R * 2); g.restore();
   }
   // 풀잎

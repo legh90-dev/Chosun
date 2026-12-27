@@ -6,7 +6,7 @@ import { GRN, HALL, PLASTER, RED, WOOD, base, cloth, paintAll, tiled, wall } fro
 
 const D = 1.42, L = 1.5;
 /** 행랑 한 토막. south면 길이 남쪽(왼쪽 아래)에, 아니면 동쪽(오른쪽 아래)에 있다. front가 칸마다 놓을 것을 그린다 */
-const hang = (seed, south, front) => (g) => {
+export const hang = (seed, south, front) => (g) => {
   const r = rng(seed), P = south ? (u, v, z = 0) => I(u, v, z) : (u, v, z = 0) => I(v, u, z), at = (u, v) => (south ? [u, v] : [v, u]);
   const zb = 12, zt = 82, rise = 58, e = 0.42, face = south ? 0.95 : 0.7, side = south ? 0.6 : 0.92;
   g.fillStyle = 'rgba(6,10,8,.42)'; g.fill(quad(P(-L, -D), P(L + 0.2, -D), P(L + 0.2, D + 0.5), P(-L, D + 0.5)));

@@ -4,7 +4,7 @@ import { GROUND_CHUNK, VARIANTS, type EnvironmentKey } from '../assets/manifest/
 import { VIEW_REACH, chunkNear, groundChunks, type GroundChunk } from '../assets/ground';
 import { loadTexture } from '../assets/loader';
 import { addImage, makeImage, setImage } from '../assets/textures';
-import { buildingHalf, placeOf, type DecorType, type GameMap, type PropType } from '../data/gameMap';
+import { footprint, isLong, placeOf, type DecorType, type GameMap, type PropType } from '../data/gameMap';
 import { placeDef } from '../data/town';
 import { TILE_H, TILE_W, toGround, toScreen } from '../systems/iso';
 import type { Vec2 } from '../systems/math';
@@ -31,6 +31,13 @@ interface Scenery {
   optional: boolean;
   bounds: Phaser.Geom.Rectangle;
   image: Phaser.GameObjects.Image | null;
+  /** 앞면이 긴 집을 세로로 나눈 한 조각. from과 width는 그림 안의 자리이고 whole은 집 전체다 */
+  strip?: { from: number; width: number; depth: number; whole: LongHouse };
+}
+/** 앞면이 긴 집. 화면의 가로 자리마다 앞쪽 바닥선의 높이가 다르다 */
+interface LongHouse {
+  bounds: Phaser.Geom.Rectangle;
+  front: (x: number) => number;
 }
 interface Ground extends GroundChunk {
   state: 'none' | 'loading' | 'shown';
@@ -45,7 +52,10 @@ interface Gate {
 const pick = <T>(list: readonly T[], seed: number): T => list[Math.abs(Math.imul(seed | 0, 2654435761) >> 8) % list.length];
 const FIXED_SIDE: ReadonlySet<string> = new Set(['pavilion', 'ruin', 'rail', 'jangseung', 'tomb', 'well', 'pagoda', 'hut', 'tent', 'watchtower', 'hellGate', 'invaderFlag', 'stele',
   'dojang', 'smithy', 'store', 'warehouse', 'inn', 'station', 'stall', 'thatch', 'board', 'lamp', 'rack',
-  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut']);
+  'bellTower', 'giwa', 'choga', 'booth', 'hangFish', 'hangGoods', 'hangCloth', 'hangArms', 'hangPaper', 'hangGrain', 'hangShut', 'hangBack', 'sideOpen', 'sideShut',
+  'sungnyemun', 'seong', 'yeokgwan', 'gotgan', 'naruboat', 'dotbae', 'gwanghwamun', 'gungdam', 'jeongak', 'cheong', 'gwanmun', 'damx', 'damy', 'sacheong', 'dajang', 'gwanyeok', 'gungi']);
+/** 앞면이 긴 집을 나누는 세로 띠의 너비 */
+const STRIP = 48;
 
 /** 사냥터의 지형과 물체를 그린다. 화면 둘레에 있는 것만 만들고 나머지는 자료로만 둔다. */
 export class ZoneView {
@@ -69,7 +79,7 @@ export class ZoneView {
   ) {
     ZoneView.current = this;
     this.tint = placeOf(map)?.look.tint ?? 0xffffff;
-    for (const p of map.props) this.addScenery(p.type, { x: p.tx + 0.5 + (p.offsetX ?? 0), y: p.ty + 0.5 }, p.tx * 31 + p.ty * 17, false);
+    for (const p of map.props) this.addScenery(p.type, { x: p.tx + 0.5 + (p.offsetX ?? 0), y: p.ty + 0.5 }, p.tx * 31 + p.ty * 17, false, isLong(p.type) ? footprint(p.type) : undefined);
     // 장승은 남녀 한 쌍이므로 번갈아 세운다.
     this.scenery.filter((s) => s.key.startsWith('jangseung')).forEach((s, i) => this.setKey(s, VARIANTS.jangseung[i % 2]));
     map.decor.forEach((d, i) => this.addScenery(d.type, d.pos, d.pos.x * 977 + d.pos.y * 613, i % 2 === 1));
@@ -99,11 +109,30 @@ export class ZoneView {
     });
   }
 
-  private addScenery(type: PropType | DecorType, pos: Vec2, seed: number, optional: boolean): void {
+  private addScenery(type: PropType | DecorType, pos: Vec2, seed: number, optional: boolean, long?: readonly [number, number]): void {
     const { x, y } = toScreen(pos);
     const s: Scenery = { key: 'pine0', x, y, flip: !FIXED_SIDE.has(type) && pick([true, false], seed + 5), tall: false, tower: false, optional, bounds: new Phaser.Geom.Rectangle(), image: null };
     this.setKey(s, pick(VARIANTS[type], seed));
-    this.scenery.push(s);
+    if (long) this.scenery.push(...this.slice(s, long));
+    else this.scenery.push(s);
+  }
+
+  /** 앞면이 긴 집을 세로 띠로 나눈다. 띠마다 앞뒤를 따로 가리므로 집의 앞을 비스듬히 지나도 몸이 묻히지 않는다. */
+  private slice(s: Scenery, [hx, hy]: readonly [number, number]): Scenery[] {
+    const [w, d] = [hx + 0.5, hy + 0.5];
+    // 남쪽과 동쪽 앞면이 만나는 모서리
+    const corner = { x: s.x + (w - d) * (TILE_W / 2), y: s.y + (w + d) * (TILE_H / 2) };
+    const front = (x: number) => corner.y - Math.abs(x - corner.x) * (TILE_H / TILE_W);
+    const whole = { bounds: Phaser.Geom.Rectangle.Clone(s.bounds), front };
+    const count = Math.ceil(s.bounds.width / STRIP);
+    return Array.from({ length: count }, (_, i) => {
+      const from = i * STRIP;
+      const width = Math.min(STRIP, s.bounds.width - from);
+      const bounds = new Phaser.Geom.Rectangle(s.bounds.x + from, s.bounds.y, width, s.bounds.height);
+      // 지붕과 그림자는 바닥보다 넓게 나오므로 바깥 띠는 가장 가까운 모서리의 높이를 따른다. 한 띠 안의 기울기만큼 뒤로 물려 앞에 선 사람을 덮지 않게 한다.
+      const at = Phaser.Math.Clamp(bounds.centerX, s.x - (w + d) * (TILE_W / 2), s.x + (w + d) * (TILE_W / 2));
+      return { ...s, bounds, strip: { from, width, depth: front(at) - TILE_H / 2, whole } };
+    });
   }
 
   private setKey(s: Scenery, key: EnvironmentKey): void {
@@ -119,28 +148,37 @@ export class ZoneView {
     this.cull(view);
     const p = toScreen(playerPos);
     const under = this.towerFront(playerPos);
-    for (const { image, bounds, y: foot, x, tower } of this.near) {
+    for (const { image, bounds, y: foot, x, tower, strip } of this.near) {
       if (!image) continue;
+      if (strip) {
+        const { bounds: all, front } = strip.whole;
+        this.fade(image, front(p.x) > p.y && all.y < p.y - 20 && Math.abs(all.centerX - p.x) < all.width * 0.42);
+        continue;
+      }
       const y = tower ? foot + under : foot;
       if (tower) image.setDepth(y);
       // 주인공을 가리는 나무와 건물은 반투명하게 바꾼다.
       const covers = y > p.y && bounds.y < p.y - 20 && Math.abs(x - p.x) < bounds.width * 0.46;
-      const target = covers ? COVER_ALPHA : 1;
-      if (Math.abs(image.alpha - target) > 0.01) image.setAlpha(Phaser.Math.Linear(image.alpha, target, 0.18));
+      this.fade(image, covers);
     }
+  }
+
+  private fade(image: Phaser.GameObjects.Image, covers: boolean): void {
+    const target = covers ? COVER_ALPHA : 1;
+    if (Math.abs(image.alpha - target) > 0.01) image.setAlpha(Phaser.Math.Linear(image.alpha, target, 0.18));
   }
 
   /** 종루는 아래로 지나다닐 수 있어, 지붕 밑이나 뒤에 있으면 주인공보다 앞에, 두 앞면 바깥에 있으면 뒤에 그린다. */
   private towerFront(pos: Vec2): number {
     const t = this.map.props.find((p) => p.type === 'bellTower');
-    const half = t ? buildingHalf(t.type) + 0.5 : 0;
+    const half = t ? footprint(t.type)[0] + 0.5 : 0;
     return t && (pos.x > t.tx + 0.5 + half || pos.y > t.ty + 0.5 + half) ? -half * TILE_H : half * TILE_H;
   }
 
   /** 이 자리에 선 사람의 몸이 앞에 있는 큰 물체에 가려지는지 */
   hides({ x, y }: Vec2): boolean {
     const body = new Phaser.Geom.Rectangle(x - 16, y - 76, 32, 64);
-    return this.scenery.some((s) => s.tall && s.y > y && Phaser.Geom.Rectangle.Overlaps(s.bounds, body));
+    return this.scenery.some((s) => s.tall && (s.strip?.depth ?? s.y) > y && Phaser.Geom.Rectangle.Overlaps(s.bounds, body));
   }
 
   private cull(view: Phaser.Geom.Rectangle): void {
@@ -176,7 +214,11 @@ export class ZoneView {
 
   private show(s: Scenery): void {
     const image = this.spare.pop() ?? makeImage(this.scene, s.key);
-    setImage(image, s.key).setPosition(s.x, s.y).setDepth(s.y).setFlipX(s.flip).setAlpha(1).setTint(this.tint);
+    setImage(image, s.key).setPosition(s.x, s.y).setDepth(s.strip?.depth ?? s.y).setFlipX(s.flip).setAlpha(1).setTint(this.tint);
+    if (s.strip) {
+      const k = image.frame.realWidth / IMAGES[s.key].width;
+      image.setCrop(s.strip.from * k, 0, s.strip.width * k, image.frame.realHeight);
+    } else if (image.isCropped) image.setCrop();
     image.addToDisplayList();
     s.image = image;
   }
@@ -209,9 +251,9 @@ export class ZoneView {
       return;
     }
     c.state = 'shown';
-    // 조각 사이에 틈이 보이지 않도록 1px씩 겹친다.
+    // 조각 사이에 틈이 보이지 않도록 1px씩 겹친다. 맨 바깥 반 픽셀은 반대쪽 끝의 색과 섞여 줄로 보이므로 잘라 낸다.
     if (!ok) this.addTiles();
-    else c.image = this.scene.add.image(c.x, c.y, c.key).setOrigin(0).setDisplaySize(GROUND_CHUNK.width + 1, GROUND_CHUNK.height + 1).setDepth(GROUND_DEPTH);
+    else c.image = this.scene.add.image(c.x - 0.6, c.y - 0.6, c.key).setOrigin(0).setDisplaySize(GROUND_CHUNK.width + 2, GROUND_CHUNK.height + 2).setCrop(0.5, 0.5, GROUND_CHUNK.width - 1, GROUND_CHUNK.height - 1).setDepth(GROUND_DEPTH);
   }
 
   private dropChunk(c: Ground): void {

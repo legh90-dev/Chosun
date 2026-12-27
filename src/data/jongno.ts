@@ -34,7 +34,7 @@ const NPCS: readonly NpcDef[] = [
 
 /**
  * 한양의 첫 구역. 동서로 뻗은 종로와 남쪽으로 내려가는 큰길이 종루에서 만나고, 남쪽 길은 광통교로 개천을 건넌다.
- * 기준 시대는 두 층 종루가 서 있던 1440년부터 1592년까지다. x는 동쪽, y는 남쪽이다. 자리와 모습의 근거는 docs/HANYANG_DESIGN.md에 적었다.
+ * 시대는 두 층 종루가 서 있던 때(1440~1592년) 안에서 고르며, 제안한 기준안은 docs/HANYANG_EXPANSION.md에 있다. 아직 확정하지 않았다. x는 동쪽, y는 남쪽이다. 자리와 모습의 근거는 docs/HANYANG_DESIGN.md에 적었다.
  */
 export const JONGNO: TownDef = {
   id: 'jongno', name: '한양 종로', size: 56,
@@ -86,9 +86,11 @@ export const JONGNO: TownDef = {
     { look: 'scholar', path: [{ x: 15.5, y: 18.5 }, { x: 21.5, y: 18.5 }], pace: 0.9, from: 0.5 },
     { look: 'woman', path: [{ x: 38.5, y: 41.5 }, { x: 38.5, y: 30.5 }], pace: 1.1, from: 0.2 },
   ],
-  gates: [{ pos: { x: 17.5, y: 52.5 }, to: 'cheongun' }],
+  gates: [
+    { pos: { x: 17.5, y: 52.5 }, to: 'sungnyemun', arrive: { x: 17.5, y: 48.5 } }, { pos: { x: 3.5, y: 24.5 }, to: 'yukjo', arrive: { x: 7.5, y: 24.5 } }, { pos: { x: 52.5, y: 24.5 }, to: 'hunryeon', arrive: { x: 48.5, y: 24.5 } },
+  ],
   places: [
-    { name: '종루', pos: { x: 17.5, y: 24.5 }, major: true }, { name: '종로', pos: { x: 6, y: 24.5 } }, { name: '시전 행랑', pos: { x: 48.5, y: 18.5 }, major: true }, { name: '광통교', pos: { x: 17.5, y: 46.5 }, major: true },
+    { name: '종루', pos: { x: 17.5, y: 24.5 }, major: true }, { name: '육조거리 가는 길', pos: { x: 6, y: 26.5 } }, { name: '훈련원 가는 길', pos: { x: 50.5, y: 26 } }, { name: '종로', pos: { x: 11, y: 24.5 } }, { name: '시전 행랑', pos: { x: 48.5, y: 18.5 }, major: true }, { name: '광통교', pos: { x: 17.5, y: 46.5 }, major: true },
     { name: '개천', pos: { x: 32.5, y: 46.5 } }, { name: '숭례문 가는 길', pos: { x: 21, y: 50.5 } }, { name: '좌판 거리', pos: { x: 47, y: 28.5 } },
   ],
   view: { x: -1840, y: 190, width: 3800, height: 1980 }, mapArt: 'town-map-jongno', mapZoom: 1.1, pages: ['townsfolk', 'hanyang', 'hanyangfolk'],

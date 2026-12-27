@@ -29,6 +29,8 @@ const PAGES = [
   { file: 'townsfolk', images: inDir('townsfolk'), sheets: [] },
   { file: 'hanyang', images: inDir('hanyang'), sheets: [] },
   { file: 'hanyangfolk', images: inDir('hanyangfolk'), sheets: [] },
+  { file: 'dosung', images: inDir('dosung'), sheets: [] },
+  { file: 'gwana', images: inDir('gwana'), sheets: [] },
   { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
   { file: 'swordsman', images: [], sheets: [{ name: 'swordsman', src: dataUrl('art/characters/swordsman_body.webp') }, { name: 'ironSword', src: dataUrl('art/characters/swordsman_sword.webp') }] },
   // 움직이며 공격할 때 겹치는 윗몸과 다리
@@ -176,7 +178,7 @@ try {
     }
     console.log(`지면 ${zone}  ${atlas.ground[zone].length}조각`);
   }
-  for (const f of ['town-map.webp', 'town-map-jongno.webp']) copyFileSync(`art/${f}`, `${OUT}/${f}`);
+  for (const f of readdirSync('art').filter((n) => /^town-map.*\.webp$/.test(n))) copyFileSync(`art/${f}`, `${OUT}/${f}`);
   // 팔도 지도와 고장의 풍경. 지도를 펼 때만 받는다
   for (const f of readdirSync('art/world')) copyFileSync(`art/world/${f}`, `${OUT}/world-${f}`);
   // 그리는 순서와 상관없이 늘 같은 파일이 나오게 이름순으로 적는다

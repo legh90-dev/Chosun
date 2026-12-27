@@ -23,8 +23,15 @@ export interface Stream extends Omit<Lane, 'axis'> {
 
 export type BuildingType = 'pavilion' | 'ruin' | 'hut' | 'tent' | 'watchtower' | 'hellGate' | TownBuilding;
 /** 청운마을의 집. 그림은 마을에 들어갈 때만 불러온다 */
-export type TownBuilding = 'dojang' | 'smithy' | 'store' | 'warehouse' | 'inn' | 'station' | 'stall' | 'thatch' | CityBuilding;
+export type TownBuilding = 'dojang' | 'smithy' | 'store' | 'warehouse' | 'inn' | 'station' | 'stall' | 'thatch' | CityBuilding | DosungBuilding | GwanaBuilding;
 /** 한양의 집. hang은 길 북쪽에서 남쪽을 보는 행랑, side는 길 서쪽에서 동쪽을 보는 행랑의 한 토막이다. 토막을 이어 놓아 긴 행랑을 만든다 */
+/**
+ * 도성의 다른 구역에 서는 집. sungnyemun 숭례문, seong 성벽 한 토막, gwanghwamun 광화문, gungdam 궁담 한 토막, jeongak 궁 안의 전각,
+ * cheong 관청 본채, gwanmun 관청 대문, damx/damy 동서/남북으로 뻗은 담 한 토막, sacheong 활터의 대청, yeokgwan 역관, gotgan 곳간, dajang 대장간,
+ * naruboat 나룻배, dotbae 돛배
+ */
+export type DosungBuilding = 'sungnyemun' | 'seong' | 'yeokgwan' | 'gotgan' | 'naruboat' | 'dotbae';
+export type GwanaBuilding = 'gwanghwamun' | 'gungdam' | 'jeongak' | 'cheong' | 'gwanmun' | 'damx' | 'damy' | 'sacheong' | 'dajang';
 export type CityBuilding = 'bellTower' | 'giwa' | 'choga' | 'booth' | 'hangFish' | 'hangGoods' | 'hangCloth' | 'hangArms' | 'hangPaper' | 'hangGrain' | 'hangShut' | 'hangBack' | 'sideOpen' | 'sideShut';
 
 export interface Terrain {

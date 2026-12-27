@@ -12,7 +12,7 @@ import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
-import { TALK_RANGE, isTown, placeDef, type NpcDef, type PlaceId } from '../data/town';
+import { TALK_RANGE, isTown, placeDef, townDef, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import type { Account } from '../systems/authority';
@@ -371,6 +371,16 @@ export class GameScene extends Phaser.Scene {
     return result === 'going' || result === 'near';
   }
 
+  /** 문을 지나 다른 구역까지 걸어간다. 걷기 시작했으면 true */
+  walkTo(to: TownId): boolean {
+    if (this.traveling || this.leaving) return false;
+    this.waiting = null;
+    const result = this.world.journey(to);
+    if (result === 'blocked') this.ui.toast(`${townDef(to).name}까지 가는 길이 없습니다`, '#ffb0a0');
+    if (result === 'going') this.ui.clearWindows();
+    return result === 'going';
+  }
+
   /** 도착했을 때 다른 창을 보고 있었으면 창을 닫은 뒤에 말을 건다. 그사이 자리를 떠나면 그만둔다. */
   private updateWaiting(): void {
     const npc = this.waiting;
@@ -548,7 +558,7 @@ export class GameScene extends Phaser.Scene {
         else this.talkTo(e.npc);
         break;
       case 'errandFailed':
-        ui.toast(`길이 막혀 ${e.npc.role}까지 가지 못했습니다`, '#ffb0a0');
+        ui.toast(`길이 막혀 ${e.name}까지 가지 못했습니다`, '#ffb0a0');
         break;
       case 'portal':
         void this.travel(e.to);

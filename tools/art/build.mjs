@@ -23,10 +23,10 @@ const SHEETS = {
   ...Object.fromEntries(MONSTERS.map((n) => [n, [['body', `monsters/${n}`]]])),
 };
 const RUN = [4, 5, 6, 7, 8, 9, 10, 11], ATTACK = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate', 'cheongun', 'jongno'];
+const ZONES = ['forest', 'field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate', 'cheongun', 'jongno', 'sungnyemun', 'hangang', 'yukjo', 'hunryeon'];
 /** 지면은 ground 전체 또는 ground:temple처럼 사냥터 하나 */
 const GROUNDS = ZONES.map((z) => `ground:${z}`);
-const GROUPS = [...GROUNDS, 'props', 'effects', 'ui', 'town', 'townsfolk', 'hanyang', 'hanyangfolk'];
+const GROUPS = [...GROUNDS, 'props', 'effects', 'ui', 'town', 'townsfolk', 'hanyang', 'hanyangfolk', 'dosung', 'gwana'];
 
 const args = process.argv.slice(2);
 const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });

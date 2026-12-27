@@ -93,10 +93,10 @@ describe('한양 종로', () => {
     expect(props.some((p) => p.type === 'rail')).toBe(false);
   });
 
-  it('주민마다 걸어가 말을 걸고, 지도의 길이 실제로 걷는 길과 같다', () => {
+  it.each(TOWNS)('$name: 주민마다 걸어가 말을 걸고, 지도의 길이 실제로 걷는 길과 같다', (town) => {
     const w = newWorld();
-    w.goTown('jongno');
-    for (const npc of jongno.npcs) {
+    w.goTown(town.id);
+    for (const npc of town.npcs) {
       const route = w.routeTo(npc);
       expect(route.length, npc.role).toBeGreaterThan(0);
       for (const p of route) expect(w.map.collision.isOpen(Math.floor(p.x), Math.floor(p.y)), npc.role).toBe(true);
@@ -114,9 +114,9 @@ describe('한양 종로', () => {
     expect(w.routeTo(jongno.npcs[0])).toEqual([]);
   });
 
-  it('오가는 사람은 늘 지나갈 수 있는 자리에 있고 끊기지 않고 걷는다', () => {
-    const { collision } = createTownMap('forest', 'jongno');
-    for (const def of jongno.walkers) {
+  it.each(TOWNS)('$name: 오가는 사람은 늘 지나갈 수 있는 자리에 있고 끊기지 않고 걷는다', (town) => {
+    const { collision } = createTownMap('forest', town.id);
+    for (const def of town.walkers) {
       let last = walkerAt(def, 0).pos;
       for (let t = 0; t < 120; t += 0.1) {
         const { pos, dir } = walkerAt(def, t);
@@ -153,8 +153,10 @@ describe('청운마을과 한양을 오가기', () => {
   });
 
   it('문 앞에 서 있으면 그 마을로 넘어간다', () => {
-    const w = newWorld();
-    for (const [from, to] of [[TOWN_ID, 'jongno'], ['jongno', TOWN_ID]] as const) {
+    const pairs = TOWNS.flatMap((t) => t.gates.flatMap((g) => (g.to ? [[t.id, g.to] as const] : [])));
+    expect(pairs).toHaveLength(10);
+    for (const [from, to] of pairs) {
+      const w = newWorld();
       w.goTown(from);
       w.drainEvents();
       w.player.pos = { ...townDef(from).gates.find((g) => g.to === to)!.pos };
@@ -164,16 +166,17 @@ describe('청운마을과 한양을 오가기', () => {
 
   it('도착한 자리에서 바로 다시 넘어가지 않는다', () => {
     const w = newWorld();
-    for (const id of ['jongno', TOWN_ID, 'jongno'] as const) {
+    for (const id of ['jongno', TOWN_ID, 'sungnyemun', 'hangang', 'sungnyemun', 'jongno', 'yukjo', 'jongno', 'hunryeon', 'jongno', 'sungnyemun', TOWN_ID, 'jongno'] as const) {
       w.goTown(id);
       expect(run(w, 5).filter((e) => e.type === 'portal'), id).toEqual([]);
     }
   });
 
-  it('팔도 지도에서 한양에 딸리고, 두 구역만 열려 있다', () => {
+  it('팔도 지도에서 한양에 딸리고, 걸을 수 있는 구역만 열려 있다', () => {
     expect(areaOf('jongno').id).toBe('hanyang');
+    for (const id of ['sungnyemun', 'hangang', 'yukjo', 'hunryeon'] as const) expect(areaOf(id).id).toBe('hanyang');
     expect(areaOf(TOWN_ID).id).toBe('gyeonggi');
-    expect(AREAS.filter((a) => a.kind === 'district' && a.stage === 'open').map((a) => a.id)).toEqual(['market', 'community']);
+    expect(AREAS.filter((a) => a.kind === 'district' && a.stage === 'open').map((a) => a.id)).toEqual(['palace', 'office', 'market', 'training', 'community', 'storage', 'travel']);
     for (const a of AREAS.filter((d) => d.kind === 'district')) expect(a.stage === 'open').toBe(a.town !== undefined);
   });
 });

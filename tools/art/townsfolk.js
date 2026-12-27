@@ -13,7 +13,7 @@ const HIP = 43;
 /**
  * 한 사람. coat는 저고리나 도포, hem은 자락이 끝나는 높이, skirt가 있으면 치마를 입는다.
  * stride가 있으면 걷는다.
- * hat: gat 갓, topknot 상투와 망건, bun 쪽 찐 머리, straw 패랭이, band 두건. beard 0 없음, 1 수염, 2 긴 흰 수염
+ * hat: gat 갓, jeon 군사의 털벙거지, geon 서리의 두건, samo 관원의 사모, topknot 상투와 망건, bun 쪽 찐 머리, straw 패랭이, band 두건. beard 0 없음, 1 수염, 2 긴 흰 수염
  */
 export function person(o) {
   return (body, { phase }) => {
@@ -65,6 +65,8 @@ export function person(o) {
       for (const s of [-1, 1]) body.mark([H(0.6, s * 5.9, 5), H(2.4, s * 4.9, -2.6), H(3.6, s * 1, -7.4)], (g, q) => stroke(g, smooth(q, false), o.hat === 'gat' ? '#2a2630' : '#8a2f2a', 0.8), { normal: [1, s * 0.4, 0], slack: 5 });
       if (o.hat === 'straw') for (const s of [-1, 1]) body.blob(H(-0.5, s * 6.4, 9.4), [2, 2, 2], hex('#f3ede0'), { group: `cotton${s}`, k: 1 });
     }
+    if (o.hat === 'jeon') { const c = cloth(o.felt ?? '#2a2430', 0.3, 6); body.tube(H(-0.8, 0, 5.2), H(-1, 0, 6.2), 10.4, 10, c, { group: 'brim', k: 0.5, flat: true, ref: [1, 0, 0] }); body.blob(H(-1.2, 0, 7.4), [6.4, 6, 5.6], c, { group: 'crown', k: 1 }); body.tube(H(-1, 0, 6), H(-1.1, 0, 7.6), 6.9, 6.7, cloth(o.band ?? '#a8382c', 0.2), { group: 'hatband', k: 0.6, flat: true, ref: [1, 0, 0] }); body.tube(H(-1.4, 0, 12), H(-4.5, 0, 17.5), 1.3, 2.4, hex(o.plume ?? '#c8343a'), { group: 'plume', k: 1 }); }
+    if (o.hat === 'geon' || o.hat === 'samo') { const c = cloth('#17141b', 0.15, 6); body.tube(H(-0.8, 0, 3.4), H(-1.2, 0, 9), 6.7 * k, 6.2 * k, c, { group: 'crown', k: 1, flat: true, ref: [1, 0, 0] }); body.tube(H(-2.6, 0, 8), H(-3.2, 0, 13), 4.8 * k, 4.2 * k, c, { group: 'crown', k: 1, flat: true, ref: [1, 0, 0] }); if (o.hat === 'samo') for (const s of [-1, 1]) body.tube(H(-4.6, s * 5, 5), H(-5, s * 13, 4.4), 2, 1.7, c, { group: `wing${s}`, k: 0.6, wide: 0.24, flat: true, ref: [0, 0, 1] }); }
     o.extra?.(body, { U, H, hands, cloth, up });
   };
 }

@@ -12,7 +12,7 @@ import { createTownMap, createZoneMap, type GameMap } from '../data/gameMap';
 import { itemDef, scrollId, type EquipmentItem } from '../data/items';
 import { GROUND_ITEM_SEC, rollLoot, scrollChance } from '../data/loot';
 import { AWAKE_DISTANCE, levelFactor, type Ailments, type MonsterType } from '../data/monsters';
-import { TALK_RANGE, TOWN_ID, type NpcDef, type PlaceId, type TownId } from '../data/town';
+import { TALK_RANGE, TOWN_ID, townDef, wayTo, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { ZONES, openZones, type ZoneDef, type ZoneId } from '../data/zones';
 import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
@@ -69,7 +69,7 @@ export type WorldEvent =
   /** 말을 걸려고 걸어간 주민 앞에 닿았다 */
   | { type: 'talk'; npc: NpcDef }
   /** 주민에게 가다가 길이 막혀 멈췄다 */
-  | { type: 'errandFailed'; npc: NpcDef }
+  | { type: 'errandFailed'; name: string }
   | { type: 'zoneChanged'; from: ZoneId | null; to: ZoneId }
   | { type: 'playerDeath' };
 
@@ -83,6 +83,8 @@ const STUCK_SEC = 2.5;
 /** 이웃 사냥터로 넘어가려면 이 거리 안에 이 시간 동안 서 있어야 한다 */
 const PORTAL_RADIUS = 1.2;
 const PORTAL_SEC = 0.6;
+/** 다른 구역으로 갈 때 문의 가운데에 이만큼 다가서면 멈춘다 */
+const GATE_STEP = 0.5;
 
 /** 방어력과 상관없이 몬스터에게 들어가는 공격력의 비율 */
 const MIN_DAMAGE_SHARE = 0.1;
@@ -136,8 +138,10 @@ export class World {
   private portalTime = 0;
   private bossZone: ZoneDef | null = null;
   private wasInTown = false;
-  /** 말을 걸러 가는 주민과 그쪽으로 가는 길 */
-  private errand: { npc: NpcDef; flow: FlowField; best: number; stuck: number } | null = null;
+  /** 말을 걸러 가는 주민이나 다른 구역으로 난 문과, 그쪽으로 가는 길 */
+  private errand: { npc: NpcDef | null; name: string; pos: Vec2; flow: FlowField; best: number; stuck: number } | null = null;
+  /** 여러 구역을 지나 걸어가는 중이면 마지막에 닿을 구역 */
+  private trip: TownId | null = null;
   private readonly monsterContext: MonsterContext;
 
   constructor(
@@ -220,7 +224,7 @@ export class World {
     if (!map.town && !(this.wasInTown && this.bossZone === map.zone)) this.bosses = map.zone ? new BossDirector(map.zone, this.progress[map.zone.id], this.rand) : null;
     if (!map.town) this.bossZone = map.zone ?? null;
     this.wasInTown = map.town !== undefined;
-    this.errand = null;
+    this.stay();
     this.portalTime = 0;
     return this.spawner.initial();
   }
@@ -270,9 +274,15 @@ export class World {
     if (!this.inTown) this.removeBoss(this.bosses?.abandon());
     this.autoHunt.stop();
     const map = createTownMap(this.zone!.id, id);
-    // 다른 마을에서 왔으면 그쪽으로 난 문 앞에 선다.
-    const door = map.town!.gates.find((g) => g.to && g.to === this.map.town?.id)?.arrive;
-    this.enter(map, door ? { ...door } : map.playerStart, door ? { x: -1, y: 0 } : { x: 0, y: -1 });
+    // 다른 구역에서 왔으면 그쪽으로 이어지는 문 앞에 선다.
+    const from = this.map.town && wayTo(id, this.map.town.id)[0];
+    const door = map.town!.gates.find((g) => from && g.to === from);
+    const { trip } = this;
+    const onWay = trip !== null && this.errand?.npc === null && wayTo(this.map.town!.id, trip)[0] === id;
+    // 문을 등지고 구역 안쪽을 본다.
+    if (door?.arrive) this.enter(map, { ...door.arrive }, normalize({ x: door.arrive.x - door.pos.x, y: door.arrive.y - door.pos.y }));
+    else this.enter(map, map.playerStart, { x: 0, y: -1 });
+    if (onWay && trip !== id) this.journey(trip);
     return 'ok';
   }
 
@@ -305,7 +315,7 @@ export class World {
   /** 주민에게 걸어가 말을 건다. 닿으면 talk 이벤트가 나온다. 직접 움직이면 그만두고, 다른 주민을 고르면 그쪽으로 바꾼다. */
   approach(npc: NpcDef): ApproachResult {
     const { pos } = this.player;
-    this.errand = null;
+    this.stay();
     if (!this.inTown || !this.player.alive) return 'refused';
     if (dist(pos, npc.pos) <= TALK_RANGE) {
       this.events.push({ type: 'talk', npc });
@@ -314,7 +324,24 @@ export class World {
     const flow = new FlowField(this.map.collision);
     flow.update(npc.pos);
     if (!flow.next(pos)) return 'blocked';
-    this.errand = { npc, flow, best: Infinity, stuck: 0 };
+    this.errand = { npc, name: npc.role, pos: npc.pos, flow, best: Infinity, stuck: 0 };
+    return 'going';
+  }
+
+  /** 다른 구역까지 문을 지나 걸어간다. 문마다 portal 이벤트가 나오고, 구역이 바뀌면 다음 문으로 이어 걷는다. */
+  journey(to: TownId): ApproachResult {
+    this.stay();
+    const { town } = this.map;
+    if (!town || !this.player.alive) return 'refused';
+    if (town.id === to) return 'near';
+    const [next] = wayTo(town.id, to);
+    const gate = next && town.gates.find((g) => g.to === next);
+    if (!gate) return 'blocked';
+    const flow = new FlowField(this.map.collision);
+    flow.update(gate.pos);
+    if (!flow.next(this.player.pos)) return 'blocked';
+    this.trip = to;
+    this.errand = { npc: null, name: townDef(to).name, pos: gate.pos, flow, best: Infinity, stuck: 0 };
     return 'going';
   }
 
@@ -327,9 +354,10 @@ export class World {
     return dist(route[route.length - 1], npc.pos) <= TALK_RANGE ? route : [];
   }
 
-  /** 주민에게 가던 것을 그만둔다. */
+  /** 저절로 걷던 것을 그만둔다. */
   stay(): void {
     this.errand = null;
+    this.trip = null;
   }
 
   /** 지금 말을 걸러 가고 있는 주민 */
@@ -337,23 +365,35 @@ export class World {
     return this.errand?.npc ?? null;
   }
 
+  /** 걸어서 가고 있는 다른 구역 */
+  get bound(): TownId | null {
+    return this.trip;
+  }
+
+  /** 저절로 걸어가는 곳의 이름과, 이 구역에서 닿을 자리 */
+  get goal(): { name: string; pos: Vec2 } | null {
+    return this.errand;
+  }
+
   private errandMove(dt: number): Vec2 {
     const still = { x: 0, y: 0 };
     const { errand } = this;
     if (!errand) return still;
-    const { npc, flow } = errand;
+    const { npc, name, flow } = errand;
     const { pos } = this.player;
     const next = flow.next(pos);
-    const far = dist(pos, npc.pos);
-    if (far > TALK_RANGE * 0.7 && next) {
+    const far = dist(pos, errand.pos);
+    if (far > (npc ? TALK_RANGE * 0.7 : GATE_STEP) && next) {
       // 남은 길이 줄지 않으면 무언가에 막힌 것이다. 제자리에서 계속 걷지 않게 한다.
       const left = flow.distanceAt(Math.floor(next.x), Math.floor(next.y)) + dist(pos, next);
       if (left < errand.best - 0.05) Object.assign(errand, { best: left, stuck: 0 });
       else errand.stuck += dt;
       if (errand.stuck < STUCK_SEC) return normalize({ x: next.x - pos.x, y: next.y - pos.y });
     }
-    this.errand = null;
-    this.events.push(far <= TALK_RANGE ? { type: 'talk', npc } : { type: 'errandFailed', npc });
+    // 문에 닿으면 구역이 바뀔 때까지 서서 기다린다.
+    if (!npc && far <= PORTAL_RADIUS) return still;
+    this.stay();
+    this.events.push(npc && far <= TALK_RANGE ? { type: 'talk', npc } : { type: 'errandFailed', name });
     return still;
   }
 
@@ -417,7 +457,7 @@ export class World {
     this.skills.update(dt);
     this.melee.update(dt);
     this.weaponEffects.update(dt);
-    if (manualMove) this.errand = null;
+    if (manualMove) this.stay();
     if (!this.inTown) this.handlePlayerAttack(intent, manualMove);
 
     // 멀리서 쉬고 있는 몬스터는 움직이지 않으므로 계산하지 않는다.
@@ -489,8 +529,9 @@ export class World {
   private updatePortals(dt: number): void {
     const { player, map } = this;
     const portal = map.portals?.find((p) => dist(p.pos, player.pos) < PORTAL_RADIUS);
-    // 자동사냥이 우연히 밟아 넘어가지 않게 직접 움직일 때만 센다.
-    if (!portal || !player.alive || this.autoHunt.enabled) {
+    // 자동사냥이나 주민에게 가던 걸음이 우연히 밟아 넘어가지 않게, 직접 움직일 때와 그 문으로 가던 때만 센다.
+    const passing = this.errand !== null && portal?.pos !== undefined && dist(this.errand.pos, portal.pos) > 0;
+    if (!portal || !player.alive || this.autoHunt.enabled || passing) {
       this.portalTime = 0;
       return;
     }

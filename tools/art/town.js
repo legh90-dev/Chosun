@@ -212,7 +212,7 @@ const rack = (g) => {
 };
 const PINK = [[88, 44, 66], [146, 78, 104], [206, 128, 152], [240, 178, 194], [255, 224, 230]];
 
-export { GRN, HALL, PLASTER, RED, WOOD, base, cloth, jar, tiled, wall };
+export { GRN, HALL, PLASTER, RED, WOOD, base, cloth, jar, sign, smithy, station, tiled, wall, warehouse };
 const TOWN_DRAW = {
   dojang0: dojang, smithy0: smithy, store0: store, warehouse0: warehouse, inn0: inn, station0: station, stall0: stall, thatch0: house(83, false),
   board0: board, lamp0: lamp, jars0: jars, hay0: hay, cart0: cart, rack0: rack,

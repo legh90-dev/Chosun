@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { addImage, imageRef, setImage } from '../assets/textures';
-import { buildingHalf, isBuilding, placeOf } from '../data/gameMap';
+import { footprint, isBuilding, placeOf } from '../data/gameMap';
 import type { NpcId } from '../data/town';
 import type { Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
@@ -84,14 +84,15 @@ export class MiniMap {
     });
     for (const p of map.props) {
       const building = isBuilding(p.type);
-      const half = building ? buildingHalf(p.type) : 0;
+      const [hx, hy] = building ? footprint(p.type) : [0, 0];
+      const boat = p.type === 'boat' || p.type === 'naruboat' || p.type === 'dotbae';
       // 마을에서는 집의 둘레에 짙은 선을 둘러 길과 구분한다.
-      if (town && building) {
+      if (town && building && !boat) {
         c.fillStyle = '#5a3a1e';
-        c.fillRect(p.tx - half - 0.5, p.ty - half - 0.5, half * 2 + 2, half * 2 + 2);
+        c.fillRect(p.tx - hx - 0.5, p.ty - hy - 0.5, hx * 2 + 2, hy * 2 + 2);
       }
-      c.fillStyle = building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : p.type === 'palisade' ? '#b98a52' : p.type === 'boat' ? '#c9a06a' : tree;
-      if (p.type !== 'rail') c.fillRect(p.tx - half, p.ty - half, half * 2 + 1, half * 2 + 1);
+      c.fillStyle = boat ? '#c9a06a' : p.type === 'seong' || p.type === 'gungdam' || p.type === 'damx' || p.type === 'damy' ? '#b9b2a0' : building ? '#f3d08a' : p.type === 'cliff' ? '#8d897d' : p.type === 'palisade' ? '#b98a52' : p.type === 'lotus' ? '#d98aa8' : tree;
+      if (p.type !== 'rail') c.fillRect(p.tx - hx, p.ty - hy, hx * 2 + 1, hy * 2 + 1);
     }
     for (const { pos } of map.portals ?? []) {
       c.fillStyle = '#8fe8ff';

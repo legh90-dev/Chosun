@@ -8,19 +8,20 @@
 |---|---|---|
 | World | `VIEWS`(지도 한 장씩) | 조선 팔도, 북방과 일본, 한양 도성도 |
 | Region / Province | `AREAS`에서 `kind`가 `capital`, `province`, `special`, `frontier`, `overseas` | 한양, 경기도, 제주, 북방 개척지, 일본 본토 |
-| City / District | `kind: 'district'`, 걸어 다닐 수 있으면 `town` | 종로 시장, 종루 광장 |
-| Map | `TownDef`(마을과 도시), `ZoneDef`(사냥터) | 청운마을, 한양 종로, 사냥터 10곳 |
+| City / District | `kind: 'district'`, 걸어 다닐 수 있으면 `town` | 종로 시장, 종루 광장, 숭례문, 한강 나루, 육조거리, 훈련원 |
+| Map | `TownDef`(마을과 도시), `ZoneDef`(사냥터) | 청운마을, 한양의 다섯 지도, 사냥터 10곳 |
 | NPC / Facility | `TownDef.npcs`(하는 일은 `actions`), `places`, `terrain.buildings` | 잡화 점포, 종루 |
 | Object / Monster | `terrain.landmarks`와 `props`, `ZoneDef`의 몬스터 | 좌판, 우물 |
 
-파일: `src/data/worldMap.ts`, `town.ts`, `jongno.ts`, `zones.ts`. 새 표나 서버 자료는 만들지 않았다. City와 District를 따로 나눈 자료형은 도시가 하나뿐이라 아직 두지 않았다. 두 번째 도시가 생기면 `MapArea`에 `parent`를 더한다.
+파일: `src/data/worldMap.ts`, `town.ts`, 구역마다 한 파일(`jongno.ts`, `sungnyemun.ts`, `hangang.ts`, `yukjo.ts`, `hunryeon.ts`), `zones.ts`, 역참과 나루의 갈 곳 `routes.ts`. 새 표나 서버 자료는 만들지 않았다. City와 District를 따로 나눈 자료형은 도시가 하나뿐이라 아직 두지 않았다. 두 번째 도시가 생기면 `MapArea`에 `parent`를 더한다.
 
 ### 마을이나 도시를 더하는 차례
 
 1. `TownId`에 이름을 더하고 `TownDef`를 쓴다(크기, 길, 건물, 주민, 오가는 사람, 문, 시설 이름).
 2. `TOWNS`에 넣고 `AREAS`의 고장에 `town`을 적는다.
 3. 그림을 만들고(`tools/art/build.mjs` → `pack.mjs` → `town-map.mjs`) `pages`에 묶음 이름을 적는다.
-4. `tests/unit/hanyang.test.ts`가 모든 마을에 대해 주민까지의 길, 문, 누르는 자리, 그림을 확인한다.
+4. 역참이나 나루에서 떠나게 하려면 `ROUTES`에 한 줄을 더한다. 갈 곳이 생기면 저절로 열린다.
+5. `tests/unit/hanyang.test.ts`와 `districts.test.ts`가 모든 마을에 대해 주민까지의 길, 문, 누르는 자리, 그림을 확인한다.
 
 ## 팔도
 

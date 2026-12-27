@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields', 'hud', 'goto', 'pins', 'world', 'sizes', 'hanyang', 'cityview'];
+const PARTS = ['pc', 'npcs', 'touch', 'journey', 'off', 'market', 'map', 'phone', 'tall', 'wide', 'turn', 'fields', 'hud', 'goto', 'pins', 'world', 'sizes', 'hanyang', 'cityview', 'districts', 'routes', 'cityfolk', 'cityfit'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -148,7 +148,7 @@ try {
     check('여관에서 소식을 듣는다', (await page.locator(`${D} [data-id="talk-text"]`).innerText()).includes('작은 동물의 숲'));
     await page.keyboard.press('Escape');
     await choose('board', 1);
-    check('게시판에서 소식을 읽는다', (await page.locator(`${D} .news`).count()) === 5);
+    check('게시판에서 소식을 읽는다', (await page.locator(`${D} .news`).count()) === 6);
     await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 24.5, y: 28 }; });
     await page.waitForTimeout(300);
     check('자리를 떠나면 창이 닫힌다', !(await page.locator(`${D}.open`).count()));
@@ -372,6 +372,10 @@ try {
     const face = async (key) => { await page.keyboard.down(key); await page.waitForTimeout(250); const a = await arrow(); await page.keyboard.up(key); return a; };
     const [right, down] = [await face('d'), await face('s')];
     check('미니맵의 화살표가 바라보는 쪽을 가리킨다', right.shown && Math.abs(right.angle) < 0.1 && Math.abs(down.angle - Math.PI / 2) < 0.1, `${right.angle.toFixed(2)} ${down.angle.toFixed(2)}`);
+    // 곁에 선 주민의 표시는 일부러 커지므로 아무도 없는 자리에서 잰다
+    await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); world.stay(); world.player.pos = { x: 24.5, y: 40.5 }; });
+    await page.waitForFunction(() => window.__game.scene.getScene('Game').world.nearNpc === null);
+    await page.waitForTimeout(300);
     const pins = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); const seen = miniMap.pins.map((p) => ({ x: p.icon.x, y: p.icon.y, w: p.icon.displayWidth })); let gap = 99; seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => (gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y) - a.w)))); return { n: seen.length, gap }; });
     check('미니맵의 여덟 표시가 서로 가리지 않는다', pins.n === 8 && pins.gap > -4, JSON.stringify(pins));
     await goField(page);
@@ -700,12 +704,13 @@ try {
         // 아이콘과 이름을 번갈아 고른다
         const spot = page.locator(`#town-map [data-id="${i % 2 ? 'map' : 'pin'}-${id}"]`);
         await (pc ? spot.click() : spot.tap());
-        await page.waitForTimeout(400);
+        const shut = await page.waitForSelector(TOWN_MAP, { state: 'detached', timeout: 3000 }).then(() => true, () => false);
+        await page.waitForTimeout(100);
         const to = (await heading(page)) ?? (await talkingTo(page));
         const chip = await page.evaluate(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return goal.text.visible && miniMap.goal.visible ? goal.text.text : ''; });
         if (to !== id) wrong.push(`${id}→${to}`);
         else if ((await heading(page)) && !chip.includes('가는 중')) wrong.push(`${id} 표시 없음`);
-        if (await page.locator(TOWN_MAP).count()) wrong.push(`${id} 지도 안 닫힘`);
+        if (!shut) wrong.push(`${id} 지도 안 닫힘`);
         if (i === 2) await page.screenshot({ path: `${OUT}/goto-${width}.png` });
         if (!(await arrive(page, id))) wrong.push(`${id} 도착 못함`);
         else if (!(await page.waitForFunction(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return window.__game.scene.getScene('Game').world.heading === null && !goal.text.visible && !miniMap.goal.visible; }, null, { timeout: 1500 }).then(() => true, () => false))) wrong.push(`${id} 선택 남음`);
@@ -899,12 +904,17 @@ try {
     check('종루 아래에 서면 종루가 비쳐 보이고, 앞에 서면 또렷하다', below.over && below.alpha < 0.7 && !front.over && front.alpha > 0.95, JSON.stringify([below, front]));
     // 돌아간다
     await game(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 17.5, y: 52.5 }; });
-    check('광통교 남쪽 길로 나가면 청운마을이다', await inPlace('cheongun'));
+    check('광통교 남쪽 길로 나가면 숭례문이다', await inPlace('sungnyemun'));
+    await game(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 3.5, y: 36.5 }; });
+    check('숭례문 서쪽 길로 나가면 청운마을이다', await inPlace('cheongun'));
     await page.waitForTimeout(1500);
     const kept = await game(() => { const { zoneView, townView } = window.__game.scene.getScene('Game'); return { broken: [...zoneView.scenery.filter((s) => s.image).map((s) => s.image), ...townView.folk.map((f) => f.image)].filter((i) => !i.texture.key.startsWith('atlas-')).length, npcs: townView.folk.length }; });
     check('청운마을의 주민과 그림이 그대로다', kept.broken === 0 && kept.npcs === 8, JSON.stringify(kept));
     await game(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 44.5, y: 21.5 }; });
-    check('청운마을 동쪽 길로 나가면 한양이다', await inPlace('jongno'));
+    check('청운마을 동쪽 길로 나가면 숭례문이다', await inPlace('sungnyemun'));
+    await page.waitForTimeout(700);
+    await game(() => { window.__game.scene.getScene('Game').world.player.pos = { x: 28.5, y: 3.5 }; });
+    check('숭례문 북쪽 길로 나가면 종로다', await inPlace('jongno'));
     await game(() => window.__game.scene.getScene('UI').worldMap.open(true));
     await page.locator('#world-map [data-id="world-more"]').tap();
     await page.locator('#world-map [data-id="area-market"]').tap();
@@ -965,6 +975,210 @@ try {
     };
     await Promise.all(SIZES.slice(0, 3).map(measure));
     await Promise.all(SIZES.slice(3).map(measure));
+  }
+
+  // 도착할 때의 검은 막이 다 걷혀야 손짓을 받는다
+  const NEW = ['sungnyemun', 'hangang', 'yukjo', 'hunryeon'];
+  const inTown = (page, id, wait = 30000) => page.waitForFunction((t) => { const s = window.__game.scene.getScene('Game'); return s.world.map.town?.id === t && !s.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, id, { timeout: wait }).then(() => true, () => false);
+  const goTown = async (page, id) => { await page.evaluate((t) => void window.__game.scene.getScene('Game').travel(t), id); await inTown(page, id); await page.waitForTimeout(400); };
+  const unfold = async (page, mouse) => { const at = await uiSpot(page, 'miniMap.zoom'); await (mouse ? page.mouse.click(...at) : page.touchscreen.tap(...at)); await page.waitForSelector('#town-map.open'); await page.waitForTimeout(250); };
+
+  if (part === 'districts') {
+    // 구역 사이를 실제로 걸어서 오간다. 위치를 옮겨 놓지 않고 지도에서 고른 뒤 끝까지 걷게 둔다
+    const page = await open({ viewport: { width: 1280, height: 800 }, ...TOUCH });
+    const game = (fn, arg) => page.evaluate(fn, arg);
+    const trail = () => game(() => { const g = window.__game.scene.getScene('Game'); window.__trail = [g.world.map.town.id]; clearInterval(window.__watch); window.__watch = setInterval(() => { const t = g.world.map.town?.id; if (t && !g.traveling && window.__trail.at(-1) !== t) window.__trail.push(t); }, 50); });
+    const pick = async (to) => { await unfold(page); await page.locator('#town-map [data-id="map-tab-district"]').tap(); await page.locator(`#town-map [data-id="map-to-${to}"]`).tap(); await page.waitForSelector('#town-map.open', { state: 'detached' }); };
+    const walk = async (to, way) => {
+      await trail();
+      await pick(to);
+      const bound = await game(() => window.__game.scene.getScene('Game').world.bound);
+      const there = await inTown(page, to, 90000);
+      await page.waitForTimeout(250);
+      const [seen, after] = await game(() => { const { world } = window.__game.scene.getScene('Game'); return [window.__trail.join('>'), [world.bound, world.goal]]; });
+      check(`${way.replaceAll('>', ' → ')} 걸어서 간다`, bound === to && there && seen === way && after.every((v) => v === null), JSON.stringify([bound, seen, after]));
+    };
+    await walk('sungnyemun', 'cheongun>sungnyemun');
+    await walk('hangang', 'sungnyemun>hangang');
+    await walk('yukjo', 'hangang>sungnyemun>jongno>yukjo');
+    await walk('hunryeon', 'yukjo>jongno>hunryeon');
+    await walk('sungnyemun', 'hunryeon>jongno>sungnyemun');
+    await walk('cheongun', 'sungnyemun>cheongun');
+    // 가는 중에 멈추기
+    await pick('hangang');
+    await page.waitForTimeout(400);
+    const label = await game(() => window.__game.scene.getScene('UI').goal.text.text);
+    check('가는 곳과 취소가 화면 위에 나온다', label.includes('한강 나루') && label.includes('취소'), label);
+    await page.touchscreen.tap(...(await uiSpot(page, 'goal.text')));
+    await page.waitForTimeout(150);
+    check('이름표를 누르면 이동이 취소된다', (await game(() => window.__game.scene.getScene('Game').world.bound)) === null);
+    // 문 바로 앞에서는 화면이 바뀌는 사이에 손짓이 들어가므로 마을 한가운데에서 잰다
+    await toGo(page, 24.5, 22.5);
+    await page.waitForTimeout(200);
+    await pick('hangang');
+    const stick = await uiSpot(page, 'joystick.base');
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: stick[0], y: stick[1] }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: stick[0] + 40, y: stick[1] }] });
+    await page.waitForTimeout(250);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    check('조이스틱을 움직이면 이동이 취소된다', (await game(() => window.__game.scene.getScene('Game').world.bound)) === null);
+    // 지도 위의 문을 눌러도 간다
+    await unfold(page);
+    await page.locator('#town-map .door[data-to="sungnyemun"]').tap();
+    check('넓은 지도의 문 표시를 눌러도 그 구역으로 간다', await inTown(page, 'sungnyemun', 60000));
+    await page.waitForTimeout(400);
+    // 건물과 성벽을 뚫지 않는다: 성벽 앞에서 똑바로 북쪽으로 밀어 본다
+    const north = async (x, y, ms) => { await toGo(page, x, y); for (const k of ['w', 'd']) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of ['w', 'd']) await page.keyboard.up(k); return (await state(page)).pos.y; };
+    const wall = await north(40.5, 31.5, 1800);
+    check('성벽은 지나갈 수 없다', wall > 28 && wall < 31, `${wall}`);
+    const gate = await north(28.5, 31.5, 2600);
+    check('숭례문의 문길은 걸어서 지나갈 수 있다', gate < 25, `${gate}`);
+  }
+
+  if (part === 'routes') {
+    // 한강 나루의 역참과 나루에서 팔도로 떠난다
+    const page = await open({ viewport: { width: 1280, height: 800 }, ...TOUCH });
+    const P = '#route-panel';
+    const panel = () => page.evaluate(() => ({ open: document.querySelector('#route-panel').classList.contains('open'), on: document.querySelector('#route-panel .tab.on')?.dataset.id, go: [...document.querySelectorAll('#route-panel [data-id^="route-go-"]')].filter((b) => !b.disabled).map((b) => b.dataset.id.slice(9)), lock: [...document.querySelectorAll('#route-panel [data-id^="route-lock-"]')].filter((b) => b.disabled).map((b) => b.dataset.id.slice(11)) }));
+    const ask = async (npc, n) => { await unfold(page); await page.locator(`#town-map [data-id="map-${npc}"]`).tap(); const ok = await arrive(page, npc); await page.locator(`${D} [data-id="talk-${n}"]`).tap(); return ok; };
+    await goTown(page, 'hangang');
+    check('지도에서 역참 관리를 고르면 걸어가 말을 걸고, 이동 화면이 열린다', (await ask('postmaster', 0)) && (await panel()).open);
+    const horse = await panel();
+    check('역참: 갈 수 있는 고장은 열리고 북방은 준비 중으로 잠긴다', horse.on === 'route-tab-horse' && JSON.stringify(horse.go) === JSON.stringify(['cheongun', 'forest', 'graves', 'wraithvale', 'valley', 'blackwood', 'ghostwood']) && horse.lock.join() === 'north', JSON.stringify(horse));
+    check('이동 화면이 열리면 게임이 멈춘다', await page.evaluate(() => window.__game.scene.getScene('Game').paused));
+    await page.locator(`${P} [data-id="route-tab-boat"]`).tap();
+    const boat = await panel();
+    check('나루: 남쪽 세 고장은 열리고 제주와 일본은 준비 중으로 잠긴다', boat.on === 'route-tab-boat' && JSON.stringify(boat.go) === JSON.stringify(['stronghold', 'field', 'coast']) && boat.lock.join() === 'jeju,japan', JSON.stringify(boat));
+    await page.locator(`${P} [data-id="route-lock-jeju"]`).tap({ force: true });
+    check('잠긴 고장을 눌러도 떠나지 않는다', (await panel()).open && (await state(page)).town);
+    await page.locator(`${P} [data-id="route-close"]`).tap();
+    check('닫으면 게임이 이어진다', !(await panel()).open && !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
+    check('뱃사공에게 걸어가 말을 걸면 나루 화면이 열린다', (await ask('ferryman', 0)) && (await panel()).on === 'route-tab-boat');
+    await page.locator(`${P} [data-id="route-go-coast"]`).tap();
+    await travelled(page, false);
+    check('배를 타면 실제로 그 사냥터에 닿는다', (await state(page)).zone === 'coast' && !(await panel()).open);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__game.scene.getScene('Game').travel('cheongun'));
+    await travelled(page, true);
+    await goTown(page, 'hangang');
+    await ask('postmaster', 0);
+    await page.locator(`${P} [data-id="route-go-cheongun"]`).tap();
+    check('역마로 청운마을에 돌아간다', await inTown(page, 'cheongun'));
+    // 화면마다 재기
+    await page.context().close();
+    for (const [name, w, h] of [['휴대폰 세로', 390, 844], ['작은 휴대폰 세로', 360, 800], ['휴대폰 가로', 844, 390], ['태블릿 가로', 1280, 800], ['PC', 1366, 768]]) {
+      const p = await open({ viewport: { width: w, height: h }, ...(name === 'PC' ? {} : TOUCH) });
+      await goTown(p, 'hangang');
+      const bad = [];
+      for (const by of ['horse', 'boat']) {
+        await p.evaluate((k) => window.__game.scene.getScene('UI').routes.open(k), by);
+        await p.waitForTimeout(250);
+        bad.push(...(await p.evaluate(() => {
+          const out = [], s = document.querySelector('#route-panel .sheet').getBoundingClientRect(), cards = document.querySelector('#route-panel .cards');
+          if (s.left < 0 || s.top < 0 || s.right > innerWidth + 0.5 || s.bottom > innerHeight + 0.5) out.push('창이 화면 밖');
+          if (cards.scrollWidth > cards.clientWidth + 1) out.push('옆으로 넘침');
+          for (const b of document.querySelectorAll('#route-panel button')) { const r = b.getBoundingClientRect(); if (r.height < 36 && innerWidth !== 1366) out.push(`${b.textContent} ${r.height.toFixed(0)}px`); if (b.scrollWidth > b.clientWidth + 1) out.push(`${b.textContent} 잘림`); }
+          cards.scrollTop = 9999;
+          const last = [...cards.querySelectorAll('button')].at(-1).getBoundingClientRect();
+          if (last.bottom > s.bottom + 1) out.push('마지막 단추에 닿을 수 없음');
+          cards.scrollTop = 0;
+          return out;
+        })));
+        await p.screenshot({ path: `${OUT}/routes-${w}x${h}-${by}.png` });
+      }
+      check(`${name}: 지역 이동 화면이 화면에 맞는다`, !bad.length, bad.join(' / '));
+      await p.context().close();
+    }
+  }
+
+  if (part === 'cityfolk') {
+    // 새 구역의 주민 22명과 모두 이야기하고, 할 일 단추가 실제 기능으로 이어지는지 본다
+    const page = await open({ viewport: { width: 1280, height: 800 } }, 'swordsman');
+    const goods = () => page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return JSON.stringify([player.level, player.exp, player.gold, player.inventory.items, player.equipment]); });
+    const before = await goods();
+    let met = 0;
+    for (const id of NEW) {
+      await goTown(page, id);
+      const npcs = await page.evaluate(() => window.__game.scene.getScene('Game').world.map.town.npcs.map((n) => ({ id: n.id, name: n.name, greeting: n.greeting, actions: n.actions, planned: n.planned })));
+      const wrong = [];
+      const say = async (npc) => { await page.evaluate((n) => { const ui = window.__game.scene.getScene('UI'); ui.menu.close(); ui.routes.close(); const g = window.__game.scene.getScene('Game'); g.talkTo(g.world.map.town.npcs.find((v) => v.id === n)); }, npc); await page.waitForSelector(`${D}.open`); };
+      for (const npc of npcs) {
+        met++;
+        await stand(page, npc.id);
+        await page.waitForTimeout(200);
+        await page.keyboard.press('Space');
+        if (!(await page.waitForSelector(`${D}.open`, { timeout: 4000 }).then(() => true, () => false))) { wrong.push(`${npc.id} 말이 안 걸림`); continue; }
+        const text = await page.locator(D).innerText();
+        if (!text.includes(npc.name) || !text.includes(npc.greeting) || !npc.planned.every((p) => text.includes(p))) wrong.push(`${npc.id} 내용`);
+        for (const [i, a] of npc.actions.entries()) {
+          if (['go', 'rest', 'return', 'guide'].includes(a.do)) continue;
+          await say(npc.id);
+          const b = page.locator(`${D} [data-id="talk-${i}"]`);
+          if (!(await b.count())) { wrong.push(`${npc.id}-${i} 단추 없음`); continue; }
+          const can = await page.evaluate((t) => t.do !== 'menu' || window.__game.scene.getScene('UI').menu.has(t.tab), a);
+          if (!can) { if (await b.isEnabled()) wrong.push(`${npc.id}-${i} 쓸 수 없는데 열림`); continue; }
+          await b.click();
+          const now = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return { menu: ui.menu.isOpen ? ui.menu.tab : null, routes: ui.routes.isOpen, map: ui.worldMap.isOpen, talk: ui.talk.isOpen ? document.querySelector('#town-dialog').innerText : null }; });
+          const ok = a.do === 'menu' ? now.menu === a.tab : a.do === 'routes' ? now.routes : a.do === 'world' ? now.map : a.do === 'request' ? now.talk?.includes('준비 중') : a.do === 'shop' ? now.menu === 'shop' : now.talk !== null;
+          if (!ok) wrong.push(`${npc.id}-${i} ${a.do} ${JSON.stringify(now).slice(0, 80)}`);
+          if (now.map) await page.locator('#world-map [data-id="world-close"]').click();
+        }
+        await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); ui.menu.close(); ui.routes.close(); ui.talk.close(); });
+      }
+      const art = await page.evaluate(() => { const { zoneView, townView } = window.__game.scene.getScene('Game'); return { broken: [...zoneView.scenery.filter((s) => s.image).map((s) => s.image), ...townView.folk.map((f) => f.image), ...townView.walkers.map((w) => w.image)].filter((i) => i.texture.key === '__MISSING' || !i.texture.key.startsWith('atlas-')).map((i) => i.frame.name), walkers: townView.walkers.length, ground: zoneView.ground.length, tiles: zoneView.tiles.length }; });
+      check(`${id}: 주민 ${npcs.length}명과 모두 이야기하고 할 일이 저마다의 기능으로 이어진다`, !wrong.length, wrong.join(' / '));
+      check(`${id}: 건물, 주민, 행인, 지면이 모두 제 그림으로 나온다`, !art.broken.length && art.walkers > 0 && art.ground > 0 && art.tiles === 0, JSON.stringify(art));
+      await page.screenshot({ path: `${OUT}/district-${id}.png` });
+    }
+    check('새 주민은 모두 22명이다', met === 22, `${met}`);
+    check('이야기만으로는 레벨, 돈, 짐, 장비가 바뀌지 않는다', (await goods()) === before);
+    await goTown(page, 'yukjo');
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); g.world.player.pos = { x: 28.5, y: 14.5 }; });
+    await page.keyboard.down('w');
+    await page.keyboard.down('d');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up('w');
+    await page.keyboard.up('d');
+    const pos = (await state(page)).pos;
+    check('광화문 안쪽 궁궐로는 들어갈 수 없다', pos.y > 11.5, JSON.stringify(pos));
+  }
+
+  if (part === 'cityfit') {
+    // 새 구역 네 곳의 미니맵, 넓은 지도, 이름표를 화면마다 잰다
+    const SIZES = [['phone-tall', 390, 844], ['phone-wide', 844, 390], ['tablet-wide', 1280, 800], ['pc', 1366, 768]];
+    const measure = async ([name, width, height]) => {
+      const page = await open({ viewport: { width, height }, ...(name === 'pc' ? {} : TOUCH) });
+      for (const id of ['cheongun', 'jongno', ...NEW]) {
+        await goTown(page, id);
+        await page.waitForTimeout(1800);
+        await page.screenshot({ path: `${OUT}/${id}-${name}.png` });
+        const head = await page.evaluate(() => { const g = window.__game.scene.getScene('Game'), { miniMap } = window.__game.scene.getScene('UI'); return { pins: miniMap.pins.length, npcs: g.world.map.town.npcs.length, gates: g.world.map.town.gates.filter((v) => v.to).length, name: g.world.map.town.name }; });
+        await unfold(page, name === 'pc');
+        await page.screenshot({ path: `${OUT}/${id}-${name}-map.png` });
+        const m = await page.evaluate((want) => {
+          const box = (e) => e.getBoundingClientRect(), out = [], all = (s) => [...document.querySelectorAll(`#town-map ${s}`)], sheet = box(document.querySelector('#town-map .sheet'));
+          if (sheet.left < 0 || sheet.top < 0 || sheet.right > innerWidth + 0.5 || sheet.bottom > innerHeight + 0.5) out.push('창이 화면 밖');
+          if (document.querySelector('#town-map [data-id="map-title"]').textContent !== `${want.name} 지도`) out.push('제목');
+          if (all('.pin').length !== want.npcs || want.pins !== want.npcs) out.push(`주민 ${all('.pin').length}/${want.pins}/${want.npcs}`);
+          if (all('.door').length !== want.gates) out.push(`문 ${all('.door').length}`);
+          const names = [...all('.pin > span'), ...all('.door b, .door span')].filter((e) => e.textContent).map((e) => ({ t: e.textContent, r: box(e) }));
+          names.forEach((a, i) => names.slice(i + 1).forEach((b) => { const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), v = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 3 && v > 3) out.push(`이름 겹침 ${a.t}/${b.t}`); }));
+          for (const e of [...all('.pin'), ...all('.door')]) { const r = box(e.querySelector('img') ?? e), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.pin, .door'); if (hit !== e) out.push(`${e.dataset.id} 눌리지 않음`); }
+          if (all('.list button').some((b) => box(b).height < 24 || box(b).right > sheet.right + 0.5)) out.push('목록');
+          return out;
+        }, head);
+        await page.locator('#town-map [data-id="map-tab-district"]').click();
+        await page.waitForTimeout(150);
+        const far = await page.evaluate(() => [...document.querySelectorAll('#town-map [data-id^="map-to-"]')].filter((b) => { const r = b.getBoundingClientRect(); return r.height >= 24 && r.right <= innerWidth; }).length);
+        if (far !== 5) m.push(`다른 구역 ${far}`);
+        await page.locator('#town-map [data-id="map-close"]').click();
+        check(`${name} ${width}×${height} ${head.name}: 미니맵과 넓은 지도가 같은 주민과 문을 보이고 화면에 맞는다`, !m.length, m.join(' / '));
+      }
+      await page.context().close();
+    };
+    await Promise.all(SIZES.slice(0, 2).map(measure));
+    await Promise.all(SIZES.slice(2).map(measure));
   }
 
   if (part === 'sizes') {

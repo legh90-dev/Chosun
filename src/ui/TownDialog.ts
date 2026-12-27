@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import { npcKey } from '../assets/manifest/town';
+import { REQUESTS } from '../data/requests';
+import type { RouteKind } from '../data/routes';
 import { NEWS, type NpcDef, type NpcId, type PlaceId, type TownAction } from '../data/town';
 import { dist } from '../systems/math';
 import { withDirection } from '../systems/text';
@@ -29,6 +31,8 @@ export class TownDialog {
     private readonly openWorld: () => void,
     /** 다른 주민 앞까지 걸어간다 */
     private readonly guide: (id: NpcId) => void,
+    /** 말이나 배로 떠날 고장을 고르는 화면을 편다 */
+    private readonly openRoutes: (by: RouteKind) => void,
   ) {
     this.root.id = 'town-dialog';
     document.getElementById('game')!.append(this.root);
@@ -100,6 +104,11 @@ export class TownDialog {
       }
       case 'go': return button(action.label, () => this.show(() => this.go(action.to)));
       case 'guide': return button(action.label, () => this.show(() => this.guide(action.npc)));
+      case 'routes': return button(action.label, () => this.show(() => this.openRoutes(action.by)));
+      case 'request': {
+        const { id, title, text, task } = REQUESTS[action.id];
+        return button(`의뢰 듣기: ${title}`, () => this.render(h('div', { class: 'request', id: 'talk-request' }, h('b', {}, title), h('p', { id: 'talk-text' }, text), h('p', { class: 'task' }, `할 일: ${task}`), h('button', { id: `accept-${id}`, class: 'planned', disabled: true }, '의뢰 받기', h('small', {}, '준비 중')))));
+      }
       case 'rest': return button('쉬어 가기', () => {
         this.world.rest();
         this.toast('푹 쉬어 HP와 MP가 가득 찼습니다', '#a6f28a');

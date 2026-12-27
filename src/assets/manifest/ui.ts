@@ -56,6 +56,7 @@ export const UI_IMAGES = {
   mkBoard: ui(60, 60, draw.disc(60, '#5d7fa8')), mkPedlar: ui(60, 60, draw.disc(60, '#b0713a')), mkSmith: ui(60, 60, draw.disc(60, '#a8483a')), mkGrocer: ui(60, 60, draw.disc(60, '#3f8a6c')),
   mkKeeper: ui(60, 60, draw.disc(60, '#7a5fa8')), mkMaster: ui(60, 60, draw.disc(60, '#c0912f')), mkStation: ui(60, 60, draw.disc(60, '#4a86a8')), mkInn: ui(60, 60, draw.disc(60, '#4a5490')),
   mkRank: ui(60, 60, draw.disc(60, '#8a8f98')), mkBell: ui(60, 60, draw.disc(60, '#4f7a6a')), mkTale: ui(60, 60, draw.disc(60, '#8a5a86')), mkArms: ui(60, 60, draw.disc(60, '#a8483a')), mkPaper: ui(60, 60, draw.disc(60, '#c0912f')), mkGuide: ui(60, 60, draw.disc(60, '#4a86a8')),
+  mkGate: ui(60, 60, draw.disc(60, '#7a7466')), mkHorse: ui(60, 60, draw.disc(60, '#4a86a8')), mkBoat: ui(60, 60, draw.disc(60, '#2f7a8a')), mkBow: ui(60, 60, draw.disc(60, '#5f8a3a')),
   /** 글자 뒤에 까는 옅은 바탕, 주인공이 보는 쪽, 지도를 넓게 보는 표시 */
   uiTag: ui(160, 24, draw.panel(160, 24)), mapArrow: ui(40, 32, draw.disc(32, '#ffe08a')), uiZoom: ui(60, 60, draw.disc(60, '#4a5a78')),
   itFlameBow: item('#e0672a'), itTigerBow: item('#dfe6ee'),

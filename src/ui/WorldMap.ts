@@ -181,7 +181,7 @@ export class WorldMap {
         const b = h('button', { id: `area-${a.id}`, class: `name ${a.kind} ${a.stage}${a.id === this.picked ? ' on' : ''}`, style: this.at(a.at), onClick: () => this.pick(a.id) },
           h('b', {}, a.stage === 'locked' && h('i', { class: 'lock' }), a.name),
           a.kind !== 'district' && (level || a.stage === 'locked') && h('small', {}, level ? `${level[0]}~${level[1]}` : '훗날'),
-          a.id === home && h('em', { class: 'here' }, '나'), a.zones.includes(best) && a.id !== home && h('em', { class: 'best' }, '추천'));
+          (a.id === home || (a.kind === 'district' && a.town === this.place)) && h('em', { class: 'here' }, '나'), a.zones.includes(best) && a.id !== home && h('em', { class: 'best' }, '추천'));
         b.dataset.area = a.id;
         return b;
       }));
@@ -211,7 +211,7 @@ export class WorldMap {
         return h('div', { class: 'place' }, h('span', {}, h('b', {}, name), h('small', {}, zone ? `권장 레벨 ${zone.level[0]}~${zone.level[1]}` : to === TOWN_ID ? '초보 무사의 마을' : '걸어 다니는 도성 구역')),
           here ? h('em', {}, '지금 있는 곳') : this.canGo && h('button', { id: `go-${to}`, class: 'main', disabled: !ok, onClick: () => { this.close(); this.go(to); } }, ok ? '말 타고 가기' : '지금은 못 갑니다'));
       }),
-      places.length > 0 && !this.canGo && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWNS.map((t) => `${t.name}의 ${t.npcs.find((n) => n.actions.some((a) => a.do === 'world'))!.role}`).join('이나 ')}에게 가세요.`),
+      places.length > 0 && !this.canGo && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWNS.flatMap((t) => { const n = t.npcs.find((m) => m.actions.some((a) => a.do === 'world')); return n ? [`${t.name}의 ${n.role}`] : []; }).join(', ')}에게 가세요.`),
       a.stage === 'locked' && h('p', { class: 'hint' }, a.route === 'boat' ? '아직 뱃길이 열리지 않았습니다.' : '아직 길이 열리지 않았습니다.'),
       other && h('button', { id: 'world-more', class: 'wide', onClick: () => this.show(other.id, other.id === 'peninsula' ? areaOf(this.place).id : areasIn(other.id)[0].id) }, `${other.name} 펼치기`),
       level && row('권장 레벨', `${level[0]}~${level[1]}`),
