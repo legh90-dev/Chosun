@@ -12,7 +12,7 @@ const check = (name, ok, detail = '') => {
 const reason = (promise) => promise.then(() => null, (e) => e.message);
 const V = 12;
 // 창고가 없던 DB에서 시작해, 있던 캐릭터에 변경을 더한다.
-const db = await startDb(55437, '20261226000007');
+const db = await startDb(25437, '20261226000007');
 try {
   const { pool, as, rpc, migrate } = db;
   const play = playWith(db);

@@ -19,11 +19,11 @@ const check = (name, ok, detail = '') => {
 };
 mkdirSync('test-output', { recursive: true });
 const dist = mkdtempSync(join(tmpdir(), 'chosun-town-'));
-Object.assign(process.env, { VITE_ONLINE_URL: 'http://127.0.0.1:55490', VITE_ONLINE_KEY: 'test-public-key', VITE_TOWN: '1' });
-const db = await startDb(55444);
-const http = await startHttp(db, 55490);
+Object.assign(process.env, { VITE_ONLINE_URL: 'http://127.0.0.1:25490', VITE_ONLINE_KEY: 'test-public-key', VITE_TOWN: '1' });
+const db = await startDb(25444);
+const http = await startHttp(db, 25490);
 await build({ mode: 'online', logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
-const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 55491, host: '127.0.0.1', strictPort: true } });
+const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 25491, host: '127.0.0.1', strictPort: true } });
 const browser = await chromium.launch();
 const errors = [];
 const until = async (test, ms = 20000) => {
@@ -36,7 +36,7 @@ const rejects = async () => (await db.pool.query('select count(*)::int as n from
 try {
   const page = await (await browser.newContext({ viewport: { width: 1152, height: 720 }, hasTouch: true, isMobile: true })).newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('http://127.0.0.1:55491/?debug');
+  await page.goto('http://127.0.0.1:25491/?debug');
   const at = (id) => page.locator(`[data-id="${id}"]`);
   await at('login-other').click({ timeout: 40000 });
   for (const [k, v] of Object.entries({ id: 'town_tester', password: 'password1', again: 'password1' })) await at(`login-${k}`).fill(v);

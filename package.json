@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.15.1-dev.1",
+  "version": "0.15.2-dev.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,8 @@
     "build:town": "tsc --noEmit && vite build --mode town",
     "test:town": "npm run build:town -- --logLevel error && node tests/e2e/town.mjs",
     "test:town-online": "node --experimental-strip-types --no-warnings tests/e2e/town-online.mjs",
+    "build:preview": "tsc --noEmit && vite build --mode preview",
+    "test:preview": "npm run build:preview -- --logLevel error && node tests/e2e/preview.mjs",
     "build:play": "node tools/build-play.mjs",
     "test:play": "node --no-warnings tests/server/play.mjs",
     "test:ranking": "node --no-warnings tests/server/ranking.mjs",

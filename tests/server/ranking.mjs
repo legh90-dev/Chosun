@@ -8,7 +8,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  [ranking] ${name}${detail ? `  (${detail})` : ''}`);
 };
 const reason = (promise) => promise.then(() => null, (e) => e.message);
-const db = await startDb(55436);
+const db = await startDb(25436);
 try {
   const { pool, as, rpc } = db;
   const person = async (login) => {

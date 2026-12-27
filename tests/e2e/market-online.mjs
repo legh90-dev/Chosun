@@ -19,11 +19,11 @@ const check = (name, ok, detail = '') => {
 };
 mkdirSync('test-output', { recursive: true });
 const dist = mkdtempSync(join(tmpdir(), 'chosun-market-'));
-Object.assign(process.env, { VITE_ONLINE_URL: 'http://127.0.0.1:55494', VITE_ONLINE_KEY: 'test-public-key', VITE_TOWN: '1' });
-const db = await startDb(55454);
-const http = await startHttp(db, 55494);
+Object.assign(process.env, { VITE_ONLINE_URL: 'http://127.0.0.1:25494', VITE_ONLINE_KEY: 'test-public-key', VITE_TOWN: '1' });
+const db = await startDb(25454);
+const http = await startHttp(db, 25494);
 await build({ mode: 'online', logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
-const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 55495, host: '127.0.0.1', strictPort: true } });
+const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 25495, host: '127.0.0.1', strictPort: true } });
 const browser = await chromium.launch();
 const errors = [];
 const until = async (test, ms = 20000) => {
@@ -48,7 +48,7 @@ async function join_(login, name, cls) {
     await at('start').click();
     await page.waitForFunction(() => window.__game?.scene.isActive('UI'), null, { timeout: 40000 });
   };
-  await page.goto('http://127.0.0.1:55495/?debug');
+  await page.goto('http://127.0.0.1:25495/?debug');
   await at('login-other').click({ timeout: 40000 });
   for (const [k, v] of Object.entries({ id: login, password: 'password1', again: 'password1' })) await at(`login-${k}`).fill(v);
   await at('login-ok').click();

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { kit } from './town-kit.mjs';
 
-const { check, db, pool, rpc, person, make, fill, rested, reason, end } = await kit('board', 55453);
+const { check, db, pool, rpc, person, make, fill, rested, reason, end } = await kit('board', 25453);
 try {
   const [alice, bob, chief] = [await person('alice_login'), await person('bobby_login'), await person('chief_login', 'admin')];
   const [bow, sword, king] = [await make(alice, '활잡이'), await make(bob, '칼잡이', 'swordsman'), await make(chief, '관리캐릭')];

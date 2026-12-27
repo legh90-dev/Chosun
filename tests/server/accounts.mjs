@@ -12,7 +12,7 @@ const check = (name, ok, detail = '') => {
 const reason = (promise) => promise.then(() => null, (e) => e.message);
 
 // 초대로 가입해 놀던 사람이 있는 상태에서 공개 가입으로 바꾼다.
-const db = await startDb(55433, '20261226000004');
+const db = await startDb(25433, '20261226000004');
 try {
   const { pool, as, rpc } = db;
   const uid = async (login) => (await pool.query('select id from public.profiles where login_id = $1', [login])).rows[0]?.id;

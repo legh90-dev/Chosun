@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { kit } from './town-kit.mjs';
 import { playWith } from './playkit.mjs';
 
-const { check, db, pool, rpc, person, make, row, enter, fill, rested, have, send, session, reason, play, end } = await kit('pedlar', 55452);
+const { check, db, pool, rpc, person, make, row, enter, fill, rested, have, send, session, reason, play, end } = await kit('pedlar', 25452);
 try {
   // 시험하는 사이에 입고 시각을 넘지 않게 한다.
   const H6 = 6 * 60 * 60 * 1000;

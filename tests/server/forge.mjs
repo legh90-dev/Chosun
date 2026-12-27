@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { kit } from './town-kit.mjs';
 import { bundleIsFresh, playWith } from './playkit.mjs';
 
-const { check, db, pool, rpc, person, make, row, enter, fill, rested, have, send, session, reason, end } = await kit('forge', 55451, '20261227000010');
+const { check, db, pool, rpc, person, make, row, enter, fill, rested, have, send, session, reason, end } = await kit('forge', 25451, '20261227000010');
 try {
   const [alice, bob] = [await person('alice'), await person('bobby')];
   const [bow, other] = [await make(alice, '활잡이'), await make(bob, '남의것')];

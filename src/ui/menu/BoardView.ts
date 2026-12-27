@@ -1,7 +1,9 @@
 import type { ItemStack } from '../../characters/Inventory';
 import { BOARD_LABEL, BOARD_PAGE, BODY_MAX, PRICE_MAX, TITLE_MAX, TRADE_LABEL, type BoardId, type Post, type PostDraft, type PostLine, type PostList } from '../../data/board';
+import { PREVIEW } from '../../data/features';
 import { stackName } from '../../data/enhance';
 import { GRADES, itemDef } from '../../data/items';
+import { previewNotice } from '../previewBadge';
 import { itemIcon } from '../icons';
 import { h } from './dom';
 import { codeOf, itemCell, plusMark, type TownHost } from './townHost';
@@ -51,10 +53,16 @@ export class BoardView {
     else this.host.render();
   }
 
+  /** 시험판에서는 이 묶음에 든 소식만 읽는다. 글을 올리고 나누는 것은 서버가 하는 일이다 */
+  private get shut(): boolean {
+    return PREVIEW && this.section !== 'notice';
+  }
+
   private show(section: Section): void {
     Object.assign(this, { section, page: 1, list: null, post: null, form: null, onlyOpen: false });
     this.search.value = '';
-    if (section === 'rank') this.host.ranking?.show();
+    if (this.shut) this.host.render();
+    else if (section === 'rank') this.host.ranking?.show();
     else void this.load();
   }
 
@@ -167,7 +175,8 @@ export class BoardView {
   }
 
   view(): HTMLElement[] {
-    const tabs = h('div', { class: 'tabs' }, ...SECTIONS.map(([id, label]) => h('button', { id: `board-${id}`, class: id === this.section ? 'on' : '', disabled: id === 'rank' && !this.host.ranking, onClick: () => this.show(id) }, label)));
+    const tabs = h('div', { class: 'tabs' }, ...SECTIONS.map(([id, label]) => h('button', { id: `board-${id}`, class: id === this.section ? 'on' : '', disabled: id === 'rank' && !this.host.ranking && !PREVIEW, onClick: () => this.show(id) }, label)));
+    if (this.shut) return [tabs, previewNotice()];
     if (this.section === 'rank') return [tabs, ...(this.host.ranking?.view() ?? [])];
     if (this.form) return [tabs, this.formView(this.form)];
     const can = this.section !== 'notice' || this.list?.admin === true;

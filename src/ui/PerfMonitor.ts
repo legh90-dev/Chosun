@@ -1,3 +1,4 @@
+import { PREVIEW } from '../data/features';
 import Phaser from 'phaser';
 import type { GameScene } from '../scenes/GameScene';
 import { loadTimes, serverTimeText, textureMegabytes } from '../systems/perf';
@@ -129,7 +130,7 @@ export class PerfMonitor {
       `화면       ${game.scale.width}x${game.scale.height}  배율 ${viewport.scale.toFixed(2)}`,
       `렌더러     ${webgl ? 'WebGL' : 'Canvas'}`,
       `GPU        ${this.gpuName()}`,
-      ...(import.meta.env.VITE_ONLINE_URL ? [`서버 응답  ${serverTimeText()}`, `버전       ${__COMMIT__}`] : []),
+      ...(import.meta.env.VITE_ONLINE_URL ? [`서버 응답  ${serverTimeText()}`, `버전       ${__COMMIT__}`] : PREVIEW ? [`버전       ${__COMMIT__} (시험판)`] : []),
     ].join('\n');
   }
 

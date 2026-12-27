@@ -12,7 +12,9 @@ Phaser 3 · TypeScript · Vite
 
 | 명령 | 하는 일 |
 |---|---|
-| `npm run build:online` | 온라인 버전을 `dist-online`에 빌드. `.env.online`에 서버 주소와 공개 키가 있어야 한다 |
+| `npm run build:online` | 온라인 버전을 `dist-online`에 빌드. `.env.online`에 서버 주소와 공개 키가 있어야 한다. 운영 서버에 붙는 빌드라 내 컴퓨터에서는 `ALLOW_LIVE=1`을 주어야 만들어진다 |
+| `npm run build:preview` | 서버와 끊긴 시험판을 `dist-preview`에 빌드. Vercel 프리뷰에는 이것이 올라간다([설명](docs/v0.15.2-preview-safety.md)) |
+| `npm run test:preview` | 시험판이 서버로 아무것도 보내지 않는지 브라우저에서 확인 |
 | `npm run test:server` | 서버 규칙(`supabase/`)을 진짜 PostgreSQL에서 확인 |
 | `npm run test:online` | 두 기기로 가입, 저장, 끊김, 이어 하기를 브라우저에서 확인. Supabase 대신 흉내 서버를 쓴다 |
 

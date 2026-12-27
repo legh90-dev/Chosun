@@ -11,7 +11,7 @@ const check = (name, ok, detail = '') => {
 };
 const reason = (promise) => promise.then(() => null, (e) => e.message);
 const V = 12;
-const db = await startDb(55438);
+const db = await startDb(25438);
 try {
   const { pool, rpc } = db;
   const play = playWith(db);

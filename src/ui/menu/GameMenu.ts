@@ -17,7 +17,7 @@ import {
 } from '../../data/skills';
 import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats';
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
-import { TOWN_OPEN } from '../../data/features';
+import { PREVIEW, TOWN_OPEN } from '../../data/features';
 import { TOWN_ID, TOWNS, type PlaceId } from '../../data/town';
 import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
@@ -38,6 +38,7 @@ import { PedlarView } from './PedlarView';
 import { StorageView } from './StorageView';
 import { plusMark, type TownHost } from './townHost';
 import { gearLines, skillLines } from './describe';
+import { previewNotice } from '../previewBadge';
 import { h } from './dom';
 import './menu.css';
 
@@ -236,11 +237,18 @@ export class GameMenu {
   has(tab: MenuTab): boolean {
     if (tab === 'dev') return this.world.devShop.available;
     if (tab === 'forge' || tab === 'pedlar' || tab === 'board') return this.townViews !== null;
+    if (this.shut(tab)) return true;
     return tab === 'rank' ? this.askRanking !== null : tab !== 'storage' || this.store !== null;
+  }
+
+  /** 시험판에서 서버가 없어 안내만 보이는 창 */
+  private shut(tab: MenuTab): boolean {
+    return PREVIEW && (tab === 'rank' || tab === 'storage');
   }
 
   /** 지금 탭을 그린다. 랭킹이면 받아 둔 것이 오래되었을 때만 서버에 묻는다. */
   private show(): void {
+    if (this.shut(this.tab)) return this.render();
     if (this.tab === 'storage') this.store!.open();
     if (this.tab === 'rank') return this.showRanking();
     if (this.tab === 'forge' || this.tab === 'pedlar' || this.tab === 'board') this.townViews![this.tab].open();
@@ -320,7 +328,7 @@ export class GameMenu {
     const scroll = [...this.root.querySelectorAll('.list, .info')].map((e) => e.scrollTop);
     const key = this.root.dataset.view;
     this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankKey].join();
-    const body = { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab(), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view() }[this.tab]();
+    const body = this.shut(this.tab) ? [previewNotice()] : { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab(), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view() }[this.tab]();
     const purse = h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`));
     const alone = ALONE[this.tab];
     this.root.replaceChildren(

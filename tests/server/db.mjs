@@ -23,6 +23,7 @@ const bin = (name) => {
   return join(root, readdirSync(root).sort((a, b) => b - a)[0], 'bin', name);
 };
 
+/** port는 32768보다 작게 준다. 그 위는 운영체제가 임시 연결에 내주는 번호라, 함께 도는 브라우저가 먼저 차지할 수 있다. */
 /** upTo를 주면 이름이 그보다 앞선 변경까지만 적용한다. 나머지는 migrate로 이어서 적용한다 */
 export async function startDb(port, upTo = '~') {
   const dir = mkdtempSync(join(tmpdir(), 'chosun-db-'));

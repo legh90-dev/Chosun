@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { UiKey } from '../assets/manifest/ui';
 import { CLASSES, CLASS_IDS, isPlayable, type ClassId } from '../data/classes';
+import { PREVIEW, PREVIEW_NOTE } from '../data/features';
 import { STAT_LABEL, combatPower, formatStat, type Stats } from '../data/stats';
 import { zoneDef } from '../data/zones';
 import { MAX_CHARACTERS, type CharacterInfo, type Conversion, type CharacterActions, type CreateResult, type ImportResult, type Roster } from '../systems/roster';
@@ -97,7 +98,8 @@ export class CharacterSelect {
     const scroll = this.stage.querySelector('.list')?.scrollTop ?? 0;
     this.stage.replaceChildren(
       h('h1', {}, this.making ? '새 캐릭터' : '캐릭터 선택', h('small', { id: 'slots' }, `${this.list.length} / ${MAX_CHARACTERS}`),
-        this.account && h('span', { class: 'account' }, this.account.loginId, h('button', { id: 'sign-out', onClick: this.account.signOut }, '로그아웃'))),
+        this.account && h('span', { class: 'account' }, this.account.loginId, h('button', { id: 'sign-out', onClick: this.account.signOut }, '로그아웃')),
+        PREVIEW && h('span', { class: 'account' }, h('button', { id: 'preview-login', onClick: () => this.tell('로그인 · 회원가입', PREVIEW_NOTE) }, '로그인 · 회원가입'))),
       ...this.notices(),
       h('div', { class: 'cols' }, ...(this.making ? this.makeView(this.making) : this.listView())),
     );
@@ -109,6 +111,7 @@ export class CharacterSelect {
     const { roster, news } = this;
     const out: HTMLElement[] = [];
     const add = (id: string, text: string, good = false, button: HTMLElement | null = null) => out.push(h('div', { id, class: `notice${good ? ' good' : ''}` }, h('span', {}, text), button));
+    if (PREVIEW) add('preview', `${PREVIEW_NOTE} 여기서 만든 캐릭터는 이 브라우저에만 남으며 실제 계정과 관계없습니다.`);
     if (news.notice) add('notice', news.notice);
     if (news.imported === 'done') add('imported', '이전 버전의 궁수를 첫 번째 캐릭터로 옮겼습니다. 원래 기록도 그대로 보관합니다.', true);
     if (news.imported === 'partial') add('imported', '이전 버전의 궁수를 옮겼지만 이번 버전이 모르는 항목은 옮기지 못했습니다. 원래 기록은 그대로 보관합니다.');
@@ -258,6 +261,15 @@ export class CharacterSelect {
     this.dialog = h('div', { id: 'dialog', class: 'dialog' }, form);
     this.stage.append(this.dialog);
     input.focus();
+  }
+
+  /** 읽고 닫기만 하는 창 */
+  private tell(title: string, text: string): void {
+    const ok = h('button', { id: 'dialog-ok', class: 'main', onClick: () => this.closeDialog() }, '확인');
+    ok.type = 'button';
+    this.dialog = h('div', { id: 'dialog', class: 'dialog' }, h('form', {}, h('h2', {}, title), h('p', { id: 'dialog-text' }, text), h('div', { class: 'row' }, ok)));
+    this.stage.append(this.dialog);
+    ok.focus();
   }
 
   private closeDialog(): void {

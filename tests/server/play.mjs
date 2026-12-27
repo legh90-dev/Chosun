@@ -8,7 +8,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  [play] ${name}${detail ? `  (${detail})` : ''}`);
 };
 const reason = (promise) => promise.then(() => null, (e) => e.message);
-const db = await startDb(55435);
+const db = await startDb(25435);
 try {
   const { pool, as, rpc } = db;
   check('올릴 규칙 묶음이 지금 코드와 같다(아니면 npm run build:play)', bundleIsFresh);

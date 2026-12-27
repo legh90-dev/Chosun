@@ -19,14 +19,14 @@ const check = (name, ok, detail = '') => {
 const OUT = 'test-output';
 mkdirSync(OUT, { recursive: true });
 const dist = mkdtempSync(join(tmpdir(), 'chosun-online-'));
-process.env.VITE_ONLINE_URL = 'http://127.0.0.1:55480';
+process.env.VITE_ONLINE_URL = 'http://127.0.0.1:25480';
 process.env.VITE_ONLINE_KEY = 'test-public-key';
-const db = await startDb(55434);
-const http = await startHttp(db, 55480);
+const db = await startDb(25434);
+const http = await startHttp(db, 25480);
 await build({ mode: 'online', logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
-const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 55481, host: '127.0.0.1', strictPort: true } });
+const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 25481, host: '127.0.0.1', strictPort: true } });
 const browser = await chromium.launch();
-const URL_ = 'http://127.0.0.1:55481/?debug';
+const URL_ = 'http://127.0.0.1:25481/?debug';
 const errors = [];
 const { control } = http;
 /** 화면 방향을 바꾸는 기능의 흉내. 'turn'은 되는 기기, 'refuse'는 거절하는 기기, 'none'은 아이폰처럼 기능이 없는 기기 */
