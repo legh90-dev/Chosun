@@ -184,8 +184,8 @@ describe('무형검 수련의 서버 확인', () => {
     old.train = { 'muhyeong/use': 0.4, 'flash/use': 0.1 };
     old.proof = 3;
     const next = newPlay('a');
-    carryOver(old, next);
-    expect(next.train).toEqual({ 'muhyeong/use': 0.4 });
+    carryOver(old, next, 0);
+    expect(next.train).toEqual({ 'muhyeong/use': 0.4, 'flash/use': 0.1 });
     expect(next.proof).toBe(3);
     expect(trainPerSec('muhyeong', 'use')).toBe(1 / SKILLS.muhyeong.cooldown);
   });

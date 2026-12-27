@@ -44,7 +44,7 @@ for (const [i, p] of list.entries()) {
   const kept = Object.values(state.progress).reduce((n, z) => n + z.kills, 0);
   console.log(JSON.stringify({ down, from: p.level, before: before[i], whenBack: mid[i], lost, saved, refused: p.game.tally.refused, kept, lostKills: p.game.kills() - kept }));
 }
-const { rows } = await db.pool.query('select why, count(*)::int as n from private.play_rejects group by 1');
+const { rows } = await db.pool.query('select why, count(*)::int as n, min(detail) as one from private.play_rejects group by 1');
 console.log(JSON.stringify({ rejects: rows }));
 await http.stop();
 await db.stop();

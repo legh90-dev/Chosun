@@ -4,7 +4,7 @@ import type { ForgeResult } from '../systems/forge';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
 import { ApiError } from './api';
-import { Ledger, RULES, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
+import { MAX_BATCHES, MAX_EVENTS, Ledger, RULES, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
 import { Journal, type Tickets } from './Journal';
 import type { MoveResult, StorageMove, StoredItem } from './storage';
 
@@ -139,7 +139,7 @@ export class PlayLink {
     if (this.sending) return this.sending;
     this.seal();
     if (this.queue.length === 0) return Promise.resolve();
-    const sent = this.exchange(false).finally(() => {
+    const sent = this.deliver(false).finally(() => {
       if (this.sending === sent) this.sending = null;
       if (this.queue.length > 0) this.schedule(RETRY);
       else if (!this.journal.empty) this.schedule(EVERY);
@@ -147,19 +147,43 @@ export class PlayLink {
     return (this.sending = sent);
   }
 
-  private async exchange(keepalive: boolean): Promise<void> {
+  /**
+   * 지금 밀려 있는 것을 앞에서부터 요청 하나에 담을 수 있는 만큼씩, 앞의 답을 확인하며 보낸다.
+   * 평소에는 요청 하나로 끝난다. 실패하면 멈추고, 처리됐다는 답을 받지 못한 것만 다음에 다시 보낸다.
+   */
+  private async deliver(keepalive: boolean): Promise<void> {
+    const last = this.seq;
+    while (await this.exchange(keepalive)) {
+      if (!this.queue.length || this.queue[0].n > last) return;
+      // 답을 기다리는 동안 한 일까지 묶어야 마지막 요청에서 견주는 셈이 맞는다.
+      this.seal();
+    }
+  }
+
+  /** 요청 하나에 담을 만큼 앞에서부터 고른다 */
+  private portion(): Batch[] {
+    let [n, events] = [0, 0];
+    while (n < this.queue.length && n < MAX_BATCHES && (n === 0 || events + this.queue[n].events.length <= MAX_EVENTS)) events += this.queue[n++].events.length;
+    return this.queue.slice(0, n);
+  }
+
+  /** 요청 하나를 보낸다. 서버가 처리한 데까지 나아갔으면 true */
+  private async exchange(keepalive: boolean): Promise<boolean> {
     this.lastSent = this.now();
     const known = this.acked;
-    const body = { op: 'report', v: RULES, character: this.character, session: this.entered.session, known, batches: this.queue.map(({ n, events }) => ({ n, events })), mark: growthMark(this.world, this.world.zone!.id), settings: this.settings ? JSON.parse(this.settings) as object : null };
+    const batches = this.portion();
+    const more = batches.length < this.queue.length;
+    const body = { op: 'report', v: RULES, character: this.character, session: this.entered.session, known, batches: batches.map(({ n, events }) => ({ n, events })), ...(more ? { more } : {}), mark: growthMark(this.world, this.world.zone!.id), settings: this.settings ? JSON.parse(this.settings) as object : null };
     try {
       const answer = await this.call(body, keepalive) as Answer;
-      if (this.dead || this.stopped) return;
+      if (this.dead || this.stopped) return false;
       this.offset = answer.now - this.now();
       this.accept(answer, known);
       this.onConnection('ok');
+      return this.acked > known;
     } catch (e) {
-      if (this.dead || this.stopped) return;
-      if (!this.fail(e)) this.onConnection(this.paused ? 'paused' : 'waiting');
+      if (!this.dead && !this.stopped && !this.fail(e)) this.onConnection(this.paused ? 'paused' : 'waiting');
+      return false;
     }
   }
 
@@ -282,6 +306,6 @@ export class PlayLink {
   hurry(): void {
     if (this.dead || this.stopped) return;
     this.seal();
-    if (this.queue.length > 0) void this.exchange(true).then(() => this.queue.length > 0 && this.schedule(RETRY));
+    if (this.queue.length > 0) void this.deliver(true).then(() => this.queue.length > 0 && this.schedule(RETRY));
   }
 }

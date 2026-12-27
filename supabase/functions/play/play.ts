@@ -1,7 +1,7 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
 import { zoneDef } from '../../../src/data/zones';
-import { Ledger, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
+import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
 import { forge, type ForgeResult } from '../../../src/systems/forge';
@@ -19,8 +19,6 @@ export interface PlayDeps {
 interface Loaded { error?: string; rev: number; state: Raw; seq: number; play: PlayState; last: number; now: number }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-/** 한 번에 받는 일의 수. 연결이 끊겼다 이어져도 이보다 적다 */
-const MAX_EVENTS = 4000;
 export const MAX_BODY = 200_000;
 const RETRIES = 3;
 
@@ -53,8 +51,8 @@ async function enter(who: string, character: string, version: unknown, { rpc, ra
   if (outdated(got.state.classId as ClassId, version)) return { error: 'update' };
   const old = got.play;
   const mem = newPlay(old?.seed ?? seed(rand));
-  // 나갔다 들어와도 이미 본 표가 바뀌지 않게 이어서 쓴다.
-  if (old) carryOver(old, mem);
+  // 나갔다 들어와도 이미 본 표가 바뀌지 않고, 남은 사냥 시간도 새로 받지 않게 이어서 쓴다.
+  if (old) carryOver(old, mem, got.now);
   const { ledger, tickets, rate } = open(cleanGrowth(got.state), mem, got.now, got.now, rand);
   const before = sums(got.state);
   // 지난번에 잡고 줍기 전에 끊긴 것이 있으면 챙겨 준다.
@@ -70,7 +68,7 @@ async function enter(who: string, character: string, version: unknown, { rpc, ra
 
 interface Batch { n: number; events: unknown[] }
 function readBatches(v: unknown): Batch[] | null {
-  if (!Array.isArray(v) || v.length > 50) return null;
+  if (!Array.isArray(v) || v.length > MAX_BATCHES) return null;
   let total = 0;
   for (const b of v as Partial<Batch>[]) {
     if (!b || !Number.isSafeInteger(b.n) || b.n! < 1 || !Array.isArray(b.events)) return null;
@@ -102,10 +100,12 @@ async function report(who: string, character: string, body: Record<string, unkno
     const refused = rejects.length > 0;
     // 기기가 앞의 답을 모두 받았고, 셈한 결과도 같으면 짧게 답한다. 아니면 서버의 기록 전체로 맞추게 한다.
     const agrees = body.mark === ledger.mark;
-    if (!refused && !agrees && fresh.length > 0) rejects.push(['differs', `${String(body.mark)} ${ledger.mark}`]);
+    // 밀린 것을 나누어 보내는 중(more)이면 기기의 셈은 아직 뒤의 것까지 든 값이라 견주지 않는다. 마지막 요청에서 견준다.
+    const more = body.more === true;
+    if (!refused && !agrees && !more && fresh.length > 0) rejects.push(['differs', `${String(body.mark)} ${ledger.mark}`]);
     // 상품은 셈을 견준 뒤에 바꾼다. 기기는 아직 모르기 때문이다.
-    const restocked = fresh.length > 0 && ledger.shop.refresh();
-    const same = !refused && agrees && body.known === got.seq;
+    const restocked = fresh.length > 0 && !more && ledger.shop.refresh();
+    const same = !refused && (agrees || more) && body.known === got.seq;
     const state = ledger.result();
     const seq = got.seq + fresh.length;
     if (fresh.length > 0) {

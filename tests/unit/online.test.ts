@@ -120,6 +120,8 @@ describe('플레이와 서버의 기록', () => {
     const db = new MemoryDb(state, () => Date.now());
     const sent: { batches: { n: number; events: unknown[] }[] }[] = [];
     let mode: Mode = 'ok';
+    /** 보고를 이만큼 더 처리하면 then으로 바뀐다 */
+    let change: { left: number; then: Mode } | null = null;
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       if (url.includes('/token')) return reply({ access_token: 'a', refresh_token: 'r', expires_in: 360000 });
@@ -130,7 +132,9 @@ describe('플레이와 서버의 기록', () => {
       const body = JSON.parse(init.body as string);
       if (body.op === 'report') sent.push(body);
       const answer = await db.handle(body);
-      if (mode === 'lost_answer') throw new TypeError('offline');
+      const lost = mode === 'lost_answer';
+      if (body.op === 'report' && change && --change.left === 0) [mode, change] = [change.then, null];
+      if (lost) throw new TypeError('offline');
       return reply(answer);
     });
     const api = new Api({ url: 'https://x', key: 'k' }, new MemoryStorage());
@@ -166,7 +170,7 @@ describe('플레이와 서버의 기록', () => {
       };
       return { game, world, seen, run, same, save };
     };
-    return { db, sent, device, set: (m: Mode) => (mode = m) };
+    return { db, sent, device, set: (m: Mode) => (mode = m), after: (left: number, then: Mode) => (change = { left, then }) };
   }
 
   it('사냥한 것을 모아 보내고, 나갈 때 서버와 기기의 기록이 같다', async () => {
@@ -220,6 +224,117 @@ describe('플레이와 서버의 기록', () => {
     same();
     expect([db.rejects, seen.refused]).toEqual([[], 0]);
   }, 30000);
+
+  describe('한 번에 보낼 수 있는 것보다 많이 밀렸을 때', () => {
+    /** 끊긴 채로 한 마리씩 count번 잡아 묶음을 그만큼 쌓는다. 줍는 일이 끼면 수가 달라지므로 줍지 않는다 */
+    async function piled(count: number) {
+      const t = await setup();
+      const d = await t.device();
+      await d.run(30);
+      t.set('down');
+      for (let i = 0; i < count; i++) {
+        d.world.ledger!.kill('rabbit', d.world.player.pos);
+        d.world.progress.forest.kills++;
+        d.game.roster.hurry?.();
+        await vi.advanceTimersByTimeAsync(700);
+      }
+      t.sent.length = 0;
+      return { ...t, ...d };
+    }
+    const killed = (db: MemoryDb) => (db.state.progress as { forest: { kills: number } }).forest.kills;
+    const gone = (sent: { batches: { n: number }[] }[]) => sent.flatMap((r) => r.batches.map((b) => b.n));
+
+    it.each([[50, 1], [51, 2], [100, 2], [150, 3]])('묶음 %i개는 요청 %i번으로 나뉘어 한 번씩만 처리된다', async (count, calls) => {
+      const { db, sent, set, game, run, same, seen } = await piled(count);
+      set('ok');
+      await run(8);
+      expect(sent.slice(0, calls).map((r) => r.batches.length)).toEqual(Array.from({ length: calls }, (_, i) => Math.min(50, count - 50 * i)));
+      expect(killed(db)).toBe(count);
+      expect(await game.roster.flush()).toBe(true);
+      expect([killed(db), db.rejects, seen.refused, seen.lost]).toEqual([count, [], 0, '']);
+      // 성공한 묶음은 다시 보내지 않는다.
+      expect(new Set(gone(sent)).size).toBe(gone(sent).length);
+      same();
+    }, 30000);
+
+    it('나누어 보내는 중이라는 표시를 모르는 옛 서버 함수와도 잃거나 겹치지 않는다', async () => {
+      const { db, set, game, run, same, seen } = await piled(150);
+      const { handle } = db;
+      db.handle = (body) => { delete (body as { more?: boolean }).more; return handle.call(db, body); };
+      set('ok');
+      await run(8);
+      expect(await game.roster.flush()).toBe(true);
+      expect([killed(db), db.rejects.filter(([why]) => why !== 'differs'), seen.refused, seen.lost]).toEqual([150, [], 0, '']);
+      same();
+    }, 30000);
+
+    it('나누어 보내다 다시 끊겨도 처리된 것은 다시 보내지 않고 나머지를 이어 보낸다', async () => {
+      const { db, sent, set, game, run, same, seen, after } = await piled(150);
+      set('ok');
+      after(1, 'down');
+      await run(20);
+      expect([killed(db), game.paused || seen.lost]).toEqual([50, game.paused || '']);
+      expect(sent.length).toBe(1);
+      set('ok');
+      await run(8);
+      expect(await game.roster.flush()).toBe(true);
+      expect([killed(db), db.rejects, seen.refused, seen.lost]).toEqual([150, [], 0, '']);
+      expect(new Set(gone(sent)).size).toBe(gone(sent).length);
+      same();
+    }, 30000);
+
+    it('처리한 답을 잃어 같은 묶음을 다시 보내도 두 번 주지 않는다', async () => {
+      const { db, sent, set, game, run, same, seen, after } = await piled(100);
+      set('lost_answer');
+      after(1, 'down');
+      await run(12);
+      expect(killed(db)).toBe(50);
+      set('ok');
+      await run(8);
+      expect(await game.roster.flush()).toBe(true);
+      expect(gone(sent).filter((n) => n === sent[0].batches[0].n).length).toBe(2);
+      expect([killed(db), db.rejects, seen.refused, seen.lost]).toEqual([100, [], 0, '']);
+      same();
+    }, 30000);
+
+    it('일부만 처리된 뒤 다시 들어오면 처리된 것까지 한 번씩만 남는다', async () => {
+      const { db, set, run, after, device } = await piled(120);
+      set('ok');
+      after(1, 'down');
+      await run(8);
+      set('ok');
+      const next = await device();
+      expect(killed(db)).toBe(50);
+      expect(await next.game.roster.flush()).toBe(true);
+      expect([killed(db), db.rejects]).toEqual([50, []]);
+      next.same();
+    }, 30000);
+
+    it('밀린 것을 보내는 동안 산 것과 화면을 떠나는 순간의 보고가 겹쳐도 어긋나지 않는다', async () => {
+      const { db, set, game, world, run, same, seen } = await piled(130);
+      set('ok');
+      game.roster.hurry?.();
+      world.toggleAutoHunt();
+      game.roster.hurry?.();
+      await run(30);
+      expect(await game.roster.flush()).toBe(true);
+      expect([killed(db) >= 130, db.rejects, seen.refused, seen.lost]).toEqual([true, [], 0, '']);
+      expect(new Set(db.log.map((l) => l.seq)).size).toBe(db.log.length);
+      same();
+    }, 30000);
+  });
+
+  it.each([['archer', 1], ['swordsman', 1], ['archer', 990], ['swordsman', 990]] as const)('%s %i레벨: 10초마다 다시 들어와도 정상 사냥은 거절되지 않는다', async (cls, level) => {
+    const { db, device } = await setup(level === 1 ? starterState('홍길동', cls) : { ...starterState('홍길동', cls), ...strong(cls, level, 'forest') });
+    for (let i = 0; i < 12; i++) {
+      const { game, world, run, seen, same } = await device();
+      world.toggleAutoHunt();
+      await run(10);
+      expect(await game.roster.flush()).toBe(true);
+      same();
+      expect([db.rejects, seen.refused, seen.lost]).toEqual([[], 0, '']);
+    }
+  }, 60000);
 
   it('기기에서 고친 골드, 레벨, 아이템은 서버의 기록으로 되돌아간다', async () => {
     const { db, device } = await setup();

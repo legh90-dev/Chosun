@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { earnedPoints, noAttributes } from '../../src/data/attributes';
 import { BAG_SIZE, ITEMS, RESET_ITEM, bulkSellKind, itemDef } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
+import { SKILLS, trainPerSec, type SkillId } from '../../src/data/skills';
 import { ZONES } from '../../src/data/zones';
 import { MAX_CREDIT, TICKETS, growthMark, type LedgerEvent } from '../../src/online/growth';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../../src/systems/actions';
@@ -89,6 +90,34 @@ describe('실제 사냥과 서버의 장부', () => {
       expect(low).toBeGreaterThan(5);
     }
   }, 60_000);
+});
+
+describe('숙련의 한도', () => {
+  /** 무공은 쓴 횟수, 심법은 겪은 횟수를 한 번씩 센다 */
+  const passive = (id: SkillId) => SKILLS[id].mode === 'passive';
+  const uses = (id: SkillId, count: number) => Array.from({ length: count }, () => ['train', id, ...(passive(id) ? [0, 0, 0, 1] : [1, 0, 0, 0])]);
+  const fair = (id: SkillId, sec: number) => Math.floor(sec * trainPerSec(id, passive(id) ? 'practice' : 'use'));
+  it.each(['archer', 'swordsman'] as const)('%s: 끊긴 동안 처음 쓴 무공과 심법의 숙련도 흐른 시간만큼은 모두 인정하고, 그보다 많으면 거절한다', (cls) => {
+    const ids = ['slots', 'passiveSlots'].flatMap((k) => (strong(cls, 200)[k] as (SkillId | null)[]).filter((id) => id !== null));
+    expect(ids.length).toBeGreaterThan(3);
+    for (const id of ids) {
+      const s = new FakeServer(strong(cls, 200));
+      s.now += 10_000;
+      s.report([]);
+      s.now += 110_000;
+      expect([id, s.report(uses(id, fair(id, 110))).rejects]).toEqual([id, []]);
+      expect(s.report(uses(id, fair(id, 110))).rejects.length).toBeGreaterThan(fair(id, 110) / 2);
+    }
+  });
+  it('끊긴 동안 장착한 무공도 그동안의 시간만큼 인정하고, 뺐다 껴도 새로 주지 않는다', () => {
+    const s = new FakeServer(strong('archer', 200));
+    const [id] = s.state.slots as SkillId[];
+    s.report([['skill', id, -1]]);
+    s.play.train = {};
+    s.now += 110_000;
+    expect(s.report([['skill', id, 0], ...uses(id, fair(id, 110))]).rejects).toEqual([]);
+    for (let i = 0; i < 5; i++) expect(s.report([['skill', id, -1], ['skill', id, 0], ...uses(id, 5)]).rejects.length).toBeGreaterThanOrEqual(i ? 5 : 0);
+  });
 });
 
 describe('능력에 견준 처치 속도', () => {
@@ -279,6 +308,7 @@ describe('무공 장부', () => {
   });
   it('숙련도는 재사용 시간 안에서 가능한 만큼만 오른다', () => {
     const s = skilled();
+    const entered = s.now;
     s.report([['skill', 'heavyShot', -1]]);
     s.now += 61_000;
     expect(s.report([['train', 'heavyShot', 1, 0, 0, 0]]).rejects[0][0]).toBe('unequipped');
@@ -287,14 +317,15 @@ describe('무공 장부', () => {
     expect(s.report([['train', 'heavyShot', 999, 0, 0, 0], ['train', 'heavyShot', -1, 0, 0, 0], ['train', 'heavyShot', 1], ['train', 'skyStep', 1, 0, 0, 0], ['train', 'heavyShot', 0, 0, 0, 1], ['train', 'insight', 1, 0, 0, 0]]).rejects.map((r) => r[0]))
       .toEqual(['fast', 'form', 'form', 'unlearned', 'fast', 'fast']);
     expect(mastery(s, 'heavyShot')).toBe(start);
-    // 한 시간이 지난 것처럼 되풀이해도 재사용 시간(6초)마다 한 번꼴을 넘지 못한다.
+    // 한 시간이 지난 것처럼 되풀이해도, 들어온 때부터 재사용 시간(6초)마다 한 번꼴을 넘지 못한다.
     let used = 0;
     for (let t = 0; t < 180; t++) {
       s.now += 20_000;
       while (s.report([['train', 'heavyShot', 1, 0, 0, 0]]).rejects.length === 0) used++;
     }
-    expect(used).toBeLessThanOrEqual(3600 / 6 + 5);
-    expect(used).toBeGreaterThan(3600 / 6 - 5);
+    const fair = (s.now - entered) / 1000 / 6;
+    expect(used).toBeLessThanOrEqual(fair + 5);
+    expect(used).toBeGreaterThan(fair - 5);
   });
   it('무공을 바꿔 가며 사냥해도 숙련도가 기기와 같고 거절되지 않는다', () => {
     const g = playOnline(strong('archer', 200), 4);

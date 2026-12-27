@@ -82,6 +82,8 @@ export interface PlayState {
   boss: { active: MonsterType | null; kills: number; due: boolean; cooledFrom: number };
   /** 사냥에 쓸 수 있는 시간(초). 서버 시계로만 쌓인다 */
   credit: number;
+  /** credit과 train을 여기까지 쌓은 서버 시각(ms). 이것이 없던 때의 기록에는 없다 */
+  at?: number;
   /** '무공/까닭'마다 셀 수 있는 남은 횟수 */
   train: Record<string, number>;
   /** 처치로 증명되어 아직 쓰지 않은 실전 수련의 수. 잡은 것 없이 쏘기만 한 횟수는 수련으로 치지 않는다 */
@@ -90,10 +92,15 @@ export interface PlayState {
   loose: Partial<Record<SkillId, number>>;
 }
 
+/** 요청 하나에 담는 묶음의 수와 그 안의 일의 수. 더 많으면 기기가 나누어 보내고, 서버는 넘는 것을 받지 않는다 */
+export const MAX_BATCHES = 50;
+export const MAX_EVENTS = 4000;
+
 /** 몬스터마다 미리 내려 주는 표의 수 */
 export const TICKETS = 40;
 /** 연결이 끊긴 동안의 사냥을 인정하는 최대 시간(초). 기기는 그 전에 멈춘다 */
 export const MAX_CREDIT = 180;
+/** 처음 들어왔을 때와, 다시 들어왔을 때 이어 받을 수 있는 가장 많은 시간(초) */
 const START_CREDIT = 10;
 /** 숙련 횟수를 처음에 인정하는 시간(초). 기기와 서버의 시계 차이와 늦은 답을 메운다 */
 const START_TRAIN = 15;
@@ -108,11 +115,20 @@ const PROOF = { start: 60, normal: 6, boss: 60, max: 600 };
 const MAX_GROUND = 200;
 
 export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT, train: {}, loose: {} });
-/** 다시 들어와도 이어지는 것. 드나들기를 되풀이해 수련의 한도를 새로 받지 못하게 한다 */
-export function carryOver(old: PlayState, into: PlayState): void {
+/**
+ * 다시 들어와도 이어지는 것. 드나들기를 되풀이해 사냥과 숙련의 한도를 새로 받지 못하게 한다.
+ * 나가 있던 동안의 시간은 at부터 now(서버 시각)까지로 셈하고, 처음 들어올 때보다 많이 주지는 않는다.
+ */
+export function carryOver(old: PlayState, into: PlayState, now: number): void {
   into.used = old.used;
   into.proof = old.proof;
-  for (const [key, left] of Object.entries(old.train ?? {})) if (DISCIPLINES[key.split('/')[0] as SkillId]) into.train[key] = left;
+  const away = Math.max(0, now - (old.at ?? now)) / 1000;
+  into.credit = Math.min(START_CREDIT, old.credit + away);
+  for (const [key, left] of Object.entries(old.train ?? {})) {
+    const [id, kind] = key.split('/') as [SkillId, TrainKind];
+    const rate = trainPerSec(id, kind);
+    into.train[key] = DISCIPLINES[id] ? left : Math.min(START_TRAIN * rate + 2, left + away * rate);
+  }
 }
 const noBoss = (): PlayState['boss'] => ({ active: null, kills: 0, due: false, cooledFrom: 0 });
 
@@ -349,6 +365,8 @@ export class Ledger implements Growing {
   readonly unlocked = new Set<ZoneId>();
   previousZone: ZoneId | null = null;
   zone: ZoneId;
+  /** 바로 전 보고부터 흐른 시간(초). 서버 시계로 잰다 */
+  private readonly sec: number;
   readonly changes: Changes = { kills: {}, exp: 0, gold: {}, gained: {}, spent: {} };
   /** 표 없이 잡은 것의 전리품. 답에 실어 보낸다 */
   readonly late: [no: number, loot: Loot[]][] = [];
@@ -359,8 +377,14 @@ export class Ledger implements Growing {
     loadGrowth(this, state);
     this.player.hp = this.player.maxHp;
     this.zone = state.zone as ZoneId;
-    const sec = Math.max(0, o.now - o.before) / 1000;
+    const sec = this.sec = Math.min(MAX_CREDIT, Math.max(0, o.now - o.before) / 1000);
     play.credit = Math.min(MAX_CREDIT, play.credit + sec);
+    play.at = o.now;
+    // 장착한 무공은 아직 쓰지 않았어도 지금부터 잰다. 끊긴 동안 처음 쓴 무공의 숙련을 잃지 않게 한다.
+    for (const id of [...this.player.skills.slots, ...this.player.skills.passiveSlots]) if (id) for (const kind of TRAIN_KINDS) {
+      const rate = trainPerSec(id, kind);
+      if (rate > 0) play.train[`${id}/${kind}`] ??= START_TRAIN * rate + 2;
+    }
     for (const key of Object.keys(play.train)) {
       const [id, kind] = key.split('/') as [SkillId, TrainKind];
       const rate = trainPerSec(id, kind);
@@ -562,7 +586,7 @@ export class Ledger implements Growing {
     if (o.strict && !skills.isEquipped(skill) && !(o.now - (play.loose[skill] ?? 0) < LOOSE_MS)) return 'unequipped';
     const left = TRAIN_KINDS.map((kind, i) => {
       const rate = trainPerSec(skill, kind);
-      return (play.train[`${skill}/${kind}`] ?? (rate > 0 ? START_TRAIN * rate + 2 : 0)) - (counts[i] as number);
+      return (play.train[`${skill}/${kind}`] ?? (rate > 0 ? (START_TRAIN + this.sec) * rate + 2 : 0)) - (counts[i] as number);
     });
     if (o.strict && left.some((n) => n < 0)) return 'fast';
     if (DISCIPLINES[skill]) {
