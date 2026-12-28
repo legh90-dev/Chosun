@@ -385,7 +385,7 @@ export class GameScene extends Phaser.Scene {
     this.orbs.update(deltaMs, this.world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
-    this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite);
+    if (this.scene.isActive('UI')) this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite, this.ui.mapCover(this.cameras.main));
     this.effects.ambient(deltaMs, this.cameras.main.worldView, this.waterSpots);
   }
 

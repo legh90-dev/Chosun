@@ -88,12 +88,14 @@ export class TownView {
     this.layout();
   }
 
+  private brief = false;
+
   /** 화면이 작아 세계가 작게 보여도 이름은 읽을 수 있는 크기로 둔다. */
   layout(): void {
     const { field, mode } = screenPlan(this.scene);
     const k = Math.max(1, MIN_CSS / (ROLE_SIZE * field));
     // 좁은 화면에서는 하는 일만 보여 준다. 이름은 말을 걸면 나온다.
-    const brief = mode !== 'wide';
+    const brief = (this.brief = mode !== 'wide');
     for (const f of this.folk) {
       const top = f.at.y - HEAD - (f.npc.labelLift ?? 0);
       f.name.setVisible(!brief).setPosition(f.at.x, top - 8);
@@ -108,7 +110,8 @@ export class TownView {
   }
 
   /** near는 지금 말을 걸 수 있는 주민, heading은 말을 걸러 가고 있는 주민 */
-  update(near: NpcDef | null, heading: NpcDef | null, player: Vec2): void {
+  /** cover는 미니맵과 그 아래 이름이 가린 자리(세계 좌표). 그 안의 이름표는 글자가 겹치므로 잠시 감춘다 */
+  update(near: NpcDef | null, heading: NpcDef | null, player: Vec2, cover: Phaser.Geom.Rectangle): void {
     const { now } = this.scene.time;
     this.walkers.forEach(({ def, image, shadow }, i) => {
       const { pos, dir } = walkerAt(def, now / 1000);
@@ -134,6 +137,9 @@ export class TownView {
       const bounce = strong ? Math.abs(Math.sin(now / 260)) * 5 : wave * 1.5;
       f.icon.setPosition(f.at.x, f.iconY - bounce).setScale(f.iconScale * (chosen ? 1.25 : strong || f.hover ? 1.12 : 1));
       f.role.setColor(strong || f.hover ? '#fff3c4' : '#ffdf94');
+      const clear = !Phaser.Geom.Rectangle.Overlaps(cover, f.tag.getBounds());
+      for (const o of [f.role, f.tag]) o.setVisible(clear);
+      f.name.setVisible(clear && !this.brief);
     });
   }
 

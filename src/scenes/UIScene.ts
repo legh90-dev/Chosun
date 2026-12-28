@@ -541,7 +541,11 @@ export class UIScene extends Phaser.Scene {
   private showBanner(title: string, note: string, color: string, hold: number): void {
     this.tweens.killTweensOf(this.banner);
     this.banner[0].setText(title).setColor(color).setScale(0.62);
-    this.banner[1].setText(note).setScale(this.fitText(this.banner[1]));
+    // 휴대폰에서는 설명이 미니맵 아래의 지역 이름과 같은 높이에 온다. 긴 설명은 그 앞까지만 쓰도록 줄인다.
+    const line = this.banner[1].setText(note);
+    setText(this.zoneName, placeOf(this.world.map).name);
+    const room = Math.abs(line.y - this.zoneName.y) < 30 ? (this.zoneName.getBounds().left - 14 - line.x) * 2 : Infinity;
+    line.setScale(Math.min(this.fitText(line), room / Math.max(1, line.width)));
     this.tweens.add({ targets: this.banner[0], scale: this.fitText(this.banner[0]), duration: 260, ease: 'Back.easeOut' });
     for (const t of this.banner) {
       t.setAlpha(0);
@@ -850,6 +854,14 @@ export class UIScene extends Phaser.Scene {
     this.gold.setPosition(goldX, y);
     this.status.setPosition(statusX, y);
     this.purse = { scale: 0.5, right: 0 };
+  }
+
+  /** 미니맵과 그 아래의 글자가 차지한 자리를 세계 좌표로 바꾼다. */
+  mapCover(world: Phaser.Cameras.Scene2D.Camera): Phaser.Geom.Rectangle {
+    const { x, y, halfWidth, halfHeight } = this.miniMap;
+    const k = world.worldView.width / viewSize(this).width;
+    const bottom = this.expRate.getBounds().bottom;
+    return new Phaser.Geom.Rectangle(world.worldView.x + (x - halfWidth) * k, world.worldView.y + (y - halfHeight) * k, halfWidth * 2 * k, (bottom - y + halfHeight) * k);
   }
 
   /** 미니맵과 그 아래의 이름, 경험치 배율. 마을에서는 미니맵이 커진 만큼 내려간다. */

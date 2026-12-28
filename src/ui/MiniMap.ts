@@ -25,8 +25,8 @@ export class MiniMap {
   /** 준보스와 보스의 표시와 그 둘레에서 퍼지는 고리 */
   private readonly marks: { icon: Phaser.GameObjects.Image; ring: Phaser.GameObjects.Image }[] = [];
   private used = 0;
-  private x = 0;
-  private y = 0;
+  x = 0;
+  y = 0;
   private frame = 0;
   private scale = 1;
   /** 설정에서 고른 크기와 비치는 정도 */

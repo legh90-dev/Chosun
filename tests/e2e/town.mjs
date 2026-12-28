@@ -1158,7 +1158,19 @@ try {
       const page = await open({ viewport: { width, height }, ...(name === 'pc' ? {} : TOUCH) });
       for (const id of ['cheongun', 'jongno', ...NEW]) {
         await goTown(page, id);
-        await page.waitForTimeout(1800);
+        // 이름표는 카메라가 새 구역에 자리 잡은 다음 장면부터 바르게 놓인다. 시간이 아니라 그려진 장면 수로 기다린다
+        await page.evaluate(() => { window.__from = window.__game.loop.frame; });
+        await page.waitForFunction(() => window.__game.loop.frame > window.__from + 5);
+        const clash = await page.evaluate(() => {
+          const [g, u] = ['Game', 'UI'].map((k) => window.__game.scene.getScene(k));
+          // 두 장면의 글자를 같은 화면 비율(0~1)로 바꾸어 견준다
+          const on = (scene, t) => { const v = scene.cameras.main.worldView, r = t.getBounds(); return { text: t.text, l: (r.x - v.x) / v.width, r: (r.right - v.x) / v.width, t: (r.y - v.y) / v.height, b: (r.bottom - v.y) / v.height }; };
+          const name = on(u, u.zoneName);
+          const near = [...u.banner.map((t) => on(u, t)), ...g.townView.folk.filter((f) => f.role.visible).map((f) => on(g, f.role))];
+          return near.filter((o) => Math.min(o.r, name.r) > Math.max(o.l, name.l) && Math.min(o.b, name.b) > Math.max(o.t, name.t)).map((o) => o.text);
+        });
+        check(`${name} ${width}×${height} ${id}: 미니맵 아래의 지역 이름이 설명이나 주민 이름표와 겹치지 않는다`, clash.length === 0, clash.join(' / '));
+        await page.waitForTimeout(1500);
         await page.screenshot({ path: `${OUT}/${id}-${name}.png` });
         const head = await page.evaluate(() => { const g = window.__game.scene.getScene('Game'), { miniMap } = window.__game.scene.getScene('UI'); return { pins: miniMap.pins.length, npcs: g.world.map.town.npcs.length, gates: g.world.map.town.gates.filter((v) => v.to).length, name: g.world.map.town.name }; });
         await unfold(page, name === 'pc');
