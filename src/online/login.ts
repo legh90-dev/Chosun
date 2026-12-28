@@ -13,9 +13,10 @@ const FAIL: Record<string, string> = {
   wrong: '아이디나 비밀번호가 맞지 않습니다', busy: '시도가 너무 많습니다. 10분쯤 뒤에 다시 해 주세요', network: '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요',
   not_member: '가입이 끝나지 않은 계정입니다. 10분 뒤에 같은 아이디로 다시 가입해 주세요', suspended: '이용이 정지된 계정입니다. 게임 운영자에게 문의해 주세요', signed_out: '다시 로그인해 주세요',
   id: AUTH_TEXT.id, password: AUTH_TEXT.password, same: AUTH_TEXT.same, later: '지금은 새로 가입하는 사람이 많습니다. 한 시간쯤 뒤에 다시 해 주세요',
+  limited: '서버의 이용 한도에 닿아 잠시 쉬고 있습니다. 인터넷이나 계정의 문제가 아닙니다. 나중에 다시 해 주세요',
   taken: '이미 쓰고 있는 아이디입니다. 다른 아이디를 정해 주세요', server: '서버에 문제가 생겼습니다. 잠시 뒤에 다시 해 주세요',
 };
-const failText = (e: unknown): string => FAIL[e instanceof ApiError ? e.code : 'server'] ?? FAIL.server;
+const failText = (e: unknown): string => FAIL[e instanceof ApiError ? (e.limited ? 'limited' : e.code) : 'server'] ?? FAIL.server;
 const LOST: Record<LostReason, string> = {
   taken_over: '다른 기기나 창에서 이 캐릭터로 접속했습니다.', signed_out: '로그인이 끝났습니다. 다시 로그인해 주세요.', suspended: '이용이 정지된 계정입니다.',
   update: '게임이 새로워졌습니다. 진행은 저장했습니다. 다시 열면 새 버전으로 이어집니다.',
@@ -44,8 +45,11 @@ function watch(game: Phaser.Game, online: OnlineGame): OnlineGame {
   const wait = h('div', {}, '서버와 연결이 끊겨 저장을 기다리고 있습니다');
   wait.id = 'online-wait';
   let timer = 0;
-  online.onConnection = (state) => {
-    wait.textContent = state === 'paused' ? '서버와 연결이 끊겨 사냥을 멈췄습니다. 이어지면 저장하고 계속합니다' : '서버와 연결이 끊겨 저장을 기다리고 있습니다';
+  online.onConnection = (state, limited = false) => {
+    const why = limited ? '서버의 이용 한도에 닿아' : '서버와 연결이 끊겨';
+    // 기기에 적지 못하는 브라우저에서는 남아 있다고 말하지 않는다.
+    const kept = !limited ? '' : online.keeps ? '. 아직 보내지 못한 기록은 이 기기에 남아 있습니다' : '. 이 창을 닫으면 아직 보내지 못한 기록이 사라집니다';
+    wait.textContent = state === 'paused' ? `${why} 사냥을 멈췄습니다${limited ? '' : '. 이어지면 저장하고 계속합니다'}${kept}` : `${why} 저장을 기다리고 있습니다${kept}`;
     if (state !== 'ok') timer ||= window.setTimeout(() => parent.append(wait), WARN_AFTER);
     else {
       clearTimeout(timer);

@@ -18,7 +18,7 @@ try {
     people.push({ who, id });
   }
   const [a, b, c] = people;
-  const look = (p, deps = play) => deps(p.who, { op: 'pedlar', v: 12, character: p.id });
+  const look = (p, deps = play) => deps(p.who, { op: 'pedlar', v: 13, character: p.id });
   const buy = (p, g, count = 1, o = {}, price = g.price) => send(p.who, p.id, 'pedlar', { slot: g.slot, period: o.period ?? shelf.period, count, price }, o);
   const goods = async () => (await pool.query('select * from private.pedlar_goods order by period, slot')).rows;
 

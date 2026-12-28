@@ -42,9 +42,14 @@ export class OnlineGame implements CharacterActions {
   private playing: { id: string; entered: Entered } | null = null;
   private link: PlayLink | null = null;
   private readonly outbox: Outbox;
+  /** 보내지 못한 기록을 이 기기에 남겨 둘 수 있는지 */
+  get keeps(): boolean {
+    return this.outbox.working;
+  }
+
   /** 이번에 들어오며 되살린 것. 없으면 null */
   rescued: Rescued | null = null;
-  onConnection: (state: Connection) => void = () => undefined;
+  onConnection: (state: Connection, limited?: boolean) => void = () => undefined;
   onLost: (reason: LostReason) => void = () => undefined;
   onRefused: () => void = () => undefined;
 
@@ -236,7 +241,8 @@ export class OnlineGame implements CharacterActions {
         return await this.api.play(body);
       } catch (e) {
         const code = e instanceof ApiError ? e.code : 'server';
-        if (i + 1 >= RESCUE.tries || (code !== 'network' && code !== 'slow' && code !== 'busy')) throw e;
+        // 한도는 몇 초 만에 풀리지 않는다. 막힌 서버를 거듭 부르지 않는다.
+        if (i + 1 >= RESCUE.tries || (e as ApiError).limited || (code !== 'network' && code !== 'slow' && code !== 'busy')) throw e;
         await new Promise((done) => setTimeout(done, RESCUE.first * 2 ** i));
       }
     }
@@ -251,7 +257,7 @@ export class OnlineGame implements CharacterActions {
   attach(world: World): void {
     const { id, entered } = this.playing!;
     const link = new PlayLink(world, id, entered, (body, keepalive) => this.api.play(body, keepalive), this.now, this.outbox);
-    link.onConnection = (state) => this.onConnection(state);
+    link.onConnection = (state, limited) => this.onConnection(state, limited);
     link.onLost = (reason) => this.onLost(reason);
     link.onRefused = () => this.onRefused();
     this.link = link;

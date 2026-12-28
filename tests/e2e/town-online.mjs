@@ -90,7 +90,7 @@ try {
   await game(() => window.__game.scene.getScene('Game').travel('forest'));
   await place(false);
   await game(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
-  check('마을에 다녀와서 이어 사냥해도 서버가 센다', await until(async () => (await kills()) > before, 45000), `${before} -> ${await kills()}`);
+  check('마을에 다녀와서 이어 사냥해도 서버가 센다', await until(async () => (await kills()) > before, 75000), `${before} -> ${await kills()}`);
   await game(() => window.__game.scene.getScene('Game').travel('cheongun'));
   await place(true);
   await game(() => window.__game.scene.getScene('Game').travel('field'));

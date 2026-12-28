@@ -80,7 +80,8 @@ export class PlayLink {
   dead = false;
   /** 서버 시각 - 기기 시각 */
   offset: number;
-  onConnection: (state: Connection) => void = () => undefined;
+  /** limited는 끊긴 것이 아니라 서버의 이용 한도에 닿은 것인지 */
+  onConnection: (state: Connection, limited?: boolean) => void = () => undefined;
   onLost: (reason: LostReason) => void = () => undefined;
   /** 서버가 받지 않은 일이 있어 되돌렸을 때 */
   onRefused: () => void = () => undefined;
@@ -253,8 +254,10 @@ export class PlayLink {
       return this.acked > known;
     } catch (e) {
       if (!this.dead && !this.stopped && !this.fail(e)) {
-        this.holdUntil = this.now() + Math.min(RETRY.most, RETRY.first * 2 ** this.failures++);
-        this.onConnection(this.paused ? 'paused' : 'waiting');
+        const limited = e instanceof ApiError && e.limited;
+        // 한도는 곧 풀리지 않으므로 처음부터 뜸하게 묻는다.
+        this.holdUntil = this.now() + (limited ? RETRY.most : Math.min(RETRY.most, RETRY.first * 2 ** this.failures++));
+        this.onConnection(this.paused ? 'paused' : 'waiting', limited);
       }
       return false;
     }

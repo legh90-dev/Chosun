@@ -130,9 +130,26 @@ describe('로그인 표', () => {
   });
 });
 
+describe('이용 한도에 닿은 서버(402)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('로그인, 가입, 목록 어디에서 막혀도 로그인을 지우지 않고 한도 때문이라고 구분한다', async () => {
+    let blocked = false;
+    vi.stubGlobal('fetch', async () => blocked ? new Response('<html>402</html>', { status: 402 }) : new Response(JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_in: 1 })));
+    const api = new Api({ url: 'https://x', key: 'k' }, new MemoryStorage());
+    await api.signIn('hong', 'password1');
+    blocked = true;
+    const limited = { code: 'network', limited: true };
+    // 표가 끝났으므로 이 요청은 표를 바꾸려다 막힌다.
+    await expect(api.select('profiles')).rejects.toMatchObject(limited);
+    await expect(api.signIn('hong', 'password1')).rejects.toMatchObject(limited);
+    await expect(api.signUp('hong', 'password1')).rejects.toMatchObject(limited);
+    expect(api.signedIn).toBe(true);
+  });
+});
+
 describe('플레이와 서버의 기록', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-  type Mode = 'ok' | 'down' | 'lost_answer';
+  type Mode = 'ok' | 'down' | 'lost_answer' | 'limited' | 'gone';
   async function setup(state: Raw = starterState('홍길동', 'archer')) {
     vi.useFakeTimers({ now: 1.8e12 });
     const db = new MemoryDb(state, () => Date.now());
@@ -151,6 +168,8 @@ describe('플레이와 서버의 기록', () => {
       if (url.includes('/characters')) return reply([{ id: ID, state, rev: 1, saved_at: '2026-12-26T00:00:00Z' }]);
       if (!url.includes('/functions/v1/play?')) return reply({}, 404);
       if (mode === 'down') { tries.push(Date.now()); throw new TypeError('offline'); }
+      if (mode === 'limited') { tries.push(Date.now()); return new Response('quota exceeded', { status: 402 }); }
+      if (mode === 'gone') { tries.push(Date.now()); return reply({ code: 'NOT_FOUND', message: 'Requested function was not found' }, 404); }
       const body = JSON.parse(init.body as string);
       if (body.op === 'report') sent.push({ ...body, at: Date.now() });
       const answer = await db.handle(body).catch(() => null);
@@ -416,6 +435,51 @@ describe('플레이와 서버의 기록', () => {
       expect(t.db.rejects).toEqual([]);
     }, 30000);
 
+    it.each([['limited', true], ['gone', false]] as const)('게임 함수만 막혀 있어도(%s) 기록을 버리지 않고, 풀리면 모두 되살아난다', async (mode, limited) => {
+      const t = await setup();
+      const a = await t.device();
+      a.world.toggleAutoHunt();
+      await a.run(50);
+      await crash(a);
+      const kills = total(a.world);
+      expect(kills).toBeGreaterThan(killed(t.db));
+      t.set(mode);
+      for (let i = 0; i < 3; i++) {
+        const before = t.tries.length;
+        await expect(t.device()).rejects.toMatchObject({ code: 'network', limited });
+        // 한도에 닿은 서버는 거듭 부르지 않는다.
+        if (limited) expect(t.tries.length - before).toBe(1);
+        await vi.advanceTimersByTimeAsync(400);
+        expect([...t.reports.rows.values()].every((r) => r.status !== 'refused')).toBe(true);
+      }
+      t.set('ok');
+      const b = await t.device();
+      expect(b.game.rescued).toMatchObject({ kills, lost: 0 });
+      expect([killed(t.db), t.db.rejects]).toEqual([kills, []]);
+    }, 30000);
+
+    it('사냥하다 한도에 닿으면 끝내지 않고 뜸하게 다시 물으며, 풀리면 하던 것까지 모두 저장된다', async () => {
+      const t = await setup();
+      const { game, world, run, same, seen } = await t.device();
+      const told: [string, boolean][] = [];
+      game.onConnection = (state, limited = false) => void told.push([state, limited]);
+      world.toggleAutoHunt();
+      await run(70);
+      t.set('limited');
+      await run(400);
+      expect([seen.lost, seen.refused]).toEqual(['', 0]);
+      expect(told).toContainEqual(['waiting', true]);
+      expect(told).toContainEqual(['paused', true]);
+      expect(t.tries.length).toBeGreaterThan(2);
+      expect(t.tries.length).toBeLessThanOrEqual(8);
+      t.set('ok');
+      await run(70);
+      expect(await game.roster.flush()).toBe(true);
+      same();
+      expect(told.at(-1)).toEqual(['ok', false]);
+      expect(t.db.rejects).toEqual([]);
+    }, 30000);
+
     it('서버가 처리했는데 답을 잃은 채 끝나면 다시 보내도 한 번만 센다', async () => {
       const t = await setup();
       const a = await t.device();
@@ -455,7 +519,7 @@ describe('플레이와 서버의 기록', () => {
       await a.run(100);
       await crash(a);
       const before = killed(t.db);
-      await t.db.handle({ op: 'enter', v: 12, character: ID });
+      await t.db.handle({ op: 'enter', v: 13, character: ID });
       const b = await t.device();
       expect(killed(t.db)).toBe(before);
       expect(b.game.rescued).toMatchObject({ kills: 0, why: 'taken_over' });
@@ -479,7 +543,7 @@ describe('플레이와 서버의 기록', () => {
       const a = await t.device();
       a.world.toggleAutoHunt();
       await a.run(20);
-      await t.db.handle({ op: 'enter', v: 12, character: ID });
+      await t.db.handle({ op: 'enter', v: 13, character: ID });
       await a.run(70);
       expect(a.seen.lost).toBe('taken_over');
       expect([...t.reports.rows.values()].map((r) => [r.status, r.why])).toContainEqual(['refused', 'taken_over']);

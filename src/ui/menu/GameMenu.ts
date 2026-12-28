@@ -633,7 +633,7 @@ export class GameMenu {
         h('h3', {}, '내 캐릭터'),
         now ? h('div', { id: 'rank-me' }, this.rankRow(now)) : h('p', { class: 'dim' }, data?.hidden ? '관리자 계정의 캐릭터는 랭킹에 나오지 않습니다' : data ? '이 캐릭터의 순위를 찾지 못했습니다' : ''),
         others.length > 0 && h('h3', {}, '내 다른 캐릭터'), ...others.map((r) => this.rankRow(r)),
-        h('p', { class: 'dim' }, '레벨이 높은 순서이며, 같으면 그 레벨에서 모은 경험치를 봅니다. 사냥한 결과는 약 20초마다 서버에 저장된 뒤 반영됩니다.'),
+        h('p', { class: 'dim' }, '레벨이 높은 순서이며, 같으면 그 레벨에서 모은 경험치를 봅니다. 사냥한 결과는 약 1분마다 서버에 저장된 뒤 반영됩니다.'),
         message && data && !waiting && h('p', { class: 'warn' }, message),
         h('div', { class: 'actions' },
           now && h('button', { id: 'rank-find', disabled: pageOf(now.rank) === this.rankFrom, onClick: () => this.goRank(pageOf(now.rank)) }, '내 순위로 가기'),

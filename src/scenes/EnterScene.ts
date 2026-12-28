@@ -54,6 +54,7 @@ export class EnterScene extends Phaser.Scene {
     } catch (e) {
       // 새 판이 나왔으면 새로 열게 한다.
       if (online && (e as { code?: string }).code === 'update') return online.onLost('update');
+      if ((e as { limited?: boolean }).limited) return giveUp(`서버의 이용 한도에 닿아 지금은 들어갈 수 없습니다. 나중에 다시 해 주세요.${online?.keeps ? ' 보내지 못한 기록이 있으면 이 기기에 남아 있습니다.' : ''}`);
       return giveUp('서버에서 캐릭터를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.');
     }
     // 능력치와 무공이 직업마다 다르므로, 직업을 알아낸 뒤에 게임 세계를 만든다.

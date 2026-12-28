@@ -94,7 +94,8 @@ try {
     const from = (await state(page)).pos;
     await page.keyboard.down('w');
     await page.keyboard.down('d');
-    await page.waitForTimeout(700);
+    // 화면이 느리면 게임의 시간도 느리게 간다. 정해진 시간이 아니라 걸은 거리로 기다린다.
+    await page.waitForFunction((p) => { const { pos } = window.__game.scene.getScene('Game').world.player; return Math.hypot(pos.x - p.x, pos.y - p.y) > 1.2; }, from, { timeout: 8000 }).catch(() => undefined);
     await page.keyboard.up('w');
     await page.keyboard.up('d');
     const to = (await state(page)).pos;
@@ -905,7 +906,7 @@ try {
     await page.waitForTimeout(150);
     check('화면 위의 이름표를 누르면 취소된다', (await heading(page)) === null);
     // 종루 아래
-    const under = async (x, y) => { await toGo(page, x, y); await page.waitForTimeout(900); return game(() => { const g = window.__game.scene.getScene('Game'); const t = g.zoneView.scenery.find((s) => s.tower); const p = { x: (g.world.player.pos.x - g.world.player.pos.y) * 48, y: (g.world.player.pos.x + g.world.player.pos.y) * 24 }; return { over: t.image.depth > p.y, alpha: t.image.alpha }; }); };
+    const under = async (x, y) => { await toGo(page, x, y); await page.waitForTimeout(900); await page.waitForFunction(() => { const t = window.__game.scene.getScene('Game').zoneView.scenery.find((s) => s.tower); const now = t.image.alpha, was = window.__bell; window.__bell = now; return was !== undefined && Math.abs(now - was) < 0.002; }, null, { timeout: 8000, polling: 200 }).catch(() => undefined); return game(() => { const g = window.__game.scene.getScene('Game'); const t = g.zoneView.scenery.find((s) => s.tower); const p = { x: (g.world.player.pos.x - g.world.player.pos.y) * 48, y: (g.world.player.pos.x + g.world.player.pos.y) * 24 }; return { over: t.image.depth > p.y, alpha: t.image.alpha }; }); };
     const [below, front] = [await under(17.5, 24.5), await under(17.5, 30.5)];
     check('종루 아래에 서면 종루가 비쳐 보이고, 앞에 서면 또렷하다', below.over && below.alpha < 0.7 && !front.over && front.alpha > 0.95, JSON.stringify([below, front]));
     // 돌아간다

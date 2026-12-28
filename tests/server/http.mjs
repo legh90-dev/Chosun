@@ -12,8 +12,9 @@ export async function startHttp(db, port) {
   const play = playWith(db);
   const access = new Map();
   const refresh = new Map();
+  /** limited면 이용 한도에 닿은 Supabase처럼 402로 답한다. 'play'면 게임 함수만 그렇다 */
   /** down이면 끊긴 것처럼 답하지 않는다. deaf면 처리는 하고 답만 잃는다. calls에는 불린 이름이 쌓인다 */
-  const control = { down: false, deaf: false, calls: [], expireAll: () => access.clear() };
+  const control = { down: false, deaf: false, limited: false, calls: [], expireAll: () => access.clear() };
   const grant = (user) => {
     const [a, r] = [randomUUID(), randomUUID()];
     access.set(a, user);
@@ -51,6 +52,7 @@ export async function startHttp(db, port) {
     if (req.method === 'OPTIONS') return res.writeHead(200, cors).end();
     if (control.down) return req.socket.destroy();
     const url = new URL(req.url, 'http://x');
+    if (control.limited === true || (control.limited === 'play' && url.pathname.endsWith('/play'))) return res.writeHead(402, { ...cors, 'Content-Type': 'text/plain' }).end('quota exceeded');
     control.calls.push(url.pathname.split('/').at(-1));
     const chunks = [];
     for await (const c of req) chunks.push(c);

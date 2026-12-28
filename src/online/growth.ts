@@ -18,11 +18,11 @@ import { drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems
 import { Shop } from '../systems/Shop';
 
 /**
- * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다.
+ * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다. 13: 강화된 장비, 나누어 보내는 보고
  * 직업마다 필요한 번호를 따로 둔다. 창고로 어느 직업의 아이템이든 받을 수 있게 되어 지금은 모두 새 화면이어야 한다.
  */
-export const RULES = 12;
-const NEEDS: Partial<Record<ClassId, number>> = { archer: 12, swordsman: 12 };
+export const RULES = 13;
+const NEEDS: Partial<Record<ClassId, number>> = { archer: 13, swordsman: 13 };
 export const outdated = (classId: ClassId, version: unknown): boolean => (Number.isSafeInteger(version) ? (version as number) : 0) < (NEEDS[classId] ?? 0);
 
 /**

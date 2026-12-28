@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIVE_REF, refuseBuild, tracesIn, type BuildPlan } from '../../tools/online-guard';
 
-const live = { VITE_ONLINE_URL: `https://${LIVE_REF}.supabase.co`, VITE_ONLINE_KEY: 'sb_publishable_test' };
+const live = { VITE_ONLINE_URL: `https://${LIVE_REF}.supabase.co`, VITE_ONLINE_KEY: 'sb_publishable_test', VITE_TOWN: '1' };
 const dev = { VITE_ONLINE_URL: 'http://127.0.0.1:25480', VITE_ONLINE_KEY: 'test-public-key' };
 const no = (plan: Partial<BuildPlan>) => refuseBuild({ mode: 'preview', env: {}, ...plan });
 
@@ -10,6 +10,7 @@ describe('어느 빌드가 서버에 붙어도 되는지', () => {
     expect(no({ mode: 'online', vercel: 'production', env: live })).toBeNull();
     expect(no({ mode: 'online', vercel: 'production', env: dev })).toContain('운영 주소가 아닙니다');
     expect(no({ mode: 'online', vercel: 'production', env: { ...live, VITE_ONLINE_URL: `https://${LIVE_REF}.supabase.co.evil.test` } })).toContain('운영 주소가 아닙니다');
+    expect(no({ mode: 'online', vercel: 'production', env: { ...live, VITE_TOWN: '' } })).toContain('마을이 켜져');
     expect(no({ mode: 'online', vercel: 'production' })).toContain('필요합니다');
     for (const mode of ['preview', 'town', 'production']) expect(no({ mode, vercel: 'production' })).toContain('온라인 빌드만');
   });

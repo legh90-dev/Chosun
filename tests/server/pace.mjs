@@ -12,7 +12,7 @@ const check = (name, ok, detail = '') => {
 };
 /** 1레벨 궁수가 토끼 한 마리에 드는 것으로 치는 가장 짧은 시간(초)과 처음에 받는 시간(초). growth.ts의 값이다 */
 const [FASTEST, START] = [0.6, 10];
-const db = await startDb(25451);
+const db = await startDb(25456);
 try {
   const { pool, rpc } = db;
   const call = playWith(db);
@@ -23,7 +23,7 @@ try {
     await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [who, login]);
     const character = await rpc('authenticated', who, 'create_character', { new_name: `시험${made}`, new_class: 'archer' });
     const t = { session: '', n: 0, no: 0, tickets: {}, zone: 'forest', started: Date.now(), moved: 0 };
-    const play = (body) => call(who, { v: 12, character, ...body });
+    const play = (body) => call(who, { v: 13, character, ...body });
     const enter = async () => {
       // 빈도 제한에 기대지 않고 확인한다.
       await pool.query('delete from private.throttle');

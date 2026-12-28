@@ -16,8 +16,11 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** code는 서버 함수가 알린 낱말이거나 network(닿지 못함), signed_out(다시 로그인해야 함), server(그 밖의 오류) */
 export class ApiError extends Error {
-  /** broken이면 닿기는 했으나 우리 서버 함수가 처리하다 실패했다 */
-  constructor(readonly code: string, readonly broken = false) {
+  /**
+   * broken이면 닿기는 했으나 우리 서버 함수가 처리하다 실패했다.
+   * limited이면 무료 이용 한도에 닿아 서버가 잠시 막혔다(402). 다시 해 보면 되는 network의 하나이며, 알리는 글만 다르다.
+   */
+  constructor(readonly code: string, readonly broken = false, readonly limited = false) {
     super(code);
   }
 }
@@ -69,17 +72,21 @@ export class Api {
   private async send(path: string, init: RequestInit, token: string | null): Promise<{ status: number; body: unknown }> {
     const began = performance.now();
     const timed = path === PLAY;
+    let limited = false;
     try {
       const response = await fetch(this.config.url + path, {
         ...init, signal: AbortSignal.timeout(TIMEOUT),
         headers: { apikey: this.config.key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
+      // 한도에 닿았다는 답은 어느 요청에나 올 수 있고, 내용이 JSON이 아닐 수도 있다.
+      limited = response.status === 402;
+      if (limited) throw new Error('402');
       const text = await response.text();
       if (timed) noteServerTime(performance.now() - began, response.ok);
       return { status: response.status, body: text ? JSON.parse(text) : null };
     } catch {
       if (timed) noteServerTime(0, false);
-      throw new ApiError('network');
+      throw new ApiError('network', false, limited);
     }
   }
 
@@ -143,7 +150,8 @@ export class Api {
     // 창을 떠나는 순간에는 표를 바꿀 틈이 없었을 뿐이다. 다음 요청이 바꾼다.
     if (status === 401) throw new ApiError(init.keepalive ? 'network' : 'signed_out');
     // 서버가 잠시 쉬거나 붐비는 것은 다시 시도하면 되므로 연결 문제로 본다.
-    if (status === 429 || status >= 500) throw new ApiError('network', status === 500);
+    // 게임 함수를 찾지 못한 것(404)도 배포하는 사이의 일이므로 기록을 버리지 않고 기다린다.
+    if (status === 429 || status >= 500 || (status === 404 && path === PLAY)) throw new ApiError('network', status === 500);
     const { code, message } = (body ?? {}) as { code?: unknown; message?: unknown };
     // P0001은 우리 함수가 일부러 알린 오류다.
     throw new ApiError(code === 'P0001' && typeof message === 'string' ? message : 'server');

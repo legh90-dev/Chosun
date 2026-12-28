@@ -7015,8 +7015,8 @@ var rc = class {
 }, 
 // src/online/growth.ts
 ic = {
-	archer: 12,
-	swordsman: 12
+	archer: 13,
+	swordsman: 13
 }, ac = (e, t) => (Number.isSafeInteger(t) ? t : 0) < (ic[e] ?? 0), oc = 10, sc = 15, cc = 6e4, lc = .6, uc = 1.6, dc = {
 	start: 60,
 	normal: 6,

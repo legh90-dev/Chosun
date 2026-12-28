@@ -141,6 +141,17 @@ try {
   await at(phone, 'start').click();
   await inGame(phone);
   check('서버가 진열한 상품이 보인다', await phone.evaluate(() => window.__game.scene.getScene('Game').world.shop.random.length > 0));
+  check('온라인에서는 마을에서 시작한다', await phone.evaluate(() => window.__game.scene.getScene('Game').world.inTown));
+  // 태블릿에서는 마을의 큰 미니맵이 상점 단추 옆까지 온다. 단추의 오른쪽 끝을 눌러도 지도가 아니라 상점이 열려야 한다.
+  await phone.setViewportSize({ width: 1024, height: 768 });
+  await phone.waitForTimeout(500);
+  const edge = await phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const b = ui.topButtons.map((o) => o.image).find((i) => i.name === 'uiMenuShop'); const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom * box.width / window.__game.scale.width; return [box.left + (b.x + b.displayWidth * 0.45) * z, box.top + b.y * z]; });
+  await phone.touchscreen.tap(...edge);
+  check('마을에서도 상점 단추의 끝을 누르면 상점이 열린다', await until(() => phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); return ui.menu.isOpen && !ui.townMap.isOpen; }), 4000));
+  await phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); ui.menu.close(); ui.townMap.close(); });
+  await phone.setViewportSize(PHONE.viewport);
+  await phone.evaluate(() => void window.__game.scene.getScene('Game').travel('forest'));
+  await phone.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return !g.world.inTown && !g.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, null, { timeout: 30000 });
   await phone.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
   const hunted = await until(async () => { const { level, state } = await row('검은매'); return level > 1 || state.exp > 0; }, 75000);
   const { level, state } = await row('검은매');
@@ -162,9 +173,11 @@ try {
     // 휴대폰에서는 접힌 메뉴 단추를 먼저 눌러 편다
     const more = await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); if (ui.topButtons[0].image.visible) return null; const b = ui.more.image; const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom * (box.width / window.__game.scale.width); return [box.left + b.x * z, box.top + b.y * z]; });
     if (more) await page.touchscreen.tap(...more);
-    await page.waitForTimeout(120);
+    // 느린 컴퓨터에서도 단추가 펴진 뒤에 누른다.
+    await page.waitForFunction(() => window.__game.scene.getScene('UI').topButtons[0].image.visible, null, { timeout: 10000 });
     const at = await page.evaluate((k) => { const ui = window.__game.scene.getScene('UI'); const b = ui.topButtons.map((o) => o.image).find((i) => i.name === k); const box = window.__game.canvas.getBoundingClientRect(); const z = ui.cameras.main.zoom; const r = box.width / window.__game.scale.width; return { x: box.left + b.x * z * r, y: box.top + b.y * z * r }; }, key);
     await page.touchscreen.tap(at.x, at.y);
+    await page.waitForFunction(() => window.__game.scene.getScene('UI').menu.isOpen, null, { timeout: 10000 });
   };
   const sizes = [[667, 375], [844, 390], [1024, 768], [1280, 800], [1366, 1024], [740, 360]];
   const tight = [];
@@ -188,6 +201,9 @@ try {
     await phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); ui.menuOpen = false; ui.layout(); });
   }
   check('작은 휴대폰부터 태블릿까지 위쪽 단추 다섯 개가 다른 표시와 겹치지 않는다', tight.length === 0, tight.join(' '));
+  // 쓰러지면 메뉴가 닫힌다. 랭킹을 보는 동안 몬스터에게 맞지 않게 마을에서 본다.
+  await phone.evaluate(() => void window.__game.scene.getScene('Game').travel('cheongun'));
+  await phone.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return g.world.inTown && !g.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, null, { timeout: 30000 });
   await topTap(phone, 'uiMenuRank');
   await phone.locator('[data-id="rank-list"] .rank').first().waitFor({ timeout: 10000 });
   const first = await lines(phone);
@@ -276,9 +292,33 @@ try {
   await buy(tablet, 1);
   check('로그인 표가 끝나도 스스로 바꾸어 이어 간다', await until(async () => (await goldOf('검은매')) === base - one * 2, 20000));
 
+  // --- 이용 한도(402) ---
+  await until(async () => (await goldOf('검은매')) === base - one * 2);
+  control.limited = 'play';
+  const capped = await buy(tablet, 1);
+  await tablet.waitForSelector('#online-wait', { timeout: 90000 }).catch(() => null);
+  const said = await tablet.locator('#online-wait').textContent().catch(() => '');
+  check('한도에 닿으면 게임을 끝내지 않고, 한도 때문이며 기록은 기기에 남아 있다고 알린다', capped > 0 && said.includes('이용 한도') && said.includes('이 기기에 남아') && !said.includes('연결이 끊겨') && (await tablet.locator('#online-lost').count()) === 0, said);
+  await tablet.screenshot({ path: `${OUT}/online-limited-tablet.png` });
+  // 화면을 새로 고쳐 다시 들어가려 해도 막힌 동안에는 기록을 버리지 않는다.
+  await tablet.reload();
+  await at(tablet, 'start').waitFor({ timeout: 40000 });
+  await at(tablet, 'start').click();
+  check('막힌 동안 들어가려 하면 한도 때문이라고 알리고 캐릭터 화면으로 돌아온다', await until(async () => (await tablet.locator('#select').textContent().catch(() => '')).includes('이용 한도'), 30000));
+  control.limited = true;
+  await tablet.reload();
+  await at(tablet, 'login-ok').waitFor({ timeout: 40000 });
+  check('모든 요청이 막히면 로그인 화면에서 한도 때문이라고 알린다', (await at(tablet, 'login-warn').textContent()).includes('이용 한도'));
+  control.limited = false;
+  await tablet.reload();
+  await at(tablet, 'start').waitFor({ timeout: 40000 });
+  await at(tablet, 'start').click();
+  await inGame(tablet);
+  check('풀린 뒤 들어가면 막힌 동안의 일이 한 번만 저장된다', (await goldOf('검은매')) === base - one * 3 && (await player(tablet)).gold === base - one * 3, `${await goldOf('검은매')} ${base - one * 3}`);
+
   // --- 나가기, 새로 고침, 로그아웃 ---
   await buy(tablet, 1);
-  check('나갈 때는 저장이 끝난 뒤에 나간다', (await tablet.evaluate(() => window.__game.scene.getScene('Game').leave())) === true && (await goldOf('검은매')) === base - one * 3);
+  check('나갈 때는 저장이 끝난 뒤에 나간다', (await tablet.evaluate(() => window.__game.scene.getScene('Game').leave())) === true && (await goldOf('검은매')) === base - one * 4);
   await at(tablet, 'start').waitFor({ timeout: 20000 });
   await at(tablet, 'rename').click();
   await at(tablet, 'answer').fill('흰매');
@@ -412,6 +452,7 @@ try {
   check('브라우저 오류가 없다', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('끝까지 실행된다', false, String(e).slice(0, 600));
+  for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) await p.screenshot({ path: `${OUT}/online-stuck-${i}.png` }).catch(() => undefined);
 } finally {
   await browser.close();
   await web.close();

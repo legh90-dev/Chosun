@@ -29,7 +29,11 @@ export function refuseBuild({ mode, vercel, env, allowLive }: BuildPlan): string
   if (mode === 'online') {
     if (!url || !key) return '.env.online에 VITE_ONLINE_URL과 VITE_ONLINE_KEY가 필요합니다';
     const live = url.toLowerCase().includes(LIVE_REF);
-    if (vercel === 'production') return url.replace(/\/$/, '') === LIVE_URL ? null : '운영 배포의 서버 주소가 운영 주소가 아닙니다';
+    if (vercel === 'production') {
+      if (url.replace(/\/$/, '') !== LIVE_URL) return '운영 배포의 서버 주소가 운영 주소가 아닙니다';
+      // 화면만 옛 모습으로 나가 서버와 어긋나지 않게 한다.
+      return env.VITE_TOWN === '1' ? null : '운영 배포에는 마을이 켜져 있어야 합니다(VITE_TOWN=1)';
+    }
     if (vercel) return `${vercel} 배포는 서버에 연결할 수 없습니다. npm run build:preview를 쓰세요`;
     return live && !allowLive ? '운영 서버에 붙는 빌드입니다. 확인하려고 일부러 만드는 것이면 ALLOW_LIVE=1을 주세요' : null;
   }
