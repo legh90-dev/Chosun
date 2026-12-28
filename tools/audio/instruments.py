@@ -1,4 +1,4 @@
-"""국악기와 금속, 바람 소리를 계산으로 만드는 도구. 녹음이나 외부 음원은 쓰지 않는다."""
+"""국악기와 금속, 바람 소리를 계산으로 만드는 도구. 이 파일에는 녹음이나 외부 음원을 쓰지 않는다."""
 import numpy as np
 from numba import njit
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
@@ -27,8 +27,9 @@ def slow(rng, n, rate):
 
 
 def add(mix, x, at, gain=1.0, pan=0.0):
-    """pan -1(왼쪽)~1(오른쪽). 끝을 넘으면 자른다"""
+    """pan -1(왼쪽)~1(오른쪽). 처음과 끝을 넘으면 자른다"""
     i = int(round(at * SR))
+    if i < 0: x, i = x[..., -i:], 0
     n = min(x.shape[-1], mix.shape[1] - i)
     if n <= 0: return
     a = (pan + 1) * np.pi / 4
