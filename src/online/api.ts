@@ -16,7 +16,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** code는 서버 함수가 알린 낱말이거나 network(닿지 못함), signed_out(다시 로그인해야 함), server(그 밖의 오류) */
 export class ApiError extends Error {
-  constructor(readonly code: string) {
+  /** broken이면 닿기는 했으나 우리 서버 함수가 처리하다 실패했다 */
+  constructor(readonly code: string, readonly broken = false) {
     super(code);
   }
 }
@@ -142,7 +143,7 @@ export class Api {
     // 창을 떠나는 순간에는 표를 바꿀 틈이 없었을 뿐이다. 다음 요청이 바꾼다.
     if (status === 401) throw new ApiError(init.keepalive ? 'network' : 'signed_out');
     // 서버가 잠시 쉬거나 붐비는 것은 다시 시도하면 되므로 연결 문제로 본다.
-    if (status === 429 || status >= 500) throw new ApiError('network');
+    if (status === 429 || status >= 500) throw new ApiError('network', status === 500);
     const { code, message } = (body ?? {}) as { code?: unknown; message?: unknown };
     // P0001은 우리 함수가 일부러 알린 오류다.
     throw new ApiError(code === 'P0001' && typeof message === 'string' ? message : 'server');

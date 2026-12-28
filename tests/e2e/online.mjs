@@ -142,7 +142,7 @@ try {
   await inGame(phone);
   check('서버가 진열한 상품이 보인다', await phone.evaluate(() => window.__game.scene.getScene('Game').world.shop.random.length > 0));
   await phone.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
-  const hunted = await until(async () => { const { level, state } = await row('검은매'); return level > 1 || state.exp > 0; }, 45000);
+  const hunted = await until(async () => { const { level, state } = await row('검은매'); return level > 1 || state.exp > 0; }, 75000);
   const { level, state } = await row('검은매');
   check('실제로 사냥하면 서버에 경험치가 쌓인다', hunted, `레벨 ${level}, 경험치 ${state.exp}, 처치 ${state.progress.forest.kills}`);
   check('정상 사냥에서 거절된 것이 없다', (await db.pool.query('select count(*)::int as n from private.play_rejects')).rows[0].n === 0);
@@ -271,7 +271,7 @@ try {
   const left = await tablet.evaluate(() => window.__game.scene.getScene('Game').leave());
   check('저장되지 않은 채로는 나가지 않는다', left === false && (await tablet.evaluate(() => window.__game.scene.isActive('Game'))));
   control.down = false;
-  check('다시 이어지면 밀린 일이 한 번만 처리되고 알림이 사라진다', (await until(async () => (await goldOf('검은매')) === base - one, 20000)) && (await until(async () => (await tablet.locator('#online-wait').count()) === 0)));
+  check('다시 이어지면 밀린 일이 한 번만 처리되고 알림이 사라진다', (await until(async () => (await goldOf('검은매')) === base - one, 60000)) && (await until(async () => (await tablet.locator('#online-wait').count()) === 0)));
   control.expireAll();
   await buy(tablet, 1);
   check('로그인 표가 끝나도 스스로 바꾸어 이어 간다', await until(async () => (await goldOf('검은매')) === base - one * 2, 20000));

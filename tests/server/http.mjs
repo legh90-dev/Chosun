@@ -12,8 +12,8 @@ export async function startHttp(db, port) {
   const play = playWith(db);
   const access = new Map();
   const refresh = new Map();
-  /** down이면 끊긴 것처럼 답하지 않는다. calls에는 불린 이름이 쌓인다 */
-  const control = { down: false, calls: [], expireAll: () => access.clear() };
+  /** down이면 끊긴 것처럼 답하지 않는다. deaf면 처리는 하고 답만 잃는다. calls에는 불린 이름이 쌓인다 */
+  const control = { down: false, deaf: false, calls: [], expireAll: () => access.clear() };
   const grant = (user) => {
     const [a, r] = [randomUUID(), randomUUID()];
     access.set(a, user);
@@ -55,6 +55,7 @@ export async function startHttp(db, port) {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const [status, answer] = await handle(req, url, chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {});
+    if (control.deaf) return req.socket.destroy();
     res.writeHead(status, cors).end(status === 204 ? undefined : JSON.stringify(answer));
   });
   await new Promise((done) => server.listen(port, '127.0.0.1', done));

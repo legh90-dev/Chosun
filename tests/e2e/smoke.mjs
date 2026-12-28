@@ -1513,12 +1513,15 @@ try {
     await page.screenshot({ path: `${OUT}/09-settings-panel.png` });
     // 성능 탭: 화질을 바꾸고 성능 모니터를 켠다
     check('성능 모니터는 기본으로 꺼져 있다', (await page.locator('#perf').count()) === 0);
+    // 누름은 다음 프레임에 처리된다. 화면이 바쁘면 150ms 안에 프레임이 돌지 않을 수 있어 프레임을 센다
+    const frames = () => page.evaluate(() => new Promise((done) => { const from = window.__game.loop.frame; const look = () => (window.__game.loop.frame > from + 2 ? done() : setTimeout(look, 20)); look(); }));
     await page.mouse.click(640 + 1.5 * 69, 252);
+    // 탭이 바뀌기 전에 누르면 첫 누름이 사라진다
+    await frames();
     const widths = [];
     for (let i = 0; i < 4; i++) {
       await page.mouse.click(640, 310);
-      // 누름은 다음 프레임에 처리된다. 화면이 바쁘면 150ms 안에 프레임이 돌지 않을 수 있어 프레임을 센다
-      await page.evaluate(() => new Promise((done) => { const from = window.__game.loop.frame; const look = () => (window.__game.loop.frame > from + 2 ? done() : setTimeout(look, 20)); look(); }));
+      await frames();
       await page.waitForTimeout(150);
       widths.push((await inspect(page)).width);
     }

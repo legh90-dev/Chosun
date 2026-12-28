@@ -6,6 +6,7 @@ import type { World } from '../systems/World';
 import { ApiError } from './api';
 import { MAX_BATCHES, MAX_EVENTS, Ledger, RULES, growthMark, loadGrowth, newPlay, type LedgerEvent, type Loot, type PlayState } from './growth';
 import { Journal, type Tickets } from './Journal';
+import type { Outbox, Report } from './Outbox';
 import type { MoveResult, StorageMove, StoredItem } from './storage';
 
 export interface Entered { session: string; now: number; rate: number; state: Raw; tickets: Tickets }
@@ -26,17 +27,22 @@ export interface ForgeAnswer { result: ForgeResult; success: boolean; level: num
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
 type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>);
-interface Batch { n: number; events: LedgerEvent[]; at: number }
+interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
 export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected' | 'update';
 
 /** 사냥 보고를 모아 보내는 간격(ms) */
-const EVERY = 20_000;
+export const EVERY = 60_000;
 /** 바로 알려야 하는 일도 이보다 잦게 보내지 않는다 */
 const SOON = 1200;
-const RETRY = 5000;
-/** 이만큼 답을 받지 못하면 사냥을 멈춘다. 서버가 인정하는 시간(growth.ts의 MAX_CREDIT)보다 짧아야 한다 */
+/** 실패한 뒤 다시 보낼 때까지. 잇따라 실패할 때마다 두 배로 늘린다 */
+const RETRY = { first: 5000, most: 60_000 };
+/** 어떤 까닭으로든 보고가 몰릴 때의 한도. 한꺼번에 burst번까지, 그 뒤로는 every마다 한 번. 늦출 뿐 버리지 않는다 */
+const PACE = { burst: 20, every: 15_000 };
+/** 상점의 새 상품을 다시 물을 때까지 */
+const SHOP_AGAIN = 20_000;
+/** 이만큼 답을 받지 못하면 사냥을 멈춘다. 모으던 시간(EVERY)과 더해도 서버가 인정하는 시간(growth.ts의 MAX_CREDIT)보다 짧아야 한다 */
 export const PAUSE_AFTER = 100_000;
 const LOW_TICKETS = 12;
 /** 창고나 강화, 구매의 답을 잃었을 때 같은 요청을 다시 묻는 횟수와 간격(ms) */
@@ -57,6 +63,17 @@ export class PlayLink {
   private sending: Promise<void> | null = null;
   private lastSent = 0;
   private lastAsk = 0;
+  /** 잇따라 실패한 횟수와, 그 때문에 기다리는 때 */
+  private failures = 0;
+  private holdUntil = 0;
+  private pace = { left: PACE.burst, at: 0 };
+  /** 창을 떠나며 보내고 답을 기다리는 가장 뒤의 번호 */
+  private hurried = 0;
+  private leaving: Promise<void> | null = null;
+  /** 모으는 일 가운데 바로 알려야 하는 것이 있는지. 앞의 답이 늦어도 묻히지 않게 한다 */
+  private urgent = false;
+  /** 지금 모으는 보고의 첫 일을 적은 때 */
+  private since = 0;
   private stopped = false;
   /** 끝내 답을 받지 못해 처리됐는지 모르는 일. 다음 일에 앞서 같은 번호로 다시 묻는다 */
   private unsure: (Work & { request: string }) | null = null;
@@ -74,17 +91,22 @@ export class PlayLink {
     private readonly entered: Entered,
     private readonly call: (body: object, keepalive: boolean) => Promise<unknown>,
     private readonly now: () => number,
+    private readonly outbox: Outbox | null = null,
   ) {
     this.offset = entered.now - now();
     loadGrowth(world, entered.state);
     this.journal = new Journal(world);
     this.journal.resetTickets(entered.tickets);
-    this.journal.onRecord = (urgent) => this.schedule(urgent || this.shortOfTickets ? SOON : EVERY);
+    this.journal.onRecord = (urgent) => {
+      this.collect();
+      this.urgent ||= urgent;
+      this.schedule(urgent || this.shortOfTickets ? SOON : EVERY);
+    };
     world.ledger = this.journal;
     world.player.record = (e) => this.journal.record(e);
     world.expRates.server = entered.rate;
     world.shop.askServer = () => {
-      if (this.now() - this.lastAsk < EVERY) return;
+      if (this.now() - this.lastAsk < SHOP_AGAIN) return;
       this.lastAsk = this.now();
       this.seal(true);
       this.schedule(SOON);
@@ -116,7 +138,7 @@ export class PlayLink {
 
   private schedule(gap: number): void {
     if (this.dead || this.stopped) return;
-    const at = Math.max(this.now(), this.lastSent + gap);
+    const at = Math.max(this.now(), this.lastSent + gap, this.holdUntil, this.paceAt());
     if (at >= this.due) return;
     this.due = at;
     if (this.timer) clearTimeout(this.timer);
@@ -126,23 +148,66 @@ export class PlayLink {
     }, at - this.now());
   }
 
+  /** 한도에 걸리지 않고 보낼 수 있는 가장 이른 때 */
+  private paceAt(): number {
+    const { pace } = this;
+    const now = this.now();
+    pace.left = Math.min(PACE.burst, pace.left + Math.max(0, now - pace.at) / PACE.every);
+    pace.at = now;
+    return pace.left >= 1 ? now : now + (1 - pace.left) * PACE.every;
+  }
+
+  private report({ n, events, at, tries }: Batch, status: Report['status']): Report {
+    const { session } = this.entered;
+    return { id: `${session}:${n}`, account: this.outbox!.account, character: this.character, session, n, at, events, status, tries };
+  }
+
+  /** 아직 묶지 않은 일을 이 기기에 적어 둔다 */
+  private collect(): void {
+    if (!this.outbox || this.dead || this.stopped) return;
+    this.since ||= this.now();
+    this.outbox.collect(() => this.report({ n: this.seq + 1, events: this.journal.peek(), at: this.since, tries: 0 }, 'collecting'));
+  }
+
+  /** 서버가 이 번호까지 처리했다. refused는 그 가운데 받지 않은 일이 있었는지 */
+  private settle(seq: number, refused: boolean): void {
+    const done = this.queue.filter((b) => b.n <= seq);
+    this.queue = this.queue.filter((b) => b.n > seq);
+    if (!this.outbox || !done.length) return;
+    if (refused) this.outbox.refuse(done.map((b) => this.report(b, 'refused')), 'refused');
+    else this.outbox.drop(done.map((b) => `${this.entered.session}:${b.n}`));
+  }
+
+  /** 연결이 돌아온 듯하면 기다리지 않고 다시 보낸다 */
+  wake(): void {
+    if (!this.failures) return;
+    this.holdUntil = 0;
+    if (this.queue.length > 0 || !this.journal.empty) this.schedule(SOON);
+  }
+
   /** 지금까지 한 일을 번호 붙은 보고 하나로 묶는다. 한 번 붙인 번호와 내용은 바꾸지 않는다. */
   private seal(force = false): void {
     if (!force && this.journal.empty && this.settings === this.settingsSent) return;
     this.settingsSent = this.settings;
-    this.queue.push({ n: ++this.seq, events: this.journal.drain(), at: this.now() });
+    const batch: Batch = { n: ++this.seq, events: this.journal.drain(), at: this.now(), tries: 0 };
+    this.queue.push(batch);
+    if (this.outbox) this.outbox.save([this.report({ ...batch, at: this.since || batch.at }, 'waiting')]);
+    this.since = 0;
+    this.urgent = false;
   }
 
   private send(): Promise<void> {
     if (this.dead || this.stopped) return Promise.resolve();
     // 앞의 답이 오면 이어서 보낸다.
     if (this.sending) return this.sending;
+    // 창을 떠나며 보낸 것의 답을 기다린다. 같은 것을 겹쳐 보내지 않는다.
+    if (this.leaving) return this.leaving.then(() => this.send());
     this.seal();
     if (this.queue.length === 0) return Promise.resolve();
     const sent = this.deliver(false).finally(() => {
       if (this.sending === sent) this.sending = null;
-      if (this.queue.length > 0) this.schedule(RETRY);
-      else if (!this.journal.empty) this.schedule(EVERY);
+      if (this.queue.length > 0) this.schedule(SOON);
+      else if (!this.journal.empty) this.schedule(this.urgent ? SOON : EVERY);
     });
     return (this.sending = sent);
   }
@@ -170,19 +235,27 @@ export class PlayLink {
   /** 요청 하나를 보낸다. 서버가 처리한 데까지 나아갔으면 true */
   private async exchange(keepalive: boolean): Promise<boolean> {
     this.lastSent = this.now();
+    this.paceAt();
+    this.pace.left = Math.max(0, this.pace.left - 1);
     const known = this.acked;
     const batches = this.portion();
+    for (const b of batches) b.tries++;
+    this.outbox?.update(batches.map((b) => this.report(b, 'sent')));
     const more = batches.length < this.queue.length;
     const body = { op: 'report', v: RULES, character: this.character, session: this.entered.session, known, batches: batches.map(({ n, events }) => ({ n, events })), ...(more ? { more } : {}), mark: growthMark(this.world, this.world.zone!.id), settings: this.settings ? JSON.parse(this.settings) as object : null };
     try {
       const answer = await this.call(body, keepalive) as Answer;
       if (this.dead || this.stopped) return false;
       this.offset = answer.now - this.now();
+      this.failures = this.holdUntil = 0;
       this.accept(answer, known);
       this.onConnection('ok');
       return this.acked > known;
     } catch (e) {
-      if (!this.dead && !this.stopped && !this.fail(e)) this.onConnection(this.paused ? 'paused' : 'waiting');
+      if (!this.dead && !this.stopped && !this.fail(e)) {
+        this.holdUntil = this.now() + Math.min(RETRY.most, RETRY.first * 2 ** this.failures++);
+        this.onConnection(this.paused ? 'paused' : 'waiting');
+      }
       return false;
     }
   }
@@ -193,6 +266,9 @@ export class PlayLink {
     if (!(e instanceof ApiError)) console.error(e);
     if (code === 'network' || code === 'slow' || code === 'busy') return false;
     this.dead = true;
+    // 다른 기기가 이어받았으면 이 접속의 기록은 더 보낼 수 없다. 나머지 까닭은 다음에 들어올 때 한 번 더 보내 본다.
+    if (code === 'taken_over') this.outbox?.halt();
+    if (code === 'taken_over') this.outbox?.refuse([...this.queue.map((b) => this.report(b, 'refused')), ...(this.journal.empty ? [] : [this.report({ n: this.seq + 1, events: this.journal.peek(), at: this.since, tries: 0 }, 'refused')])], code);
     this.onLost(code === 'taken_over' || code === 'signed_out' || code === 'suspended' || code === 'missing' || code === 'update' ? code : 'rejected');
     return true;
   }
@@ -232,7 +308,7 @@ export class PlayLink {
     })();
     const held = done.then(() => undefined, () => undefined).finally(() => {
       if (this.sending === held) this.sending = null;
-      if (this.queue.length > 0 || !this.journal.empty) this.schedule(EVERY);
+      if (this.queue.length > 0 || !this.journal.empty) this.schedule(this.queue.length > 0 || this.urgent ? SOON : EVERY);
     });
     this.sending = held;
     return done;
@@ -251,7 +327,7 @@ export class PlayLink {
         return answer;
       } catch (e) {
         if (this.dead || this.stopped || this.fail(e) || i >= ASKS) throw e instanceof ApiError ? e : new ApiError('server');
-        await new Promise((done) => setTimeout(done, ASK_AGAIN));
+        await new Promise((done) => setTimeout(done, ASK_AGAIN * 2 ** (i - 1)));
       }
     }
   }
@@ -260,7 +336,7 @@ export class PlayLink {
     // 창을 닫으며 겹쳐 보낸 것의 답은 순서가 바뀌어 올 수 있다. 이미 반영한 것은 버린다.
     if (answer.full ? answer.seq < this.acked : known !== this.acked) return;
     this.acked = answer.seq;
-    this.queue = this.queue.filter((b) => b.n > answer.seq);
+    this.settle(answer.seq, answer.refused === true);
     this.world.expRates.server = answer.rate;
     if (answer.full) return this.adopt(answer, answer.full);
     this.journal.addTickets(answer.tickets ?? {});
@@ -306,6 +382,15 @@ export class PlayLink {
   hurry(): void {
     if (this.dead || this.stopped) return;
     this.seal();
-    if (this.queue.length > 0) void this.deliver(true).then(() => this.queue.length > 0 && this.schedule(RETRY));
+    const last = this.queue.at(-1)?.n ?? 0;
+    // 화면이 가려질 때와 창을 떠날 때가 잇따라 온다. 같은 것을 두 번 보내지 않는다.
+    if (!last || last === this.hurried) return;
+    this.hurried = last;
+    const left: Promise<void> = this.deliver(true).then(() => {
+      if (this.hurried === last) this.hurried = 0;
+      if (this.leaving === left) this.leaving = null;
+      if (this.queue.length > 0) this.schedule(SOON);
+    });
+    this.leaving = left;
   }
 }

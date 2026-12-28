@@ -79,7 +79,8 @@ try {
   await talk('station', 1);
   await place(false);
   await game(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
-  check('사냥터로 나가 사냥하면 경험치가 쌓인다', await until(async () => { const { level, state } = await row(); return level > 1 || state.exp > 0; }, 45000));
+  // 일반 사냥은 60초마다 보낸다.
+  check('사냥터로 나가 사냥하면 경험치가 쌓인다', await until(async () => { const { level, state } = await row(); return level > 1 || state.exp > 0; }, 75000));
   // 사냥하다가 마을로 가서 다른 사냥터로 떠난다.
   await game(() => window.__game.scene.getScene('Game').travel('cheongun'));
   await place(true);

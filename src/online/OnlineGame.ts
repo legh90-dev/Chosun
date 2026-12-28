@@ -2,7 +2,8 @@ import type { ClassId } from '../data/classes';
 import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type CreateResult, type RenameResult } from '../systems/roster';
 import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
-import { RULES } from './growth';
+import { MAX_BATCHES, MAX_EVENTS, RULES } from './growth';
+import { Outbox, type Report, type ReportStore } from './Outbox';
 import type { BoardApi, Post, PostList } from '../data/board';
 import { ITEMS } from '../data/items';
 import type { TownServices } from '../systems/localTown';
@@ -15,6 +16,13 @@ export interface RankRow { rank: number; name: string; classId: ClassId; level: 
 /** hidden은 내 캐릭터가 랭킹에서 빠지는 계정(관리자)인지 */
 export interface Ranking { total: number; rows: RankRow[]; mine: RankRow[]; hidden?: boolean }
 interface Profile { login_id: string; role: 'player' | 'admin'; suspended: boolean }
+/** 되살리다 끊기면 다시 해 보는 횟수와 처음 간격(ms). 그래도 안 되면 들어가지 않고 기록을 남겨 둔다 */
+const RESCUE = { tries: 4, first: 1000 };
+/** 지난번에 보내지 못한 것 가운데 되살린 처치와, 서버가 받지 않은 처치의 수 */
+export interface Rescued { kills: number; lost: number; why: string }
+const killsIn = (reports: readonly Report[]): number => reports.reduce((n, r) => n + r.events.filter(([k]) => k === 'kill').length, 0);
+/** 서버가 그 기록을 처리하다 실패하기를 이만큼(들어가려 한 횟수) 되풀이하면, 영영 들어가지 못하지 않게 접어 둔다 */
+const MAX_BROKEN = 5;
 const LAST_KEY = 'chosun-online-last';
 
 /** 캐릭터 목록은 기기에 저장할 때와 같은 Roster가 맡고, 그 기록만 서버와 맞춘다. */
@@ -33,6 +41,9 @@ export class OnlineGame implements CharacterActions {
   private offset = 0;
   private playing: { id: string; entered: Entered } | null = null;
   private link: PlayLink | null = null;
+  private readonly outbox: Outbox;
+  /** 이번에 들어오며 되살린 것. 없으면 null */
+  rescued: Rescued | null = null;
   onConnection: (state: Connection) => void = () => undefined;
   onLost: (reason: LostReason) => void = () => undefined;
   onRefused: () => void = () => undefined;
@@ -42,7 +53,9 @@ export class OnlineGame implements CharacterActions {
     readonly profile: Profile,
     private readonly local: Pick<Storage, 'getItem' | 'setItem'> | null,
     private readonly now: () => number = Date.now,
+    reports: ReportStore | null = null,
   ) {
+    this.outbox = new Outbox(reports, profile.login_id, now);
     this.roster = new Roster(this.storage);
     this.roster.remote = true;
     this.roster.flush = async () => this.link?.flush() ?? true;
@@ -55,11 +68,11 @@ export class OnlineGame implements CharacterActions {
   }
 
   /** 로그인한 사람을 확인하고 캐릭터를 불러온다. 가입을 끝맺지 못한 계정이면 not_member */
-  static async start(api: Api, local: Pick<Storage, 'getItem' | 'setItem'> | null, now?: () => number): Promise<OnlineGame> {
+  static async start(api: Api, local: Pick<Storage, 'getItem' | 'setItem'> | null, now?: () => number, reports: ReportStore | null = null): Promise<OnlineGame> {
     const [profile] = await api.select<Profile>('profiles?select=login_id,role,suspended');
     if (!profile) throw new ApiError('not_member');
     if (profile.suspended) throw new ApiError('suspended');
-    const game = new OnlineGame(api, profile, local, now);
+    const game = new OnlineGame(api, profile, local, now, reports);
     await game.load();
     return game;
   }
@@ -164,16 +177,80 @@ export class OnlineGame implements CharacterActions {
   async open(id: string): Promise<void> {
     this.link?.stop();
     this.link = this.playing = null;
+    // 새로 들어가면 앞의 접속은 끝나 그 기록을 받아 주지 않는다. 반드시 먼저 보낸다.
+    await this.rescue(id);
     const entered = await this.api.play<Entered>({ op: 'enter', v: RULES, character: id });
     this.put({ id, state: entered.state, rev: 0, saved_at: new Date(entered.now).toISOString() });
     this.playing = { id, entered };
     this.offset = entered.now - this.now();
   }
 
+  /** 지난번에 갑자기 끝나 보내지 못한 기록을 그때의 접속 번호로 보낸다. 서버는 이미 처리한 번호를 건너뛴다. */
+  private async rescue(id: string): Promise<void> {
+    this.rescued = null;
+    const done: Rescued = { kills: 0, lost: 0, why: '' };
+    for (const session of await this.outbox.pending(id)) {
+      for (let left = session; left.length > 0;) {
+        let [n, events] = [0, 0];
+        while (n < left.length && n < MAX_BATCHES && (n === 0 || events + left[n].events.length <= MAX_EVENTS)) events += left[n++].events.length;
+        const part = left.slice(0, n).map((r) => ({ ...r, tries: r.tries + 1 }));
+        this.outbox.update(part.map((r) => ({ ...r, status: 'sent' })));
+        let why = '';
+        try {
+          const { seq, refused } = await this.askRescue(id, part);
+          if (seq < part[n - 1].n) why = 'order';
+          // 서버는 받지 않은 일만 빼고 나머지는 처리했다.
+          else if (refused) {
+            this.outbox.refuse(part, 'refused');
+            done.why = 'refused';
+          }
+          else this.outbox.drop(part.map((r) => r.id));
+        } catch (e) {
+          const code = e instanceof ApiError ? e.code : 'server';
+          const broken = (left[0].broken ?? 0) + 1;
+          const stuck = e instanceof ApiError && e.broken && broken >= MAX_BROKEN;
+          if (e instanceof ApiError && e.broken) this.outbox.update([{ ...part[0], status: 'sent', broken }]);
+          // 다시 해 볼 수 있는 까닭이면 기록을 그대로 두고 들어가지 않는다.
+          if (!stuck && (code === 'network' || code === 'slow' || code === 'busy' || code === 'signed_out' || code === 'suspended' || code === 'not_member' || code === 'update')) throw e;
+          why = stuck ? 'broken' : code;
+        }
+        if (why) {
+          // 앞의 것이 빠지면 뒤의 것도 받아 주지 않는다.
+          this.outbox.refuse(left, why);
+          done.lost += killsIn(left);
+          done.why = why;
+          break;
+        }
+        done.kills += killsIn(part);
+        left = left.slice(n);
+      }
+    }
+    if (done.kills || done.lost) this.rescued = done;
+  }
+
+  private async askRescue(id: string, part: readonly Report[]): Promise<{ seq: number; refused?: boolean }> {
+    // more: 화면이 없어 견줄 셈이 없다는 뜻으로 쓴다. 서버가 무엇을 더 주지는 않는다.
+    const body = { op: 'report', v: RULES, character: id, session: part[0].session, known: part[0].n - 1, batches: part.map(({ n, events }) => ({ n, events })), more: true, mark: 0, settings: null };
+    for (let i = 0; ; i++) {
+      try {
+        return await this.api.play(body);
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : 'server';
+        if (i + 1 >= RESCUE.tries || (code !== 'network' && code !== 'slow' && code !== 'busy')) throw e;
+        await new Promise((done) => setTimeout(done, RESCUE.first * 2 ** i));
+      }
+    }
+  }
+
+  /** 연결이 돌아왔거나 화면으로 돌아왔을 때 */
+  wake(): void {
+    this.link?.wake();
+  }
+
   /** 기록을 읽은 게임 세계를 서버와 잇는다. 이때부터 성장은 서버가 정한다. */
   attach(world: World): void {
     const { id, entered } = this.playing!;
-    const link = new PlayLink(world, id, entered, (body, keepalive) => this.api.play(body, keepalive), this.now);
+    const link = new PlayLink(world, id, entered, (body, keepalive) => this.api.play(body, keepalive), this.now, this.outbox);
     link.onConnection = (state) => this.onConnection(state);
     link.onLost = (reason) => this.onLost(reason);
     link.onRefused = () => this.onRefused();

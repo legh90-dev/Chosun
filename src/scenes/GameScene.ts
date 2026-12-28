@@ -170,6 +170,9 @@ export class GameScene extends Phaser.Scene {
     this.scene.get('UI').events.once(Phaser.Scenes.Events.CREATE, () => {
       this.ui.showPlaceName();
       if (this.loaded === 'recovered') this.ui.toast('저장 기록이 상해 바로 전 기록으로 되살렸습니다', '#ffb4a0');
+      const { rescued } = this.online ?? {};
+      if (rescued?.kills) this.ui.toast(`지난번에 보내지 못한 사냥 기록을 되살렸습니다 (처치 ${rescued.kills}마리${rescued.why === 'refused' ? ', 일부는 서버가 받지 않음' : ''})`, '#c9d6e8');
+      if (rescued?.lost) this.ui.toast(`${rescued.why === 'taken_over' ? '다른 기기나 창에서 이어 접속해 ' : ''}보내지 못한 사냥 기록을 반영하지 못했습니다 (처치 ${rescued.lost}마리)`, '#ffb4a0');
       this.persist();
       // 이때부터 나갈 때까지 뒤로가기는 페이지를 떠나지 않고 창을 닫거나 종료를 묻는다.
       backGuard().arm(() => this.settled && this.ui.goBack());
@@ -182,8 +185,10 @@ export class GameScene extends Phaser.Scene {
       this.saveGame.roster.hurry();
     };
     window.addEventListener('pagehide', persistNow, { signal });
+    window.addEventListener('online', () => this.online?.wake(), { signal });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) persistNow();
+      else this.online?.wake();
       pauseSound(document.hidden);
     }, { signal });
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });

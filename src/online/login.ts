@@ -6,6 +6,7 @@ import { backGuard } from '../systems/backGuard';
 import './online.css';
 import { Api, ApiError, type ApiConfig } from './api';
 import { OnlineGame } from './OnlineGame';
+import { indexedStore } from './Outbox';
 import type { LostReason } from './PlayLink';
 
 const FAIL: Record<string, string> = {
@@ -29,7 +30,7 @@ export async function login(game: Phaser.Game, config: ApiConfig, storage: Stora
   let notice = '';
   if (api.signedIn) {
     try {
-      return watch(game, await OnlineGame.start(api, storage));
+      return watch(game, await OnlineGame.start(api, storage, undefined, await indexedStore()));
     } catch (e) {
       if (e instanceof ApiError && e.code !== 'signed_out') notice = failText(e);
     }
@@ -80,7 +81,7 @@ function askLogin(api: Api, storage: Storage | null, notice: string, done: (onli
           joined = true;
         }
         await api.signIn(id, password);
-        const online = await OnlineGame.start(api, storage);
+        const online = await OnlineGame.start(api, storage, undefined, await indexedStore());
         if (location.hash) history.replaceState(null, '', location.pathname + location.search);
         screen.destroy();
         done(online);
