@@ -107,7 +107,7 @@ export const CLASSES: Record<ClassId, PlayableClass | PlannedClass> = {
     attackTime: PLAYER.attackAnimTime, attackMoveRate: PLAYER.shootingSpeedRate,
     basicSkill: { name: '관통', mpCost: 12, cooldown: 4, damageRate: 2.2, range: 9, icon: 'uiSkill', effect: { kind: 'shot', speed: 19, radius: 0.3 } },
     starter: { items: [['book_heavyShot', 1], ['hpPotion', 3], ['mpPotion', 2]] },
-    look: { sheet: 'archer', upper: 'archerUpper', legs: 'archerLegs', gear: 'hornBow', portrait: 'uiPortrait', attackIcon: 'uiAttack', weaponIcon: 'itWeapon', offhandIcon: 'itQuiver', figure: 'uiFigureArcher', color: '#7fb0ff' },
+    look: { sheet: 'archer', upper: 'archerUpper', legs: 'archerLegs', gear: 'hornBow', portrait: 'uiPortrait', attackIcon: 'uiAttack', weaponIcon: 'itWeapon', offhandIcon: 'itQuiver', figure: 'uiFigureArcher', color: '#9fd6a4' },
   },
   swordsman: {
     id: 'swordsman', name: '검객', playable: true, title: '한 걸음 안의 칼',
@@ -118,7 +118,7 @@ export const CLASSES: Record<ClassId, PlayableClass | PlannedClass> = {
     attackTime: 0.36, attackMoveRate: 0.5,
     basicSkill: { name: '돌진베기', mpCost: 10, cooldown: 4, damageRate: 2, range: 5, icon: 'uiLunge', effect: { kind: 'lunge', reach: 1.9, arc: 2.2, targets: 3, evade: 0.25 } },
     starter: { items: [['longsword1', 1], ['book_flash', 1], ['hpPotion', 5], ['mpPotion', 2]], wear: 'longsword1' },
-    look: { sheet: 'swordsman', upper: 'swordsmanUpper', legs: 'swordsmanLegs', gear: 'ironSword', portrait: 'uiPortraitSword', attackIcon: 'uiAttackSword', weaponIcon: 'itSword', offhandIcon: 'itScabbard', figure: 'uiFigureSword', color: '#ff9c86' },
+    look: { sheet: 'swordsman', upper: 'swordsmanUpper', legs: 'swordsmanLegs', gear: 'ironSword', portrait: 'uiPortraitSword', attackIcon: 'uiAttackSword', weaponIcon: 'itSword', offhandIcon: 'itScabbard', figure: 'uiFigureSword', color: '#a9bcff' },
   },
   taoist: { id: 'taoist', name: '도사', playable: false, title: '부적과 술법', description: '부적으로 귀신을 다스린다. 준비 중인 직업이다.' },
   monk: { id: 'monk', name: '승려', playable: false, title: '염불과 치유', description: '불력으로 몸을 지키고 상처를 낫게 한다. 준비 중인 직업이다.' },

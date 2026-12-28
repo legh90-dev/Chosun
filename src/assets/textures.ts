@@ -99,7 +99,8 @@ export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: nu
 }
 
 export type SheetKey = ActorSheetKey | GearKey | PartKey;
-interface SheetInfo { page: string; frames: number[] }
+/** cell은 한 칸의 화소 수. 없으면 FRAME이다 */
+interface SheetInfo { page: string; frames: number[]; cell?: number }
 const SHEET_INFO = atlas.sheets as unknown as Record<string, SheetInfo | undefined>;
 const loading = new Map<SheetKey, Promise<void>>();
 const ready = new Set<SheetKey>();
@@ -129,12 +130,13 @@ async function readSheet(scene: Phaser.Scene, key: SheetKey): Promise<void> {
   if (info && (await loadPage(scene, info.page))) {
     const name = `atlas-${info.page}`;
     const texture = scene.textures.get(name);
+    const { cell = FRAME } = info;
     const count = info.frames.length / 6;
     if (count < FRAMES && key in ACTOR_SHEETS) halfSheets.add(key);
     for (let i = 0; i < count; i++) {
       const [x, y, w, h, trimX, trimY] = info.frames.slice(i * 6, i * 6 + 6);
       const frame = frameName(key, i);
-      texture.add(frame, 0, x, y, w, h)!.setTrim(FRAME, FRAME, trimX, trimY, w, h);
+      texture.add(frame, 0, x, y, w, h)!.setTrim(cell, cell, trimX, trimY, w, h);
       refs.set(frame, [name, frame]);
     }
     return;
@@ -207,6 +209,8 @@ export function imageRef(scene: Phaser.Scene, key: ImageKey): Ref {
 }
 
 export const sheetRef = (sheet: SheetKey, index: number): Ref => refs.get(frameName(sheet, index))!;
+/** 촘촘하게 그린 칸을 규격(FRAME)의 크기로 보이게 하는 배율 */
+export const cellScale = (frame: Phaser.Textures.Frame): number => FRAME / frame.realWidth;
 
 /** 파일 해상도와 상관없이 manifest에 적힌 크기로 보이게 하는 배율 */
 export function imageScale(scene: Phaser.Scene, key: ImageKey): number {

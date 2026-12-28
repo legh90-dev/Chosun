@@ -1,17 +1,17 @@
-# 검객 시제품
+# 검객의 그림
 
-공식 디자인의 검객을 게임 크기로 만든 시제품이다. 1차 시제품(대기, 달리기, 공격)은 2026-12-27에 긍정 평가를 받았고, 지적받은 네 가지를 고쳐 나머지 동작까지 만들었다. **최종 승인 전이라 게임에는 넣지 않았다.** 게임이 읽는 `public/assets`와 `art/characters/*.webp`는 그대로다.
+공식 디자인의 검객이다. 2026-12-28 사용자 지시("캐릭터 디자인 변경은 반드시 완료한다")에 따라 **게임에 넣었다.**
 
 | 결과물 | 자리 |
 |---|---|
-| 대기 4, 달리기 8, 공격 6, 무공 6, 피격 2, 쓰러짐 6칸(8방향, 칼 포함) | `art/prototypes/swordsman/*.webp` |
-| 등급 무기 5종(대기 1칸과 공격 6칸, 8방향) | `art/prototypes/swordsman/grades/*.webp` |
-| 초상, 정보 창 전신, 공격 단추, 칼 4종, 칼집 | `art/prototypes/icons/*.webp` |
-| 선택 화면용 전신 일러스트 | `art/characters/select/swordsman.webp` |
-| 비교 그림 | `art/prototypes/compare/*.webp` |
-| 그리는 코드 | `tools/art/hero.js`, 공통 `heroKit.js`, 아이콘 `heroIcons.js`, 일러스트 `select.py` |
+| 몸(대기 4, 달리기 8, 공격 6, 무공 6, 피격 2, 쓰러짐 6칸, 8방향), 다리, 윗몸 | `art/characters/swordsman_*.webp` |
+| 기본 환도와 등급 환도 5종 | `art/characters/swordsman_sword.webp`, `*Sword.webp` |
+| 초상, 정보 창 전신, 공격 단추, 칼 4종, 칼집 | `art/ui/*.webp` |
+| 선택 화면용 전신 일러스트 | `art/characters/select/swordsman.webp` → `src/assets/front` |
+| 바꾸기 전과의 비교(시제품 때의 160px 칸) | `art/prototypes/compare/*.webp` |
+| 그리는 코드 | `tools/art/swordsman.js`, 자세 `swordsmanPose.js`, 공통 `heroKit.js`, 아이콘 `heroIcons.js` |
 
-시트의 줄은 위에서부터 동, 남동, 남, 남서, 서, 북서, 북, 북동이다. 다시 뽑는 명령은 `node tools/art/prototype.mjs`.
+다시 만드는 명령은 `node tools/art/build.mjs swordsman rareSword ... ui`와 `node tools/art/pack.mjs`. 아래 측정값은 160px 시제품에서 잰 것이다.
 
 ## 지적받은 것을 고친 방법
 

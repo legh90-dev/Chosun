@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const FRAME = 160;
+/** 주인공과 그 무기의 칸 */
+const HERO = 240;
 const COLUMNS = 16;
 const OUT = 'public/assets';
 
@@ -31,8 +33,8 @@ const PAGES = [
   { file: 'hanyangfolk', images: inDir('hanyangfolk'), sheets: [] },
   { file: 'dosung', images: inDir('dosung'), sheets: [] },
   { file: 'gwana', images: inDir('gwana'), sheets: [] },
-  { file: 'archer', images: [], sheets: [{ name: 'archer', src: dataUrl('art/characters/archer_body.webp') }, { name: 'hornBow', src: dataUrl('art/characters/archer_bow.webp') }] },
-  { file: 'swordsman', images: [], sheets: [{ name: 'swordsman', src: dataUrl('art/characters/swordsman_body.webp') }, { name: 'ironSword', src: dataUrl('art/characters/swordsman_sword.webp') }] },
+  // 주인공은 칸이 촘촘해(240px) 몸과 기본 무기를 한 장씩 나눈다
+  ...[['archer', 'archer_body'], ['hornBow', 'archer_bow'], ['swordsman', 'swordsman_body'], ['ironSword', 'swordsman_sword']].map(([name, file]) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/characters/${file}.webp`) }] })),
   // 움직이며 공격할 때 겹치는 윗몸과 다리
   ...['archer', 'swordsman'].map((n) => ({ file: `${n}_parts`, images: [], sheets: ['Legs', 'Upper'].map((p) => ({ name: n + p, src: dataUrl(`art/characters/${n}_${p.toLowerCase()}.webp`) })) })),
   // 몬스터와 희귀 무기는 쓰일 때만 불러오도록 한 장씩 따로 둔다
@@ -40,7 +42,7 @@ const PAGES = [
 ];
 
 /** 브라우저 안에서 실행된다. */
-async function packPage({ images, sheets, FRAME, COLUMNS }) {
+async function packPage({ images, sheets, FRAME, HERO, COLUMNS }) {
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
   const items = [];
@@ -100,9 +102,9 @@ async function packPage({ images, sheets, FRAME, COLUMNS }) {
   for (const { name, src } of sheets) {
     const img = await load(src);
     // 여덟 방향은 256칸, 좌우를 뒤집어 쓰는 다섯 방향은 160칸, 다리는 64칸, 윗몸은 96칸이다
-    const count = (img.height / FRAME) * COLUMNS;
-    if (img.width !== COLUMNS * FRAME || ![256, 160, 64, 96].includes(count)) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
-    for (let i = 0; i < count; i++) add(`${name}/${i}`, img, (i % COLUMNS) * FRAME, Math.floor(i / COLUMNS) * FRAME, FRAME, FRAME);
+    const F = img.width / COLUMNS, count = (img.height / F) * COLUMNS;
+    if (![FRAME, HERO].includes(F) || ![256, 160, 64, 96].includes(count)) throw new Error(`${name}: 시트 크기가 ${img.width}x${img.height}이다`);
+    for (let i = 0; i < count; i++) add(`${name}/${i}`, img, (i % COLUMNS) * F, Math.floor(i / COLUMNS) * F, F, F);
   }
 
   // 높이 순으로 줄을 채우되, 가장 작은 면적이 되는 폭을 고른다.
@@ -138,7 +140,7 @@ async function packPage({ images, sheets, FRAME, COLUMNS }) {
     const s = i.same ?? i;
     frames[i.name] = [s.x, s.y, s.w, s.h, s.x0, s.y0, i.W, i.H];
   }
-  return { image: out.toDataURL('image/webp', 0.92), frames, width: best.width, height: best.height };
+  return { image: out.toDataURL('image/webp', 0.92), frames, width: best.width, height: best.height, cell: items[0].W };
 }
 
 /** 사냥터 바깥만 담긴 조각은 배경색(#090f0d)과 거의 같으므로 파일로 두지 않는다. */
@@ -164,7 +166,7 @@ try {
     const page = await browser.newPage();
     while (queue.length) {
       const p = queue.shift();
-      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, COLUMNS }));
+      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, HERO, COLUMNS }));
     }
   }));
   const page = await browser.newPage();
@@ -188,12 +190,12 @@ try {
   await browser.close();
 }
 
-function record(atlas, { file, sheets }, { image, frames, width, height }) {
+function record(atlas, { file, sheets }, { image, frames, width, height, cell }) {
   const buf = Buffer.from(image.split(',')[1], 'base64');
   writeFileSync(`${OUT}/${file}.webp`, buf);
   console.log(`${file}  ${width}x${height}  ${(buf.length / 1024) | 0}KB  ${((width * height * 4) / 1048576).toFixed(1)}MB`);
   atlas.pages[file] = {};
   for (const [name, frame] of Object.entries(frames)) if (!name.includes('/')) atlas.pages[file][name] = frame;
   // 시트의 칸은 크기가 모두 같으므로 [x, y, 폭, 높이, 잘린 왼쪽, 잘린 위]를 순서대로 이어 적는다
-  for (const { name } of sheets) atlas.sheets[name] = { page: file, frames: Array.from({ length: Object.keys(frames).filter((k) => k.startsWith(`${name}/`)).length }, (_, i) => frames[`${name}/${i}`].slice(0, 6)).flat() };
+  for (const { name } of sheets) atlas.sheets[name] = { page: file, ...(cell === FRAME ? {} : { cell }), frames: Array.from({ length: Object.keys(frames).filter((k) => k.startsWith(`${name}/`)).length }, (_, i) => frames[`${name}/${i}`].slice(0, 6)).flat() };
 }

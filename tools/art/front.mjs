@@ -1,9 +1,10 @@
 /**
  * 첫 화면(로그인, 가입, 캐릭터 선택)과 공유 미리보기의 그림을 그린다. 전투에 쓰는 그림과는 따로 둔다.
+ * 두 직업의 전신은 공식 원화에서 만든 것(select.py)을 그대로 옮긴다.
  *   node tools/art/front.mjs                      전체를 제자리에 저장
  *   node tools/art/front.mjs --preview 폴더 이름   하나만 PNG로 그려 본다
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -21,6 +22,8 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tools/art/front/index.html`);
   await page.waitForFunction('window.ready');
   const names = look ? args.slice(2) : args.length ? args : await page.evaluate(() => window.front.names);
+  // 전신은 이름을 고르지 않았을 때 함께 옮긴다
+  if (!look && !args.length) for (const job of ['swordsman', 'archer']) copyFileSync(`art/characters/select/${job}.webp`, `src/assets/front/${job}.webp`);
   for (const name of names) {
     const [path, type] = look ? [join(args[1], `${name}.png`), 'image/png'] : PLACE[name] ?? [`src/assets/front/${name}.webp`, 'image/webp'];
     const url = await page.evaluate(([n, t]) => window.front.make(n, t), [name, type]);

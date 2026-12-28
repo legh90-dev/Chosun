@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ACTOR_SHEETS, type ActorSheetKey, type GearKey } from '../assets/manifest';
 import { FOOT_X, FOOT_Y, FRAME } from '../assets/sheetLayout';
-import { addImage, addRect, animKey, drawnDir, frameName, isPlaceholder, sheetRef } from '../assets/textures';
+import { addImage, addRect, animKey, cellScale, drawnDir, frameName, isPlaceholder, sheetRef } from '../assets/textures';
 import { groundToDir8, toScreen } from '../systems/iso';
 import type { Actor, ActorAnim } from './Actor';
 
@@ -34,6 +34,7 @@ export class ActorView {
   private extra: Phaser.GameObjects.Image[] = [];
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly shadowScale: number;
+  private readonly scale: number;
   private readonly glow: Phaser.GameObjects.Image | null = null;
   /** 체력 바: 테두리, 바탕, 채움 */
   private readonly bar: Phaser.GameObjects.Image[] = [];
@@ -60,7 +61,8 @@ export class ActorView {
     this.shadow = addImage(scene, 'actorShadow').setDepth(-1e6 + 10);
     this.shadowScale = this.shadow.scale * scale;
     this.shadow.setScale(this.shadowScale);
-    this.sprite = scene.add.sprite(0, 0, ...sheetRef(sheet, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(scale);
+    this.scale = scale;
+    this.sprite = this.fit(scene.add.sprite(0, 0, ...sheetRef(sheet, 0)));
     this.body = [this.sprite];
     this.setGear(options.gear ?? []);
     if (options.glow !== undefined) this.glow = addImage(scene, 'glow').setTint(options.glow).setBlendMode(Phaser.BlendModes.ADD);
@@ -77,6 +79,11 @@ export class ActorView {
     if (!options.manual) this.update(null);
   }
 
+  /** 발을 기준점으로 삼고, 그림의 촘촘함과 상관없이 같은 크기로 보이게 한다 */
+  protected fit<T extends Phaser.GameObjects.Sprite | Phaser.GameObjects.Image>(image: T): T {
+    return image.setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(this.scale * cellScale(image.frame)) as T;
+  }
+
   /** 겹쳐 입은 장비를 바꾼다. 방향과 동작은 본체를 그대로 따라간다. */
   setGear(keys: readonly GearKey[]): void {
     const { scene, sprite } = this;
@@ -84,7 +91,7 @@ export class ActorView {
     // 본체가 임시 그래픽이면 장비까지 이미 그려져 있으므로 겹치지 않는다.
     this.gear = (isPlaceholder(this.sheet) ? [] : keys).map((key, i) => ({
       key,
-      image: scene.add.image(sprite.x, sprite.y, ...sheetRef(key, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(sprite.scale).setDepth(sprite.depth + 0.1 * (i + 1)).setVisible(this.visible),
+      image: this.fit(scene.add.image(sprite.x, sprite.y, ...sheetRef(key, 0))).setDepth(sprite.depth + 0.1 * (i + 1)).setVisible(this.visible),
     }));
     this.body = [sprite, ...this.extra, ...this.gear.map((g) => g.image)];
     this.lastFrame = null;

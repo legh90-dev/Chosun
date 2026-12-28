@@ -2823,7 +2823,7 @@ var g = {
 			weaponIcon: "itWeapon",
 			offhandIcon: "itQuiver",
 			figure: "uiFigureArcher",
-			color: "#7fb0ff"
+			color: "#9fd6a4"
 		}
 	},
 	swordsman: {
@@ -2904,7 +2904,7 @@ var g = {
 			weaponIcon: "itSword",
 			offhandIcon: "itScabbard",
 			figure: "uiFigureSword",
-			color: "#ff9c86"
+			color: "#a9bcff"
 		}
 	},
 	taoist: {

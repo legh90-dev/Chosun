@@ -7,7 +7,7 @@ import logo from '../../assets/front/logo.webp';
 import type { ClassId } from '../../data/classes';
 
 /**
- * 첫 화면에만 쓰는 큰 그림. 전투에서 쓰는 그림(assets/manifest)과는 따로 둔다. node tools/art/front.mjs로 다시 그린다.
+ * 첫 화면에만 쓰는 큰 그림. 전투에서 쓰는 그림(assets/manifest)과는 따로 둔다. node tools/art/front.mjs로 다시 만든다.
  * 도사, 승려, 격투가는 그림이 생기면 여기에 한 줄을 더한다. 규격은 docs/v0.15.3-classic-ui.md에 있다.
  */
 export interface ClassArt {
@@ -19,8 +19,8 @@ export interface ClassArt {
   face: readonly [x: number, y: number];
 }
 export const CLASS_ART: Partial<Record<ClassId, ClassArt>> = {
-  swordsman: { figure: swordsman, yard: swordsmanYard, face: [0.526, 0.165] },
-  archer: { figure: archer, yard: archerYard, face: [0.526, 0.165] },
+  swordsman: { figure: swordsman, yard: swordsmanYard, face: [0.474, 0.16] },
+  archer: { figure: archer, yard: archerYard, face: [0.508, 0.168] },
 };
 export const HANYANG = hanyang;
 export const LOGO = logo;

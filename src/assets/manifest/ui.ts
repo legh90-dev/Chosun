@@ -10,10 +10,10 @@ const item = (color: string) => ui(56, 56, draw.disc(56, color));
 
 export const UI_IMAGES = {
   uiStatus: ui(400, 116, draw.panel(400, 116)),
-  uiPortrait: ui(104, 104, draw.disc(104, '#3f6296')),
-  uiPortraitSword: ui(104, 104, draw.disc(104, '#8a4a40')),
+  uiPortrait: ui(104, 104, draw.disc(104, '#4f7048')),
+  uiPortraitSword: ui(104, 104, draw.disc(104, '#46589a')),
   /** 캐릭터 선택 화면의 전신 그림 */
-  uiFigureArcher: ui(200, 240, draw.disc(200, '#3f6296')), uiFigureSword: ui(200, 240, draw.disc(200, '#8a4a40')),
+  uiFigureArcher: ui(200, 240, draw.disc(200, '#4f7048')), uiFigureSword: ui(200, 240, draw.disc(200, '#46589a')),
   uiAttackSword: ui(152, 152, draw.disc(152, '#9c3530')),
   uiLunge: ui(108, 108, draw.disc(108, '#b96024')),
   uiTalk: ui(152, 152, draw.disc(152, '#3a6a78')),

@@ -6,6 +6,8 @@
 export const SS = 3; // 크게 그린 뒤 줄여서 가장자리를 매끄럽게 한다
 export const FRAME = 160;
 export const FOOT = [80, 134];
+/** 주인공의 한 칸. 늘 화면 가운데에 크게 보이므로 몬스터(FRAME)보다 촘촘하게 뽑는다. 그리는 좌표는 같다 */
+export const HERO_CELL = 240;
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -281,6 +283,18 @@ function finish(src, o) {
   }
   g.globalCompositeOperation = 'source-over';
 }
+/** 칸 끝에 닿는 빛이 반듯하게 잘려 보이지 않게 가장자리 4px에서 서서히 지운다 */
+function soften(g) {
+  const S = FRAME * SS;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-in';
+  for (const [x, y] of [[S, 0], [0, S]]) {
+    const q = g.createLinearGradient(0, 0, x, y);
+    for (const [at, a] of [[1, 0], [5, 1], [FRAME - 5, 1], [FRAME - 1, 0]]) q.addColorStop(at / FRAME, `rgba(0,0,0,${a})`);
+    g.fillStyle = q; g.fillRect(0, 0, S, S);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
 export function renderFrame(actor, dir, slot, layer) {
   const S = FRAME * SS;
   const c = canvas(S, S), g = c.getContext('2d');
@@ -293,6 +307,7 @@ export function renderFrame(actor, dir, slot, layer) {
     actor.before?.(h, info, body);
     for (const l of body.lights) l(h);
     actor.after?.(h, info, body);
+    if (actor.cell) soften(h);
     return o;
   }
   const k = SS * (actor.scale ?? 1); // 무기가 큰 캐릭터는 작게 그리고 게임에서 키운다
@@ -307,13 +322,13 @@ export function renderFrame(actor, dir, slot, layer) {
   return c;
 }
 export function renderSheet(actor, layer, dirs = [0, 1, 2, 3, 4, 5, 6, 7], slots = [...Array(32).keys()], cols = 16) {
-  const n = dirs.length * slots.length;
-  const out = canvas(cols * FRAME, Math.ceil(n / cols) * FRAME), g = out.getContext('2d');
+  const n = dirs.length * slots.length, F = actor.cell ?? FRAME;
+  const out = canvas(cols * F, Math.ceil(n / cols) * F), g = out.getContext('2d');
   g.imageSmoothingQuality = 'high';
   let i = 0;
   for (const d of dirs) for (const s of slots) {
     const layers = layer === 'both' ? ['body', ...(actor.gear ? ['gear'] : [])] : [layer];
-    for (const l of layers) g.drawImage(renderFrame(actor, d, s, l), (i % cols) * FRAME, ((i / cols) | 0) * FRAME, FRAME, FRAME);
+    for (const l of layers) g.drawImage(renderFrame(actor, d, s, l), (i % cols) * F, ((i / cols) | 0) * F, F, F);
     i++;
   }
   return out;

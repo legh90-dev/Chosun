@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { ActorSheetKey, GearKey, PartKey } from '../assets/manifest';
-import { FOOT_X, FOOT_Y, FRAME, SLOTS, SLOTS_PER_DIR } from '../assets/sheetLayout';
+import { SLOTS, SLOTS_PER_DIR } from '../assets/sheetLayout';
 import { isPlaceholder, sheetReady, sheetRef } from '../assets/textures';
 import { classDef } from '../data/classes';
 import { groundToDir8, type Dir8 } from '../systems/iso';
@@ -34,7 +34,7 @@ export class PlayerView extends ActorView {
     this.parts = { upper, legs };
     this.dir = groundToDir8(player.facing);
     this.serial = player.animSerial;
-    this.legs = scene.add.image(0, 0, ...sheetRef(bodySheet, 0)).setOrigin(FOOT_X / FRAME, FOOT_Y / FRAME).setScale(this.sprite.scale).setVisible(false);
+    this.legs = this.fit(scene.add.image(0, 0, ...sheetRef(bodySheet, 0))).setVisible(false);
     this.addPart(this.legs);
     this.update(null);
   }

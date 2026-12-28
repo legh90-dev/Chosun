@@ -1,16 +1,15 @@
-import { UI_IMAGES } from '/src/assets/manifest/ui.ts';
-import { grad, render } from './kit.js';
+import { grad } from './kit.js';
 import { disc } from './ui.js';
 import { PI, ellipse, glow, poly, sin, smooth, stroke } from './paint.js';
 
 /**
- * 공식 디자인의 초상과 아이콘 시제품. 지금 게임의 것과 이름과 크기가 같다. 아직 게임에 쓰지 않는다.
+ * 두 직업의 초상과 정보 창 전신, 환도 아이콘. ui.js가 함께 그린다.
  * 초상과 전신은 선택 화면의 그림(art/characters/select)에서 자르고, 칼은 환도의 모양으로 그린다.
  */
 const load = async (name) => { const i = new Image(); i.src = `/art/characters/select/${name}.webp`; await i.decode(); return i; };
 
 /** 환도: 크게 휜 외날, 둥근 코등이, 칼머리의 술. 왼쪽 아래에서 오른쪽 위로 놓는다 */
-function hwando(g, k, { side = '#98a4b4', edge = '#f6fafd', brass = '#c9a052', dark = '#6f5426', grip = '#6a2c25', cord = '#b23a30', inlay } = {}) {
+export function hwando(g, k, { side = '#98a4b4', edge = '#f6fafd', brass = '#c9a052', dark = '#6f5426', grip = '#6a2c25', cord = '#b23a30', inlay } = {}) {
   g.save(); if (k < 1) g.translate(1.5, -3.5); g.scale(k, k); g.rotate(-0.12);
   const spine = [[-6, 5.5], [4, -4.5], [13, -14], [20, -22.5], [25, -31]], back = [[25, -31], [22.5, -19], [16.5, -9.5], [7.5, 0.5], [-2.5, 10]];
   const blade = smooth([...spine, ...back.slice(1)]);
@@ -43,9 +42,9 @@ function figure(g, img, [x, y, w], light) {
 }
 const flame = (g) => { for (const [x, y, k] of [[9, -15, 0.9], [18, -20, 0.7], [1, -5, 0.7]]) { g.fillStyle = 'rgba(255,206,90,.9)'; g.fill(smooth([[x, y - 8 * k], [x + 3.6 * k, y], [x, y + 3.6 * k], [x - 3.6 * k, y]])); } };
 
-export async function build() {
+export async function heroDraw() {
   const [sword, bow] = await Promise.all([load('swordsman'), load('archer')]);
-  const draw = {
+  return {
     uiPortraitSword(g) { portrait(g, sword, [474, 208, 330], '#5f74ac', '#151b36'); },
     uiFigureSword(g) { figure(g, sword, [520, 40, 800], 'rgba(96,124,214,.5)'); },
     uiAttackSword(g) { disc(g, 76, '#5068ac', '#141a38'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(196,210,255,.35)', 1.4); g.strokeStyle = 'rgba(214,226,255,.32)'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(-4, 8, 46, -2.3, 0.35); g.stroke(); hwando(g, 1.36); },
@@ -65,5 +64,4 @@ export async function build() {
     uiPortrait(g) { portrait(g, bow, [508, 218, 330], '#6f9268', '#16251a'); },
     uiFigureArcher(g) { figure(g, bow, [500, 60, 800], 'rgba(120,190,110,.42)'); },
   };
-  return render(Object.fromEntries(Object.keys(draw).map((k) => [k, UI_IMAGES[k]])), draw);
 }

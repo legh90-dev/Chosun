@@ -1,8 +1,8 @@
-import { joint, sin, cos, PI, abs, max, min, stroke, smooth, ellipse, poly, lerp, mix3 } from './paint.js';
+import { joint, sin, cos, PI, abs, max, min, stroke, smooth, ellipse, poly, lerp, mix3, HERO_CELL } from './paint.js';
 import { hex, mixc, ss, noise } from './organic.js';
 
 /**
- * 공식 디자인의 두 직업(hero.js 검객, heroArcher.js 궁수)이 함께 쓰는 몸과 옷.
+ * 두 직업(swordsman.js, archer.js)이 함께 쓰는 몸과 옷.
  * 비율, 천의 주름, 빛, 구두를 같이 써서 화풍을 맞춘다. 얼굴, 머리, 갑옷, 무기는 직업마다 따로 그린다.
  */
 export const add = (a, b) => a.map((v, i) => v + b[i]);
@@ -85,7 +85,7 @@ export function torso(body, p, F, { main, collar, neck, sash, belt }) {
   body.tube(U(0, 0, 9), U(0.3, 0, 31), 8.4, 9.6, vest, { group: 'vest', k: 5, wide: 1.3, ref: fwd, disp: (t, a) => 0.45 * sin(t * 10 + a * 3) * max(0, 1 - t * 1.4) });
   body.tube(U(-0.4, -9.4, 35.2), U(-0.4, 9.4, 35.2), 5.3, 5.3, vest, { group: 'vest', k: 5, ref: fwd });
   const nf = [cos(y), sin(y), 0.1];
-  const lapel = (pts, w) => body.mark(pts, (g, q) => { stroke(g, smooth(q, false), collar[0], w + 1.2); stroke(g, smooth(q, false), collar[1], w); stroke(g, smooth(q, false), collar[2], 0.8); }, { normal: nf, slack: 4 });
+  const lapel = (pts, w) => body.mark(pts, (g, q) => { stroke(g, smooth(q, false), collar[0], w + 1.2, 'butt'); stroke(g, smooth(q, false), collar[1], w, 'butt'); stroke(g, smooth(q, false), collar[2], 0.8, 'butt'); }, { normal: nf, slack: 4 });
   body.tube(U(-1.4, 0, 36.6), U(-0.9, 0, 40.2), 6.6, 5.3, neck, { group: 'neck', k: 1, wide: 1.06, ref: fwd, flat: true, disp: (t, a) => (abs(a) < 0.75 ? -5 : 0) });
   body.mark([U(5.4, 3, 37.6), U(9, 0.4, 32)], (g, q) => stroke(g, poly(q, false), '#f4eee2', 2.6), { normal: nf, slack: 6 });
   body.mark([U(5.4, -3, 37.6), U(9, -0.2, 32)], (g, q) => stroke(g, poly(q, false), '#f4eee2', 2.6), { normal: nf, slack: 6 });
@@ -135,5 +135,5 @@ export function eyes(body, p, { H, D }, { brow, ink, white = '#f4ece0', open = 0
   }
 }
 /** 두 직업이 같이 쓰는 빛: 오른쪽은 찬 역광, 왼쪽 위는 옅은 달빛 */
-export const LIGHT = { rim: 'rgba(170,198,255,.78)', edge: 'rgba(236,232,255,.42)', line: 'rgba(10,8,16,.9)', scale: 0.95, gear: true, hasSkill: true };
+export const LIGHT = { rim: 'rgba(170,198,255,.78)', edge: 'rgba(236,232,255,.42)', line: 'rgba(10,8,16,.9)', scale: 0.95, gear: true, hasSkill: true, cell: HERO_CELL };
 export { hex, mixc, ss, noise, lerp, sin, cos, PI, abs, max, min, stroke, smooth, ellipse, poly };

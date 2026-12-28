@@ -1,13 +1,16 @@
-# 궁수 시제품
+# 궁수의 그림
 
-공식 원화의 궁수를 검객과 같은 방식, 같은 크기, 같은 빛으로 만든 시제품이다. **승인 전이라 게임에는 넣지 않았다.**
+공식 원화의 궁수를 검객과 같은 방식, 같은 크기, 같은 빛으로 만들었다. 2026-12-28 사용자 지시에 따라 **게임에 넣었다.**
 
 | 결과물 | 자리 |
 |---|---|
-| 대기 4, 달리기 8, 공격 6, 무공 6, 피격 2, 쓰러짐 6칸(8방향, 기본 활 포함) | `art/prototypes/archer/*.webp` |
-| 초상과 정보 창 전신 | `art/prototypes/icons/uiPortrait.webp`, `uiFigureArcher.webp` |
-| 선택 화면용 전신(원화에서 바탕만 뺐다) | `art/characters/select/archer.webp` |
-| 그리는 코드 | `tools/art/heroArcher.js`. 몸과 옷자락은 검객과 함께 `heroKit.js`를 쓴다 |
+| 몸(여섯 동작 32칸, 8방향), 다리, 윗몸 | `art/characters/archer_*.webp` |
+| 기본 각궁과 등급 활 5종 | `art/characters/archer_bow.webp`, `*Bow.webp` |
+| 초상과 정보 창 전신 | `art/ui/uiPortrait.webp`, `uiFigureArcher.webp` |
+| 선택 화면용 전신(원화에서 바탕만 뺐다) | `art/characters/select/archer.webp` → `src/assets/front` |
+| 그리는 코드 | `tools/art/archer.js`, 자세 `archerPose.js`, 공통 `heroKit.js` |
+
+아래 측정값은 160px 시제품에서 잰 것이다.
 
 ## 원화의 특징
 
@@ -20,7 +23,7 @@
 | 가슴을 가로지르는 가죽끈, 올리브빛 매듭 허리끈, 작은 주머니 | 있음 |
 | 왼손의 각궁 | 활고자가 되휘는 활. 앞과 옆에서 휜 모양과 시위가 보인다 |
 | 오른쪽 허리의 화살통, 흰 깍지 | 있음. 쏜 뒤 손이 화살통으로 내려간다 |
-| 검, 칼, 칼집 | 없다. 시험(`prototype.test.mjs`)으로 지킨다 |
+| 검, 칼, 칼집 | 없다. 시험(`heroArt.test.mjs`)으로 지킨다 |
 
 ## 확인한 것
 
@@ -38,4 +41,3 @@
 
 - 초록 옷이라 숲에서는 지금 게임의 파란 옷보다 색으로는 덜 튄다. 갈색 어깨 갑옷, 가장자리 빛, 활로 구분한다.
 - 갓과 깃이 없어 지금 궁수보다 키가 작아 보인다. 원화의 머리 모양을 따랐기 때문이다. 충돌 크기는 같다.
-- 등급 활 5종은 아직 없다. 지금 게임의 활 그림은 손의 자리가 달라 새 몸과 맞지 않는다.
