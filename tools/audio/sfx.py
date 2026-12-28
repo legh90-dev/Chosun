@@ -101,7 +101,7 @@ def crystal(midi, life, rng, n=None):
     f = hz(midi)
     a = np.sin(TAU * f * t + 2.6 * np.exp(-t / (life * .22)) * np.sin(TAU * f * 3.5 * t))
     b = np.sin(TAU * f * 2.002 * t + 1.2 * np.exp(-t / (life * .12)) * np.sin(TAU * f * 7.03 * t))
-    return (a * np.exp(-t / life) + .45 * b * np.exp(-t / (life * .55))) * np.clip(t / .0008, 0, 1) * .7
+    return (a * np.exp(-t / life) + .45 * b * np.exp(-t / (life * .55))) * np.clip(t / .0008, 0, 1) * np.clip((n / SR - t) / (n / SR * .3), 0, 1) * .7
 
 
 def glitter(mix, rng, at, length, count, notes, gain, life=(.03, .11)):
@@ -109,6 +109,14 @@ def glitter(mix, rng, at, length, count, notes, gain, life=(.03, .11)):
     for _ in range(count):
         k = rng.beta(1.1, 2.3)
         add(mix, crystal(rng.choice(notes), rng.uniform(*life), rng), at + k * length, gain * rng.uniform(.35, 1) * (1 - .75 * k), rng.uniform(-.95, .95))
+
+
+def blast(rng, life, top=900):
+    """땅을 울리는 폭발. 거친 바람 덩어리가 어두워지며 가라앉는다"""
+    n = int(life * 6 * SR); s = np.arange(n) / SR
+    x = gust(n, rng, 70 + top * np.exp(-s / (life * .4)), .9, np.exp(-s / life) * np.clip(s / .003, 0, 1))
+    low = np.sin(TAU * np.cumsum(52 + 95 * np.exp(-s / .045)) / SR) * np.exp(-s / (life * .7))
+    return x / np.abs(x).max() + .7 * low
 
 
 def push_air(mix, rng, at, n, lo, hi, life, gain):
@@ -161,7 +169,7 @@ def arrow_hit():
     # 박힘: 촉이 꽂히는 딱 소리 + 속이 찬 퍽 소리
     add(mix, rec('perc_snap2', 5, .014, lo=700), hit, .85)
     add(mix, rec('perc_snap', 4, .007, lo=2500), hit, .5, .1)
-    add(mix, drive(rec('tabla_na_s', -5, .035), 2.2), hit + .001, .62)
+    add(mix, drive(rec('elec_wood', 12, .02, lo=300), 2.2), hit + .001, .5)
     add(mix, drive(rec('drum_snare_hard', 2, .024, lo=600, hi=5500), 3), hit, .75)
     add(mix, drive(rec('elec_wood', 7, .03, lo=500), 2.5), hit, .45)
     add(mix, drive(rec('drum_tom_mid_hard', 4, .03), 2.8), hit + .001, .4)
@@ -194,9 +202,8 @@ def release():
     add(mix, rec('sn_dub', 0, .05, lo=250), at, .6, -.15)
     add(mix, rec('drum_snare_hard', -3, .06), at + .001, .55, .15)
     add(mix, drive(rec('drum_bass_hard', 5, .13), 4), at, .6)
-    add(mix, drive(rec('bass_hit_c', 12, .09), 3), at + .002, .35)
-    boom = rec('misc_cineboom', 9, .2, start=1.62)
-    add(mix, drive(boom, 3.5), at, .34)
+    add(mix, drive(rec('drum_bass_hard', 12, .07), 3), at + .002, .35)
+    add(mix, drive(blast(rng, .2), 2.5), at, .4)
     # 기운의 칼날: 높은 데서 내리꽂히는 넓은 소리
     fall = 34 * np.exp(-s / .035) + 9 * np.exp(-s / .16)
     blade = saws(m, 50, rng, 7, .22, 700 + 11000 * np.exp(-s / .13), fall) * np.exp(-s / .17) * np.clip(s / .001, 0, 1)
@@ -232,7 +239,7 @@ def strike(mix, rng, at, size=1.0):
     add(mix, rec('perc_snap', -2, .015, lo=900), at, .6 * size)
     add(mix, drive(rec('drum_bass_hard', 7, .1), 3.5), at, .4 * size)
     add(mix, drive(rec('drum_tom_lo_hard', 3, .09), 2.5), at, .32 * size)
-    add(mix, drive(rec('misc_cineboom', 9, .22, start=1.62), 3), at, .22 * size)
+    add(mix, drive(blast(rng, .2), 2.5), at, .26 * size)
     add(mix, rec('drum_splash_hard', 0, .32, lo=1800), at, .4 * size, -.35)
     add(mix, rec('drum_cymbal_hard', -3, .3, lo=1500), at + .003, .34 * size, .4)
     push_air(mix, rng, at, int(.7 * SR), 700, 9000, .14, .42 * size)
@@ -263,25 +270,25 @@ def legendary():
     for i, k in enumerate([68, 70, 72, 75, 77, 80, 82, 84, 87]): add(mix, gayageum(k, .9, .5 + .05 * i, rng, None, True), .03 + i * .032, .26, -.7 + .17 * i)
     # 터짐: 큰 한 방과 환한 화음
     hits = np.zeros((2, n))
-    strike(hits, rng, at, 1.25)
-    stab(hits, rng, at, [56, 63, 68, 72, 75], .16, .85)
+    strike(hits, rng, at, 1.1)
+    stab(hits, rng, at, [56, 63, 68, 72, 75, 80], .17, 1.05, 11000)
     # 달려 오르는 보석 소리. 마지막 음이 가장 길고 높다
     run = [80, 84, 87, 92, 96]
     for i, k in enumerate(run):
         last = i == len(run) - 1
         w = at + .05 + i * .078
-        for shift, g in ((0, 1), (12, .4)): add(mix, crystal(k + shift, .55 if last else .2, rng), w, (.44 if last else .32) * g, (-1) ** i * .3 * (not last))
+        for shift, g in ((0, 1.25), (12, .5)): add(mix, crystal(k + shift, .55 if last else .2, rng), w, (.44 if last else .32) * g, (-1) ** i * .3 * (not last))
         add(mix, rec('elec_triangle', -.48, .03, lo=4000), w, .14)
     top = at + .05 + 4 * .078
     add(mix, rec('elec_chime', -1.2, .5, lo=3000), top, .3, .15)
-    stab(hits, rng, top, [68, 75, 80, 84, 87], .34, .85, 11000)
+    stab(hits, rng, top, [68, 75, 80, 84, 87], .36, 1.1, 12000)
     # 하늘에서 내려오는 합창과 빛가루
     m = int(2.2 * SR); s = np.arange(m) / SR
     env = np.clip(s / .3, 0, 1) * np.exp(-np.maximum(s - .5, 0) / .4)
     for k, g, p in ((75, .5, -.5), (80, .5, .5), (84, .34, 0)): add(mix, choir(k, m, rng) * env, at + .04, g * .34, p)
     glitter(mix, rng, top, 1.7, 60, [92, 94, 96, 99, 101, 104, 106, 108], .13)
     bed = duck(glue(mix, .7, 1.05, 1.15, .3) * 1.0, [(at, .85, .09), (top, .5, .1)])
-    return finish(wet(bed + hits, band(space(rng, 2.0, .02, 9500), 400), .12), 2.1, 55, .7)
+    return finish(wet(bed + hits, band(space(rng, 2.0, .02, 9500), 400), .12), 2.6, 55, .7)
 
 
 # ── 5 강화 대성공 ──────────────────────────────────────────────
@@ -333,7 +340,7 @@ def great_forge():
 
 
 # 이름: (만드는 함수, 크기 dB). 평타는 배경음악 위에서 또렷한 정도, 보상은 그보다 크게
-ALL = {'v2_01_sword_slash': (slash, -4), 'v2_02_arrow_hit': (arrow_hit, -3.5), 'v2_03_muhyeong_release': (release, -1.3),
+ALL = {'v2_01_sword_slash': (slash, -4), 'v2_02_arrow_hit': (arrow_hit, -3), 'v2_03_muhyeong_release': (release, -1.3),
        'v2_04_legendary_item': (legendary, -1.3), 'v2_05_forge_great_success': (great_forge, -1.3)}
 if __name__ == '__main__':
     SRC = Path(sys.argv[1]); out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
