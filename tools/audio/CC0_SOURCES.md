@@ -1,6 +1,6 @@
 # 효과음에 쓴 CC0 녹음
 
-`tools/audio/sfx.py`가 재료로 쓰는 녹음 20개다. 원본 녹음은 저장소에 넣지 않았다.
+`tools/audio/sfx.py`와 `sfx_all.py`가 재료로 쓰는 녹음 20개다. 원본 녹음은 저장소에 넣지 않았다.
 
 - 받은 곳: 우분투 저장소의 `sonic-pi-samples_3.2.2~repack-8ubuntu3_all.deb`
 - 이용 조건을 확인한 곳: 그 꾸러미 안의 `usr/share/doc/sonic-pi-samples/copyright`. 파일마다 만든 사람, 원래 주소, `License: CC0`가 적혀 있다.
@@ -32,10 +32,10 @@
 | `perc_snap2` | 2012 Peram | http://www.freesound.org/people/Peram/sounds/158615/ | 2 | 원래 쪽 확인 |
 | `sn_dub` | 2013 Adriak909 | http://freesound.org/people/Adriak909/sounds/173142/ | 3 | 원래 쪽 확인 |
 
-견본 번호: 1 검격, 2 화살 명중, 3 무형검 방출, 4 전설 획득, 5 강화 대성공
+견본 번호(2026-12-29 전체 효과음도 이 녹음만 쓴다): 1 검격, 2 화살 명중, 3 무형검 방출, 4 전설 획득, 5 강화 대성공
 
 ```sh
 curl -O https://archive.ubuntu.com/ubuntu/pool/universe/s/sonic-pi/sonic-pi-samples_3.2.2~repack-8ubuntu3_all.deb
 dpkg-deb -x sonic-pi-samples_*.deb 녹음
-python tools/audio/sfx.py 녹음/usr/share/sonic-pi/samples 나갈폴더
+python tools/audio/sfx_all.py 녹음/usr/share/sonic-pi/samples 나갈폴더
 ```

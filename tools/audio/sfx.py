@@ -129,8 +129,9 @@ def push_air(mix, rng, at, n, lo, hi, life, gain):
 
 # ── 1 일반 검격 ───────────────────────────────────────────────
 
-def slash():
-    rng = np.random.default_rng(11)
+def slash(seed=11, p=0.0):
+    """p는 변형의 높이(반음). 기본값이 승인받은 소리다"""
+    rng = np.random.default_rng(seed)
     n = int(.46 * SR)
     t = np.arange(n) / SR
     mix = np.zeros((2, n))
@@ -144,13 +145,13 @@ def slash():
     r = rec('drum_cymbal_closed', 2, .02, lo=3000, back=True)
     add(mix, r, hit - len(r) / SR, .3, -.2)
     # 부딪침: 딱, 챙, 퍽이 1~3밀리초 사이에 모인다
-    add(mix, rec('perc_snap', 0, .012, lo=1200), hit, .85)
-    add(mix, rec('drum_cymbal_hard', 5, .035, lo=2200), hit + .001, .5, .15)
-    clang = sum(steel(int(.2 * SR), b, rng, life, 1.0) for b, life in ((1460, .035), (2170, .028), (3240, .02)))
+    add(mix, rec('perc_snap', p, .012, lo=1200), hit, .85)
+    add(mix, rec('drum_cymbal_hard', 5 + p, .035, lo=2200), hit + .001, .5, .15)
+    clang = sum(steel(int(.2 * SR), b * 2 ** (p / 12), rng, life, 1.0) for b, life in ((1460, .035), (2170, .028), (3240, .02)))
     add(mix, clang / np.abs(clang).max(), hit + .001, .62, -.1)
-    add(mix, drive(rec('drum_tom_mid_hard', 5, .03), 2.5), hit + .002, .4)
+    add(mix, drive(rec('drum_tom_mid_hard', 5 + p, .03), 2.5), hit + .002, .4)
     add(mix, drive(rec('bd_ada', 4, .03), 3), hit + .002, .32)
-    add(mix, drive(rec('drum_snare_hard', 5, .028, lo=600, hi=5000), 2.5), hit + .001, .62)
+    add(mix, drive(rec('drum_snare_hard', 5 + p, .028, lo=600, hi=5000), 2.5), hit + .001, .62)
     # 여운: 가늘고 높은 쇳소리만 살짝
     add(mix, rec('elec_cymbal', 0, .06, lo=4500), hit + .004, .13, .5)
     return finish(wet(glue(mix, .8, 1, 1.05), band(space(rng, .32, .006, 9000), 500), .08), 1.9, 110, .12)
@@ -158,8 +159,8 @@ def slash():
 
 # ── 2 화살 명중 ───────────────────────────────────────────────
 
-def arrow_hit():
-    rng = np.random.default_rng(22)
+def arrow_hit(seed=22, p=0.0):
+    rng = np.random.default_rng(seed)
     n = int(.4 * SR)
     t = np.arange(n) / SR
     mix = np.zeros((2, n))
@@ -167,14 +168,14 @@ def arrow_hit():
     x = gust(n, rng, 2600 + 5200 * (t / hit).clip(0, 1), .16, (t / hit).clip(0, 1) ** 1.6 * (t < hit))
     add(mix, x / np.abs(x).max(), 0, .42, -.35)
     # 박힘: 촉이 꽂히는 딱 소리 + 속이 찬 퍽 소리
-    add(mix, rec('perc_snap2', 5, .014, lo=700), hit, .85)
+    add(mix, rec('perc_snap2', 5 + p, .014, lo=700), hit, .85)
     add(mix, rec('perc_snap', 4, .007, lo=2500), hit, .5, .1)
     add(mix, drive(rec('elec_wood', 12, .02, lo=300), 2.2), hit + .001, .5)
-    add(mix, drive(rec('drum_snare_hard', 2, .024, lo=600, hi=5500), 3), hit, .75)
-    add(mix, drive(rec('elec_wood', 7, .03, lo=500), 2.5), hit, .45)
-    add(mix, drive(rec('drum_tom_mid_hard', 4, .03), 2.8), hit + .001, .4)
+    add(mix, drive(rec('drum_snare_hard', 2 + p, .024, lo=600, hi=5500), 3), hit, .75)
+    add(mix, drive(rec('elec_wood', 7 + p, .03, lo=500), 2.5), hit, .45)
+    add(mix, drive(rec('drum_tom_mid_hard', 4 + p, .03), 2.8), hit + .001, .4)
     add(mix, drive(rec('drum_heavy_kick', 5, .025), 2.5), hit + .001, .26)
-    tip = steel(int(.12 * SR), 2650, rng, .02, .9); add(mix, tip / np.abs(tip).max(), hit, .3, -.15)
+    tip = steel(int(.12 * SR), 2650 * 2 ** (p / 12), rng, .02, .9); add(mix, tip / np.abs(tip).max(), hit, .3, -.15)
     # 화살대가 짧게 떤다
     m = int(.22 * SR); s = np.arange(m) / SR
     shaft = sum(a * np.sin(TAU * f * s) * np.exp(-s / d) for f, a, d in ((285, 1, .045), (760, .7, .03), (1490, .5, .02))) * (1 + .7 * np.sin(TAU * 42 * s))
@@ -187,8 +188,8 @@ def arrow_hit():
 
 # ── 3 무형검 방출 ──────────────────────────────────────────────
 
-def release():
-    rng = np.random.default_rng(33)
+def release(seed=33, p=0.0):
+    rng = np.random.default_rng(seed)
     n = int(1.7 * SR)
     mix = np.zeros((2, n))
     at = .11
@@ -199,14 +200,14 @@ def release():
     # 터짐
     m = int(1.5 * SR); s = np.arange(m) / SR
     add(mix, rec('perc_snap', -3, .02, lo=700), at, .9)
-    add(mix, rec('sn_dub', 0, .05, lo=250), at, .6, -.15)
-    add(mix, rec('drum_snare_hard', -3, .06), at + .001, .55, .15)
+    add(mix, rec('sn_dub', p, .05, lo=250), at, .6, -.15)
+    add(mix, rec('drum_snare_hard', -3 + p, .06), at + .001, .55, .15)
     add(mix, drive(rec('drum_bass_hard', 5, .13), 4), at, .6)
     add(mix, drive(rec('drum_bass_hard', 12, .07), 3), at + .002, .35)
     add(mix, drive(blast(rng, .2), 2.5), at, .4)
     # 기운의 칼날: 높은 데서 내리꽂히는 넓은 소리
     fall = 34 * np.exp(-s / .035) + 9 * np.exp(-s / .16)
-    blade = saws(m, 50, rng, 7, .22, 700 + 11000 * np.exp(-s / .13), fall) * np.exp(-s / .17) * np.clip(s / .001, 0, 1)
+    blade = saws(m, 50 + p, rng, 7, .22, 700 + 11000 * np.exp(-s / .13), fall) * np.exp(-s / .17) * np.clip(s / .001, 0, 1)
     add(mix, band(drive(blade / np.abs(blade).max(), 2.6), 260), at, .8)
     ring = saws(m, 74, rng, 5, .1, 2500 + 9000 * np.exp(-s / .1)) * np.exp(-s / .12)
     add(mix, ring / np.abs(ring).max(), at + .004, .34)
