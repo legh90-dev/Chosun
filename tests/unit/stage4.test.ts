@@ -58,6 +58,24 @@ describe('장비 강화', () => {
     const { player, uid } = smith();
     for (let level = 0; level < 3; level++) expect(forge(player, uid, level, () => 0.9999999999).done).toMatchObject({ success: true, broken: false, to: level + 1 });
   });
+  it('강화할 수 있는 모든 장비가 +3까지는 어떤 수를 뽑아도 남고, +4부터의 실패는 부서지며, +7부터는 시도조차 되지 않는다', () => {
+    const gears = [...ITEMS.values()].filter((d) => enhanceable(d.id));
+    expect(gears.length).toBeGreaterThan(50);
+    for (const { id } of gears) for (let level = 0; level <= 10; level++) for (const roll of [0, 0.3999, 0.4, 0.6999, 0.7, 0.999999]) {
+      const p = new Player({ x: 1, y: 1 });
+      p.gold = 1e12;
+      p.inventory.items.length = 0;
+      p.inventory.put({ itemId: id, count: 1, enhancementLevel: level });
+      p.inventory.add(ENHANCE_ITEM, 100);
+      const { result, done } = forge(p, p.inventory.items[0].uid, level, () => roll);
+      const left = p.inventory.items.find((i) => i.itemId === id)?.enhancementLevel ?? null;
+      const wins = level < 3 || roll < (level < 6 ? 0.7 : 0.4);
+      expect([id, level, roll, result, left]).toEqual([id, level, roll, level >= 7 ? 'max' : 'ok', level >= 7 ? level : wins ? level + 1 : null]);
+      expect(p.gold === 1e12 && p.inventory.countOf(ENHANCE_ITEM) === 100).toBe(level >= 7);
+      if (done) expect([1e12 - p.gold, 100 - p.inventory.countOf(ENHANCE_ITEM)]).toEqual([done.gold, done.iron]);
+    }
+  });
+
   it('+4부터 실패하면 그 장비만 사라지고, 성공했을 때와 같은 골드와 운철을 쓴다', () => {
     for (const level of [3, 4, 5, 6]) {
       const [a, b] = [smith(level), smith(level)];

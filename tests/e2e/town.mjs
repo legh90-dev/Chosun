@@ -1397,6 +1397,7 @@ try {
     await at('forge-go').tap();
     check('+4를 누르면 바로 두드리지 않고 한 번 더 묻는다', (await text('forge-risk')).includes('영영 사라집니다') && !(await page.locator('#menu .forged.working').count()));
     await page.screenshot({ path: `${OUT}/forge-ask.png` });
+    await fits('forge-ask');
     await at('cancel').tap();
     check('그만두면 아무것도 쓰지 않는다', JSON.stringify(await held()) === JSON.stringify(calmBag));
     await luck(0);
@@ -1437,7 +1438,7 @@ try {
     const after = await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return { weapon: player.inventory.equipped.weapon, attack: player.stats.attack }; });
     check('실패하면 장비가 부서져 사라지고 능력치와 재료도 줄어든다', after.weapon === null && after.attack < power && poor.bows === '' && poor.gold < rich.gold && poor.iron < rich.iron && (await text('forge-result')).includes('부서졌습니다'), JSON.stringify([after, rich, poor]));
     check('부서진 뒤에는 다른 장비가 저절로 골라지지 않아 이어 눌러도 강화되지 않는다', !(await at('forge-go').count()) && !(await page.locator('#forge-list .cell.on, [data-id="forge-list"] .cell.on').count()));
-    await fits('forge');
+    await fits('forge-broken');
     await at('forge-shoes1').tap();
     check('오를 능력치가 없는 장비에는 강화 단추가 없다', !(await at('forge-go').count()));
 

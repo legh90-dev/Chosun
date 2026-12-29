@@ -27,6 +27,7 @@
     "test:storage": "node --no-warnings tests/server/storage.mjs",
     "test:recovery": "node --no-warnings tests/server/recovery.mjs",
     "test:forge": "node --no-warnings tests/server/forge.mjs",
+    "test:forge-release": "node --no-warnings tests/server/forge-release.mjs",
     "test:pedlar": "node --no-warnings tests/server/pedlar.mjs",
     "test:market-online": "node --experimental-strip-types --no-warnings tests/e2e/market-online.mjs",
     "test:fit": "npm run build:preview -- --logLevel error && node tests/e2e/fit.mjs",
