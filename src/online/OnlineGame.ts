@@ -175,7 +175,9 @@ export class OnlineGame implements CharacterActions {
       remove: (id) => api.rpc('board_delete', { post_id: id }),
       finish: (id, result) => api.rpc('board_finish', { post_id: id, result }),
     };
-    return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), board };
+    return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), board,
+      // 메뉴를 보일지만 정한다. 권한은 서버가 지급할 때마다 다시 본다.
+      ...(this.profile.role === 'admin' ? { grant: (itemId: string, count: number) => linked((l) => l.grant(itemId, count)) } : {}) };
   }
 
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */

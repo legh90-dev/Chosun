@@ -4,6 +4,7 @@ import { zoneDef } from '../../../src/data/zones';
 import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
+import { grantItem, type AdminGrantResult } from '../../../src/systems/adminShop';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
 import type { Raw } from '../../../src/systems/save';
 
@@ -41,6 +42,7 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (body.op === 'storage') return storage(who, body.character, body, deps);
   if (body.op === 'forge') return smith(who, body.character, body, deps);
   if (body.op === 'pedlar') return pedlar(who, body.character, body, deps);
+  if (body.op === 'grant') return grant(who, body.character, body, deps);
   return { error: 'form' };
 }
 
@@ -157,7 +159,7 @@ async function storage(who: string, character: string, body: Record<string, unkn
   return { error: 'busy' };
 }
 
-/** 강화와 구매의 요청이 갖춘 것인지. 아니면 적어 두고 null */
+/** 강화와 구매, 지급의 요청이 갖춘 것인지. 아니면 적어 두고 null */
 async function readTrade(who: string, character: string, body: Record<string, unknown>, numbers: readonly unknown[], { rpc }: PlayDeps): Promise<{ session: string; request: string } | null> {
   const { session, request } = body;
   if (typeof session === 'string' && UUID.test(session) && typeof request === 'string' && UUID.test(request) && numbers.every((n) => Number.isSafeInteger(n))) return { session, request };
@@ -240,6 +242,39 @@ async function pedlar(who: string, character: string, body: Record<string, unkno
     if (saved === 'closed' || saved === 'sold_out' || saved === 'limit') return answer(saved, got.state, view);
     if (saved !== 'ok') return { error: saved };
     return answer('ok', state, view);
+  }
+  return { error: 'busy' };
+}
+
+/**
+ * 관리자 상점. 아이템을 값을 받지 않고 관리자가 지금 쓰는 캐릭터에게 준다. 관리자인지는 읽을 때와 저장할 때 DB가 확인한다.
+ * 지급품에는 표시가 붙어 팔거나 창고에 넣을 수 없다. 같은 요청 번호를 다시 보내면 한 번만 준다.
+ */
+async function grant(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const { item, count } = body;
+  const ids = typeof item === 'string' ? await readTrade(who, character, body, [count], deps) : null;
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded & { denied?: boolean; done: boolean }>('grant_load', { ...key, request: ids.request });
+    if (got.denied) {
+      await rpc('play_reject', { who, character_id: character, why: 'denied', detail: JSON.stringify({ op: 'grant', item, count }).slice(0, 300) });
+      return { result: 'denied' };
+    }
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    const answer = (result: AdminGrantResult, state: Raw) => ({ ...settled(got, opened, state), result });
+    if (got.done) return answer('ok', got.state);
+    const result = grantItem(opened.ledger.player.inventory, item as string, count as number);
+    if (result !== 'ok') return answer(result, got.state);
+    const state = opened.ledger.result();
+    const saved = await rpc<string>('grant_commit', { ...key, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: opened.ledger.play, request: ids.request, item, amount: count });
+    if (saved === 'conflict') continue;
+    if (saved === 'denied') return { result: 'denied' };
+    if (saved !== 'ok') return { error: saved };
+    return answer('ok', state);
   }
   return { error: 'busy' };
 }

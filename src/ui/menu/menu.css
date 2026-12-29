@@ -152,6 +152,11 @@
 #code-dialog button[disabled] { opacity: .5; }
 #code-dialog .warn { color: #ff9c86; min-height: 1.4em; }
 
+/* 관리자 상점. 설명 칸이 좁아 수량 단추 여섯 개가 한 줄에 들어가게 한다 */
+#menu .grant .row { gap: 4px; }
+#menu .grant .row button { flex: 1 1 auto; min-width: 0; padding-inline: 5px; font-size: 14px; }
+#menu .grant .row .count { min-width: 44px; }
+
 /* 개발자 상점 */
 #menu .filters { display: flex; gap: 6px; padding: 8px 12px 0; }
 #menu .filters > * { flex: 1 1 0; height: 48px; font: inherit; font-size: 16px; color: #ffe9b8; background: #150d09; border: 1px solid #6d5130; border-radius: 4px; padding: 0 8px; }

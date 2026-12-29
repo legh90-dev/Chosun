@@ -12,7 +12,7 @@ import { DISCIPLINES, SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, typ
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
-import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
+import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
@@ -47,6 +47,8 @@ export type LedgerEvent =
   | ['buy', itemId: string, price: number, index: number | null, count: number]
   | ['sell', uid: number, count: number]
   | ['sells', picks: [uid: number, count: number][], precious: boolean]
+  /** 관리자 상점의 지급품을 버린다 */
+  | ['discard', uid: number, count: number]
   /** 장비를 차거나 비법서를 익힌다 */
   | ['use', uid: number]
   | ['off', slot: EquipSlot]
@@ -514,6 +516,13 @@ export class Ledger implements Growing {
     return null;
   }
 
+  discard(uid: unknown, count: unknown): string | null {
+    const itemId = this.player.inventory.find(uid as number)?.itemId;
+    if (discard(this.player, uid as number, count as number) !== 'ok') return 'item';
+    this.moved(itemId!, -(count as number));
+    return null;
+  }
+
   use(uid: unknown): string | null {
     const stack = this.player.inventory.find(uid as number);
     const kind = stack && itemDef(stack.itemId).type;
@@ -637,6 +646,7 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   buy: (l, [, itemId, price, index, count]) => l.buy(itemId, price, index, count),
   sell: (l, [, uid, count]) => l.sell([[uid, count]], false, false),
   sells: (l, [, picks, precious]) => l.sell(picks, precious, true),
+  discard: (l, [, uid, count]) => l.discard(uid, count),
   use: (l, [, uid]) => l.use(uid),
   off: (l, [, slot]) => l.off(slot),
   drink: (l, [, uid]) => l.drink(uid),

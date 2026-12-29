@@ -3,6 +3,7 @@ import { itemDef } from '../data/items';
 import { PEDLAR_MS, checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarView } from '../data/pedlar';
 import { NEWS } from '../data/town';
 import type { ForgeAnswer, PedlarAnswer, PedlarBuy } from '../online/PlayLink';
+import type { GrantAnswer } from './adminShop';
 import { forge } from './forge';
 import type { World } from './World';
 
@@ -13,6 +14,8 @@ export interface TownServices {
   forge(uid: number, level: number): Promise<ForgeAnswer>;
   pedlar(buy: PedlarBuy | null): Promise<PedlarAnswer>;
   readonly board: BoardApi;
+  /** 관리자 상점. 온라인의 관리자 계정에만 있다 */
+  readonly grant?: (itemId: string, count: number) => Promise<GrantAnswer>;
 }
 const KEY = 'chosun-rpg-town';
 interface Saved { period: number; goods: PedlarGood[]; posts: (Post & { gone?: boolean })[]; nextId: number }

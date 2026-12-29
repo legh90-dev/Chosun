@@ -54,6 +54,13 @@ export function takeOff(player: Player, slot: EquipSlot): UseResult {
   return 'ok';
 }
 
+/** 관리자 상점의 지급품을 버린다. 팔거나 옮길 수 없으므로 가방을 비우는 길이다. 다른 아이템은 버릴 수 없다. */
+export function discard(player: Player, uid: number, count: number): UseResult {
+  if (!player.inventory.find(uid)?.granted || !player.inventory.remove(uid, count)) return 'invalid';
+  player.record?.(['discard', uid, count]);
+  return 'ok';
+}
+
 export function sortBag(player: Player): void {
   player.inventory.sort();
   player.record?.(['sort']);

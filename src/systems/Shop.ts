@@ -96,7 +96,7 @@ export class Shop {
     return 'ok';
   }
 
-  /** 가방의 아이템을 판다. 장착 중인 장비는 가방에 없고, 주요 재료는 팔 수 없다. 받은 골드를 돌려준다. */
+  /** 가방의 아이템을 판다. 장착 중인 장비는 가방에 없고, 주요 재료와 관리자 상점의 지급품은 팔 수 없다. 받은 골드를 돌려준다. */
   sell(uid: number, count = 1): number {
     const earned = this.trade(uid, count);
     if (earned > 0) this.player.record?.(['sell', uid, count]);
@@ -105,7 +105,7 @@ export class Shop {
 
   private trade(uid: number, count: number): number {
     const stack = this.player.inventory.find(uid);
-    if (!stack || itemDef(stack.itemId).keep) return 0;
+    if (!stack || stack.granted || itemDef(stack.itemId).keep) return 0;
     const earned = sellPrice(itemDef(stack.itemId)) * count;
     if (!this.player.inventory.remove(uid, count)) return 0;
     this.player.gold += earned;
@@ -122,7 +122,7 @@ export class Shop {
     for (const { uid, count } of picks) {
       const stack = inventory.find(uid);
       if (!stack || !Number.isInteger(count) || count < 1 || count > stack.count) return null;
-      const kind = bulkSellKind(itemDef(stack.itemId), stack.enhancementLevel);
+      const kind = bulkSellKind(itemDef(stack.itemId), stack.enhancementLevel, stack.granted);
       if (kind === 'never' || (kind === 'precious' && !allowPrecious)) return null;
     }
     let [gold, total] = [0, 0];

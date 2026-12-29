@@ -1,13 +1,9 @@
 import type { Player } from '../characters/Player';
-import { EQUIP_SLOTS, ITEMS, itemDef, type EquipSlot, type Grade, type ItemDef, type ItemType } from '../data/items';
+import { EQUIP_SLOTS, ITEMS, itemDef, type ItemDef } from '../data/items';
+import { searchItems, type ItemFilter } from './adminShop';
 import type { Authority } from './authority';
 
-export interface DevFilter {
-  text: string;
-  grade: Grade | null;
-  type: ItemType | null;
-  slot: EquipSlot | null;
-}
+export type DevFilter = ItemFilter;
 /** 한 번에 받을 수 있는 수 */
 export const MAX_GRANT = 9999;
 export type GrantResult = 'ok' | 'full' | 'denied' | 'invalid';
@@ -40,12 +36,8 @@ export class DevShop {
   }
 
   /** 조건에 맞는 아이템 전부. 등급이나 레벨로 숨기지 않는다. */
-  search({ text, grade, type, slot }: DevFilter): ItemDef[] {
-    if (!this.available) return [];
-    const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return [...ITEMS.values()].filter((i) =>
-      (!grade || i.grade === grade) && (!type || i.type === type) && (!slot || (i.type === 'equipment' && i.slot === slot))
-      && words.every((w) => i.name.toLowerCase().includes(w) || i.id.toLowerCase().includes(w)));
+  search(filter: DevFilter): ItemDef[] {
+    return this.available ? searchItems(filter) : [];
   }
 
   grant(itemId: string, count = 1): GrantResult {

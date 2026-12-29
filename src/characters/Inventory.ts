@@ -14,9 +14,14 @@ export interface ItemStack {
   id?: string;
   /** 귀속된 것. 아직 귀속시키는 기능은 없다 */
   bound?: boolean;
+  /** 관리자 상점에서 받은 것. 팔거나 창고에 넣을 수 없고, 버릴 수만 있다 */
+  granted?: boolean;
 }
+type Mark = Pick<ItemStack, 'bound' | 'granted'>;
+/** 한 칸에 겹칠 수 있는 같은 물건인지 */
+const alike = (a: Mark & { itemId: string }, b: Mark & { itemId: string }): boolean => a.itemId === b.itemId && !!a.bound === !!b.bound && !!a.granted === !!b.granted;
 /** 있을 때만 적는 속성 */
-export const traits = ({ id, bound }: Pick<ItemStack, 'id' | 'bound'>): Pick<ItemStack, 'id' | 'bound'> => ({ ...(id ? { id } : {}), ...(bound ? { bound } : {}) });
+export const traits = ({ id, bound, granted }: Pick<ItemStack, 'id' | 'bound' | 'granted'>): Pick<ItemStack, 'id' | 'bound' | 'granted'> => ({ ...(id ? { id } : {}), ...(bound ? { bound } : {}), ...(granted ? { granted } : {}) });
 
 /** 강화까지 반영한 장비 한 점의 능력치 */
 export function equipmentStats(stack: ItemStack): Partial<Stats> {
@@ -44,10 +49,10 @@ export class Inventory {
     return this.items.reduce((n, i) => n + (i.itemId === itemId ? i.count : 0), 0);
   }
 
-  /** 귀속된 것과 아닌 것은 겹치지 않는다 */
-  canAdd(itemId: string, count = 1, bound = false): boolean {
+  /** 귀속되거나 지급받은 것과 아닌 것은 겹치지 않는다 */
+  canAdd(itemId: string, count = 1, mark: Mark = {}): boolean {
     const { maxStack } = itemDef(itemId);
-    const room = maxStack === 1 ? 0 : this.items.reduce((n, i) => n + (i.itemId === itemId && !!i.bound === bound ? maxStack - i.count : 0), 0);
+    const room = maxStack === 1 ? 0 : this.items.reduce((n, i) => n + (alike(i, { ...mark, itemId }) ? maxStack - i.count : 0), 0);
     return room + this.freeSlots * maxStack >= count;
   }
 
@@ -67,13 +72,13 @@ export class Inventory {
   }
 
   private insert(stack: Omit<ItemStack, 'uid'>, uid: () => number): boolean {
-    const { itemId, count, enhancementLevel, bound = false } = stack;
-    if (!Number.isInteger(count) || count < 1 || !this.canAdd(itemId, count, bound)) return false;
+    const { itemId, count, enhancementLevel } = stack;
+    if (!Number.isInteger(count) || count < 1 || !this.canAdd(itemId, count, stack)) return false;
     const size = itemDef(itemId).maxStack;
     let left = count;
     if (size > 1) {
       for (const i of this.items) {
-        if (i.itemId !== itemId || !!i.bound !== bound) continue;
+        if (!alike(i, stack)) continue;
         const moved = Math.min(left, size - i.count);
         i.count += moved;
         left -= moved;
@@ -98,7 +103,7 @@ export class Inventory {
     for (const stack of this.items) {
       const { maxStack } = itemDef(stack.itemId);
       for (const into of merged) {
-        if (maxStack === 1 || stack.count === 0 || into.itemId !== stack.itemId || !!into.bound !== !!stack.bound || into.count >= maxStack) continue;
+        if (maxStack === 1 || stack.count === 0 || !alike(into, stack) || into.count >= maxStack) continue;
         const moved = Math.min(stack.count, maxStack - into.count);
         into.count += moved;
         stack.count -= moved;

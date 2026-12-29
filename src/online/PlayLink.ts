@@ -1,5 +1,6 @@
 import { MONSTERS, type MonsterType } from '../data/monsters';
 import type { PedlarResult, PedlarView } from '../data/pedlar';
+import type { GrantAnswer } from '../systems/adminShop';
 import type { ForgeResult } from '../systems/forge';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
@@ -26,7 +27,7 @@ export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
-type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>);
+type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number };
 interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -294,8 +295,14 @@ export class PlayLink {
     return { result, pedlar };
   }
 
+  /** 관리자 상점에서 받는다. 관리자인지는 서버가 그때마다 다시 확인한다 */
+  async grant(item: string, count: number): Promise<GrantAnswer> {
+    const { result } = await this.trade<GrantAnswer>({ op: 'grant', item, count }, true);
+    return { result };
+  }
+
   /**
-   * 서버가 바로 처리해야 하는 일(창고, 강화, 구매)을 맡긴다. 기기는 돌려받은 기록으로 맞출 뿐이다. changes는 무언가 바뀌는 일인지.
+   * 서버가 바로 처리해야 하는 일(창고, 강화, 구매, 지급)을 맡긴다. 기기는 돌려받은 기록으로 맞출 뿐이다. changes는 무언가 바뀌는 일인지.
    * 그때까지 한 일을 먼저 보내고, 답이 올 때까지 다른 보고를 보내지 않는다. 끝내 답이 없으면 ApiError를 던진다.
    */
   private async trade<T>(work: Work, changes: boolean): Promise<T> {

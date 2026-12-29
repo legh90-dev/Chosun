@@ -319,9 +319,9 @@ export const isPrecious = (def: ItemDef): boolean => def.type === 'book' || !['c
  * 여러 개를 한꺼번에 팔 때의 구분.
  * - normal: 일반과 고급. 전체 선택에 들어간다.
  * - precious: 희귀 이상과 비법서, 강화한 장비. 따로 허용해야 고를 수 있고, 팔기 전에 한 번 더 확인한다.
- * - never: 주요 재료처럼 어떤 방법으로도 팔 수 없는 것.
+ * - never: 주요 재료나 관리자 상점의 지급품처럼 어떤 방법으로도 팔 수 없는 것.
  */
-export const bulkSellKind = (def: ItemDef, enhancementLevel = 0): 'normal' | 'precious' | 'never' => (def.keep ? 'never' : enhancementLevel > 0 || isPrecious(def) ? 'precious' : 'normal');
+export const bulkSellKind = (def: ItemDef, enhancementLevel = 0, granted = false): 'normal' | 'precious' | 'never' => (def.keep || granted ? 'never' : enhancementLevel > 0 || isPrecious(def) ? 'precious' : 'normal');
 
 /** 가방의 칸 수 */
 export const BAG_SIZE = 300;

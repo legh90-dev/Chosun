@@ -33,7 +33,7 @@ export class SellSelection {
 
   /** locked는 희귀 이상이라 잠긴 것, protected는 어떤 경우에도 팔 수 없는 것 */
   check(stack: ItemStack): PickResult {
-    const kind = bulkSellKind(itemDef(stack.itemId), stack.enhancementLevel);
+    const kind = bulkSellKind(itemDef(stack.itemId), stack.enhancementLevel, stack.granted);
     return kind === 'never' ? 'protected' : kind === 'precious' && !this.allowPrecious ? 'locked' : 'ok';
   }
 
@@ -58,7 +58,7 @@ export class SellSelection {
 
   /** 일반과 고급만 모두 고른다. 귀한 것은 하나씩 직접 골라야 한다. */
   selectAll(list: readonly ItemStack[]): void {
-    for (const i of list) if (bulkSellKind(itemDef(i.itemId), i.enhancementLevel) === 'normal') this.uids.add(i.uid);
+    for (const i of list) if (bulkSellKind(itemDef(i.itemId), i.enhancementLevel, i.granted) === 'normal') this.uids.add(i.uid);
   }
 
   clear(): void {
@@ -67,7 +67,7 @@ export class SellSelection {
 
   setAllowPrecious(on: boolean, bag: readonly ItemStack[]): void {
     this.allowPrecious = on;
-    if (!on) for (const i of bag) if (bulkSellKind(itemDef(i.itemId), i.enhancementLevel) !== 'normal') this.uids.delete(i.uid);
+    if (!on) for (const i of bag) if (bulkSellKind(itemDef(i.itemId), i.enhancementLevel, i.granted) !== 'normal') this.uids.delete(i.uid);
   }
 
   /** 지금 가방에 남아 있는 것만 추려, 팔 목록과 합계를 만든다. 장착하거나 써 버린 것은 빠진다. */
@@ -79,7 +79,7 @@ export class SellSelection {
       picks: stacks.map(({ uid, count }) => ({ uid, count })),
       count: stacks.reduce((n, i) => n + i.count, 0),
       gold: stacks.reduce((n, i) => n + sellPrice(itemDef(i.itemId)) * i.count, 0),
-      precious: stacks.filter((i) => bulkSellKind(itemDef(i.itemId), i.enhancementLevel) === 'precious'),
+      precious: stacks.filter((i) => bulkSellKind(itemDef(i.itemId), i.enhancementLevel, i.granted) === 'precious'),
     };
   }
 }

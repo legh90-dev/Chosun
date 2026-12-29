@@ -21,7 +21,7 @@ try {
   await fill(bow, [{ itemId: 'bow3', uid: 1, enhancementLevel: 10 }, { itemId: 'armor3', uid: 2, enhancementLevel: 8 }], 1000);
   await pool.query(`insert into private.forge_log (character_id, request, owner, item_id, from_level, to_level, success, chance, roll, gold, iron, rev) values ($1, gen_random_uuid(), $2, 'bow3', 9, 10, true, 0.2, 0.1, 5, 5, 1), ($1, gen_random_uuid(), $2, 'bow3', 8, 8, false, 0.4, 0.9, 5, 5, 1)`, [bow, alice]);
   const [high, notes] = [await everything(), (await pool.query('select * from private.forge_log order by gold, to_level')).rows];
-  await db.migrate('20261229000012', '~');
+  await db.migrate('20261229000012', '20261230');
   const kept12 = (await pool.query('select * from private.forge_log order by gold, to_level')).rows;
   check('이번 변경을 적용해도 +8 이상의 장비와 앞의 강화 기록은 그대로다', (await everything()) === high && kept12.length === 2 && kept12.every((r, i) => !r.broken && Object.entries(notes[i]).every(([k, v]) => String(r[k]) === String(v))));
   await pool.query('delete from private.forge_log');
@@ -202,7 +202,7 @@ try {
   await pool.query(readFileSync('supabase/rollback/forge_pedlar.sql', 'utf8'));
   const { rows: left } = await pool.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and proname ~ '^(forge|pedlar|board|post|holdings|shift|same_but|clean_text|ranking_by)' union all select tablename from pg_tables where tablename ~ '^(forge|pedlar|posts)'`);
   check('되돌리면 새 표와 함수만 사라지고 캐릭터는 그대로다', left.length === 0 && (await everything()) === last, left.map((l) => l.proname).join());
-  await db.migrate('20261227000010', '~');
+  await db.migrate('20261227000010', '20261230');
   check('되돌린 뒤에 다시 적용할 수 있다', (await everything()) === last);
 } catch (e) {
   check('끝까지 실행한다', false, String(e.stack ?? e).slice(0, 600));

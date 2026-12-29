@@ -29,7 +29,7 @@ const TYPES = Object.entries(ITEM_TYPE_LABEL) as [ItemType, string][];
 const GRADE_KEYS = Object.keys(GRADES);
 const FAIL: Record<Exclude<MoveResult, 'ok'>, string> = {
   missing: '그 아이템이 이제 없습니다. 목록을 새로 불러왔습니다', worn: '장착 중인 장비입니다. 먼저 해제해 주세요', count: '수량이 바뀌었습니다. 다시 골라 주세요',
-  listed: '판매 등록 중인 아이템은 옮길 수 없습니다', storage_full: '창고에 빈칸이 없습니다', bag_full: '가방에 빈칸이 없습니다',
+  granted: '관리자 상점의 지급품은 창고에 넣을 수 없습니다', listed: '판매 등록 중인 아이템은 옮길 수 없습니다', storage_full: '창고에 빈칸이 없습니다', bag_full: '가방에 빈칸이 없습니다',
 };
 /** 가방과 창고의 칸을 같은 모양으로 다룬다 */
 interface Cell { key: string; stack: ItemStack; inAt: number; outAt: number; listed: boolean }
@@ -162,7 +162,7 @@ export class StorageView {
       const click = () => {
         if (!many) this.key = c.key;
         else if (picked.has(c.key)) picked.delete(c.key);
-        else if (!c.listed && picked.size < MAX_MOVES) picked.add(c.key);
+        else if (!c.listed && !c.stack.granted && picked.size < MAX_MOVES) picked.add(c.key);
         this.fill();
       };
       return h('button', { id: `store-${c.stack.itemId}`, class: `cell${many ? (picked.has(c.key) ? ' picked' : '') : c === now ? ' on' : ''}`, style: `--grade:${GRADES[def.grade].color}`, onClick: click },
@@ -191,9 +191,9 @@ export class StorageView {
       void this.ask([into ? ['in', stack.uid, n] : ['out', key, n]]);
     });
     return [
-      ...this.host.head(def, stack.enhancementLevel), ...(stack.bound ? [h('p', { class: 'warn' }, '귀속된 아이템')] : []), ...this.host.details(def, stack),
+      ...this.host.head(def, stack.enhancementLevel), ...(stack.granted ? [h('p', { id: 'store-granted', class: 'warn' }, FAIL.granted)] : stack.bound ? [h('p', { class: 'warn' }, '귀속된 아이템')] : []), ...this.host.details(def, stack),
       h('div', { class: 'actions' }, h('p', { class: 'dim' }, `${into ? '가방에' : '창고에'} ${stack.count.toLocaleString()}개${listed ? ', 판매 등록 중' : ''}`), ...this.retry(),
-        h('button', { id: 'store-go', class: 'main', disabled: this.state !== 'ready' || listed, onClick: go }, this.state === 'moving' ? '옮기는 중' : into ? '창고에 넣기' : '가방으로 꺼내기'),
+        h('button', { id: 'store-go', class: 'main', disabled: this.state !== 'ready' || listed || stack.granted === true, onClick: go }, this.state === 'moving' ? '옮기는 중' : into ? '창고에 넣기' : '가방으로 꺼내기'),
         h('button', { id: 'store-many', disabled: this.state !== 'ready', onClick: () => { this.many = true; this.fill(); } }, '여러 칸 고르기')),
     ];
   }
@@ -213,7 +213,7 @@ export class StorageView {
       h('div', { class: 'line' }, h('span', { class: 'dim' }, into ? '창고 빈칸' : '가방 빈칸'), h('span', {}, `${into ? STORAGE_SIZE - this.items.length : BAG_SIZE - inventory.items.length}칸`)),
       h('p', { class: 'dim' }, '칸마다 있는 수량을 모두 옮깁니다. 들어갈 자리가 모자라면 하나도 옮기지 않습니다.'),
       h('div', { class: 'actions pick' },
-        h('div', { class: 'row' }, h('button', { id: 'store-all', onClick: act(() => cells.filter((c) => !c.listed).slice(0, MAX_MOVES).forEach((c) => picked.add(c.key))) }, '전체 선택'), h('button', { id: 'store-none', disabled: picked.size === 0, onClick: act(() => picked.clear()) }, '선택 해제')),
+        h('div', { class: 'row' }, h('button', { id: 'store-all', onClick: act(() => cells.filter((c) => !c.listed && !c.stack.granted).slice(0, MAX_MOVES).forEach((c) => picked.add(c.key))) }, '전체 선택'), h('button', { id: 'store-none', disabled: picked.size === 0, onClick: act(() => picked.clear()) }, '선택 해제')),
         h('div', { class: 'row' }, h('button', { id: 'store-end', onClick: act(() => { this.many = false; picked.clear(); }) }, '선택 종료'),
           h('button', { id: 'store-go', class: 'main', disabled: picked.size === 0 || this.state !== 'ready', onClick: go }, this.state === 'moving' ? '옮기는 중' : into ? '고른 것 넣기' : '고른 것 꺼내기'))),
     ];

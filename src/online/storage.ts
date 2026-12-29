@@ -21,7 +21,7 @@ export interface StoredItem {
 }
 /** 가방의 uid 칸에서 넣거나, 창고의 id 칸에서 꺼낸다 */
 export type StorageMove = ['in', uid: number, count: number] | ['out', id: string, count: number];
-export type MoveResult = 'ok' | 'missing' | 'worn' | 'count' | 'listed' | 'storage_full' | 'bag_full';
+export type MoveResult = 'ok' | 'missing' | 'worn' | 'count' | 'listed' | 'granted' | 'storage_full' | 'bag_full';
 /** 옮긴 기록 한 줄 */
 export interface MoveLog { kind: 'in' | 'out'; itemId: string; count: number; enhancementLevel: number; bound: boolean; item: string | null }
 
@@ -46,6 +46,8 @@ export function applyMoves(bag: Inventory, stored: StoredItem[], moves: readonly
       const stack = bag.find(at as number);
       if (!stack) return end(Object.values(bag.equipped).some((e) => e?.uid === at) ? 'worn' : 'missing');
       if (count < 1 || count > stack.count) return end('count');
+      // 관리자 상점의 지급품은 받은 캐릭터만 쓴다.
+      if (stack.granted) return end('granted');
       const { itemId, enhancementLevel } = stack;
       const bound = stack.bound === true;
       const size = ITEMS.get(itemId)!.maxStack;
