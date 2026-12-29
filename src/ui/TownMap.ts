@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import type Phaser from 'phaser';
 import { TOWNS, townDef, wayTo, type NpcDef, type TownDef, type TownId } from '../data/town';
 import { dist, type Vec2 } from '../systems/math';
@@ -67,6 +68,7 @@ export class TownMap {
     this.town = town;
     this.tab = 'folk';
     this.root.classList.add('open');
+    play('ui-open');
     // 처음 열 때 받는다. 받지 못해도 표시와 이름은 그대로 보인다.
     this.title.textContent = `${town.name} 지도`;
     this.view.style.backgroundImage = `url(assets/${town.mapArt}.webp)`;

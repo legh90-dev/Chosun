@@ -10,7 +10,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  [recovery] ${name}${detail ? `  (${detail})` : ''}`);
 };
 const reason = (promise) => promise.then(() => null, (e) => e.message);
-const V = 13;
+const V = 14;
 const db = await startDb(25438);
 try {
   const { pool, rpc } = db;

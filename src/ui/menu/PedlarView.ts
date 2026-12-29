@@ -1,7 +1,7 @@
 import type { ItemStack } from '../../characters/Inventory';
 import { GRADES, itemDef } from '../../data/items';
 import { checkPedlar, type PedlarGood, type PedlarResult, type PedlarView as Shelf } from '../../data/pedlar';
-import { play } from '../../systems/sound';
+import { play } from '../../systems/AudioManager';
 import { itemIcon } from '../icons';
 import { h } from './dom';
 import type { TownHost } from './townHost';
@@ -56,7 +56,7 @@ export class PedlarView {
     try {
       const { result, pedlar } = await this.host.town.pedlar({ period: this.shelf.period, slot: good.slot, count, price: good.price });
       this.take(pedlar);
-      if (result === 'ok') play('loot');
+      if (result === 'ok') play('ui-buy');
       this.host.say(result === 'ok' ? `${itemDef(good.itemId).name}${count > 1 ? ` ${count}개` : ''}: 샀습니다` : FAIL[result]);
     } catch {
       this.state = 'failed';

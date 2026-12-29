@@ -59,7 +59,7 @@ try {
   const cheat = await send(alice, bow, 'forge', { uid: 1, level: 1, success: true, chance: 1, gold: 0, to: 10 });
   check('성공했다거나 값이 없다고 보내도 읽지 않는다', cheat.result === 'iron');
   check('모양이 틀린 요청은 거절하고 적어 둔다', (await send(alice, bow, 'forge', { uid: '1', level: 1 })).error === 'form' && (await send(alice, bow, 'forge', { uid: 1, level: 1 }, { request: 'x' })).error === 'form' && (await pool.query(`select count(*)::int as n from private.play_rejects where why = 'form'`)).rows[0].n === 2);
-  check('남의 캐릭터와 지난 접속으로는 할 수 없다', (await send(bob, bow, 'forge', { uid: 1, level: 1 })).error === 'missing' && (await playWith(db)(alice, { op: 'forge', v: 13, character: bow, session: randomUUID(), request: randomUUID(), uid: 1, level: 1 })).error === 'taken_over');
+  check('남의 캐릭터와 지난 접속으로는 할 수 없다', (await send(bob, bow, 'forge', { uid: 1, level: 1 })).error === 'missing' && (await playWith(db)(alice, { op: 'forge', v: 14, character: bow, session: randomUUID(), request: randomUUID(), uid: 1, level: 1 })).error === 'taken_over');
 
   // --- 장착한 장비 ---
   await rested();

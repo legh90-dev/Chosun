@@ -1,3 +1,4 @@
+import { play } from '../../systems/AudioManager';
 import type { ItemStack } from '../../characters/Inventory';
 import { BAG_SIZE, GRADES, ITEM_TYPE_LABEL, itemDef, type ItemDef, type ItemType } from '../../data/items';
 import type { StorageAnswer } from '../../online/PlayLink';
@@ -72,7 +73,10 @@ export class StorageView {
       this.state = 'ready';
       if (result === 'ok') {
         this.picked.clear();
-        if (moves.length) this.host.say(this.told(moves));
+        if (moves.length) {
+          play('ui-item');
+          this.host.say(this.told(moves));
+        }
       } else this.host.say(FAIL[result]);
     } catch {
       this.state = 'failed';

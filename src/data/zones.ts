@@ -1,5 +1,5 @@
 import type { DecorType, SmallProp } from './gameMap';
-import type { MonsterType } from './monsters';
+import { MONSTERS, levelFactor, type MonsterType } from './monsters';
 
 export type ZoneId = 'forest' | 'field' | 'valley' | 'blackwood' | 'stronghold' | 'coast' | 'graves' | 'wraithvale' | 'ghostwood' | 'hellgate';
 
@@ -442,6 +442,19 @@ export const recommendedZone = (level: number): ZoneDef => ZONES.filter((z) => l
 /** 추천 레벨에서 벗어난 만큼. 모자라면 음수, 범위 안이면 0 */
 export const levelGap = ({ level: [min, max] }: ZoneDef, level: number): number => (level < min ? level - min : level > max ? level - max : 0);
 
+/** 추천 레벨의 끝보다 이만큼 높으면(사냥터 하나를 통째로 건너뛰었으면) 그 사냥터는 너무 쉬운 곳으로 친다 */
+export const TOO_EASY_GAP = 100;
+/** 너무 쉬운 사냥터에서 받는 경험치의 비율 */
+export const EASY_EXP = 0.5;
+export const tooEasy = (zone: ZoneDef, level: number): boolean => levelGap(zone, level) >= TOO_EASY_GAP;
+/**
+ * 그 사냥터의 몬스터에게서 받는 경험치의 비율. 몬스터와의 레벨 차이로 줄어드는 비율(levelFactor)과 겹쳐 곱하지 않고 더 적은 쪽을 쓴다.
+ * 레벨이 모자란 사냥터에서는 줄지 않는다.
+ */
+export const expShare = (zone: ZoneDef | null, level: number, type: MonsterType): number => Math.min(levelFactor(level, MONSTERS[type].level).exp, zone && tooEasy(zone, level) ? EASY_EXP : 1);
+/** 한 마리의 경험치. 이벤트 배율을 곱하기 전이며, 혼자 하는 게임과 서버가 모두 이것을 쓴다 */
+export const huntExp = (zone: ZoneDef | null, level: number, type: MonsterType): number => Math.max(1, Math.round(MONSTERS[type].exp * expShare(zone, level, type)));
+
 /** 추천 레벨에 이른 사냥터 */
 export const openZones = (level: number): ZoneDef[] => ZONES.filter((z) => level >= z.level[0]);
 
@@ -451,6 +464,7 @@ const FAR_BELOW = 150;
 export function zoneAdvice(zone: ZoneDef, level: number): { text: string; danger: boolean } | null {
   const gap = levelGap(zone, level);
   if (gap === 0) return null;
+  if (tooEasy(zone, level)) return { text: `캐릭터 레벨이 권장 레벨보다 크게 높은 사냥터입니다. 얻는 경험치가 ${EASY_EXP * 100}% 이하로 줄어듭니다.`, danger: false };
   if (gap > 0) return { text: '캐릭터 레벨이 권장 레벨보다 높은 사냥터입니다. 전투는 쉽지만 얻는 경험치가 줄어들 수 있습니다.', danger: false };
   if (gap <= -FAR_BELOW) return { text: '캐릭터 레벨이 권장 레벨보다 크게 낮은 사냥터입니다. 몇 번만 맞아도 쓰러질 수 있으니 각별히 주의하세요.', danger: true };
   return { text: '캐릭터 레벨이 권장 레벨보다 낮은 사냥터입니다. 높은 전투 난이도에 주의하세요.', danger: true };

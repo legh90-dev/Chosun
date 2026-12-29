@@ -4,6 +4,7 @@ import { EnterScene } from './scenes/EnterScene';
 import { GameScene } from './scenes/GameScene';
 import { SelectScene } from './scenes/SelectScene';
 import { UIScene } from './scenes/UIScene';
+import { audio } from './systems/AudioManager';
 import { backGuard } from './systems/backGuard';
 import { setupLandscape } from './systems/landscape';
 import { loadHud } from './systems/hud';
@@ -13,6 +14,7 @@ import { canvasSize, fitCanvas } from './systems/viewport';
 loadSettings();
 loadHud();
 setupLandscape();
+audio.install();
 backGuard();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -47,5 +49,5 @@ game.scale.on(Phaser.Scale.Events.RESIZE, () => {
 
 // 개발 서버이거나 주소에 ?debug가 있을 때만 콘솔/자동 테스트에서 게임에 접근할 수 있다.
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
-  (window as unknown as { __game: Phaser.Game }).__game = game;
+  Object.assign(window, { __game: game, __audio: audio });
 }

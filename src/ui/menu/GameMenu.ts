@@ -9,7 +9,7 @@ import { ATTRIBUTES, ATTRIBUTE_KEYS, SPECIALTY, effectivePoints, nextEfficiency,
 import { CLASSES, CLASS_IDS, classDef, isPlayable, type ClassId } from '../../data/classes';
 import { stackName } from '../../data/enhance';
 import { notableDrops, scrollChance } from '../../data/loot';
-import { MONSTERS, RANK_LABEL, dangerOf, levelFactor, type MonsterType } from '../../data/monsters';
+import { MONSTERS, RANK_LABEL, dangerOf, type MonsterType } from '../../data/monsters';
 import { MAX_LEVEL, expToNext } from '../../data/levels';
 import type { ShopTab } from '../../data/shop';
 import {
@@ -19,7 +19,9 @@ import { STAT_KEYS, STAT_LABEL, combatPower, formatStat } from '../../data/stats
 import { WEAPON_EFFECTS } from '../../data/weaponEffects';
 import { PREVIEW, TOWN_OPEN } from '../../data/features';
 import { TOWN_ID, TOWNS, type PlaceId } from '../../data/town';
-import { ZONES, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
+import type { SoundId } from '../../data/sounds';
+import { play } from '../../systems/AudioManager';
+import { ZONES, expShare, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
@@ -224,6 +226,7 @@ export class GameMenu {
     this.zone = null;
     this.openedFrame = this.scene.game.loop.frame;
     this.root.classList.add('open');
+    play('ui-open');
     this.layout();
     this.show();
   }
@@ -363,7 +366,8 @@ export class GameMenu {
   }
 
   /** 결과를 알리고 저장한 뒤 다시 그린다. */
-  private done(result: Result, success: string): void {
+  private done(result: Result, success: string, sound: SoundId = 'ui-item'): void {
+    if (result === 'ok') play(sound);
     this.say(result === 'ok' ? success : FAIL[result]);
     if (result === 'ok') this.onChange();
     this.render();
@@ -791,7 +795,7 @@ export class GameMenu {
     const sell = () => {
       const sold = this.world.shop.sellMany(picks, precious.length > 0);
       this.picking.clear();
-      this.done(sold ? 'ok' : 'invalid', `${sold?.count.toLocaleString()}개를 팔아 ${sold?.gold.toLocaleString()}냥을 받았습니다`);
+      this.done(sold ? 'ok' : 'invalid', `${sold?.count.toLocaleString()}개를 팔아 ${sold?.gold.toLocaleString()}냥을 받았습니다`, 'ui-buy');
     };
     const body = (warning: string | null) => [warning && h('p', { class: 'warn' }, warning), h('p', {}, `${picks.length}칸 ${count.toLocaleString()}개, 받을 금액 `, h('b', { style: 'color:#ffd97c' }, `${gold.toLocaleString()}냥`))];
     const last = () => this.confirm('정말 팔까요?', body(`${names}${precious.length > 4 ? ` 외 ${precious.length - 4}칸` : ''}. 강화한 장비, 희귀 이상의 장비, 비법서는 판 뒤에 되돌릴 수 없습니다.`), '귀한 아이템도 판매', sell);
@@ -900,7 +904,7 @@ export class GameMenu {
     const span = (values: number[]) => `${Math.min(...values).toLocaleString()}~${Math.max(...values).toLocaleString()}`;
     const bosses: MonsterType[] = [z.midBoss.type, z.lord.type];
     const advice = zoneAdvice(z, level);
-    const share = Math.min(...types.map((t) => levelFactor(level, MONSTERS[t].level).exp));
+    const share = Math.min(...types.map((t) => expShare(z, level, t)));
     const active = z === world.zone && !world.inTown ? world.bosses?.active : null;
     const row = (label: string, value: string, tone = '') => h('div', { class: 'line' }, h('span', { class: 'dim' }, label), h('span', { class: tone }, value));
     const progress = world.progress[z.id];
@@ -1025,14 +1029,14 @@ export class GameMenu {
     let max = 1;
     if (def.type === 'consumable') while (max < 99 && shop.check(offer, max + 1) === 'ok') max++;
     const short = player.level < def.level;
-    this.ask(def.name, '구매', offer.price, max, short ? `레벨 ${def.level}부터 ${def.type === 'equipment' ? '착용' : '사용'}할 수 있습니다. 지금은 가방에 보관만 됩니다.` : null, (n) => this.done(shop.buy(offer, n), `${def.name} ${n}개를 샀습니다. 남은 골드 ${(player.gold).toLocaleString()}냥`));
+    this.ask(def.name, '구매', offer.price, max, short ? `레벨 ${def.level}부터 ${def.type === 'equipment' ? '착용' : '사용'}할 수 있습니다. 지금은 가방에 보관만 됩니다.` : null, (n) => this.done(shop.buy(offer, n), `${def.name} ${n}개를 샀습니다. 남은 골드 ${(player.gold).toLocaleString()}냥`, 'ui-buy'));
   }
 
   private confirmSell(stack: ItemStack): void {
     const def = itemDef(stack.itemId);
     this.ask(stackName(stack), '판매', sellPrice(def), stack.count, stack.enhancementLevel > 0 ? '강화한 장비입니다. 강화한 만큼의 값은 받지 못하며, 판 아이템은 되돌릴 수 없습니다.' : isPrecious(def) ? `${GRADES[def.grade].name} ${ITEM_TYPE_LABEL[def.type]}입니다. 판 아이템은 되돌릴 수 없습니다.` : null, (n) => {
       const earned = this.world.shop.sell(stack.uid, n);
-      this.done(earned > 0 ? 'ok' : 'invalid', `${def.name} ${n.toLocaleString()}개를 팔아 ${earned.toLocaleString()}냥을 받았습니다`);
+      this.done(earned > 0 ? 'ok' : 'invalid', `${def.name} ${n.toLocaleString()}개를 팔아 ${earned.toLocaleString()}냥을 받았습니다`, 'ui-buy');
     });
   }
 

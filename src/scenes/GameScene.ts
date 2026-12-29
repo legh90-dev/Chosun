@@ -13,7 +13,8 @@ import { GRADES, itemDef, type EquipmentItem } from '../data/items';
 import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
 import { TALK_RANGE, isTown, placeDef, townDef, type NpcDef, type PlaceId, type TownId } from '../data/town';
-import { zoneDef } from '../data/zones';
+import { bgmOf } from '../data/sounds';
+import { huntExp, zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import { backGuard } from '../systems/backGuard';
 import type { Account } from '../systems/authority';
@@ -29,12 +30,14 @@ import type { StorageMove } from '../online/storage';
 import type { SaveGame } from '../systems/roster';
 import { browserStorage } from '../systems/save';
 import { settings } from '../systems/settings';
-import { pauseSound, play, setAmbience, tickAmbience, unlockSound } from '../systems/sound';
+import { setAmbience, tickAmbience } from '../systems/ambience';
+import { audio, play } from '../systems/AudioManager';
 import { withSubject } from '../systems/text';
 import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
+import { BowSounds, soundsFor } from './combatSounds';
 import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
 import { ORB_LOOKS } from './orbLooks';
@@ -100,6 +103,7 @@ export class GameScene extends Phaser.Scene {
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private orbs!: SwordOrbs;
+  private readonly bow = new BowSounds();
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
   private anchorMark!: Phaser.GameObjects.Image;
@@ -145,6 +149,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     createGlyphs(this);
+    audio.preload('common', this.world.player.classId === 'archer' ? 'archer' : 'swordsman', 'monster', 'item', 'weapon', 'forge');
     this.controls = new Controls(this, () => this.world.toggleAutoHunt());
     const { look } = classDef(this.world.player.classId);
     this.weapon = this.weaponWanted = look.gear;
@@ -189,9 +194,7 @@ export class GameScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) persistNow();
       else this.online?.wake();
-      pauseSound(document.hidden);
     }, { signal });
-    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, unlockSound, { capture: true, passive: true, signal });
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
 
@@ -239,6 +242,7 @@ export class GameScene extends Phaser.Scene {
     const { id, look } = placeOf(map);
     this.effects.setZone(look);
     setAmbience(look.sound);
+    audio.setBgm(bgmOf(id));
     this.waterSpots = map.ground.flatMap((g, i) => (g === 'water' ? [toScreen({ x: (i % map.size) + 0.5, y: Math.floor(i / map.size) + 0.5 })] : []));
     void loadBosses(this, id).then(() => {
       // 불러오는 사이에 다른 사냥터로 떠났으면 바로 내린다.
@@ -255,7 +259,7 @@ export class GameScene extends Phaser.Scene {
     const from = this.place;
     this.traveling = true;
     ui.beginTravel(placeDef(to));
-    play('travel');
+    play('common-travel');
     const start = performance.now();
     const { playerStart } = createPlaceMap(to, world.zone!.id);
     await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
@@ -303,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     for (const key of new Set([this.weapon, this.weaponWanted])) if (key !== gear) unloadSheet(this, key);
     this.listeners.abort();
     setAmbience(null);
+    audio.setBgm(null);
     const data: SelectSceneData = { account: this.account, roster: this.saveGame.roster, online: this.online, imported: 'none', farewell };
     this.scene.stop('UI');
     this.scene.start('Select', data);
@@ -361,7 +366,12 @@ export class GameScene extends Phaser.Scene {
     tickAmbience(deltaMs / 1000);
     if (this.paused || this.traveling || this.leaving || this.closing || this.online?.paused) return;
     this.world.update(deltaMs / 1000, intent);
-    for (const e of this.world.drainEvents()) this.onWorldEvent(e);
+    const { classId } = this.world.player;
+    for (const e of this.world.drainEvents()) {
+      for (const cue of soundsFor(e, classId, this.world.bosses?.summoned)) play(...cue);
+      this.onWorldEvent(e);
+    }
+    if (classId === 'archer') this.bow.update(this.world);
     this.updateWaiting();
 
     // 프레임 속도와 무관하게 같은 빠르기로 따라가도록 경과 시간으로 보간 비율을 정한다.
@@ -475,13 +485,11 @@ export class GameScene extends Phaser.Scene {
         this.effects.slash(s.x, s.y - 46, s.y, Math.atan2(d.y * 2, d.x), {
           reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip: this.swings++ % 2 === 1, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
         });
-        play(e.heavy ? 'heavySwing' : 'swing');
         if (e.heavy && e.hits > 0) this.shake(90, 0.002);
         break;
       }
       case 'potion':
         this.floating.show(player.x, player.y - 112, `+${e.amount} ${e.stat.toUpperCase()}`, e.stat === 'hp' ? '#ffa79a' : '#9fd0ff');
-        play('drink');
         break;
       case 'potionLow':
         ui.toast(e.left === 0 ? `${withSubject(itemDef(e.itemId).name)} 떨어졌습니다` : `${withSubject(itemDef(e.itemId).name)} ${e.left}개 남았습니다`, '#ffb4a0');
@@ -500,7 +508,6 @@ export class GameScene extends Phaser.Scene {
         const s = toScreen(e.pos);
         this.orbs.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, e.tier);
         if (ORB_LOOKS[e.tier].shake) this.shake(110, ORB_LOOKS[e.tier].shake);
-        play('orbHit');
         break;
       }
       case 'skillUsed': {
@@ -512,7 +519,6 @@ export class GameScene extends Phaser.Scene {
       case 'weaponEffect': {
         const s = toScreen(e.pos);
         this.effects.weapon(e.id, s.x, s.y, e.radius);
-        play(e.id === 'flameBurst' ? 'explosion' : 'fang');
         break;
       }
       case 'areaStrike': {
@@ -520,12 +526,10 @@ export class GameScene extends Phaser.Scene {
         if (e.roar) this.effects.roar(s.x, s.y, e.radius);
         else this.effects.slam(s.x, s.y, e.radius);
         this.shake(220, e.roar ? 0.004 : 0.006);
-        play(e.roar ? 'roar' : 'slam');
         break;
       }
       case 'blink':
         this.effects.blink(toScreen(e.from), toScreen(e.to), 0xa8b0ff);
-        play('blink');
         break;
       case 'zoneUnlocked':
         ui.zoneUnlocked(zoneDef(e.zone));
@@ -557,13 +561,11 @@ export class GameScene extends Phaser.Scene {
           if (settings.shake) this.cameras.main.flash(650, 150, 20, 20);
           ui.bossAlert(`${e.monster.def.name} 강림!`, e.omen);
           this.shake(1100, 0.007);
-          play('bossSummon');
           break;
         }
         this.effects.bossSpawn(s.x, s.y, glow);
         ui.bossAlert(`${withSubject(e.monster.def.name)} 출현했습니다!`, e.omen);
         this.shake(700, 0.004);
-        play('bossSpawn');
         break;
       }
       case 'bossLeave':
@@ -576,9 +578,8 @@ export class GameScene extends Phaser.Scene {
         this.effects.monsterDeath(s.x, s.y, soul);
         if (glow === undefined) break;
         this.effects.bossDeath(s.x, s.y, glow);
-        ui.bossAlert(`${e.monster.def.name} 처치!`, `경험치 ${e.monster.def.exp.toLocaleString()}과 전리품을 얻습니다.`, false);
+        ui.bossAlert(`${e.monster.def.name} 처치!`, `경험치 ${huntExp(this.world.zone, this.world.player.level, e.monster.type).toLocaleString()}과 전리품을 얻습니다.`, false);
         this.shake(500, 0.007);
-        play('bossDeath');
         break;
       }
       case 'talk':
@@ -615,7 +616,6 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.flash(500, 255, 120, 90);
         this.effects.levelUp(player.x, player.y);
       }
-      play(grand ? 'greatLoot' : 'loot');
       return;
     }
     if (e.kind === 'exp') this.effects.expGained(player.x, player.y);

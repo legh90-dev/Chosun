@@ -3,6 +3,7 @@
  *   npm run balance -- exp [archer|swordsman]     레벨마다의 사냥 속도와 1~1,000레벨의 성장 시간
  *   npm run balance -- builds <직업> <레벨,레벨>   투자 방식 비교
  *   npm run balance -- boss <직업> <레벨,레벨>     준보스, 보스와 일대일
+ *   npm run balance -- farm <직업> <레벨,레벨>     사냥터를 바꾸어 가며 잰 시간당 경험치
  *   npm run balance -- climb <직업> <시작,끝>     실제로 경험치를 쌓아 레벨을 올리는 데 걸리는 시간
  * 장비는 그 레벨에 낄 수 있는 희귀 등급, 무공 숙련도는 레벨에 맞춘 값, 자동 물약은 HP와 MP 모두 켠 상태로 본다.
  */
@@ -12,7 +13,7 @@ import { createZoneMap } from '../../src/data/gameMap';
 import { EQUIP_SLOTS, ITEMS, itemDef, itemFor, usableBy, type Grade } from '../../src/data/items';
 import { MAX_LEVEL, expToNext, toOldLevel } from '../../src/data/levels';
 import { SKILLS, type SkillId } from '../../src/data/skills';
-import { recommendedZone, type ZoneId } from '../../src/data/zones';
+import { ZONES, recommendedZone, tooEasy, type ZoneId } from '../../src/data/zones';
 import { useItem } from '../../src/systems/actions';
 import { World } from '../../src/systems/World';
 
@@ -180,6 +181,12 @@ function main([mode, who = 'archer', levels = '300,955']: string[]): void {
         show(level, name, f(a.win * 100, 0), f(a.sec), f(a.potions), f(b.win * 100, 0), f(b.sec), f(b.potions));
       }
     }
+  } else if (mode === 'farm') {
+    show('레벨', '사냥터', '처치/분', '경험치/시간', '사망/시간', '너무 쉬움', '다음 레벨까지(분)');
+    for (const level of list) for (const zone of ZONES) {
+      const r = hunt(classId, level, RECOMMENDED[classId], { zone: zone.id });
+      show(level, zone.id, f(r.kills), f(r.exp * 60, 0), f(r.deaths), tooEasy(zone, level) ? '예' : '', r.exp ? f(expToNext(level) / r.exp) : '-');
+    }
   } else if (mode === 'climb') {
     // 경험치를 실제로 쌓아 레벨을 올린다. 열 레벨마다 그 레벨의 장비와 투자로 갈아입힌다.
     const [from, to] = list;
@@ -201,6 +208,6 @@ function main([mode, who = 'archer', levels = '300,955']: string[]): void {
       [level, exp] = [player.level, player.exp];
     }
     show(classId, `${from}~${to}`, `${f(sec / 3600, 2)}시간`, `사망 ${deaths}`);
-  } else throw new Error('exp, builds, boss, climb 가운데 하나를 고르세요');
+  } else throw new Error('exp, builds, boss, farm, climb 가운데 하나를 고르세요');
 }
 if (process.argv[2]) main(process.argv.slice(2));

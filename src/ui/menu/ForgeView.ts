@@ -2,9 +2,10 @@ import type { ItemStack } from '../../characters/Inventory';
 import { equipmentStats } from '../../characters/Inventory';
 import { ENHANCED_STATS, ENHANCE_ITEM, enhanceQuote, enhanceable, stackName } from '../../data/enhance';
 import { EQUIP_SLOTS, itemDef } from '../../data/items';
+import { forgeSound } from '../../data/sounds';
 import { STAT_KEYS, STAT_LABEL } from '../../data/stats';
 import { checkForge, findGear, type ForgeResult } from '../../systems/forge';
-import { play } from '../../systems/sound';
+import { audio, play } from '../../systems/AudioManager';
 import { h } from './dom';
 import { itemCell, type TownHost } from './townHost';
 
@@ -12,7 +13,7 @@ const FAIL: Record<Exclude<ForgeResult, 'ok'>, string> = {
   missing: '그 장비가 이제 없습니다', changed: '장비의 단계가 바뀌었습니다. 다시 확인해 주세요', max: '더 강화할 수 없는 장비입니다', useless: '강화로 오를 능력치가 없는 장비입니다', gold: '골드가 모자랍니다', iron: '운철 조각이 모자랍니다',
 };
 /** 결과를 기다리는 동안 적어도 이만큼 두드린다(ms) */
-const HAMMER = 700;
+const HAMMER = 1150;
 const digit = (v: number): string => (Math.round(v * 10) / 10).toLocaleString();
 
 /** 대장간. 성공했는지는 서버(혼자 하는 게임에서는 규칙)가 정하고, 여기서는 고르고 결과를 보여 준다. */
@@ -32,7 +33,7 @@ export class ForgeView {
     this.working = true;
     this.last = null;
     this.host.render();
-    play('slam');
+    play('forge-start');
     const { uid, enhancementLevel: from } = stack;
     const name = itemDef(stack.itemId).name;
     try {
@@ -40,7 +41,8 @@ export class ForgeView {
       if (result !== 'ok') this.host.say(FAIL[result]);
       else {
         this.last = success ? { uid, tone: 'won', text: `강화 성공! ${name} +${level}` } : { uid, tone: 'lost', text: `강화 실패. ${name}${from ? ` +${from}` : ''} 그대로입니다` };
-        play(success ? 'greatLoot' : 'orbHit');
+        audio.stop('forge-start');
+        play(forgeSound(success, level));
       }
     } catch {
       this.last = { uid, tone: 'unsure', text: '연결이 끊겨 결과를 확인하지 못했습니다. 같은 강화가 두 번 되지는 않습니다. 잠시 뒤에 장비의 단계를 확인해 주세요' };

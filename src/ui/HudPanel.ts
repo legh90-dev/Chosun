@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import type Phaser from 'phaser';
 import { HUD_CLEAR, HUD_ITEMS, HUD_ITEM_IDS, HUD_SIZES, SIZE_LABEL, commonSize, hudConfig, resetHud, setAllSizes, setHud, setItemSize, type HudDevice } from '../systems/hud';
 import { screenPlan } from '../systems/viewport';
@@ -23,6 +24,7 @@ export class HudPanel {
     if (this.isOpen) return;
     this.isOpen = true;
     this.root.classList.add('open');
+    play('ui-open');
     this.layout();
     this.body.scrollTop = 0;
     this.onToggle(true);

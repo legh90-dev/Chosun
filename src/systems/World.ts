@@ -13,7 +13,7 @@ import { itemDef, scrollId, type EquipmentItem } from '../data/items';
 import { GROUND_ITEM_SEC, rollLoot, scrollChance } from '../data/loot';
 import { AWAKE_DISTANCE, levelFactor, type Ailments, type MonsterType } from '../data/monsters';
 import { TALK_RANGE, TOWN_ID, townDef, wayTo, type NpcDef, type PlaceId, type TownId } from '../data/town';
-import { ZONES, openZones, type ZoneDef, type ZoneId } from '../data/zones';
+import { ZONES, huntExp, openZones, type ZoneDef, type ZoneId } from '../data/zones';
 import type { ExpEvent } from '../data/events';
 import type { Monster, MonsterContext } from '../monsters/Monster';
 import { MonsterSpawner } from '../monsters/MonsterSpawner';
@@ -644,7 +644,7 @@ export class World {
     const gold = min + Math.floor(this.rand() * (max - min + 1));
     // 보스의 골드는 여러 닢으로 나눠 쏟아진다. 합은 같다.
     const coins = m.def.rank === 'normal' ? 1 : 8;
-    this.drops.push(this.makeDrop('exp', Math.max(1, Math.round(m.def.exp * levelFactor(this.player.level, m.def.level).exp)), m));
+    this.drops.push(this.makeDrop('exp', huntExp(this.zone, this.player.level, m.type), m));
     for (let i = 0; i < coins; i++) this.drops.push(this.makeDrop('gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0), m));
     for (const item of rollLoot(m.type, this.rand, this.player.classId)) this.drops.push(this.makeDrop('item', 1, m, item));
     if (m.def.rank === 'midboss' && this.zone && this.rand() < scrollChance(this.zone)) this.drops.push(this.makeDrop('item', 1, m, scrollId(this.zone.id)));

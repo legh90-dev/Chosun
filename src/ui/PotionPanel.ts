@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import type Phaser from 'phaser';
 import { itemDef } from '../data/items';
 import { POTION_BELOW, POTION_COOLDOWN, VITALS, potionsFor, type Vital } from '../data/potions';
@@ -20,6 +21,7 @@ export class PotionPanel extends Panel {
       const text = this.text(188, at, '', 19, '#ffffff').setOrigin(1, 0.5).setName(`${name}-value`);
       const back = this.scene.add.rectangle(0, at, 404, 50, 0xffffff, 0.05).setName(name).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
         act();
+        play('ui-click');
         this.onChange();
         this.paint();
       });

@@ -1,39 +1,28 @@
 import type { ZoneDef } from '../data/zones';
-import { settings } from './settings';
+import { audio } from './AudioManager';
 
-/** 효과음. 파일 없이 그때그때 소리를 만들어 낸다 */
-export type SoundId = 'bossSpawn' | 'bossDeath' | 'explosion' | 'fang' | 'slam' | 'loot' | 'greatLoot' | 'travel' | 'bossSummon' | 'roar' | 'blink' | 'swing' | 'orbCharge' | 'orbShot' | 'orbHit' | 'heavySwing' | 'drink';
+/** 바람, 새소리, 파도처럼 사냥터마다 다른 자연의 소리. 파일 없이 그때그때 만들어 내며 효과음 음량을 따른다 */
+let rig: { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null = null;
 
-let audio: { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null = null;
-const lastPlayed = new Map<SoundId, number>();
-/** 같은 소리가 이 간격 안에 겹치면 한 번만 낸다(초) */
-const MIN_GAP = 0.08;
-
-/** 브라우저는 화면을 누른 뒤에만 소리를 허용한다. */
-export function unlockSound(): void {
-  if (audio) {
-    if (audio.ctx.state === 'suspended') void audio.ctx.resume();
-    return;
-  }
-  try {
-    const ctx = new AudioContext();
-    const out = ctx.createGain();
-    out.gain.value = 0.5;
-    out.connect(ctx.destination);
-    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    audio = { ctx, out, noise };
-  } catch {
-    // 소리를 낼 수 없는 환경에서는 조용히 진행한다.
-  }
+function ready(): boolean {
+  const { bus } = audio;
+  if (!bus) return false;
+  if (rig) return true;
+  const { ctx } = bus;
+  const out = new GainNode(ctx, { gain: 0.7 });
+  out.connect(bus.out);
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  rig = { ctx, out, noise };
+  return true;
 }
 
 interface Shape { at?: number; attack?: number; hold?: number; volume: number }
 
 /** 작게 시작해 커졌다가 사라지는 음량 */
 function envelope(node: AudioNode, { at = 0, attack = 0.01, hold = 0.3, volume }: Shape): number {
-  const { ctx, out } = audio!;
+  const { ctx, out } = rig!;
   const start = ctx.currentTime + at;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0.0001, start);
@@ -44,7 +33,7 @@ function envelope(node: AudioNode, { at = 0, attack = 0.01, hold = 0.3, volume }
 }
 
 function tone(type: OscillatorType, from: number, to: number, shape: Shape): void {
-  const { ctx } = audio!;
+  const { ctx } = rig!;
   const osc = ctx.createOscillator();
   osc.type = type;
   const start = envelope(osc, shape);
@@ -56,7 +45,7 @@ function tone(type: OscillatorType, from: number, to: number, shape: Shape): voi
 }
 
 function noise(from: number, to: number, shape: Shape): void {
-  const { ctx, noise: buffer } = audio!;
+  const { ctx, noise: buffer } = rig!;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
@@ -69,95 +58,6 @@ function noise(from: number, to: number, shape: Shape): void {
   filter.frequency.exponentialRampToValueAtTime(to, end);
   source.start(start);
   source.stop(end);
-}
-
-const chime = (notes: readonly number[], gap: number, volume: number): void =>
-  notes.forEach((f, i) => {
-    tone('triangle', f, f, { at: i * gap, hold: 0.55, volume });
-    tone('sine', f * 2, f * 2, { at: i * gap, hold: 0.3, volume: volume * 0.35 });
-  });
-
-const SOUNDS: Record<SoundId, () => void> = {
-  // 큰북 두 번과 낮게 깔리는 울음
-  bossSpawn: () => {
-    for (const at of [0, 0.42]) {
-      tone('sine', 120, 42, { at, hold: 0.5, volume: 0.9 });
-      noise(900, 120, { at, hold: 0.18, volume: 0.35 });
-    }
-    tone('sawtooth', 74, 52, { at: 0.75, attack: 0.25, hold: 1.1, volume: 0.22 });
-    tone('sawtooth', 111, 78, { at: 0.75, attack: 0.25, hold: 1.1, volume: 0.12 });
-  },
-  // 징이 울린 뒤 큰북이 몰아치고 낮은 울음이 솟는다
-  bossSummon: () => {
-    for (const f of [196, 293, 415]) tone('triangle', f, f * 0.97, { hold: 2.2, volume: 0.24 });
-    [0.3, 0.6, 0.8, 0.95, 1.05].forEach((at) => {
-      tone('sine', 130, 40, { at, hold: 0.4, volume: 0.85 });
-      noise(1000, 120, { at, hold: 0.14, volume: 0.3 });
-    });
-    tone('sawtooth', 60, 118, { at: 1.1, attack: 0.5, hold: 1.2, volume: 0.24 });
-    tone('sawtooth', 91, 177, { at: 1.1, attack: 0.5, hold: 1.2, volume: 0.13 });
-  },
-  roar: () => {
-    tone('sawtooth', 150, 58, { attack: 0.08, hold: 0.75, volume: 0.32 });
-    tone('sawtooth', 97, 44, { attack: 0.08, hold: 0.85, volume: 0.26 });
-    noise(1500, 200, { attack: 0.06, hold: 0.7, volume: 0.3 });
-  },
-  blink: () => {
-    tone('sine', 900, 180, { hold: 0.18, volume: 0.12 });
-    noise(4200, 700, { hold: 0.16, volume: 0.12 });
-  },
-  bossDeath: () => {
-    tone('sine', 150, 34, { hold: 1, volume: 0.9 });
-    noise(2200, 90, { hold: 0.9, volume: 0.4 });
-    chime([392, 523, 659, 784], 0.11, 0.2);
-  },
-  explosion: () => {
-    noise(3200, 140, { hold: 0.42, volume: 0.42 });
-    tone('sine', 170, 48, { hold: 0.3, volume: 0.45 });
-  },
-  fang: () => {
-    noise(5200, 900, { hold: 0.12, volume: 0.24 });
-    tone('sawtooth', 420, 130, { hold: 0.12, volume: 0.12 });
-  },
-  slam: () => {
-    tone('sine', 110, 36, { hold: 0.4, volume: 0.7 });
-    noise(1200, 100, { hold: 0.3, volume: 0.32 });
-  },
-  // 칼이 바람을 가르는 소리
-  orbCharge: () => {
-    tone('sine', 180, 620, { attack: 0.2, hold: 0.26, volume: 0.12 });
-    noise(500, 2600, { attack: 0.3, hold: 0.14, volume: 0.07 });
-  },
-  orbShot: () => {
-    noise(3800, 420, { attack: 0.01, hold: 0.24, volume: 0.17 });
-    tone('triangle', 760, 210, { hold: 0.26, volume: 0.1 });
-  },
-  orbHit: () => {
-    tone('sine', 240, 62, { hold: 0.26, volume: 0.36 });
-    noise(2600, 260, { hold: 0.16, volume: 0.16 });
-  },
-  swing: () => noise(3600, 900, { attack: 0.02, hold: 0.09, volume: 0.09 }),
-  heavySwing: () => {
-    noise(4600, 500, { attack: 0.03, hold: 0.17, volume: 0.16 });
-    tone('triangle', 1400, 700, { hold: 0.14, volume: 0.03 });
-  },
-  drink: () => {
-    for (const at of [0, 0.09]) tone('sine', 420, 760, { at, hold: 0.06, volume: 0.09 });
-  },
-  loot: () => chime([659, 880], 0.09, 0.16),
-  greatLoot: () => chime([523, 659, 784, 1047, 1319], 0.1, 0.2),
-  travel: () => {
-    noise(500, 2400, { attack: 0.35, hold: 0.5, volume: 0.1 });
-    chime([440, 587], 0.16, 0.12);
-  },
-};
-
-export function play(id: SoundId): void {
-  if (!settings.sound || !audio || audio.ctx.state !== 'running') return;
-  const now = audio.ctx.currentTime;
-  if (now - (lastPlayed.get(id) ?? -1) < MIN_GAP) return;
-  lastPlayed.set(id, now);
-  SOUNDS[id]();
 }
 
 type AmbienceId = ZoneDef['look']['sound'];
@@ -222,13 +122,13 @@ let ambienceTime = 0;
 export function setAmbience(id: AmbienceId | null): void {
   ambienceId = id;
   callIn = 2;
-  if (!id) bed?.gain.gain.setTargetAtTime(0, audio!.ctx.currentTime, 0.2);
+  if (!id && rig) bed?.gain.gain.setTargetAtTime(0, rig.ctx.currentTime, 0.2);
 }
 
 /** 매 프레임 불러 바람의 세기를 바꾸고 가끔 소리를 낸다. */
 export function tickAmbience(dt: number): void {
-  if (!audio || !ambienceId || audio.ctx.state !== 'running') return;
-  const { ctx, out, noise: buffer } = audio;
+  if (!ambienceId || !ready()) return;
+  const { ctx, out, noise: buffer } = rig!;
   if (!bed) {
     bed = { source: ctx.createBufferSource(), filter: ctx.createBiquadFilter(), gain: ctx.createGain() };
     bed.source.buffer = buffer;
@@ -242,15 +142,8 @@ export function tickAmbience(dt: number): void {
   ambienceTime += dt;
   const swell = 0.6 + 0.4 * Math.sin((ambienceTime / wind.period) * Math.PI * 2);
   bed.filter.frequency.setTargetAtTime(wind.cutoff * (0.8 + swell * 0.3), ctx.currentTime, 0.5);
-  bed.gain.gain.setTargetAtTime(settings.sound ? wind.volume * swell : 0, ctx.currentTime, 0.5);
-  if (!settings.sound || (callIn -= dt) > 0) return;
+  bed.gain.gain.setTargetAtTime(wind.volume * swell, ctx.currentTime, 0.5);
+  if ((callIn -= dt) > 0) return;
   callIn = every * between(0.6, 1.5);
   call();
-}
-
-/** 화면을 보지 않는 동안에는 배경음도 멈춘다. */
-export function pauseSound(paused: boolean): void {
-  if (!audio) return;
-  if (paused) void audio.ctx.suspend();
-  else void audio.ctx.resume();
 }

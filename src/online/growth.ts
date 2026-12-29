@@ -10,7 +10,7 @@ import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSl
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
 import { DISCIPLINES, SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, type SkillId, type TrainKind } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
-import { ZONES, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
+import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
 import { equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
@@ -18,11 +18,12 @@ import { drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems
 import { Shop } from '../systems/Shop';
 
 /**
- * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다. 13: 강화된 장비, 나누어 보내는 보고
+ * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다. 13: 강화된 장비, 나누어 보내는 보고.
+ * 14: 필요 경험치의 배율과 너무 쉬운 사냥터의 경험치. 셈이 다르면 기기와 서버의 레벨이 어긋나므로 모두 새 화면이어야 한다
  * 직업마다 필요한 번호를 따로 둔다. 창고로 어느 직업의 아이템이든 받을 수 있게 되어 지금은 모두 새 화면이어야 한다.
  */
-export const RULES = 13;
-const NEEDS: Partial<Record<ClassId, number>> = { archer: 13, swordsman: 13 };
+export const RULES = 14;
+const NEEDS: Partial<Record<ClassId, number>> = { archer: 14, swordsman: 14 };
 export const outdated = (classId: ClassId, version: unknown): boolean => (Number.isSafeInteger(version) ? (version as number) : 0) < (NEEDS[classId] ?? 0);
 
 /**
@@ -155,11 +156,11 @@ export function rollTicket(id: number, type: MonsterType, zone: ZoneDef, classId
 }
 
 /** 한 마리가 떨어뜨리는 것. 보스의 골드는 여러 닢으로 나뉜다 */
-export function lootOf(type: MonsterType, level: number, { gold, items }: Ticket): Loot[] {
+export function lootOf(type: MonsterType, level: number, zone: ZoneDef, { gold, items }: Ticket): Loot[] {
   const def = MONSTERS[type];
   const coins = def.rank === 'normal' ? 1 : 8;
   return [
-    ['exp', Math.max(1, Math.round(def.exp * levelFactor(level, def.level).exp))],
+    ['exp', huntExp(zone, level, type)],
     ...Array.from({ length: coins }, (_, i): Loot => ['gold', Math.floor(gold / coins) + (i < gold % coins ? 1 : 0)]),
     ...items.map((id): Loot => ['item', id]),
   ];
@@ -425,7 +426,7 @@ export class Ledger implements Growing {
     play.proof = Math.min(PROOF.max, (play.proof ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
     bump(this.changes.kills, kind, 1);
     if (ticket) {
-      const loot = lootOf(kind, player.level, ticket);
+      const loot = lootOf(kind, player.level, zone, ticket);
       if (ticketId === -1) this.late.push([play.no, loot]);
       play.ground.push([play.no, [...loot]]);
       if (play.ground.length > MAX_GROUND) play.ground.shift();

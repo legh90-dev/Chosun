@@ -4,7 +4,8 @@ import { HUNTING_RADII } from '../data/autoHunt';
 import { EVENT_RATES } from '../data/events';
 import { EXP_RATES } from '../systems/AdminTools';
 import { ROLE_LABEL, type Account } from '../systems/authority';
-import { setSetting, settings, type SettingKey } from '../systems/settings';
+import { play } from '../systems/AudioManager';
+import { VOLUME_STEP, setSetting, setVolume, settings, type SettingKey, type VolumeKey } from '../systems/settings';
 import type { World } from '../systems/World';
 import { QUALITIES, setQuality, viewport, type Quality } from '../systems/viewport';
 import { askCode } from './CodeDialog';
@@ -17,6 +18,9 @@ interface Row {
   /** 꺼진 항목은 흐리게 표시한다 */
   active: () => boolean;
   next: () => void;
+  /** 있으면 줄이는 단추도 함께 둔다. next는 늘리는 쪽이다 */
+  back?: () => void;
+  name?: string;
 }
 
 /** 계정 탭 첫 줄의 높이. 권한이 둘 다 있어도 단추가 모두 들어가도록 위에서부터 채운다 */
@@ -36,6 +40,14 @@ export class SettingsPanel extends Panel {
       label, active: get, value: () => (get() ? '켜짐' : '꺼짐'), next: () => set(!get()),
     });
     const setting = (key: SettingKey, label: string) => toggle(label, () => settings[key], (v) => setSetting(key, v));
+    const volume = (key: VolumeKey, label: string): Row => {
+      const step = (by: number) => () => {
+        setVolume(key, settings[key] + by);
+        // 바꾼 크기를 바로 들려준다.
+        if (key === 'sfx') play('item-rare');
+      };
+      return { label, name: `volume-${key}`, active: () => settings[key] > 0 && !settings.mute, value: () => `${settings[key]}`, next: step(VOLUME_STEP), back: step(-VOLUME_STEP) };
+    };
     const tabs: [string, Row[]][] = [
       ['자동사냥', [
         {
@@ -54,7 +66,7 @@ export class SettingsPanel extends Panel {
       ]],
       ['화면', [setting('shake', '화면 흔들림'), setting('damageNumbers', '피해 숫자'), setting('ambient', '배경 효과(낙엽, 안개)'),
         ...(onHud ? [{ label: 'HUD 크기와 투명도', active: () => true, value: () => '조절하기', next: onHud }] : [])]],
-      ['소리', [setting('sound', '효과음')]],
+      ['소리', [volume('bgm', '배경음악'), volume('sfx', '효과음'), setting('mute', '전체 음소거')]],
       ['성능', [
         {
           label: '화질', active: () => true, value: () => QUALITY_LABEL[viewport.quality],
@@ -138,11 +150,21 @@ export class SettingsPanel extends Panel {
   private createRow(row: Row, y: number, height = 50): Phaser.GameObjects.GameObject[] {
     const value = this.text(188, y, '', 21, '#ffffff').setOrigin(1, 0.5);
     const refresh = () => value.setText(row.value()).setColor(row.active() ? '#9ff0bd' : '#a49aa0');
-    const back = this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-      row.next();
+    const press = (act: () => void) => () => {
+      act();
+      play('ui-click');
       refresh();
-    });
+    };
     refresh();
+    if (row.back) {
+      value.setOrigin(0.5, 0.5).setX(100).setName(`${row.name}-value`);
+      const step = (x: number, sign: string, side: string, act: () => void) => [
+        this.scene.add.rectangle(x, y, 62, height - 4, 0xffffff, 0.12).setName(`${row.name}-${side}`).setInteractive({ useHandCursor: true }).on('pointerdown', press(act)),
+        this.text(x, y, sign, 27, '#ffe9b8').setOrigin(0.5),
+      ];
+      return [this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05), this.text(-188, y, row.label, 20, '#efe3c8').setOrigin(0, 0.5), value, ...step(30, '−', 'down', row.back), ...step(170, '+', 'up', row.next)];
+    }
+    const back = this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05).setInteractive({ useHandCursor: true }).on('pointerdown', press(row.next));
     return [back, this.text(-188, y, row.label, 20, '#efe3c8').setOrigin(0, 0.5), value];
   }
 }

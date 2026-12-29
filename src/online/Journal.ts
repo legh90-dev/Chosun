@@ -49,7 +49,7 @@ export class Journal implements WorldLedger, TicketSource {
     this.events.push(['kill', type, no, ticket?.id ?? -1]);
     if (!ticket) this.waiting.set(no, { type, pos: { ...pos }, zone: this.world.zone?.id });
     this.onRecord(!ticket);
-    return { no, loot: ticket ? lootOf(type, this.world.player.level, ticket) : null, lucky: ticket?.boss ?? false };
+    return { no, loot: ticket ? lootOf(type, this.world.player.level, this.world.zone!, ticket) : null, lucky: ticket?.boss ?? false };
   }
 
   /** 지금까지 적은 것을 꺼낸다. */

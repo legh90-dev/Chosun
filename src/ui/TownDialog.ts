@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import type Phaser from 'phaser';
 import { npcKey } from '../assets/manifest/town';
 import { REQUESTS } from '../data/requests';
@@ -48,6 +49,7 @@ export class TownDialog {
     this.npc = npc;
     this.openedFrame = this.scene.game.loop.frame;
     this.root.classList.add('open');
+    play('ui-open');
     this.layout();
     this.render(h('p', { id: 'talk-text' }, npc.greeting));
   }

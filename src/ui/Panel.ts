@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { addImage } from '../assets/textures';
+import { play } from '../systems/AudioManager';
 import { FONT } from './theme';
 
 /** 창 그림(uiPanel)의 크기 */
@@ -34,6 +35,7 @@ export class Panel {
 
   open(): void {
     this.root.setVisible(true);
+    play('ui-open');
     this.onToggle?.(true);
   }
 

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { UiKey } from '../assets/manifest/ui';
 import { addImage, setImage } from '../assets/textures';
+import { play } from '../systems/AudioManager';
 import { FONT } from './theme';
 
 /** 그림보다 이만큼 넓게 눌린다(UI 단위) */
@@ -40,6 +41,8 @@ export class ActionButton {
     this.setSize(1);
     this.image.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.pointer = p;
+      // 공격과 무공 단추는 저마다의 소리가 따로 난다.
+      if (/^ui(Menu|Auto)/.test(key)) play('ui-click');
       onPress?.();
     });
   }

@@ -1161,6 +1161,12 @@ try {
         // 이름표는 카메라가 새 구역에 자리 잡은 다음 장면부터 바르게 놓인다. 시간이 아니라 그려진 장면 수로 기다린다
         await page.evaluate(() => { window.__from = window.__game.loop.frame; });
         await page.waitForFunction(() => window.__game.loop.frame > window.__from + 5);
+        // 자동 화질이 해상도를 바꾸면 카메라가 몇 장면에 걸쳐 새 자리로 옮겨 간다. 다섯 장면 내리 멈춰 있을 때 잰다
+        await page.waitForFunction(() => {
+          const g = window.__game, { x, y, width } = g.scene.getScene('Game').cameras.main.worldView, now = [x, y, width].map((v) => Math.round(v)).join();
+          if (window.__view?.at !== now) window.__view = { at: now, from: g.loop.frame };
+          return g.loop.frame >= window.__view.from + 5;
+        }, null, { timeout: 15000 });
         const clash = await page.evaluate(() => {
           const [g, u] = ['Game', 'UI'].map((k) => window.__game.scene.getScene(k));
           // 두 장면의 글자를 같은 화면 비율(0~1)로 바꾸어 견준다

@@ -519,7 +519,7 @@ describe('플레이와 서버의 기록', () => {
       await a.run(100);
       await crash(a);
       const before = killed(t.db);
-      await t.db.handle({ op: 'enter', v: 13, character: ID });
+      await t.db.handle({ op: 'enter', v: 14, character: ID });
       const b = await t.device();
       expect(killed(t.db)).toBe(before);
       expect(b.game.rescued).toMatchObject({ kills: 0, why: 'taken_over' });
@@ -543,7 +543,7 @@ describe('플레이와 서버의 기록', () => {
       const a = await t.device();
       a.world.toggleAutoHunt();
       await a.run(20);
-      await t.db.handle({ op: 'enter', v: 13, character: ID });
+      await t.db.handle({ op: 'enter', v: 14, character: ID });
       await a.run(70);
       expect(a.seen.lost).toBe('taken_over');
       expect([...t.reports.rows.values()].map((r) => [r.status, r.why])).toContainEqual(['refused', 'taken_over']);

@@ -10,7 +10,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  [storage] ${name}${detail ? `  (${detail})` : ''}`);
 };
 const reason = (promise) => promise.then(() => null, (e) => e.message);
-const V = 13;
+const V = 14;
 // 창고가 없던 DB에서 시작해, 있던 캐릭터에 변경을 더한다.
 const db = await startDb(25437, '20261226000007');
 try {

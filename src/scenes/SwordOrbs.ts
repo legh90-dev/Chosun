@@ -2,9 +2,10 @@ import type Phaser from 'phaser';
 import type { EffectKey } from '../assets/manifest/effects';
 import { addImage, imageScale } from '../assets/textures';
 import type { Projectile } from '../combat/Projectile';
+import { SKILLS } from '../data/skills';
 import { toScreen } from '../systems/iso';
 import { settings } from '../systems/settings';
-import { play } from '../systems/sound';
+import { play } from '../systems/AudioManager';
 import type { World } from '../systems/World';
 import type { CombatEffects } from './CombatEffects';
 import { ORB_LOOKS, type OrbLook } from './orbLooks';
@@ -20,6 +21,9 @@ const BUSY = 110;
 /** 잔상 하나가 남는 시간(ms)과 간격(px) */
 const GHOST_MS = 210;
 const GHOST_GAP = 26;
+
+/** 방출음이 시작되어 터지기까지의 시간(초) */
+const ORB_LEAD = 0.11;
 
 /** 둘레를 도는 작은 기운의 최대 수 */
 const MOTES = 6;
@@ -83,6 +87,8 @@ export class SwordOrbs {
   private readonly flying = new Map<Projectile, OrbView>();
   private charge: OrbView | null = null;
   private gather = 0;
+  /** 이번에 쏠 검기의 방출음을 이미 냈는지 */
+  private sounded = false;
 
   constructor(private readonly scene: Phaser.Scene, private readonly effects: CombatEffects) {}
 
@@ -139,8 +145,13 @@ export class SwordOrbs {
     if (!this.charge) {
       this.charge = this.take();
       this.gather = 0;
-      play('orbCharge');
+      this.sounded = false;
+      play('swordsman-charge');
     }
+    // 방출음은 이만큼 뒤에 터지므로 쏘기 직전에 먼저 튼다.
+    const { effect } = SKILLS[charging.id];
+    const left = effect.kind === 'shot' && effect.charge ? (1 - charging.ratio) * effect.charge.windup : 0;
+    if (!this.sounded && left <= ORB_LEAD) this.sounded = play('swordsman-orb');
     const { pos, facing } = world.player;
     const at = toScreen({ x: pos.x + facing.x * AHEAD, y: pos.y + facing.y * AHEAD });
     const [x, y] = [at.x, at.y - HEIGHT];
@@ -162,7 +173,8 @@ export class SwordOrbs {
     const angle = Math.atan2(d.y, d.x);
     const [x, y] = [from.x + d.x * AHEAD, from.y + d.y * AHEAD - HEIGHT];
     view.last = { x, y };
-    play('orbShot');
+    if (!this.sounded) play('swordsman-orb', { skip: ORB_LEAD - 0.03 });
+    this.sounded = false;
     this.effects.flash('orbWave', x, y, { from: look.size / 200, to: look.size / 62, duration: 260, tint: look.gold ? GOLD : PALE });
     if (this.busy) return;
     this.effects.flash('spark', x, y, { from: 2.5, to: 2.5 + look.rays * 0.35, duration: 170, rotation: angle, tint: PALE });

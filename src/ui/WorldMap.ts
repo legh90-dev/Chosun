@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import { MONSTERS } from '../data/monsters';
 import { TOWN_ID, TOWNS, isTown, placeDef, type PlaceId } from '../data/town';
 import { areaLevel, areaOf, areasIn, onMap, STAGE_LABEL, viewDef, viewShape, VIEWS, type MapArea, type Point, type ViewId } from '../data/worldMap';
@@ -78,6 +79,7 @@ export class WorldMap {
     this.opened = true;
     this.canGo = canGo;
     this.root.classList.add('open');
+    play('ui-open');
     this.show('peninsula', areaOf(this.place).id);
     this.onToggle(true);
   }

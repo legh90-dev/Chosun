@@ -1,3 +1,4 @@
+import { play } from '../systems/AudioManager';
 import { ROUTES, ROUTE_NAME, routesBy, type RouteKind } from '../data/routes';
 import { isTown, placeDef, type PlaceId } from '../data/town';
 import { AREAS, areaLevel } from '../data/worldMap';
@@ -32,6 +33,7 @@ export class RoutePanel {
     const first = !this.isOpen;
     this.by = by;
     this.root.classList.add('open');
+    if (first) play('ui-open');
     this.layout();
     this.render(by);
     if (first) this.onToggle(true);
