@@ -56,7 +56,7 @@ export interface EquipmentItem extends BaseItem {
   weaponEffect: WeaponEffectId | null;
   /** 정해진 몬스터만 떨어뜨리는 장비. 일반 상점과 다른 몬스터의 목록에는 들어가지 않는다 */
   unique: boolean;
-  /** 강화할 수 있는 끝 단계. 확률과 오르는 양은 enhance.ts에 있다 */
+  /** 지닐 수 있는 끝 단계. 저장된 값은 여기까지 받아들인다. 새로 강화할 수 있는 끝(+7)은 따로 enhance.ts의 MAX_ENHANCE다 */
   enhancementMaxLevel: number;
 }
 export interface BookItem extends BaseItem { type: 'book'; skill: SkillId }

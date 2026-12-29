@@ -21,7 +21,9 @@ mkdirSync('test-output', { recursive: true });
 const dist = mkdtempSync(join(tmpdir(), 'chosun-market-'));
 Object.assign(process.env, { VITE_ONLINE_URL: 'http://127.0.0.1:25494', VITE_ONLINE_KEY: 'test-public-key', VITE_TOWN: '1' });
 const db = await startDb(25454);
-const http = await startHttp(db, 25494);
+/** 숫자를 넣으면 서버가 그 수를 뽑는다. 부서지는 일을 정해 두고 보기 위한 것이다 */
+let luck = null;
+const http = await startHttp(db, 25494, () => luck ?? Math.random());
 await build({ mode: 'online', logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
 const web = await preview({ mode: 'online', build: { outDir: dist }, preview: { port: 25495, host: '127.0.0.1', strictPort: true } });
 const browser = await chromium.launch();
@@ -96,8 +98,40 @@ try {
   const paid = (await pool.query('select sum(gold)::int as gold, sum(iron)::int as iron from private.forge_log')).rows[0];
   check('답을 잃어 다시 보내도 한 번만 강화하고 한 번만 받는다', cut === 1 && (await bow()) === 2 && (await count('forge_log')) === 2 && Number((await row('강화손님')).gold) === 2_000_000 - paid.gold && (await a.page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) === 2_000_000 - paid.gold,
     JSON.stringify([cut, await bow(), await count('forge_log'), paid, (await row('강화손님')).gold, await a.page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)]));
-  await a.page.unroute(/functions\/v1\/play/);
+  // 부서졌는데 그 답이 사라진 경우. 다시 물어 부서진 것을 알고, 화면과 서버의 가방이 같아진다
+  await a.at('forge-go').tap();
+  await a.page.waitForFunction(() => document.querySelector('#menu [data-id="forge-name"]')?.textContent.startsWith('+3 '), null, { timeout: 20000 });
+  await a.page.waitForTimeout(300);
+  const seen = () => a.page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return JSON.stringify([player.gold, player.inventory.items.map((i) => [i.uid, i.itemId, i.count, i.enhancementLevel]).sort((x, y) => x[0] - y[0])]); });
+  const truth = async () => { const { state } = await row('강화손님'); return JSON.stringify([state.gold, state.inventory.map((i) => [i.uid, i.itemId, i.count, i.enhancementLevel]).sort((x, y) => x[0] - y[0])]); };
+  cut = 0;
+  luck = 0.99;
+  await a.at('forge-go').tap();
+  await a.at('ok').tap();
+  await a.page.waitForSelector('#menu .forged.broken', { timeout: 20000 });
+  luck = null;
+  const { rows: [note] } = await pool.query('select * from private.forge_log where broken');
+  check('부서진 답을 잃어도 다시 물어 알고, 화면과 서버의 가방과 골드가 같다', cut === 1 && (await count('forge_log')) === 4 && note?.from_level === 3 && (await seen()) === (await truth()) && !(await truth()).includes('bow3'), `${await seen()} ${await truth()}`);
   await a.page.screenshot({ path: 'test-output/town-20-forge.png' });
+  await a.page.unroute(/functions\/v1\/play/);
+  // 기기의 기록을 고쳐 +8을 시도한다. 서버는 저장된 단계만 본다
+  await give('강화손님', 1_900_000, [{ itemId: 'bow3', enhancementLevel: 7 }, { itemId: 'armor3', enhancementLevel: 9 }, { itemId: 'starIron', count: 100 }, { itemId: 'hide', count: 20 }]);
+  await a.reload();
+  await a.talk('smith');
+  await a.at('forge-bow3').tap();
+  luck = 0;
+  check('온라인에서도 +7은 최대 강화로 보이고 강화 단추가 없다', (await a.text('forge-max')).includes('최대 강화') && !(await a.at('forge-go').count()));
+  const tricks = await a.page.evaluate(async () => {
+    const { town } = window.__game.scene.getScene('UI').menu.townViews.forge.host;
+    const { inventory } = window.__game.scene.getScene('Game').world.player;
+    const [bow, armor] = ['bow3', 'armor3'].map((id) => inventory.items.find((i) => i.itemId === id));
+    const out = [(await town.forge(bow.uid, 7)).result, (await town.forge(armor.uid, 9)).result];
+    inventory.items.find((i) => i.itemId === 'bow3').enhancementLevel = 3;
+    out.push((await town.forge(bow.uid, 3)).result);
+    return out.join();
+  });
+  luck = null;
+  check('화면을 거치지 않고 서버에 +8, +10을 요청하거나 단계를 속여도 막히고, 장비와 골드가 그대로다', tricks === 'max,max,changed' && (await truth()).includes('"bow3",1,7') && (await truth()).includes('"armor3",1,9') && (await seen()) === (await truth()) && (await count('forge_log')) === 4, `${tricks} ${await truth()}`);
 
   // --- 보따리상 ---
   await a.talk('pedlar');
@@ -154,7 +188,7 @@ try {
   await b.at('board-trade').tap();
   await b.at('board-search').fill('각궁');
   const named = await a.page.evaluate(() => window.__game.scene.getScene('UI').menu.townViews.board.post.title);
-  check('판매 글이 다른 사람에게 단계, 값과 함께 보인다', await until(async () => (await b.at('post-item').count()) > 0 && (await b.text('post-item')).includes('77,000냥')) && (await b.text('post-item')).includes('+2 ') && !(await b.at('post-sold').count()), named);
+  check('판매 글이 다른 사람에게 단계, 값과 함께 보인다', await until(async () => (await b.at('post-item').count()) > 0 && (await b.text('post-item')).includes('77,000냥')) && (await b.text('post-item')).includes('+7 ') && !(await b.at('post-sold').count()), named);
   await a.page.screenshot({ path: 'test-output/town-22-trade.png' });
   await b.at('post-delete').tap();
   await b.at('ok').tap();

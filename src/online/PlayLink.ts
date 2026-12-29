@@ -23,7 +23,7 @@ interface Answer {
   refused?: boolean;
 }
 export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
-export interface ForgeAnswer { result: ForgeResult; success: boolean; level: number }
+export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
 type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>);
@@ -284,8 +284,8 @@ export class PlayLink {
 
   /** 장비를 한 번 강화한다. level은 화면에서 본 단계다 */
   async forge(uid: number, level: number): Promise<ForgeAnswer> {
-    const { result, success, level: to } = await this.trade<ForgeAnswer>({ op: 'forge', uid, level }, true);
-    return { result, success, level: to };
+    const { result, success, broken, level: to } = await this.trade<ForgeAnswer>({ op: 'forge', uid, level }, true);
+    return { result, success, broken, level: to };
   }
 
   /** 보따리상의 상품을 보거나(buy가 null) 산다. */

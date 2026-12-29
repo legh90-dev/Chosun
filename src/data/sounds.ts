@@ -1,6 +1,7 @@
+import { MAX_ENHANCE } from './enhance';
 import type { PlaceId } from './town';
 
-/** 효과음 41종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
+/** 효과음 42종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
 export interface SoundDef {
   /** 파일의 수. 계속 나는 소리일수록 여럿을 돌려 쓴다 */
   variants: number;
@@ -54,6 +55,7 @@ export const SOUNDS = {
   'forge-win': def(1, 3, 0.5, 1),
   'forge-great': def(1, 3, 0.5, 1),
   'forge-fail': def(1, 2, 0.5, 1),
+  'forge-break': def(1, 3, 0.5, 1),
   'ui-click': def(1, 0, 0.05, 2),
   'ui-open': def(1, 0, 0.1, 1),
   'ui-item': def(1, 0, 0.08, 2),
@@ -77,8 +79,7 @@ export type BgmId = keyof typeof BGM;
 export const bgmOf = (place: PlaceId): BgmId | null => (place in BGM ? (place as BgmId) : null);
 
 /**
- * 이 단계 이상으로 올렸을 때 대성공의 소리를 낸다. 아직 기준을 정하지 않아 쓰지 않는다(null).
- * 강화에는 성공과 실패만 있으므로, 이것은 소리만 바꾸고 확률이나 결과는 바꾸지 않는다.
+ * 강화의 결과를 알리는 소리. 끝(+7)에 이르면 대성공, 장비가 부서지면 파괴의 소리다.
+ * forge-fail은 부서지지 않는 실패의 소리로, 지금 규칙에는 그런 실패가 없어 나지 않는다.
  */
-const GREAT_FROM: number | null = null;
-export const forgeSound = (success: boolean, level: number, from: number | null = GREAT_FROM): SoundId => (!success ? 'forge-fail' : from !== null && level >= from ? 'forge-great' : 'forge-win');
+export const forgeSound = (success: boolean, level: number, broken: boolean): SoundId => (success ? (level >= MAX_ENHANCE ? 'forge-great' : 'forge-win') : broken ? 'forge-break' : 'forge-fail');

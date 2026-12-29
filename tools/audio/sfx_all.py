@@ -553,6 +553,28 @@ def forge_fail(v):
     return done(m, 720, 1.7, 100, .25, .6, .08)
 
 
+def forge_break(v):
+    """장비 파괴: 쨍 하고 갈라진 쇠가 조각나 쏟아진다. 실패음과 달리 묵직하고, 성공처럼 들리지 않게 음이 내려간다"""
+    rng, n, m = canvas(1.75, 730)
+    hits = np.zeros((2, n)); at = .06
+    suck(m, at - .005, .05, .22, -3)
+    # 갈라지는 순간: 어긋난 쇳소리 여럿과 딱 부러지는 소리
+    k = int(.8 * SR)
+    crack = sum(g * steel(k, b, rng, d, 1.0) for b, d, g in ((840, .16, 1), (1010, .12, .9), (1530, .09, .8), (2390, .06, .6), (3420, .04, .5))); add(hits, unit(crack), at, .62, -.1)
+    punch(hits, at, 1.05, -3, 1.5); add(hits, rec('drum_cymbal_hard', -3, .11, lo=1300), at, .46, .25)
+    add(hits, rec('perc_snap', -4, .016, lo=900), at + .032, .6, -.35); add(hits, rec('perc_snap2', 1, .012, lo=900), at + .058, .5, .4)
+    # 조각이 튀어 바닥에 떨어진다. 뒤로 갈수록 드물고 작다
+    for i in range(26):
+        s = rng.beta(1.1, 2.4); size = (1 - s) ** 1.2 * rng.uniform(.5, 1)
+        x = steel(int(.3 * SR), rng.uniform(2100, 5200), rng, rng.uniform(.018, .06), 1.0); add(m, unit(x), at + .05 + .95 * s, .24 * size, rng.uniform(-.9, .9))
+        if i % 3 == 0: add(m, rec('perc_snap', rng.uniform(6, 13), .005, lo=2600), at + .05 + .95 * s, .2 * size, rng.uniform(-.8, .8))
+    # 기운이 꺼진다
+    t = np.arange(n) / SR - at
+    x = saws(n, 45, rng, 7, .25, 300 + 4200 * np.exp(-np.maximum(t, 0) / .16), -9 * np.clip(t / .5, 0, 1)) * np.exp(-np.maximum(t, 0) / .24) * (t > 0); add(m, unit(band(x, 180)), 0, .34)
+    for d, note in ((.12, 62), (.27, 58), (.46, 51)): y = gayageum(note, 1.0, .6, rng, None, True); add(m, y * np.clip((len(y) - np.arange(len(y))) / (.4 * SR), 0, 1) ** 1.5, at + d, .3)
+    return done(m, 730, 1.9, 75, .35, 1.0, .1, hits, [(at, .65, .07)])
+
+
 # ── 화면 ─────────────────────────────────────────────────────
 
 def ui_click(v):
@@ -598,7 +620,7 @@ REST = {
     'monster/blink': (mob_blink, 1, -16, .112, '순간이동'), 'monster/boss': (boss_in, 1, -12.6, .004, '보스 출현'), 'monster/summon': (boss_summon, 1, -12.3, 1.05, '보스 소환'), 'monster/bossdie': (boss_die, 1, -11, .78, '보스 처치'),
     'weapon/flame': (flame, 1, -12.9, .03, '화염 폭발'), 'weapon/spark': (spark, 1, -14.5, .003, '무기 기운'),
     'item/common': (item_common, 1, -20, .004, '일반 획득'), 'item/rare': (item_rare, 1, -14, .004, '희귀 획득'), 'item/epic': (item_epic, 1, -11.8, .2, '영웅 획득'),
-    'forge/start': (forge_start, 1, -15, .004, '강화 시작'), 'forge/win': (forge_win, 1, -11.8, .1, '강화 성공'), 'forge/fail': (forge_fail, 1, -15.5, .004, '강화 실패'),
+    'forge/start': (forge_start, 1, -15, .004, '강화 시작'), 'forge/win': (forge_win, 1, -11.8, .1, '강화 성공'), 'forge/fail': (forge_fail, 1, -15.5, .004, '강화 실패'), 'forge/break': (forge_break, 1, -12, .06, '장비 파괴'),
     'ui/click': (ui_click, 1, -25, .001, '누르기'), 'ui/open': (ui_open, 1, -24, .1, '창 열기'), 'ui/item': (ui_item, 1, -23, .045, '아이템 이동'), 'ui/buy': (ui_buy, 1, -20, .003, '사고팔기'),
 }
 # 승인받은 소리와 그 변형. 1번은 승인본 그대로다

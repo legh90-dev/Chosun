@@ -17,9 +17,9 @@ const tracks = names(import.meta.glob('../../src/assets/audio/bgm/*'), 'audio/bg
 const masters = names(import.meta.glob('../../audio/sfx/*/*'), 'audio/sfx/').map((f) => f.replace(/\.(wav|flac)$/, ''));
 
 describe('효과음 파일', () => {
-  it('41종 62개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
+  it('42종 63개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
     const wanted = SOUND_IDS.flatMap((id) => Array.from({ length: SOUNDS[id].variants }, (_, i) => `${id}_${i + 1}.mp3`)).sort();
-    expect([SOUND_IDS.length, files.length]).toEqual([41, 62]);
+    expect([SOUND_IDS.length, files.length]).toEqual([42, 63]);
     expect(files).toEqual(wanted);
     expect(masters).toEqual(files.map((f) => f.replace('-', '/').replace('.mp3', '')).sort());
   });
@@ -180,10 +180,11 @@ describe('게임의 일과 소리', () => {
     expect([ids({ type: 'pickup', kind: 'exp', itemId: '' }), ids({ type: 'pickup', kind: 'gold', itemId: '' })]).toEqual([[], []]);
   });
 
-  it('강화: 대성공의 기준은 아직 정하지 않아 성공은 모두 성공의 소리만 낸다', () => {
-    for (let to = 1; to <= 10; to++) expect(forgeSound(true, to)).toBe('forge-win');
-    expect(forgeSound(false, 9)).toBe('forge-fail');
-    // 기준이 정해지면 숫자 하나로 켤 수 있다.
-    expect([forgeSound(true, 6, 7), forgeSound(true, 7, 7), forgeSound(false, 10, 7)]).toEqual(['forge-win', 'forge-great', 'forge-fail']);
+  it('강화: +6까지는 성공, +7은 대성공, 부서지면 파괴의 소리다', () => {
+    for (let to = 1; to <= 6; to++) expect(forgeSound(true, to, false)).toBe('forge-win');
+    expect(forgeSound(true, 7, false)).toBe('forge-great');
+    for (let from = 3; from <= 6; from++) expect(forgeSound(false, from, true)).toBe('forge-break');
+    // 부서지지 않는 실패는 지금은 없다. 생기면 실패의 소리를 쓴다.
+    expect(forgeSound(false, 6, false)).toBe('forge-fail');
   });
 });

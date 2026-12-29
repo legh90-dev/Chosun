@@ -1170,7 +1170,9 @@ try {
         const clash = await page.evaluate(() => {
           const [g, u] = ['Game', 'UI'].map((k) => window.__game.scene.getScene(k));
           // 두 장면의 글자를 같은 화면 비율(0~1)로 바꾸어 견준다
-          const on = (scene, t) => { const v = scene.cameras.main.worldView, r = t.getBounds(); return { text: t.text, l: (r.x - v.x) / v.width, r: (r.right - v.x) / v.width, t: (r.y - v.y) / v.height, b: (r.bottom - v.y) / v.height }; };
+          // UI의 카메라는 왼쪽 위를 기준으로 확대하는데 worldView는 가운데를 기준으로 셈해 화면의 5~10%가 어긋난다. UI는 화면 크기로 직접 셈한다
+          const view = (c) => (c.originX === 0 ? { x: c.scrollX, y: c.scrollY, width: c.width / c.zoom, height: c.height / c.zoom } : c.worldView);
+          const on = (scene, t) => { const v = view(scene.cameras.main), r = t.getBounds(); return { text: t.text, l: (r.x - v.x) / v.width, r: (r.right - v.x) / v.width, t: (r.y - v.y) / v.height, b: (r.bottom - v.y) / v.height }; };
           const name = on(u, u.zoneName);
           const near = [...u.banner.map((t) => on(u, t)), ...g.townView.folk.filter((f) => f.role.visible).map((f) => on(g, f.role))];
           return near.filter((o) => Math.min(o.r, name.r) > Math.max(o.l, name.l) && Math.min(o.b, name.b) > Math.max(o.t, name.t)).map((o) => o.text);
@@ -1386,10 +1388,55 @@ try {
       check(`+${i} 강화에 성공한다`, (await level()) === i && (await text('forge-name')).startsWith(`+${i} `));
       await page.waitForTimeout(500);
     }
-    await page.evaluate(() => { window.__game.scene.getScene('UI').menu.townViews.forge.host.town.rand = () => 0.99; });
+    const luck = (v) => page.evaluate((n) => { window.__game.scene.getScene('UI').menu.townViews.forge.host.town.rand = () => n; }, v);
+    const held = () => page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return { gold: player.gold, iron: player.inventory.countOf('starIron'), bows: player.inventory.items.filter((i) => i.itemId === 'bow3').map((i) => i.enhancementLevel).join() }; });
+    // +4부터는 한 번 더 묻는다
+    const strike = async () => { await at('forge-go').tap(); await at('ok').tap(); };
+    check('+4부터는 부서질 수 있다고 붉게 알린다', (await text('forge-note')).includes('부서져 사라집니다') && (await text('forge-step')).includes('70%'));
+    const calmBag = await held();
     await at('forge-go').tap();
-    await page.waitForSelector('#menu .forged.lost', { timeout: 5000 });
-    check('실패하면 단계가 그대로라고 알린다', (await level()) === 3 && (await text('forge-result')).includes('그대로'));
+    check('+4를 누르면 바로 두드리지 않고 한 번 더 묻는다', (await text('forge-risk')).includes('영영 사라집니다') && !(await page.locator('#menu .forged.working').count()));
+    await page.screenshot({ path: `${OUT}/forge-ask.png` });
+    await at('cancel').tap();
+    check('그만두면 아무것도 쓰지 않는다', JSON.stringify(await held()) === JSON.stringify(calmBag));
+    await luck(0);
+    for (let i = 4; i <= 7; i++) {
+      await strike();
+      await page.waitForSelector(`#menu .forged.won.${i === 7 ? 'great' : 'high'}`, { timeout: 5000 });
+      if (i === 5) await page.screenshot({ path: `${OUT}/forge-high.png` });
+      check(`+${i} 강화에 성공하면 단계에 맞는 연출이 나온다`, (await level()) === i && (await text('forge-result')).includes(i === 7 ? '대성공' : '강화 성공'));
+    }
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${OUT}/forge-great.png` });
+    check('+7은 최대 강화라고 알리고 강화 단추가 없다', (await text('forge-max')).includes('최대 강화') && !(await at('forge-go').count()) && await at('forge-full').isDisabled());
+    await fits('forge-max');
+    // 화면을 거치지 않고 규칙을 바로 불러도 막힌다
+    const forced = await page.evaluate(async () => { const { player } = window.__game.scene.getScene('Game').world; const b = player.inventory.items.find((i) => i.itemId === 'bow3'); return (await window.__game.scene.getScene('UI').menu.townViews.forge.host.town.forge(b.uid, 7)).result; });
+    check('화면을 거치지 않고 +8을 시도해도 되지 않는다', forced === 'max' && (await level()) === 7);
+    // 예전에 더 높이 강화한 장비
+    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.level = 300; player.inventory.items.find((i) => i.itemId === 'bow3').enhancementLevel = 10; player.refreshStats(); });
+    await show('smith');
+    await at('forge-bow3').tap();
+    check('+10 장비는 그대로 보이고, 더 올릴 수 없지만 계속 쓸 수 있다고 알린다', (await text('forge-name')).startsWith('+10 ') && (await text('forge-note')).includes('계속 쓸 수 있습니다') && !(await at('forge-go').count()));
+    await page.screenshot({ path: `${OUT}/forge-old.png` });
+    const wore = await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; const a = player.stats.attack; const ok = player.inventory.equip(player.inventory.items.find((i) => i.itemId === 'bow3').uid); player.refreshStats(); return { ok, lv: player.inventory.equipped.weapon.enhancementLevel, up: player.stats.attack > a }; });
+    check('+10 장비를 입으면 단계와 능력치가 그대로 쓰인다', wore.ok && wore.lv === 10 && wore.up, JSON.stringify(wore));
+    // 차고 있는 장비가 부서진다
+    await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; player.inventory.equipped.weapon.enhancementLevel = 5; player.refreshStats(); });
+    await show('smith');
+    await at('forge-bow3').tap();
+    const [rich, power] = [await held(), await page.evaluate(() => window.__game.scene.getScene('Game').world.player.stats.attack)];
+    await luck(0.99);
+    await strike();
+    check('두드리는 동안에는 결과가 새지 않는다', (await text('forge-name')).startsWith('+5 '));
+    await page.waitForSelector('#menu .forged.broken', { timeout: 5000 });
+    await page.screenshot({ path: `${OUT}/forge-break-now.png` });
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${OUT}/forge-break.png` });
+    const poor = await held();
+    const after = await page.evaluate(() => { const { player } = window.__game.scene.getScene('Game').world; return { weapon: player.inventory.equipped.weapon, attack: player.stats.attack }; });
+    check('실패하면 장비가 부서져 사라지고 능력치와 재료도 줄어든다', after.weapon === null && after.attack < power && poor.bows === '' && poor.gold < rich.gold && poor.iron < rich.iron && (await text('forge-result')).includes('부서졌습니다'), JSON.stringify([after, rich, poor]));
+    check('부서진 뒤에는 다른 장비가 저절로 골라지지 않아 이어 눌러도 강화되지 않는다', !(await at('forge-go').count()) && !(await page.locator('#forge-list .cell.on, [data-id="forge-list"] .cell.on').count()));
     await fits('forge');
     await at('forge-shoes1').tap();
     check('오를 능력치가 없는 장비에는 강화 단추가 없다', !(await at('forge-go').count()));

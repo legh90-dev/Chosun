@@ -4,7 +4,7 @@ import { zoneDef } from '../../../src/data/zones';
 import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
-import { forge, type ForgeResult } from '../../../src/systems/forge';
+import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -172,6 +172,7 @@ const settled = (got: Loaded, { ledger, tickets, rate }: ReturnType<typeof open>
 
 /**
  * 장비를 한 번 강화한다. 성공했는지는 여기서 뽑은 수로만 정하고, 기기는 어느 장비를 몇 단계로 보고 있는지만 보낸다.
+ * 단계의 한도(+7)와 부서지는 단계는 저장된 장비를 보고 정하므로 기기가 무엇을 보내든 넘을 수 없다.
  * 같은 요청 번호를 다시 보내면 다시 두드리지 않고 처음의 결과를 알려 준다.
  */
 async function smith(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
@@ -181,11 +182,11 @@ async function smith(who: string, character: string, body: Record<string, unknow
   if (!ids) return { error: 'form' };
   const key = { who, character_id: character, play_session: ids.session };
   for (let i = 0; i < RETRIES; i++) {
-    const got = await rpc<Loaded & { done: { to: number; success: boolean } | null }>('forge_load', { ...key, request: ids.request });
+    const got = await rpc<Loaded & { done: Pick<ForgeTry, 'to' | 'success' | 'broken'> | null }>('forge_load', { ...key, request: ids.request });
     if (got.error) return { error: got.error };
     if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
     const opened = open(got.state, got.play, got.now, got.last, rand);
-    const answer = (result: ForgeResult, state: Raw, done: { to: number; success: boolean } | null) => ({ ...settled(got, opened, state), result, success: done?.success ?? false, level: done?.to ?? level });
+    const answer = (result: ForgeResult, state: Raw, done: Pick<ForgeTry, 'to' | 'success' | 'broken'> | null) => ({ ...settled(got, opened, state), result, success: done?.success ?? false, broken: done?.broken ?? false, level: done?.to ?? level });
     if (got.done) return answer('ok', got.state, got.done);
     const { result, done } = forge(opened.ledger.player, uid as number, level as number, rand);
     if (!done) return answer(result, got.state, null);

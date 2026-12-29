@@ -8,8 +8,8 @@ import { signup } from '../../supabase/functions/signup/signup.ts';
 import { signupDeps } from './db.mjs';
 import { playWith } from './playkit.mjs';
 
-export async function startHttp(db, port) {
-  const play = playWith(db);
+export async function startHttp(db, port, rand = Math.random) {
+  const play = playWith(db, rand);
   const access = new Map();
   const refresh = new Map();
   /** limited면 이용 한도에 닿은 Supabase처럼 402로 답한다. 'play'면 게임 함수만 그렇다 */

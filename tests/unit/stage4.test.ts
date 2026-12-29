@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Player } from '../../src/characters/Player';
 import { equipmentStats } from '../../src/characters/Inventory';
-import { ENHANCE, ENHANCE_ITEM, ENHANCED_STATS, MAX_ENHANCE, enhanceQuote, enhanceable, stackName } from '../../src/data/enhance';
+import { ENHANCE, ENHANCE_BONUS, ENHANCE_ITEM, ENHANCED_STATS, MAX_ENHANCE, enhanceQuote, enhanceable, stackName } from '../../src/data/enhance';
 import { ITEMS, itemDef, sellPrice } from '../../src/data/items';
 import { PEDLAR_MS, checkPedlar, pedlarGear, pedlarPeriod, rollRestock, type PedlarGood } from '../../src/data/pedlar';
 import { STAT_KEYS } from '../../src/data/stats';
 import { checkForge, forge } from '../../src/systems/forge';
+import { restorePlayer, snapshot } from '../../src/systems/save';
 import { LocalTown } from '../../src/systems/localTown';
 import { seededRandom } from '../../src/systems/math';
 import { createZoneMap } from '../../src/data/gameMap';
@@ -21,24 +22,31 @@ const smith = (level = 0, item = 'bow3') => {
 const gear = [...ITEMS.values()].filter((i) => i.type === 'equipment');
 
 describe('장비 강화', () => {
-  it('확률은 정해 준 표와 같다', () => {
-    expect(ENHANCE.map((s) => s.chance)).toEqual([1, 1, 1, 0.7, 0.7, 0.7, 0.4, 0.4, 0.4, 0.2]);
-    expect(MAX_ENHANCE).toBe(10);
-    ENHANCE.forEach((s, i) => expect(s.bonus).toBeGreaterThan(i ? ENHANCE[i - 1].bonus : 0));
+  it('+7까지 정해 준 확률이고, +3까지는 실패가 없으며 그 위의 실패는 모두 부서진다', () => {
+    expect(ENHANCE.map((s) => s.chance)).toEqual([1, 1, 1, 0.7, 0.7, 0.7, 0.4]);
+    expect(ENHANCE.map((s) => s.breaks)).toEqual([false, false, false, true, true, true, true]);
+    expect(MAX_ENHANCE).toBe(7);
+    for (const { chance, breaks } of ENHANCE) expect(breaks).toBe(chance < 1);
   });
-  it('단계마다 2만 번 시도하면 정한 확률만큼 성공한다', () => {
+  it('단계마다 2만 번 시도하면 정한 확률만큼 성공하고, 나머지는 장비가 사라진다', () => {
     const rand = seededRandom(1234);
     ENHANCE.forEach(({ chance }, level) => {
-      const { player, uid } = smith(level);
+      const { player } = smith(level);
       const N = 20_000;
       let won = 0;
       for (let i = 0; i < N; i++) {
+        const { uid } = player.inventory.items.find((s) => s.itemId === 'bow3')!;
         const { result, done } = forge(player, uid, level, rand);
         expect(result).toBe('ok');
-        if (done!.success) won++;
-        const stack = player.inventory.find(uid)!;
-        expect(stack.enhancementLevel).toBe(level + (done!.success ? 1 : 0));
-        stack.enhancementLevel = level;
+        const stack = player.inventory.find(uid);
+        if (done!.success) {
+          won++;
+          expect(stack!.enhancementLevel).toBe(level + 1);
+          stack!.enhancementLevel = level;
+        } else {
+          expect([stack, done!.broken, level >= 3]).toEqual([undefined, true, true]);
+          player.inventory.put({ itemId: 'bow3', count: 1, enhancementLevel: level });
+        }
         player.gold = 1e12;
         player.inventory.add(ENHANCE_ITEM, done!.iron);
       }
@@ -46,16 +54,62 @@ describe('장비 강화', () => {
       expect(Math.abs(won / N - chance)).toBeLessThanOrEqual(4 * Math.sqrt((chance * (1 - chance)) / N));
     });
   });
-  it('실패해도 장비와 단계가 남고 골드와 운철만 줄어든다', () => {
-    const { player, uid } = smith(9);
-    const quote = enhanceQuote({ itemId: 'bow3', enhancementLevel: 9 })!;
-    const { done } = forge(player, uid, 9, () => 0.2);
-    expect(done).toMatchObject({ success: false, from: 9, to: 9 });
-    expect(player.inventory.find(uid)!.enhancementLevel).toBe(9);
-    expect(player.gold).toBe(1e12 - quote.gold);
-    expect(player.inventory.countOf(ENHANCE_ITEM)).toBe(9000 - quote.iron);
-    expect(forge(player, uid, 9, () => 0.19999).done!.success).toBe(true);
-    expect(checkForge(player, uid)).toBe('max');
+  it('+3까지는 가장 나쁜 수를 뽑아도 성공한다', () => {
+    const { player, uid } = smith();
+    for (let level = 0; level < 3; level++) expect(forge(player, uid, level, () => 0.9999999999).done).toMatchObject({ success: true, broken: false, to: level + 1 });
+  });
+  it('+4부터 실패하면 그 장비만 사라지고, 성공했을 때와 같은 골드와 운철을 쓴다', () => {
+    for (const level of [3, 4, 5, 6]) {
+      const [a, b] = [smith(level), smith(level)];
+      const twin = a.player.inventory.put({ itemId: 'bow3', count: 1, enhancementLevel: level, bound: true });
+      expect(twin).toBeTruthy();
+      const quote = enhanceQuote({ itemId: 'bow3', enhancementLevel: level })!;
+      const { done } = forge(a.player, a.uid, level, () => ENHANCE[level].chance);
+      expect(done).toMatchObject({ success: false, broken: true, from: level, to: level });
+      expect(a.player.inventory.find(a.uid)).toBeUndefined();
+      expect(a.player.inventory.items.filter((i) => i.itemId === 'bow3').map((i) => [i.enhancementLevel, i.bound])).toEqual([[level, true]]);
+      expect(forge(b.player, b.uid, level, () => ENHANCE[level].chance - 1e-9).done).toMatchObject({ success: true, broken: false, to: level + 1 });
+      for (const { player } of [a, b]) expect([player.gold, player.inventory.countOf(ENHANCE_ITEM)]).toEqual([1e12 - quote.gold, 9000 - quote.iron]);
+      expect(checkForge(a.player, a.uid)).toBe('missing');
+    }
+  });
+  it('차고 있던 장비가 부서지면 칸이 비고 능력치도 곧바로 빠진다', () => {
+    const { player, uid } = smith(5);
+    player.level = itemDef('bow3').level;
+    player.refreshStats();
+    const bare = { ...player.stats };
+    player.inventory.equip(uid);
+    player.refreshStats();
+    expect(player.stats.attack).toBeGreaterThan(bare.attack);
+    expect(forge(player, uid, 5, () => 0.99).done!.broken).toBe(true);
+    expect(player.inventory.equipped.weapon).toBeNull();
+    expect(player.stats).toEqual(bare);
+  });
+  it('+7과 그 위의 장비는 강화할 수 없고 아무것도 쓰지 않는다', () => {
+    for (const level of [7, 8, 9, 10]) {
+      const { player, uid } = smith(level);
+      expect(enhanceQuote({ itemId: 'bow3', enhancementLevel: level })).toBeNull();
+      expect(forge(player, uid, level, () => 0)).toEqual({ result: 'max', done: null });
+      expect([player.inventory.find(uid)!.enhancementLevel, player.gold, player.inventory.countOf(ENHANCE_ITEM)]).toEqual([level, 1e12, 9000]);
+    }
+  });
+  it('이미 있던 +8~+10은 저장하고 불러와도 단계와 능력치가 그대로이고 입을 수 있다', () => {
+    expect(ENHANCE_BONUS).toEqual([0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18, 0.22, 0.26, 0.3, 0.4]);
+    for (const level of [8, 9, 10]) {
+      const { player, uid } = smith(level);
+      player.level = itemDef('bow3').level;
+      expect(player.inventory.equip(uid)).toBe(true);
+      player.refreshStats();
+      const saved = JSON.parse(JSON.stringify(player.inventory.equipped.weapon)) as Record<string, unknown>;
+      const world = new World(createZoneMap('forest'));
+      const data = { ...snapshot(world), level: player.level, equipped: { weapon: saved } };
+      restorePlayer(world.player, data);
+      const back = world.player;
+      expect(back.inventory.equipped.weapon).toMatchObject({ itemId: 'bow3', enhancementLevel: level });
+      expect(back.stats.attack).toBeCloseTo(player.stats.attack, 6);
+      const [plain, high] = [0, level].map((enhancementLevel) => equipmentStats({ uid: 1, itemId: 'bow3', count: 1, enhancementLevel }));
+      expect(high.attack! / plain.attack!).toBeCloseTo(1 + ENHANCE_BONUS[level], 6);
+    }
   });
   it('모든 장비의 비용은 단계가 오를수록 비싸고, 강화해서 팔아 이득을 볼 수 없다', () => {
     for (const def of gear) {

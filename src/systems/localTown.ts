@@ -45,7 +45,7 @@ export class LocalTown implements TownServices {
   async forge(uid: number, level: number): Promise<ForgeAnswer> {
     const { result, done } = forge(this.world.player, uid, level, this.rand);
     if (done) this.keep();
-    return { result, success: done?.success ?? false, level: done?.to ?? level };
+    return { result, success: done?.success ?? false, broken: done?.broken ?? false, level: done?.to ?? level };
   }
 
   private shelf(): PedlarView {

@@ -227,14 +227,33 @@
 #menu .forge-step em { font-style: normal; color: #ff9a4a; }
 #menu .forge-step b { color: #ffd97c; }
 #menu .forge-step small { font-size: 16px; color: #e8cda8; }
-#menu .forged { padding: 10px; border-radius: 4px; text-align: center; border: 1px solid #6d5130; background: #2a1b12; }
+#menu .forged { padding: 10px; word-break: keep-all; border-radius: 4px; text-align: center; border: 1px solid #6d5130; background: #2a1b12; }
 #menu .forged.won { border: 3px double #ffd97c; background: linear-gradient(100deg, #4a3410, #7d5b1a, #4a3410); color: #fff0c0; text-shadow: 0 0 8px #ffb52e; animation: forged .45s ease-out; }
 #menu .forged.lost { border-color: #7a4a42; background: #33201b; color: #e0b9ad; }
+#menu .forged.won.high { background: linear-gradient(100deg, #5a2a08, #a8621a, #5a2a08); animation: forged-high .7s ease-out; }
+#menu .forged.won.great { padding: 16px; font-size: 22px; border: 4px double #fff0b0; background: linear-gradient(100deg, #6b1d0a, #d08a1e 45%, #fff0b0 50%, #d08a1e 55%, #6b1d0a) 0 0 / 260% 100%; box-shadow: 0 0 26px #ffb52e; color: #fffbe8; text-shadow: 0 1px 3px #5a1c00, 0 0 10px #a84a00; animation: forged-great 1.4s ease-out; }
+#menu .forged.broken { border: 2px solid #b0392c; background: linear-gradient(100deg, #240a08, #4d1510, #240a08); color: #ffc2b4; animation: jolt .4s linear; }
+#menu .forge-step.max b { font-size: 32px; }
+#menu .wreck { position: relative; height: 128px; margin: 10px auto; width: 128px; }
+#menu .wreck i { position: absolute; inset: 16px; filter: grayscale(.45) brightness(1.05) drop-shadow(0 0 5px #c2452e); }
+#menu .wreck i img { width: 100%; height: 100%; object-fit: contain; }
+#menu .wreck i:nth-child(1) { clip-path: polygon(0 0, 62% 0, 44% 38%, 58% 60%, 36% 100%, 0 100%); transform: translate(-10px, 8px) rotate(-13deg); animation: half-left .7s cubic-bezier(.2, .7, .4, 1); }
+#menu .wreck i:nth-child(2) { clip-path: polygon(62% 0, 100% 0, 100% 100%, 36% 100%, 58% 60%, 44% 38%); transform: translate(12px, 12px) rotate(15deg); animation: half-right .7s cubic-bezier(.2, .7, .4, 1); }
+#menu .wreck s { --a: 0deg; position: absolute; left: 60px; top: 58px; width: 9px; height: 9px; background: #ffb27a; clip-path: polygon(50% 0, 100% 80%, 10% 100%); opacity: 0; animation: shard .8s ease-out; }
+#menu .wreck s:nth-of-type(2) { --a: 45deg; } #menu .wreck s:nth-of-type(3) { --a: 95deg; } #menu .wreck s:nth-of-type(4) { --a: 140deg; } #menu .wreck s:nth-of-type(5) { --a: 185deg; }
+#menu .wreck s:nth-of-type(6) { --a: 230deg; } #menu .wreck s:nth-of-type(7) { --a: 275deg; } #menu .wreck s:nth-of-type(8) { --a: 320deg; }
 #menu .forged.unsure { border-color: #ff9c86; color: #ff9c86; font-size: 15px; }
 #menu .forged.working { color: #ffb56a; animation: hammer .35s ease-in-out infinite alternate; }
+#menu .forged.working.high { color: #ff7a4a; animation-duration: .22s; }
+@keyframes forged-high { from { transform: scale(.7); filter: brightness(3.2); } 55% { transform: scale(1.06); } }
+@keyframes forged-great { from { transform: scale(.5); filter: brightness(4); background-position: 100% 0; } 30% { transform: scale(1.12); } 55% { transform: scale(.98); } }
+@keyframes jolt { 0% { transform: translateX(0); filter: brightness(3); } 20% { transform: translateX(-9px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@keyframes half-left { from { transform: none; filter: brightness(2.6); } }
+@keyframes half-right { from { transform: none; filter: brightness(2.6); } }
+@keyframes shard { from { opacity: 1; transform: rotate(var(--a)); } to { opacity: 0; transform: rotate(var(--a)) translateX(74px) rotate(200deg); } }
 @keyframes forged { from { transform: scale(.8); filter: brightness(2.4); } }
 @keyframes hammer { from { opacity: .55; } to { transform: translateY(2px); } }
-@media (prefers-reduced-motion: reduce) { #menu .forged { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #menu .forged, #menu .wreck * { animation: none !important; } }
 
 /* 게시판 */
 #menu .filters button { flex: 0 0 auto; padding: 0 14px; min-height: 0; }
