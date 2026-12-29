@@ -1,6 +1,6 @@
 /**
  * 강화 정책(변경 12)을 운영에 올리는 일을 진짜 PostgreSQL에서 미리 해 본다. 사용법: npm run test:forge-release
- * 운영과 같은 판(변경 11까지, 지금 운영에 올라 있는 서버 묶음)에서 시작한다. 운영 서버에는 연결하지 않는다.
+ * 올리기 바로 앞의 운영과 같은 판(변경 11까지, 그때의 서버 묶음)에서 시작한다. 운영 서버에는 연결하지 않는다.
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { playWith } from './playkit.mjs';
 import { kit } from './town-kit.mjs';
 
-/** 지금 운영에 올라 있는 판의 커밋. 다음에 올리면 바꾼다 */
+/** 변경 12를 올리기 바로 앞(2026-12-29)까지 운영에 있던 판의 커밋. 옛 판에서 넘어오는 시험이므로 바꾸지 않는다 */
 const LIVE = '5d48e23';
 const old = join(mkdtempSync(join(tmpdir(), 'chosun-live-')), 'bundle.mjs');
 writeFileSync(old, execFileSync('git', ['show', `${LIVE}:supabase/functions/play/bundle.js`], { maxBuffer: 1 << 24 }));
