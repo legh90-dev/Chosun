@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const { sheets, pages } = JSON.parse(readFileSync('src/assets/atlas.json', 'utf8'));
-const GEAR = { archer: ['hornBow', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'], swordsman: ['ironSword', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword'] };
+const GEAR = { archer: ['hornBow', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'], swordsman: ['ironSword', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword', 'chiljido'] };
 const JOBS = Object.keys(GEAR);
 const cells = (name) => Array.from({ length: sheets[name].frames.length / 6 }, (_, i) => sheets[name].frames.slice(i * 6, i * 6 + 6));
 
@@ -32,7 +32,7 @@ it('서고, 달리고, 싸우는 동안 발이 땅에 붙어 있다', () => {
 });
 
 it('등급 무기는 그림이 모두 다르다', () => {
-  for (const job of JOBS) expect(new Set(GEAR[job].map((g) => readFileSync(`public/assets/${sheets[g].page}.webp`).toString('base64'))).size).toBe(6);
+  for (const job of JOBS) expect(new Set(GEAR[job].map((g) => readFileSync(`public/assets/${sheets[g].page}.webp`).toString('base64'))).size).toBe(GEAR[job].length);
   expect(Object.keys(pages.ui)).toEqual(expect.arrayContaining(['uiPortrait', 'uiPortraitSword', 'uiFigureArcher', 'uiFigureSword', 'itSword', 'itScabbard']));
 });
 

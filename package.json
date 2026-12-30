@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.17.0-dev.6",
+  "version": "0.17.0-dev.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -37,6 +37,7 @@
     "test:sword-arts": "npm run build:preview -- --logLevel error && node --no-warnings tests/e2e/sword-arts.mjs",
     "test:bow-arts": "npm run build:preview -- --logLevel error && node --no-warnings tests/e2e/bow-arts.mjs",
     "test:art-rise": "npm run build:preview -- --logLevel error && node --no-warnings tests/e2e/art-rise.mjs",
+    "test:chiljido": "npm run build:preview -- --logLevel error && node --no-warnings tests/e2e/chiljido.mjs",
     "test:admin-online": "node --experimental-strip-types --no-warnings tests/e2e/admin-online.mjs",
     "test:mastery-online": "node --experimental-strip-types --no-warnings tests/e2e/mastery-online.mjs",
     "test:market-online": "node --experimental-strip-types --no-warnings tests/e2e/market-online.mjs",

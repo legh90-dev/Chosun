@@ -64,6 +64,33 @@ for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1
     beam(17, 'rgba(255,255,255,.2)'); beam(10, 'rgba(255,255,255,.4)'); beam(4.6, 'rgba(255,255,255,.95)'); beam(2, '#fff');
     glow(g, 72, 0, 18, 'rgba(255,255,255,.55)');
   },
+  // 칠지도의 검기. 청색 초승달 하나에서 안팎으로 번갈아 여섯 갈래가 돋아 모두 일곱 날이 된다. 닿는 거리(92)를 넘지 않는다
+  bladeSeven(g) {
+    const at = (q, r) => [cos(q) * r, sin(q) * r];
+    const crescent = (r, w, from, to, c) => { const a = [], b = []; for (let i = 0; i <= 60; i++) { const t = i / 60, q = lerp(from, to, t), k = Math.pow(sin(PI * Math.pow(t, 1.5)), 0.8) * w; a.push(at(q, r + k * 0.3)); b.unshift(at(q, r - k * 0.7)); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
+    for (let i = 0; i < 12; i++) crescent(78, 40 * Math.pow(1 - i / 12, 1.6) + 2, -1.36 + i * 0.02, 1.26, `rgba(${36 + i * 6},${120 + i * 9},255,${0.1 + i * 0.016})`);
+    // 갈래: 큰 날에서 비스듬히 나와 칼끝 쪽으로 굽는다
+    [-0.86, -0.56, -0.24, 0.1, 0.44, 0.78].forEach((q, i) => {
+      const out = i % 2 ? 1 : -1, len = 0.34 + i * 0.022, w = 2.6 + i * 0.5, reach = out > 0 ? 13.5 : 24, a = [], b = [];
+      for (let k = 0; k <= 20; k++) { const t = k / 20, r = 78 + out * reach * Math.pow(sin(t * PI * 0.5), 0.8), h = w * (1 - t) * (0.4 + t * 1.6) + 0.25; a.push(at(q + t * len, r + h)); b.unshift(at(q + t * len, r - h)); }
+      const hook = poly([...a, ...b]);
+      g.shadowColor = 'rgba(50,170,255,.95)'; g.shadowBlur = 9; g.fillStyle = 'rgba(96,206,255,.9)'; g.fill(hook); g.shadowBlur = 0;
+      stroke(g, poly(a.map((p, k) => p.map((v, n) => (v + b[b.length - 1 - k][n]) / 2)), false), 'rgba(255,226,140,.95)', 1.5);
+    });
+    g.shadowColor = 'rgba(60,180,255,1)'; g.shadowBlur = 10; crescent(79, 9, -1.3, 1.34, 'rgba(120,214,255,.95)');
+    g.shadowColor = 'rgba(255,190,70,.95)'; g.shadowBlur = 6; crescent(80, 4.6, -1.16, 1.34, 'rgba(255,214,112,.98)'); g.shadowBlur = 0; crescent(80.4, 1.9, -0.9, 1.33, '#fffbe8');
+    glow(g, ...at(1.16, 79), 13, 'rgba(255,240,190,.9)');
+  },
+  // 맞은 자리의 빛. 곧은 날 하나와 좌우로 어긋난 여섯 가지, 칠지도의 실루엣이다. 칼끝이 오른쪽이다
+  bladeSevenHit(g) {
+    g.save(); g.scale(1.7, 1); glow(g, 0, 0, 40, 'rgba(40,140,255,.38)'); g.restore();
+    const blade = (w, c) => { g.fillStyle = c; g.fill(poly([[-76, 0], [-60, -w * 0.7], [56, -w], [80, 0], [56, w], [-60, w * 0.7]])); };
+    const branch = (x, s, w, c) => { const p = [[x, 0], [x + 12, s * 9], [x + 17, s * 20], [x + 34, s * 33]]; g.fillStyle = c; g.fill(smooth([p[0], [p[1][0] - w, p[1][1] + s * w * 0.5], [p[2][0] - w, p[2][1] + s * w * 0.4], p[3], [p[2][0] + w * 1.1, p[2][1] - s * w * 0.6], [p[1][0] + w * 1.2, p[1][1] - s * w]])); };
+    const roots = [[-56, 1], [-40, -1], [-22, 1], [-6, -1], [12, 1], [28, -1]];
+    g.shadowColor = 'rgba(50,160,255,1)'; g.shadowBlur = 14; for (const [x, s] of roots) branch(x, s, 3.6, 'rgba(70,180,255,.9)'); blade(6.6, 'rgba(80,190,255,.95)');
+    g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = 5; for (const [x, s] of roots) branch(x, s, 1.7, 'rgba(255,222,130,.95)'); blade(3.6, 'rgba(255,220,126,1)'); g.shadowBlur = 0; blade(1.7, '#fffdf0');
+    glow(g, 4, 0, 13, 'rgba(255,252,230,.8)');
+  },
   // 발치에서 위로 타오르는 기운의 갈래
   bladeAura(g) {
     const r = rng(12); g.filter = 'blur(5px)';

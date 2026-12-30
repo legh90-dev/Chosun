@@ -18,7 +18,7 @@ const SHEETS = {
   archer: [['body', 'characters/archer_body'], ['gear', 'characters/archer_bow'], ['legs', 'characters/archer_legs'], ['upper', 'characters/archer_upper']],
   swordsman: [['body', 'characters/swordsman_body'], ['gear', 'characters/swordsman_sword'], ['legs', 'characters/swordsman_legs'], ['upper', 'characters/swordsman_upper']],
   // 활과 검은 몸 위에 겹치는 층만 그린다
-  ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword'].map((n) => [n, [['gear', `characters/${n}`]]])),
+  ...Object.fromEntries(['rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword', 'chiljido'].map((n) => [n, [['gear', `characters/${n}`]]])),
   // 몬스터는 다섯 방향만 그리고, 서쪽 셋은 게임에서 좌우를 뒤집어 쓴다
   ...Object.fromEntries(MONSTERS.map((n) => [n, [['body', `monsters/${n}`]]])),
 };

@@ -1,7 +1,7 @@
 /** 그림 파일과 그 안의 배우들 */
 const RIGS = {
   archer: ['archer', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'],
-  swordsman: ['swordsman', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword'],
+  swordsman: ['swordsman', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword', 'chiljido'],
   beasts: ['rabbit', 'boar', 'tigerling'],
   folk: ['bandit'],
   ghosts: ['wraith'],

@@ -27,7 +27,7 @@ export const SLOT_LABEL: Record<EquipSlot, string> = {
 export const EQUIP_SLOTS = Object.keys(SLOT_LABEL) as EquipSlot[];
 
 /** 장착한 모습. 이름이 같은 시트를 assets/manifest/characters.ts에서 찾는다 */
-export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow' | 'rareSword' | 'heroSword' | 'legendSword' | 'flameSword' | 'tigerSword';
+export type AppearanceId = 'rareBow' | 'heroBow' | 'legendBow' | 'flameBow' | 'tigerBow' | 'rareSword' | 'heroSword' | 'legendSword' | 'flameSword' | 'tigerSword' | 'chiljido';
 const BOW_LOOK: Record<Grade, AppearanceId | null> = { common: null, uncommon: null, rare: 'rareBow', hero: 'heroBow', legend: 'legendBow', unique: 'tigerBow', mythic: 'legendBow' };
 
 interface BaseItem {
@@ -216,6 +216,14 @@ const SWORDS: EquipmentItem[] = SWORD_PAIRS.map(([from, id, name, description]) 
   return { ...bow, id, name, description, stats: { ...bow.stats }, kind: bow.kind === 'bow' ? 'sword' : 'scabbard', appearanceId: bow.appearanceId && (SWORD_LOOK[bow.appearanceId] ?? null) };
 });
 
+/**
+ * 신화 무기. 겉모습과 기본 공격의 이펙트만 남다르고, 능력치는 이미 있는 신화 검(해모수의 용광검)과 똑같다.
+ * 얻는 길은 아직 정하지 않았다. unique라 상점, 봇짐장수, 전리품 어디에도 나오지 않고 개발자 상점과 관리자 상점에서만 꺼낼 수 있다.
+ */
+const MYTHIC_SWORDS: EquipmentItem[] = SWORDS.filter((i) => i.id === 'sword6').map((i) => ({
+  ...i, id: 'chiljido', name: '칠지도', description: '일곱 갈래 날에 백제 왕실의 기운이 서린 검. 베는 자리마다 청금색 빛이 남는다.', stats: { ...i.stats }, appearanceId: 'chiljido', unique: true,
+}));
+
 /** 드롭과 상점의 목록은 궁수를 기준으로 적고, 다른 직업에게는 짝이 되는 것으로 바꿔 준다. 확률은 바뀌지 않는다 */
 const COUNTERPARTS: Partial<Record<ClassId, ReadonlyMap<string, string>>> = {
   swordsman: new Map([
@@ -303,7 +311,7 @@ const SCROLLS: ScrollItem[] = ZONES.map((z) => ({
   name: `보스소환주문서: ${z.name}`, description: `${z.name}에서 펼치면 ${withObject(MONSTERS[z.lord.type].name)} 불러낸다. 한 장에 한 번만 쓸 수 있다.`,
 }));
 
-export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...SWORDS, ...BOOKS, ...CONSUMABLES, ...SCROLLS, ...MATERIALS].map((i) => [i.id, i]));
+export const ITEMS: ReadonlyMap<string, ItemDef> = new Map([...EQUIPMENT, ...TIER_EQUIPMENT, ...SWORDS, ...MYTHIC_SWORDS, ...BOOKS, ...CONSUMABLES, ...SCROLLS, ...MATERIALS].map((i) => [i.id, i]));
 export function itemDef(id: string): ItemDef {
   const def = ITEMS.get(id);
   if (!def) throw new Error(`없는 아이템: ${id}`);

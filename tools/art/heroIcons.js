@@ -44,6 +44,7 @@ const flame = (g) => { for (const [x, y, k] of [[9, -15, 0.9], [18, -20, 0.7], [
 
 export async function heroDraw() {
   const [sword, bow] = await Promise.all([load('swordsman'), load('archer')]);
+  const seven = new Image(); seven.src = '/art/weapons/chiljido.png'; await seven.decode();
   return {
     uiPortraitSword(g) { portrait(g, sword, [474, 208, 330], '#5f74ac', '#151b36'); },
     uiFigureSword(g) { figure(g, sword, [520, 40, 800], 'rgba(96,124,214,.5)'); },
@@ -52,6 +53,13 @@ export async function heroDraw() {
     itUniqueSword(g) { glow(g, 0, 0, 28, 'rgba(60,230,210,.8)'); hwando(g, 0.68, { side: '#7fdccf', edge: '#f2fffd', grip: '#1f4a48', cord: '#2fae9a', inlay: '#1c7a6c' }); },
     itFlameSword(g) { glow(g, 0, 0, 27, 'rgba(255,120,30,.75)'); hwando(g, 0.68, { side: '#d8482a', edge: '#ffe6a0', brass: '#7a4030', dark: '#2a100a', grip: '#7a2114', cord: '#ff8a2a' }); flame(g); },
     itTigerSword(g) { glow(g, 0, 0, 27, 'rgba(150,210,255,.65)'); hwando(g, 0.68, { side: '#dbe6f0', edge: '#ffffff', brass: '#5a5c6c', dark: '#1e2030', grip: '#e9e6da', cord: '#7fdcff' }); },
+    // 칠지도는 원화에서 떼어 낸 그림을 그대로 눕힌다. 작은 칸에서도 가지가 보이게 옆으로만 넓힌다
+    itChiljido(g) {
+      glow(g, 0, 0, 28, 'rgba(40,190,220,.7)'); g.rotate(PI / 4); g.imageSmoothingQuality = 'high';
+      const half = Object.assign(document.createElement('canvas'), { width: seven.width / 3, height: seven.height / 3 }), h = half.getContext('2d'); h.imageSmoothingQuality = 'high'; h.filter = 'brightness(1.3) saturate(1.5)'; h.drawImage(seven, 0, 0, half.width, half.height);
+      g.shadowColor = 'rgba(190,240,255,.9)'; g.shadowBlur = 2; g.drawImage(half, -8.4, -35, 16.8, 70); g.shadowBlur = 0;
+      for (const y of [-14.6, -2.6, 9.6]) glow(g, 0, y, 2.6, 'rgba(70,130,255,.9)');
+    },
     itScabbard(g) {
       // 검은 칠을 한 휜 칼집. 놋쇠 고리 두 개와 끈
       g.rotate(-0.72);

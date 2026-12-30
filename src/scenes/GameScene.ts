@@ -44,6 +44,7 @@ import { CombatEffects, SHOT_HEIGHT } from './CombatEffects';
 import { BowSounds, soundsFor } from './combatSounds';
 import { BowArts } from './BowArts';
 import { isBowArt } from './bowLooks';
+import { SevenBlades } from './SevenBlades';
 import { SwordArts } from './SwordArts';
 import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
@@ -117,6 +118,8 @@ export class GameScene extends Phaser.Scene {
   private effects!: CombatEffects;
   private orbs!: SwordOrbs;
   private arts!: SwordArts;
+  /** 칠지도를 들었을 때의 기본 공격 */
+  private seven!: SevenBlades;
   private bows!: BowArts;
   private rises!: ArtAscend;
   private readonly bow = new BowSounds();
@@ -181,6 +184,7 @@ export class GameScene extends Phaser.Scene {
     this.effects = new CombatEffects(this);
     this.orbs = new SwordOrbs(this, this.effects);
     this.arts = new SwordArts(this, this.effects);
+    this.seven = new SevenBlades(this.effects, () => this.time.now);
     this.bows = new BowArts(this, this.effects);
     this.rises = new ArtAscend(this, this.effects);
     this.honor = new HonorAura(this, this.effects);
@@ -532,8 +536,8 @@ export class GameScene extends Phaser.Scene {
         const d = toScreen(e.dir);
         if (hurt) this.effects.playerHurt(s.x, s.y - SHOT_HEIGHT);
         else {
-          this.effects.hit(s.x, s.y - SHOT_HEIGHT + 6, Math.atan2(d.y, d.x), e.crit);
           const at = [s.x, s.y - SHOT_HEIGHT + 6, s.y, Math.atan2(d.y, d.x)] as const;
+          if (!this.seven.hit(at[0], at[1], at[3], e.crit)) this.effects.hit(at[0], at[1], at[3], e.crit);
           const quake = this.arts.hit(...at) || this.bows.hit(e.dir, ...at);
           if (quake) this.shake(110, quake);
         }
@@ -549,15 +553,19 @@ export class GameScene extends Phaser.Scene {
         const s = toScreen(e.pos);
         const d = toScreen(e.dir);
         const worn = this.world.player.inventory.equipped.weapon;
-        const effect = worn && (itemDef(worn.itemId) as EquipmentItem).weaponEffect;
+        const { weaponEffect: effect, appearanceId } = worn ? (itemDef(worn.itemId) as EquipmentItem) : { weaponEffect: null, appearanceId: null };
         const angle = Math.atan2(d.y * 2, d.x);
         const flip = this.swings++ % 2 === 1;
         // 무공은 단계의 모습을 겹치고, 실제로 닿는 검기는 전과 같은 크기로 그린다.
         const color = isSlashArt(e.skill) ? this.arts.slash({ x: s.x, y: s.y - 46, footY: s.y, angle, reach: e.reach, arc: e.arc, flip, hits: e.hits }) : undefined;
         if (color === undefined) this.arts.end();
-        this.effects.slash(s.x, s.y - 46, s.y, angle, {
-          reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip, color, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
-        });
+        if (e.skill === null && SevenBlades.worn(appearanceId)) this.seven.slash({ x: s.x, y: s.y - 46, footY: s.y, angle, reach: e.reach, arc: e.arc, flip, heavy: e.heavy, hits: e.hits });
+        else {
+          this.seven.end();
+          this.effects.slash(s.x, s.y - 46, s.y, angle, {
+            reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip, color, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
+          });
+        }
         if (e.heavy && e.hits > 0) this.shake(90, 0.002);
         break;
       }
