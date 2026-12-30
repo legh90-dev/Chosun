@@ -22,9 +22,12 @@ const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWi
   return { file: name, images: [], sheets: [{ name, src: dataUrl(`art/${dir}/${f}`) }] };
 });
 
+const isArt = (f) => f.startsWith('blade');
 /** 자주 함께 그려지는 것끼리 한 장에 묶어 텍스처 전환을 줄인다. */
 const PAGES = [
-  { file: 'world', images: [...inDir('environment'), ...inDir('effects')], sheets: [] },
+  { file: 'world', images: [...inDir('environment'), ...inDir('effects', isArt)], sheets: [] },
+  // 무공의 단계마다 겹치는 그림. 위의 한 장이 꽉 차서 따로 둔다
+  { file: 'arts', images: inDir('effects', (f) => !isArt(f)), sheets: [] },
   { file: 'ui', images: inDir('ui'), sheets: [] },
   // 마을의 집과, 작은 물건과 주민. 마을에 있을 때만 불러온다
   { file: 'town', images: inDir('town'), sheets: [] },

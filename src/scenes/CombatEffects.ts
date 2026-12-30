@@ -17,9 +17,9 @@ const SKILL_TINT: Record<SkillId, number> = {
 };
 /** 몬스터가 쏘는 순간의 빛 */
 const SHOT_TINT: Partial<Record<ProjectileKind, number>> = { venom: 0x9be84a, soulFire: 0xd070ff, enemyArrow: 0xffd0a0, shuriken: 0xc8dcff };
-const GROUND = -1e6 + 25;
+export const GROUND = -1e6 + 25;
 /** 반지름이 한 칸인 원은 화면에서 가로 약 136px이다 */
-const CIRCLE_W = 136;
+export const CIRCLE_W = 136;
 
 interface FlashOptions {
   from?: number;
@@ -29,10 +29,28 @@ interface FlashOptions {
   rotation?: number;
   additive?: boolean;
   tint?: number;
+  alpha?: number;
   /** 사라지는 동안 옮겨 갈 자리 */
   toX?: number;
   toY?: number;
 }
+
+export interface ArcOptions {
+  /** 그림이 도는 각도의 처음과 끝(지면의 각도) */
+  from: number;
+  to: number;
+  reach: number;
+  reachTo?: number;
+  flip: boolean;
+  tint: number;
+  alpha?: number;
+  delay?: number;
+  duration: number;
+  depth: number;
+}
+/** 이보다 넓게 벨 때는 초승달 둘을 이 각도로 벌려 잇는다 */
+export const WIDE = 2.8;
+export const WIDE_TURNS: readonly number[] = [-0.55, 0.55];
 
 /** 전투와 분위기 이펙트. 입자와 이미지는 모두 재사용하며 게임 규칙에는 영향을 주지 않는다. */
 export class CombatEffects {
@@ -118,6 +136,11 @@ export class CombatEffects {
     return this.emitters.reduce((n, e) => n + e.getAliveParticleCount(), this.flashes);
   }
 
+  /** 겹쳐 그리고 있는 빛의 수. 낙엽이나 불티 같은 작은 입자는 세지 않는다 */
+  get layers(): number {
+    return this.flashes;
+  }
+
   /** 푸른 기운과 불티. gold면 금빛 불티를 쓴다 */
   shards(count: number, x: number, y: number, gold: boolean): void {
     this.burst(this.wisps, count, x, y);
@@ -141,9 +164,9 @@ export class CombatEffects {
     this.flashes++;
     setImage(img, key)
       .setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setDepth(o.depth ?? FRONT)
-      .setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(1).setVisible(true).setTint(o.tint ?? 0xffffff);
+      .setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(o.alpha ?? 1).setVisible(true).setTint(o.tint ?? 0xffffff);
     this.scene.tweens.add({
-      targets: img, scale: base * (o.to ?? 1), alpha: { from: 1, to: 0, ease: 'Quad.easeIn' }, x: o.toX ?? x, y: o.toY ?? y, duration: o.duration, ease: 'Cubic.easeOut',
+      targets: img, scale: base * (o.to ?? 1), alpha: { from: o.alpha ?? 1, to: 0, ease: 'Quad.easeIn' }, x: o.toX ?? x, y: o.toY ?? y, duration: o.duration, ease: 'Cubic.easeOut',
       onComplete: () => {
         img.setVisible(false);
         this.pool.push(img);
@@ -173,28 +196,36 @@ export class CombatEffects {
     else if ((kind === 'ghostFire' || kind === 'soulFire') && !settings.lowSpec) this.wisps.emitParticleAt(x, y, 1);
   }
 
+  /** 바닥에 누운 원을 따라 도는 그림. 반지름 92px로 그린 것을 reach(칸)에 맞춘다 */
+  arc(key: EffectKey, x: number, y: number, o: ArcOptions): void {
+    const box = this.arcs.pop() ?? this.scene.add.container(0, 0, [addImage(this.scene, key).setBlendMode(ADD)]);
+    const img = box.list[0] as Phaser.GameObjects.Image;
+    const base = (imageScale(this.scene, key) * CIRCLE_W * 0.5) / 92;
+    const side = o.flip ? -1 : 1;
+    const to = o.reachTo ?? o.reach;
+    this.flashes++;
+    box.setPosition(x, y).setScale(1, 0.5).setDepth(o.depth).setVisible(true);
+    setImage(img, key).setTint(o.tint).setAlpha(0).setScale(base * o.reach, base * o.reach * side).setRotation(o.from);
+    const show = () => img.setAlpha(o.alpha ?? 1);
+    if (!o.delay) show();
+    this.scene.tweens.add({
+      targets: img, rotation: o.to, scaleX: base * to, scaleY: base * to * side, alpha: { from: o.alpha ?? 1, to: 0, ease: 'Quad.easeIn' },
+      delay: o.delay ?? 0, duration: o.duration, ease: 'Cubic.easeOut',
+      onComplete: () => {
+        box.setVisible(false);
+        this.arcs.push(box);
+        this.flashes--;
+      },
+    });
+  }
+
   /** 칼이 지나간 자국. angle은 지면에서의 방향을 화면의 원 위로 옮긴 각도, reach는 칼이 닿는 거리(칸) */
-  slash(x: number, y: number, footY: number, angle: number, o: { reach: number; arc: number; heavy: boolean; skill: SkillId | null; flip: boolean; tint: number }): void {
-    const tint = o.skill ? SKILL_TINT[o.skill] : o.tint;
+  slash(x: number, y: number, footY: number, angle: number, o: { reach: number; arc: number; heavy: boolean; skill: SkillId | null; flip: boolean; tint: number; color?: number }): void {
+    const tint = o.color ?? (o.skill ? SKILL_TINT[o.skill] : o.tint);
     // 초승달 하나는 약 150도를 덮는다. 더 넓게 벨 때는 겹쳐서 잇는다.
-    const wide = o.arc > 2.8;
-    for (const turn of wide ? [-0.55, 0.55] : [0]) {
-      const box = this.arcs.pop() ?? this.scene.add.container(0, 0, [addImage(this.scene, 'slashArc').setBlendMode(ADD)]);
-      const img = box.list[0] as Phaser.GameObjects.Image;
-      const scale = (imageScale(this.scene, 'slashArc') * o.reach * CIRCLE_W * 0.5) / 92;
-      this.flashes++;
-      box.setPosition(x, y).setScale(1, 0.5).setDepth(footY + (Math.sin(angle) >= 0 ? 2 : -2)).setVisible(true);
-      const side = o.flip ? -1 : 1;
-      img.setTint(tint).setAlpha(1).setScale(scale * 0.9, scale * 0.9 * side).setRotation(angle + turn - 0.5 * side);
-      this.scene.tweens.add({
-        targets: img, rotation: angle + turn + 0.22 * side, scaleX: scale * 1.04, scaleY: scale * 1.04 * side, alpha: { from: 1, to: 0, ease: 'Quad.easeIn' },
-        duration: o.heavy ? 240 : 170, ease: 'Cubic.easeOut',
-        onComplete: () => {
-          box.setVisible(false);
-          this.arcs.push(box);
-          this.flashes--;
-        },
-      });
+    const side = o.flip ? -1 : 1;
+    for (const turn of o.arc > WIDE ? WIDE_TURNS : [0]) {
+      this.arc('slashArc', x, y, { from: angle + turn - 0.5 * side, to: angle + turn + 0.22 * side, reach: o.reach * 0.9, reachTo: o.reach * 1.04, flip: o.flip, tint, duration: o.heavy ? 240 : 170, depth: footY + (Math.sin(angle) >= 0 ? 2 : -2) });
     }
     if (o.heavy) this.dust.explode(5, x + Math.cos(angle) * 40, footY + Math.sin(angle) * 20);
     if (o.skill === 'flash') this.flash('spark', x + Math.cos(angle) * 60, y + Math.sin(angle) * 34, { from: 3, to: 5.5, duration: 200, rotation: Math.atan2(Math.sin(angle) * 0.5, Math.cos(angle)) });

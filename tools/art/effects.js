@@ -42,6 +42,36 @@ const DRAW = {
     const crescent = (r, w, from, to, c) => { const a = [], b = []; for (let i = 0; i <= 60; i++) { const t = i / 60, q = from + (to - from) * t, k = Math.pow(sin(PI * Math.pow(t, 1.5)), 0.8) * w; a.push([cos(q) * r, sin(q) * r]); b.unshift([cos(q) * (r - k), sin(q) * (r - k)]); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
 for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1.7) + 1.5, -1.38 + i * 0.022, 1.24 - i * 0.004, `rgba(255,255,255,${0.05 + i * 0.012})`);
   },
+  // 칼끝이 그린 얇고 날카로운 선. 안쪽으로 결이 흐른다
+  bladeEdge(g) {
+    const arc = (r, w, from, to, c, pow = 1.7) => { const a = [], b = []; for (let i = 0; i <= 64; i++) { const t = i / 64, q = from + (to - from) * t, k = Math.pow(sin(PI * Math.pow(t, pow)), 0.9) * w; a.push([cos(q) * r, sin(q) * r]); b.unshift([cos(q) * (r - k), sin(q) * (r - k)]); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
+    const r = rng(31);
+    for (let i = 0; i < 16; i++) { const d = 60 + r() * 28, s = -1.2 + r() * 1.1; arc(d, 1 + r() * 2.2, s, s + 0.7 + r() * 0.9, `rgba(255,255,255,${0.12 + r() * 0.22})`, 1.2); }
+    g.shadowColor = 'rgba(255,255,255,.95)'; g.shadowBlur = 12; arc(92, 7, -1.5, 1.36, 'rgba(255,255,255,.95)'); g.shadowBlur = 5; arc(92.5, 3.6, -1.3, 1.34, '#fff'); g.shadowBlur = 0;
+    glow(g, cos(1.12) * 90, sin(1.12) * 90, 11, 'rgba(255,255,255,.95)');
+  },
+  // 속이 찬 반달. 바깥은 또렷하고 안쪽은 물결처럼 풀린다
+  bladeMoon(g) {
+    const moon = (r, w, half, c) => { const a = [], b = []; for (let i = 0; i <= 64; i++) { const t = i / 64, q = -half + half * 2 * t, k = Math.pow(sin(PI * t), 0.85) * w; a.push([cos(q) * r, sin(q) * r]); b.unshift([cos(q) * (r - k), sin(q) * (r - k)]); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
+    for (let i = 0; i < 16; i++) moon(92 - i * 0.1, 54 * (1 - i / 17) + 2, 1.42 - i * 0.012, `rgba(255,255,255,${0.035 + i * 0.008})`);
+    const r = rng(57);
+    for (let i = 0; i < 22; i++) { const d = 58 + r() * 30, s = (r() - 0.5) * 1.3, p = []; for (let k = 0; k <= 16; k++) { const t = k / 16, q = s + (t - 0.5) * 0.75; p.push([cos(q) * (d + sin(t * PI) * 5), sin(q) * (d + sin(t * PI) * 5)]); } stroke(g, poly(p, false), `rgba(255,255,255,${0.1 + r() * 0.24})`, 0.7 + r() * 1.6); }
+    g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = 10; moon(92, 5, 1.46, 'rgba(255,255,255,.95)'); g.shadowBlur = 0;
+  },
+  // 칼을 뽑은 순간의 한 줄기 빛
+  bladeLance(g) {
+    const beam = (w, c) => { g.fillStyle = grad(g, [[0, 'rgba(255,255,255,0)'], [0.5, c], [0.86, c], [1, 'rgba(255,255,255,0)']], -118, 0, 118, 0); g.fill(smooth([[-118, 0], [-20, -w * 0.62], [66, -w], [118, 0], [66, w], [-20, w * 0.62]])); };
+    beam(17, 'rgba(255,255,255,.2)'); beam(10, 'rgba(255,255,255,.4)'); beam(4.6, 'rgba(255,255,255,.95)'); beam(2, '#fff');
+    glow(g, 72, 0, 18, 'rgba(255,255,255,.55)');
+  },
+  // 발치에서 위로 타오르는 기운의 갈래
+  bladeAura(g) {
+    const r = rng(12); g.filter = 'blur(5px)';
+    for (let i = 0; i < 20; i++) { const x = (r() - 0.5) * 62, h = 70 + r() * 78, w = 4 + r() * 8, b = (r() - 0.5) * 20, y = 74 - Math.abs(x) * 0.25, a = 0.12 + r() * 0.2; g.fillStyle = grad(g, [[0, 'rgba(255,255,255,0)'], [0.28, `rgba(255,255,255,${a})`], [1, 'rgba(255,255,255,0)']], 0, y, 0, y - h); g.fill(smooth([[x - w * 0.5, y], [x - w + b * 0.4, y - h * 0.4], [x * 0.7 + b, y - h], [x + w + b * 0.5, y - h * 0.45], [x + w * 0.5, y]])); }
+    g.filter = 'none'; g.save(); g.scale(1, 1.7); glow(g, 0, 8, 38, 'rgba(255,255,255,.2)'); g.restore();
+    // 네모나게 잘려 보이지 않도록 좌우와 아래를 풀어 준다
+    g.globalCompositeOperation = 'destination-in'; g.save(); g.scale(1, 1.65); g.fillStyle = grad(g, [[0, '#000'], [0.3, 'rgba(0,0,0,.9)'], [0.7, 'rgba(0,0,0,.4)'], [1, 'rgba(0,0,0,0)']], 0, 0, 0, 0, 50); g.fillRect(-60, -60, 120, 120); g.restore();
+  },
   // 무형검: 안에서 밝고 가장자리로 갈수록 짙어지다, 테두리에서 다시 빛나는 기운의 공
   swordOrb(g) {
     glow(g, 0, 0, 63, 'rgba(70,160,255,.6)');

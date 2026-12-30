@@ -10,7 +10,7 @@ import { classDef, type ClassId } from '../data/classes';
 import { TOWN_OPEN } from '../data/features';
 import { createPlaceMap, placeOf } from '../data/gameMap';
 import { GRADES, itemDef, type EquipmentItem } from '../data/items';
-import { MASTERY_LEVELS, SKILLS, type SkillId } from '../data/skills';
+import { MASTERY_LEVELS, SKILLS, atMastery, type SkillId } from '../data/skills';
 import type { WeaponEffectId } from '../data/weaponEffects';
 import { TALK_RANGE, isTown, placeDef, townDef, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { bgmOf } from '../data/sounds';
@@ -39,9 +39,11 @@ import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects } from './CombatEffects';
 import { BowSounds, soundsFor } from './combatSounds';
+import { SwordArts } from './SwordArts';
 import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
 import { ORB_LOOKS } from './orbLooks';
+import { isSlashArt } from './slashLooks';
 import { FloatingText, createGlyphs, nameFrame } from './FloatingText';
 import type { ExitResult } from '../ui/ExitDialog';
 import type { SelectSceneData } from './SelectScene';
@@ -111,6 +113,7 @@ export class GameScene extends Phaser.Scene {
   private floating!: FloatingText;
   private effects!: CombatEffects;
   private orbs!: SwordOrbs;
+  private arts!: SwordArts;
   private readonly bow = new BowSounds();
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
@@ -172,6 +175,7 @@ export class GameScene extends Phaser.Scene {
     this.floating = new FloatingText(this);
     this.effects = new CombatEffects(this);
     this.orbs = new SwordOrbs(this, this.effects);
+    this.arts = new SwordArts(this, this.effects);
     this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
@@ -508,7 +512,11 @@ export class GameScene extends Phaser.Scene {
         if (settings.damageNumbers) this.floating.showNumber(s.x, s.y - 96, e.amount, hurt ? 'hurt' : e.crit ? 'crit' : 'normal');
         const d = toScreen(e.dir);
         if (hurt) this.effects.playerHurt(s.x, s.y - SHOT_HEIGHT);
-        else this.effects.hit(s.x, s.y - SHOT_HEIGHT + 6, Math.atan2(d.y, d.x), e.crit);
+        else {
+          this.effects.hit(s.x, s.y - SHOT_HEIGHT + 6, Math.atan2(d.y, d.x), e.crit);
+          const quake = this.arts.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, Math.atan2(d.y, d.x));
+          if (quake) this.shake(110, quake);
+        }
         if (hurt || e.crit) this.shake(110, hurt ? 0.004 : 0.0025);
         break;
       }
@@ -522,8 +530,13 @@ export class GameScene extends Phaser.Scene {
         const d = toScreen(e.dir);
         const worn = this.world.player.inventory.equipped.weapon;
         const effect = worn && (itemDef(worn.itemId) as EquipmentItem).weaponEffect;
-        this.effects.slash(s.x, s.y - 46, s.y, Math.atan2(d.y * 2, d.x), {
-          reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip: this.swings++ % 2 === 1, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
+        const angle = Math.atan2(d.y * 2, d.x);
+        const flip = this.swings++ % 2 === 1;
+        // 무공은 단계의 모습을 겹치고, 실제로 닿는 검기는 전과 같은 크기로 그린다.
+        const color = isSlashArt(e.skill) ? this.arts.slash({ x: s.x, y: s.y - 46, footY: s.y, angle, reach: e.reach, arc: e.arc, flip, hits: e.hits }) : undefined;
+        if (color === undefined) this.arts.end();
+        this.effects.slash(s.x, s.y - 46, s.y, angle, {
+          reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip, color, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
         });
         if (e.heavy && e.hits > 0) this.shake(90, 0.002);
         break;
@@ -553,6 +566,11 @@ export class GameScene extends Phaser.Scene {
       case 'skillUsed': {
         const s = toScreen(e.from);
         this.effects.skill(e.id, s.x, s.y, e.radius);
+        if (isSlashArt(e.id)) {
+          const { skills } = (this.trial?.art.world ?? this.world).player;
+          const { effect } = SKILLS[e.id];
+          this.arts.begin(e.id, skills.artLevel(e.id) + 1, effect.kind === 'slash' ? Math.round(atMastery(effect.hits, skills.states[e.id].mastery)) : 1, s.x, s.y);
+        }
         if (e.restored) this.floating.show(s.x, s.y - 112, `+${e.restored.amount} ${e.restored.stat.toUpperCase()}`, e.restored.stat === 'hp' ? '#ffa79a' : '#9fd0ff');
         break;
       }

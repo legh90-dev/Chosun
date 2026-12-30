@@ -23,7 +23,7 @@ Phaser 3 · TypeScript · Vite
 
 ## 개발 중: 무공의 열 단계 숙련 (v0.17.0)
 
-액티브 무공 10종이 제대로 쓴 횟수로 열 단계까지 자란다. 앞의 숙련도와 무형검의 수련은 그대로 두고 따로 센다. 1단계(자료와 서버 확인)와 2단계(관리자 무공 테스트)를 만들었다. 단계마다 다른 이펙트는 아직 무형검에만 있다. 규칙과 시험은 `docs/v0.17.0-step1-mastery-core.md`와 `docs/v0.17.0-step2-admin-arts.md`, 전체 계획은 `docs/v0.17.0-martial-mastery-plan.md`에 있다.
+액티브 무공 10종이 제대로 쓴 횟수로 열 단계까지 자란다. 앞의 숙련도와 무형검의 수련은 그대로 두고 따로 센다. 1단계(자료와 서버 확인), 2단계(관리자 무공 테스트), 3단계(검객 이펙트)를 만들었다. 검객 무공 넷은 열 단계의 모습이 모두 다르고, 궁수 여섯은 아직 같다. 규칙과 시험은 `docs/v0.17.0-step1-mastery-core.md`, `docs/v0.17.0-step2-admin-arts.md`, `docs/v0.17.0-step3-sword-effects.md`, 전체 계획은 `docs/v0.17.0-martial-mastery-plan.md`에 있다.
 
 ## 개발 중: 효과음과 레벨링 (v0.16.0)
 
@@ -209,7 +209,7 @@ tools/art/     그 이미지를 그리는 도구. 게임 빌드에는 들어가�
 | --- | --- | --- | --- |
 | 캐릭터, 장비 | `src/assets/manifest/characters.ts` | `art/characters/` | `archer.webp` |
 | 몬스터 | `manifest/monsters.ts` | `art/monsters/` | 종류마다 한 장 |
-| 배경, 이펙트 | `manifest/{environment,effects}.ts` | `art/{environment,effects}/` | `world.webp` |
+| 배경, 이펙트 | `manifest/{environment,effects}.ts` | `art/{environment,effects}/` | `world.webp`, 검객 무공의 단계별 그림(`blade*`)은 `arts.webp` |
 | UI | `manifest/ui.ts` | `art/ui/` | `ui.webp` |
 | 지면 | `src/assets/ground.ts` | `art/ground/<사냥터>/` | `ground/` (조각별 파일) |
 

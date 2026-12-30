@@ -90,8 +90,8 @@ export async function loadEssentials(scene: Phaser.Scene, onProgress: (ratio: nu
   // 목록에 url을 적은 항목은 아틀라스보다 나중에 불러와 그 파일을 우선한다.
   const overrides = Object.entries(IMAGES).flatMap(([key, { url }]) => (url ? [{ key, url }] : []));
   let done = 0;
-  const step = () => onProgress(++done / (2 + overrides.length));
-  await Promise.all([loadPage(scene, 'world').then(step), loadPage(scene, 'ui').then(step)]);
+  const step = () => onProgress(++done / (3 + overrides.length));
+  await Promise.all([loadPage(scene, 'world').then(step), loadPage(scene, 'ui').then(step), loadPage(scene, 'arts').then(step)]);
   await Promise.all(overrides.map(async ({ key, url }) => {
     if (await loadTexture(scene, `file-${key}`, url)) refs.set(key, [`file-${key}`]);
     step();

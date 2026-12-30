@@ -28,6 +28,8 @@ export const EFFECTS = {
   critBurst: fx(150, 150, draw.burst),
   /** 칼이 지나간 초승달. 오른쪽을 향하며 반지름은 92px이다 */
   slashArc: fx(200, 200, draw.softGlow),
+  /** 검객 무공의 단계마다 겹치는 것. 얇은 칼날과 반달(slashArc와 같은 자리), 곧게 뻗는 섬광, 몸에서 이는 기운 */
+  bladeEdge: fx(200, 200, draw.softGlow), bladeMoon: fx(200, 200, draw.softGlow), bladeLance: fx(240, 40, draw.spark), bladeAura: fx(120, 170, draw.softGlow),
   /** 무형검의 둥근 검기. 가운데 공, 도는 태극과 삼태극, 바깥 고리, 퍼지는 물결을 겹쳐 그린다 */
   swordOrb: fx(128, 128, draw.softGlow), orbSwirl: fx(128, 128, draw.softGlow), orbTrine: fx(128, 128, draw.softGlow), orbEdge: fx(144, 144, draw.softGlow), orbWave: fx(144, 144, draw.softGlow), orbRunes: fx(200, 200, draw.softGlow),
   smoke: fx(64, 64, draw.softGlow),
