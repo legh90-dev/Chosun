@@ -14,7 +14,7 @@
 | `swordsman/crescent` | 반월참 검풍 | 2 | 1.10초 | 0.140초 | -11.6 dB | 28 KB | |
 | `swordsman/heavy` | 강한 베기 | 3 | 0.80초 | 0.100초 | -12.3 dB | 31 KB | |
 | `swordsman/slash` | 일반 검격 | 4 | 0.46초 | 0.062초 | -13.4 dB | 25 KB | 승인 |
-| `swordsman/charge` | 무형검 응축 | 1 | 0.50초 | 0.450초 | -15.0 dB | 7 KB | |
+| `swordsman/charge` | 무형검 응축(0.17.0-dev.5부터 쓰지 않음) | 1 | 0.50초 | 0.450초 | -15.0 dB | 7 KB | |
 | `swordsman/swing` | 빗나간 휘두름 | 2 | 0.34초 | 0.085초 | -21.0 dB | 10 KB | |
 | `archer/fullmoon` | 만월경 | 1 | 1.60초 | 0.150초 | -11.4 dB | 20 KB | |
 | `archer/power` | 이격필살 | 2 | 0.95초 | 0.070초 | -11.8 dB | 25 KB | |

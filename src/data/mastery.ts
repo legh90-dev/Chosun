@@ -24,6 +24,12 @@ export const ARTS: Partial<Record<SkillId, Art>> = {
   waterGuard: { power: 'absorb', rate: SUPPORT }, calmMind: { power: 'heal', rate: SUPPORT }, skyStep: { power: null, rate: NONE },
 };
 
+/**
+ * 열 단계가 열린 무공. 검객부터 연다. 닫힌 무공은 써도 횟수가 쌓이지 않아 1단계(전과 같은 위력과 모습)에 머문다.
+ * 궁수를 열 때는 여섯 무공을 더한다. 관리자의 무공 시험과 미리 보기는 닫힌 무공도 볼 수 있다.
+ */
+export const ART_OPEN = new Set<SkillId>(['flash', 'chainBlade', 'crescent', 'muhyeong']);
+
 const needOf = (id: SkillId): readonly number[] => ART_NEED_OF[id] ?? ART_NEED;
 /** 쓴 횟수가 이른 단계. index는 0부터, gained는 이 단계에서 채운 만큼, need는 다음 단계까지 채울 만큼(마지막이면 0) */
 export function artStage(id: SkillId, uses: number): { index: number; gained: number; need: number } {

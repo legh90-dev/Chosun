@@ -1888,7 +1888,7 @@ try {
     await page.screenshot({ path: `${OUT}/a12-mastered.png` });
     check('대성하면 무공 창과 캐릭터의 발밑에 표시된다', tenth['stage-drill'] === '끝까지 수련함' && !('stage-next' in tenth) && (await page.locator('#menu .stage.mastered').count()) === 1 && (await page.evaluate(() => window.__game.scene.getScene('Game').honor.box.visible)));
     await page.evaluate(() => window.__game.scene.getScene('UI').menu.close());
-    check('무형검은 기운을 모아 하나를 쏘고 한 명만 맞히며 MP 30을 쓴다', orbs.out.every((o) => o.charged && o.most === 1 && o.hit && !o.other && o.spent === 30), JSON.stringify(orbs.out));
+    check('무형검은 칼을 휘둘러 하나를 쏘고 한 명만 맞히며 MP 30을 쓴다', orbs.out.every((o) => o.charged && o.most === 1 && o.hit && !o.other && o.spent === 30), JSON.stringify(orbs.out));
     check('열 단계의 검기가 갈수록 크게 그려지고, 쓴 그림은 되돌려 다시 쓴다', orbs.out.every((o, i) => i === 0 || o.size > orbs.out[i - 1].size) && orbs.left === 0 && orbs.spare <= 2, JSON.stringify([orbs.out.map((o) => o.size), orbs.spare]));
     // 대성한 검기 여덟 개를 한꺼번에 되풀이해 쏘아도 그리는 물체가 쌓이지 않고 느려지지 않는다
     const load = await page.evaluate(async () => {

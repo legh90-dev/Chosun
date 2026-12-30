@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClassId } from '../../src/data/classes';
 import { createZoneMap } from '../../src/data/gameMap';
-import { ARTS, ART_NEED, ART_NEED_OF, ART_STAGES, artStage, artUsesAt } from '../../src/data/mastery';
+import { ARTS, ART_NEED, ART_OPEN, ART_NEED_OF, ART_STAGES, artStage, artUsesAt } from '../../src/data/mastery';
 import { DISCIPLINES, SKILLS, SKILL_IDS, atMastery, mastered, trainPerSec, type SkillId } from '../../src/data/skills';
 import { carryOver, newPlay, outdated } from '../../src/online/growth';
 import { restore, snapshot } from '../../src/systems/save';
@@ -10,6 +10,11 @@ import { seeded } from '../helpers/archerTrace';
 import { FakeServer } from '../helpers/ledger';
 
 const ids = Object.keys(ARTS) as SkillId[];
+const OPEN = [...ART_OPEN];
+// 규칙은 열 무공 모두에서 확인한다. 지금 열려 있는 것은 맨 아래의 '검객부터 연다'에서 본다.
+beforeAll(() => ids.forEach((id) => ART_OPEN.add(id)));
+afterAll(() => { ART_OPEN.clear(); OPEN.forEach((id) => ART_OPEN.add(id)); });
+
 const IDLE: PlayerIntent = { move: { x: 0, y: 0 }, attack: false, skill: false };
 /** 무공 하나를 첫 칸에 낀 캐릭터와, 움직이지 않는 적 near마리 */
 function world(id: SkillId, near = 1, away = 1.5): World {
@@ -222,5 +227,30 @@ describe('저장과 서버의 확인', () => {
     s.now += 1000;
     expect(s.report([['art', 'flash', 3]]).rejects.map(([w]) => w)).toEqual(['fast']);
     expect([outdated('archer', 14), outdated('swordsman', 14), outdated('archer', 15)]).toEqual([true, true, false]);
+  });
+});
+
+describe('검객부터 연다', () => {
+  beforeAll(() => { ART_OPEN.clear(); OPEN.forEach((id) => ART_OPEN.add(id)); });
+  const cast = (id: SkillId) => {
+    const w = world(id);
+    const sent: unknown[] = [];
+    w.player.record = (e) => { if (e[0] === 'art') sent.push(e); };
+    if (SKILLS[id].effect.kind === 'heal') w.player.hp = 1;
+    const used = run(w, 1.5, { slot: 0 }).filter((e) => e.type === 'skillUsed').length;
+    return { used, count: art(w, id), sent: sent.length };
+  };
+  it('열린 것은 검객의 액티브 넷이다', () => {
+    expect([...OPEN].sort()).toEqual(ids.filter((id) => SKILLS[id].category === 'swordsman').sort());
+  });
+  it.each(ids)('%s: 검객의 것만 횟수가 쌓이고, 궁수의 것은 쌓이지도 서버에 보내지도 않는다', (id) => {
+    const open = SKILLS[id].category === 'swordsman' ? 1 : 0;
+    expect(cast(id)).toEqual({ used: 1, count: open, sent: open });
+  });
+  it('서버도 궁수의 횟수를 받지 않고, 검객의 것은 받는다', () => {
+    const bow = new FakeServer(snapshot(world('volley')));
+    expect(bow.report([['art', 'volley', 1]]).rejects.map(([w]) => w)).toEqual(['form']);
+    expect(bow.state).not.toHaveProperty('arts');
+    expect(new FakeServer(snapshot(world('flash'))).report([['art', 'flash', 1]]).rejects).toEqual([]);
   });
 });

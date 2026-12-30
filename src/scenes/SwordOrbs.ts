@@ -22,6 +22,13 @@ const BUSY = 110;
 const GHOST_MS = 210;
 const GHOST_GAP = 26;
 
+/** 칼끝을 떠날 때의 크기(1이 다 자란 것)와, 다 자랄 때까지 날아가는 거리(px). 커다란 공이 칼과 몸을 가리지 않게 한다 */
+const BUD = 0.32;
+const GROW_PX = 80;
+
+/** 앞을 향하기까지 칼이 도는 각도 */
+const SWING = 1.7;
+
 /** 방출음이 시작되어 터지기까지의 시간(초) */
 const ORB_LEAD = 0.11;
 
@@ -54,7 +61,7 @@ class OrbView {
     this.time = this.travelled = this.sinceWave = 0;
   }
 
-  /** grown은 자란 정도(0~1). 기운을 모으는 동안에는 작고 천천히 돈다 */
+  /** grown은 자란 정도(0~1). 칼끝에 맺힌 동안에는 작고 천천히 돈다 */
   draw(look: OrbLook, dt: number, grown: number, x: number, y: number, depth: number): void {
     this.time += dt * (0.4 + 0.6 * grown);
     const t = this.time * look.spin;
@@ -81,12 +88,11 @@ class OrbView {
   }
 }
 
-/** 무형검의 기 모으기, 날아가는 검기, 명중. 피해와 판정은 combat/이 정하고 여기서는 그리기만 한다. */
+/** 무형검을 휘두르는 칼, 날아가는 검기, 명중. 피해와 판정은 combat/이 정하고 여기서는 그리기만 한다. */
 export class SwordOrbs {
   private readonly spare: OrbView[] = [];
   private readonly flying = new Map<Projectile, OrbView>();
   private charge: OrbView | null = null;
-  private gather = 0;
   /** 이번에 쏠 검기의 방출음을 이미 냈는지 */
   private sounded = false;
 
@@ -115,7 +121,7 @@ export class SwordOrbs {
       live.add(shot);
       let view = this.flying.get(shot);
       if (!view) {
-        // 모으던 공이 그대로 날아간다.
+        // 칼끝에 맺힌 공이 그대로 날아간다.
         view = this.charge ?? this.take();
         this.charge = null;
         this.flying.set(shot, view);
@@ -144,26 +150,32 @@ export class SwordOrbs {
     const look = ORB_LOOKS[charging.tier];
     if (!this.charge) {
       this.charge = this.take();
-      this.gather = 0;
       this.sounded = false;
-      play('swordsman-charge');
+      this.swing(look, world);
     }
     // 방출음은 이만큼 뒤에 터지므로 쏘기 직전에 먼저 튼다.
     const { effect } = SKILLS[charging.id];
     const left = effect.kind === 'shot' && effect.charge ? (1 - charging.ratio) * effect.charge.windup : 0;
     if (!this.sounded && left <= ORB_LEAD) this.sounded = play('swordsman-orb');
+    // 칼끝을 따라 옆에서 앞으로 돌아 나오며 커진다. 앞을 향하는 순간 떠난다.
     const { pos, facing } = world.player;
-    const at = toScreen({ x: pos.x + facing.x * AHEAD, y: pos.y + facing.y * AHEAD });
+    const a = Math.atan2(facing.y, facing.x) - SWING * (1 - charging.ratio);
+    const at = toScreen({ x: pos.x + Math.cos(a) * AHEAD, y: pos.y + Math.sin(a) * AHEAD });
     const [x, y] = [at.x, at.y - HEIGHT];
-    this.charge.draw(look, deltaMs / 1000, charging.ratio ** 1.5, x, y, at.y + 1);
-    // 둘레의 기운이 가운데로 빨려 든다.
-    this.gather -= deltaMs;
-    if (this.gather > 0 || charging.ratio > 0.8 || this.busy) return;
-    this.gather = settings.lowSpec ? 90 : 42;
-    const angle = Math.random() * Math.PI * 2;
-    const r = look.size * 0.6 + 34;
-    const tint = look.gold && Math.random() < 0.4 ? GOLD : BLUE;
-    this.effects.flash('spark', x + Math.cos(angle) * r, y + Math.sin(angle) * r, { from: 1.5, to: 0.5, duration: 230, rotation: angle, toX: x, toY: y, tint, depth: at.y + 2 });
+    this.charge.draw(look, deltaMs / 1000, 0.1 + charging.ratio * (BUD - 0.1), x, y, at.y + 1);
+  }
+
+  /** 검기를 떨쳐 내는 칼의 궤적. 멀리 닿는 검기로 보이지 않게 몸 가까이에만 그린다 */
+  private swing(look: OrbLook, world: World): void {
+    const { pos, facing } = world.player;
+    const { x, y } = toScreen(pos);
+    const d = toScreen(facing);
+    // 바닥에 누운 호이므로 화면의 세로를 두 배로 펴서 각도를 잰다
+    const a = Math.atan2(d.y * 2, d.x);
+    const tint = look.gold ? GOLD : BLUE;
+    const depth = y + (d.y >= 0 ? 2 : -1);
+    this.effects.arc('slashArc', x, y - HEIGHT * 0.8, { from: a - SWING, to: a + 0.25, reach: 0.95, reachTo: 1.15, flip: false, tint, alpha: 0.75, duration: 260, depth });
+    this.effects.arc('bladeEdge', x, y - HEIGHT * 0.8, { from: a - SWING, to: a + 0.3, reach: 0.95, reachTo: 1.2, flip: false, tint: PALE, duration: 230, depth: depth + 0.1 });
   }
 
   private release(shot: Projectile, view: OrbView): void {
@@ -214,7 +226,7 @@ export class SwordOrbs {
       view.sinceWave = 0;
       this.effects.flash('orbWave', x, y, { from: look.size / 110, to: look.size / 58, duration: 230, tint: look.gold ? GOLD : BLUE, depth: p.y });
     }
-    view.draw(look, deltaMs / 1000, 1, x, y, p.y + 1);
+    view.draw(look, deltaMs / 1000, Math.min(1, BUD + (1 - BUD) * (view.travelled / GROW_PX)), x, y, p.y + 1);
   }
 
   /** 맞은 자리에 둥근 충격파와 기운의 파편을 낸다. */

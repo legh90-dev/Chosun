@@ -187,13 +187,13 @@ try {
     }
     const n = await played(page);
     check('자동사냥을 하며 몬스터를 잡는다', kills > 3, `${kills}마리`);
-    const need = bow ? ['archer-shoot', 'archer-hit', 'archer-power', 'archer-fullmoon', 'archer-draw', 'monster-die'] : ['swordsman-slash', 'swordsman-heavy', 'swordsman-crescent', 'swordsman-charge', 'swordsman-orb', 'swordsman-orbhit', 'monster-hit', 'monster-die'];
+    const need = bow ? ['archer-shoot', 'archer-hit', 'archer-power', 'archer-fullmoon', 'archer-draw', 'monster-die'] : ['swordsman-slash', 'swordsman-heavy', 'swordsman-crescent', 'swordsman-orb', 'swordsman-orbhit', 'monster-hit', 'monster-die'];
     check(`${bow ? '궁수' : '검객'}의 사냥에서 무기, 무공, 명중, 처치의 소리가 모두 난다`, need.every((id) => n[id] > 0), JSON.stringify(n));
     check('다른 직업의 소리는 섞이지 않는다', Object.keys(n).every((id) => !id.startsWith(bow ? 'swordsman' : 'archer')));
     check('사냥하는 내내 나가는 소리가 한도 안이다', most.voiced > 0 && most.out <= 0.981 && most.bad === 0, JSON.stringify(most));
     if (!bow) {
-      const orb = await page.evaluate(() => ({ charge: window.__audio.played.get('swordsman-charge'), orb: window.__audio.played.get('swordsman-orb') }));
-      check('무형검은 모을 때마다 방출음이 한 번씩만 난다', Math.abs(orb.charge - orb.orb) <= 1, JSON.stringify(orb));
+      const orb = await page.evaluate(() => ({ cast: window.__game.scene.getScene('Game').world.player.skills.states.muhyeong.uses, orb: window.__audio.played.get('swordsman-orb'), charge: window.__audio.played.get('swordsman-charge') ?? 0 }));
+      check('무형검은 쏠 때마다 방출음이 한 번씩만 나고, 모으는 소리는 없다', orb.cast > 1 && Math.abs(orb.cast - orb.orb) <= 1 && orb.charge === 0, JSON.stringify(orb));
     }
     // 허공에 휘두른 칼은 바람 소리만 난다.
     if (!bow) {

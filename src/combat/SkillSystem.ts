@@ -1,6 +1,6 @@
 import type { Player } from '../characters/Player';
 import { classDef } from '../data/classes';
-import { ARTS } from '../data/mastery';
+import { ART_OPEN } from '../data/mastery';
 import { AUTO_SKILL, DISCIPLINES, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
@@ -45,7 +45,7 @@ export class SkillSystem {
   /** 이어서 나갈 화살이나 검격 */
   private volley: { cast: Cast; target: Monster | null; left: number; timer: number; total: number } | null = null;
 
-  /** 기운을 모으는 중인 무공. ratio는 0에서 1로 찬다 */
+  /** 칼을 휘두르는 중이라 아직 쏘지 않은 무공. ratio는 0에서 1로 찬다 */
   get charging(): { id: SkillId; ratio: number; tier: number } | null {
     const { volley } = this;
     const effect = volley && SKILLS[volley.cast.id].effect;
@@ -121,11 +121,12 @@ export class SkillSystem {
         const target = preferred ?? findTarget(player.pos, ctx.monsters(), skill.range, ctx.map());
         player.attackCooldown = Math.max(player.attackCooldown, attackTime);
         if (effect.charge) {
-          // 모으는 동안 다른 공격이 끼어들지 않고, 쏘는 순간의 자리에서 다시 겨눈다.
-          const { windup } = effect.charge;
-          player.attackCooldown = Math.max(player.attackCooldown, attackTime + windup);
-          player.castLock += windup;
-          player.beginAttack(aim(player, target), true);
+          // 휘두르고 거두는 동안 다른 공격이 끼어들지 않고, 쏘는 순간의 자리에서 다시 겨눈다.
+          const { windup, recover } = effect.charge;
+          player.attackCooldown = Math.max(player.attackCooldown, attackTime + windup + recover);
+          player.castLock += windup + recover;
+          // 짧게 베는 동작이라야 칼이 내려오는 때와 검기가 떠나는 때가 맞는다.
+          player.beginAttack(aim(player, target));
           this.volley = { cast, target, left: 1, timer: windup, total: 1 };
           break;
         }
@@ -195,7 +196,7 @@ export class SkillSystem {
 
   /** 무공을 제대로 한 번 썼다. 허공에 쓴 것은 부르지 않는다. 수동과 자동이 같은 길을 지난다. */
   private count(cast: Cast): void {
-    if (cast.counted || !ARTS[cast.id]) return;
+    if (cast.counted || !ART_OPEN.has(cast.id)) return;
     cast.counted = true;
     const { skills, record } = this.ctx.player;
     const rose = skills.useArt(cast.id, 1);

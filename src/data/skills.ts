@@ -14,8 +14,8 @@ export type SkillType = 'attack' | 'buff' | 'guard' | 'area' | 'move' | 'heal';
 /** 무공을 익힐 수 있는 직업 */
 export type SkillCategory = ClassId;
 
-/** 쏘기 전에 기운을 모은다. windup은 모으는 시간(초), accel은 쏜 뒤 빨라지는 정도(칸/초²). look은 날아가는 것의 모양 */
-export interface Charge { windup: number; accel: number; look: 'swordOrb' }
+/** 칼을 휘둘러 쏜다. windup은 휘두르기 시작해 칼끝에서 떠나기까지(초), recover는 쏜 뒤 다음 공격까지 자세를 거두는 시간(초), accel은 쏜 뒤 빨라지는 정도(칸/초²). look은 날아가는 것의 모양 */
+export interface Charge { windup: number; recover: number; accel: number; look: 'swordOrb' }
 
 /** 무공이 실제로 하는 일. 새 무공은 되도록 이 가운데 하나를 골라 수치만 정한다. */
 export type SkillEffect =
@@ -155,9 +155,9 @@ export const SKILLS: Record<SkillId, MartialArt> = {
   },
   muhyeong: {
     skillId: 'muhyeong', mode: 'active', grade: 'rare', skillName: '무형검', category: 'swordsman', skillType: 'attack',
-    description: '내공을 앞으로 모아 둥근 검기를 빚고, 돌려 쏘아 보낸다. 먼 곳의 한 명에게만 닿는다.',
+    description: '칼을 휘둘러 칼끝에서 둥근 검기를 날려 보낸다. 먼 곳의 한 명에게만 닿는다.',
     mpCost: 30, cooldown: 5, baseDamage: 2.5, masterDamage: 4, range: 6.5,
-    effect: { kind: 'shot', arrows: [1, 1], interval: 0, targets: [1, 1], arrowSpeed: 19, arrowRadius: 0.26, charge: { windup: 0.45, accel: 60, look: 'swordOrb' } },
+    effect: { kind: 'shot', arrows: [1, 1], interval: 0, targets: [1, 1], arrowSpeed: 19, arrowRadius: 0.26, charge: { windup: 0.12, recover: 0.33, accel: 60, look: 'swordOrb' } },
     // 숙련도(%)가 아니라 아래 DISCIPLINES의 수련 횟수로 자란다.
     training: { use: 0, ...NO_HIT }, unlockCondition: { level: 100 },
   },

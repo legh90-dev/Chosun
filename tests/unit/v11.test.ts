@@ -74,17 +74,28 @@ describe('무형검', () => {
     expect(drops('archer')).not.toContain('book_muhyeong');
   });
 
-  it('기운을 모은 뒤 쏘아, 먼 곳의 한 명만 한 번 맞힌다', () => {
+  it('칼을 휘두르는 순간 쏘아, 먼 곳의 한 명만 한 번 맞힌다', () => {
     const w = sword([[4, 0], [4.3, 0.2], [5, 0]]);
-    const early = run(w, 0.4, CAST);
+    const early = run(w, 0.1, CAST);
     expect(hits(early)).toHaveLength(0);
     expect(w.playerShots).toHaveLength(0);
-    expect(w.skills.charging!.ratio).toBeGreaterThan(0.8);
+    expect(w.skills.charging!.ratio).toBeGreaterThan(0.6);
+    expect(SKILLS.muhyeong.effect).toMatchObject({ charge: { windup: 0.12 } });
+    run(w, 0.05);
+    expect(w.playerShots).toHaveLength(1);
     const late = run(w, 1);
     expect(hits(late)).toHaveLength(1);
     expect(late.filter((e) => e.type === 'orbHit')).toHaveLength(1);
     expect(w.playerShots).toHaveLength(0);
     expect(w.monsters.filter((m) => m.hp < 1e7)).toHaveLength(1);
+  });
+
+  it('빨리 쏘아도 다음 공격까지의 간격은 전과 같다', () => {
+    const w = sword([[4, 0]]);
+    run(w, 1 / 60, CAST);
+    // 앞서 0.36초의 동작에 0.45초를 모으던 때와 같다. 빨라진 만큼은 쏜 뒤에 거둔다.
+    expect(w.player.castLock).toBeCloseTo(0.81, 1);
+    expect(w.player.attackCooldown).toBeCloseTo(0.81, 1);
   });
 
   it('공격력의 250%이고, 대성하면 400%다', () => {
@@ -116,10 +127,10 @@ describe('무형검', () => {
     expect(w.skills.charging).toBeNull();
   });
 
-  it('모으는 사이에 대상이 쓰러지거나 멀어지면 다른 적을 겨눈다', () => {
+  it('휘두르는 사이에 대상이 쓰러지거나 멀어지면 다른 적을 겨눈다', () => {
     for (const leave of ['dead', 'far'] as const) {
       const w = sword([[3, 0], [-4, 0]]);
-      run(w, 0.2, CAST);
+      run(w, 0.05, CAST);
       const [first, second] = w.monsters;
       if (leave === 'dead') first.state = 'dead';
       else first.pos.x += 20;
@@ -130,22 +141,24 @@ describe('무형검', () => {
 
   it('날아가는 동안 대상이 사라져도 멈추거나 되풀이해 때리지 않는다', () => {
     const w = sword([[5, 0]]);
-    run(w, 0.5, CAST);
+    run(w, 0.2, CAST);
     expect(w.playerShots).toHaveLength(1);
     w.monsters = [];
     expect(hits(run(w, 2))).toHaveLength(0);
     expect(w.playerShots).toHaveLength(0);
   });
 
-  it('모으는 중에 쓰러지거나 사냥터를 옮기면 쏘지 않는다', () => {
+  it('휘두르는 중에 쓰러지거나 사냥터를 옮기면 쏘지 않는다', () => {
     const dead = sword([[3, 0]]);
-    run(dead, 0.2, CAST);
+    run(dead, 0.05, CAST);
+    expect(dead.skills.charging).not.toBeNull();
     dead.player.hp = 0;
     run(dead, 1);
     expect(dead.skills.charging).toBeNull();
     expect(dead.monsters[0].hp).toBe(1e7);
     const moved = sword([[3, 0]]);
-    run(moved, 0.2, CAST);
+    run(moved, 0.05, CAST);
+    expect(moved.skills.charging).not.toBeNull();
     moved.travel('field');
     expect(moved.skills.charging).toBeNull();
     expect(moved.playerShots).toHaveLength(0);

@@ -8,7 +8,7 @@ import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
 import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
-import { ARTS } from '../data/mastery';
+import { ARTS, ART_OPEN } from '../data/mastery';
 import { DISCIPLINES, SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, type SkillId, type TrainKind } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
@@ -438,7 +438,7 @@ export class Ledger implements Growing {
     play.credit -= cost;
     play.no = no as number;
     play.proof = Math.min(PROOF.max, (play.proof ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
-    for (const id of player.skills.slots) if (id && ARTS[id]) (play.proofs ??= {})[id] = Math.min(PROOF.max, (play.proofs[id] ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
+    for (const id of player.skills.slots) if (id && ART_OPEN.has(id)) (play.proofs ??= {})[id] = Math.min(PROOF.max, (play.proofs[id] ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
     bump(this.changes.kills, kind, 1);
     if (ticket) {
       const loot = lootOf(kind, player.level, zone, ticket);
@@ -633,7 +633,7 @@ export class Ledger implements Growing {
 
   /** 열 단계 숙련. 재사용 시간보다 잦으면 거절하고, 잡은 것에 견주어 지나치게 많은 만큼은 세지 않는다. */
   art(id: unknown, count: unknown): string | null {
-    if (!has(SKILLS, id) || !ARTS[id as SkillId] || !Number.isSafeInteger(count) || (count as number) < 1) return 'form';
+    if (!has(SKILLS, id) || !ART_OPEN.has(id as SkillId) || !Number.isSafeInteger(count) || (count as number) < 1) return 'form';
     const { player: { skills }, play, o } = this;
     const skill = id as SkillId;
     if (!skills.states[skill].isLearned) return 'unlearned';

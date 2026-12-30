@@ -12,7 +12,7 @@ import { notableDrops, scrollChance } from '../../data/loot';
 import { MONSTERS, RANK_LABEL, dangerOf, type MonsterType } from '../../data/monsters';
 import { MAX_LEVEL, expToNext } from '../../data/levels';
 import type { ShopTab } from '../../data/shop';
-import { ARTS, ART_STAGES, artStage } from '../../data/mastery';
+import { ARTS, ART_OPEN, ART_STAGES, artStage } from '../../data/mastery';
 import {
   DISCIPLINES, MASTERY_LEVELS, PRACTICE_LABEL, SKILLS, SKILL_MODE_LABEL, SKILL_SLOTS, SKILL_TYPE_LABEL, mastered, masteryLevel, skillsOf, stageOf, type SkillId, type SkillMode,
 } from '../../data/skills';
@@ -588,6 +588,8 @@ export class GameMenu {
     const art = ARTS[id];
     if (!art) return [];
     const { art: uses } = this.world.player.skills.states[id];
+    // 아직 열지 않은 무공에는 단계를 적지 않는다. 관리자가 시험으로 올려 둔 것은 보인다.
+    if (!ART_OPEN.has(id) && !uses) return [];
     const { index, gained, need } = artStage(id, uses);
     const row = (key: string, label: string, value: string) => h('div', { id: key, class: 'line' }, h('span', { class: 'dim' }, label), h('span', {}, value));
     const more = (i: number) => `+${Math.round((art.rate[i] - 1) * 1000) / 10}%`;
