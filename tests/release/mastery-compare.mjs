@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
 /** 운영에 올라가 있는 판 */
-const LIVE = 'd224bd2';
+const LIVE = 'a17db34';
 /** 무형검을 낀 지어낸 캐릭터의 차례 */
 const SWIFT = [2];
 const dir = mkdtempSync(join(tmpdir(), 'mastery-'));

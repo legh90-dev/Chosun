@@ -8,7 +8,7 @@ import { kit } from './town-kit.mjs';
 
 /** 운영에 올라가 있는 판의 서버 함수 */
 const old = join(mkdtempSync(join(tmpdir(), 'chosun-live-')), 'bundle.mjs');
-writeFileSync(old, execFileSync('git', ['show', 'd224bd2:supabase/functions/play/bundle.js'], { maxBuffer: 1 << 28 }));
+writeFileSync(old, execFileSync('git', ['show', 'a17db34:supabase/functions/play/bundle.js'], { maxBuffer: 1 << 28 }));
 const { play: livePlay } = await import(pathToFileURL(old).href);
 const { check, pool, rpc, person, make, row, play, session, enter, fill, rested, send, end } = await kit('mastery', 25458);
 try {

@@ -12,7 +12,7 @@ import { playWith } from './playkit.mjs';
 import { kit } from './town-kit.mjs';
 
 /** 변경 12를 올리기 바로 앞(2026-12-29)까지 운영에 있던 판의 커밋. 옛 판에서 넘어오는 시험이므로 바꾸지 않는다 */
-const LIVE = '5d48e23';
+const LIVE = 'c14501d';
 const old = join(mkdtempSync(join(tmpdir(), 'chosun-live-')), 'bundle.mjs');
 writeFileSync(old, execFileSync('git', ['show', `${LIVE}:supabase/functions/play/bundle.js`], { maxBuffer: 1 << 24 }));
 const { play: livePlay } = await import(pathToFileURL(old).href);
