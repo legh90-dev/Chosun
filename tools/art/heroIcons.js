@@ -45,6 +45,7 @@ const flame = (g) => { for (const [x, y, k] of [[9, -15, 0.9], [18, -20, 0.7], [
 export async function heroDraw() {
   const [sword, bow] = await Promise.all([load('swordsman'), load('archer')]);
   const seven = new Image(); seven.src = '/art/weapons/chiljido.png'; await seven.decode();
+  const royal = new Image(); royal.src = '/art/weapons/taejoBow.png'; await royal.decode();
   return {
     uiPortraitSword(g) { portrait(g, sword, [474, 208, 330], '#5f74ac', '#151b36'); },
     uiFigureSword(g) { figure(g, sword, [520, 40, 800], 'rgba(96,124,214,.5)'); },
@@ -59,6 +60,14 @@ export async function heroDraw() {
       const half = Object.assign(document.createElement('canvas'), { width: seven.width / 3, height: seven.height / 3 }), h = half.getContext('2d'); h.imageSmoothingQuality = 'high'; h.filter = 'brightness(1.3) saturate(1.5)'; h.drawImage(seven, 0, 0, half.width, half.height);
       g.shadowColor = 'rgba(190,240,255,.9)'; g.shadowBlur = 2; g.drawImage(half, -8.4, -35, 16.8, 70); g.shadowBlur = 0;
       for (const y of [-14.6, -2.6, 9.6]) glow(g, 0, y, 2.6, 'rgba(70,130,255,.9)');
+    },
+    // 태조의 궁도 떼어 낸 원화를 그대로 비스듬히 놓고 금빛 시위만 건다
+    itTaejoBow(g) {
+      glow(g, 0, 0, 28, 'rgba(255,190,70,.6)'); g.rotate(PI / 4); g.translate(-3, 0); g.imageSmoothingQuality = 'high';
+      const k = 72 / royal.height, w = royal.width * k * 1.5, half = Object.assign(document.createElement('canvas'), { width: royal.width / 4, height: royal.height / 4 }), h = half.getContext('2d'); h.imageSmoothingQuality = 'high'; h.filter = 'brightness(1.35) saturate(1.4)'; h.drawImage(royal, 0, 0, half.width, half.height);
+      const x = 253 * k * 1.5 - w / 2, line = poly([[x, -36 + 92 * k], [x, -36 + 1300 * k]], false); stroke(g, line, '#4a2c08', 2.4); stroke(g, line, '#ffe08e', 1.3);
+      g.shadowColor = 'rgba(255,226,150,.95)'; g.shadowBlur = 2.4; g.drawImage(half, -w / 2, -36, w, 72); g.shadowBlur = 0;
+      glow(g, 72 * k * 1.5 - w / 2, 0, 5, 'rgba(70,130,255,.75)');
     },
     itScabbard(g) {
       // 검은 칠을 한 휜 칼집. 놋쇠 고리 두 개와 끈

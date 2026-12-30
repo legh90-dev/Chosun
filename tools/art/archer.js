@@ -1,6 +1,7 @@
 import { renderOrganic } from './organic.js';
 import { glow } from './paint.js';
 import { poseOf } from './archerPose.js';
+import { taejo } from './taejoBow.js';
 import { LIGHT, abs, add, arm, cloth, cos, cross, ellipse, eyes, fallen, flesh, frame, gain, headAt, hex, legs, lerp, max, mid, min, mixc, noise, pattern, poly, robe, sin, smooth, ss, stroke, torso, turn, unit, PI } from './heroKit.js';
 
 /**
@@ -103,7 +104,7 @@ function pose(body, info, look) {
 
   head(body, p, U, fl);
   body.part = 'gear';
-  hornBow(body, p, la.h, ra.h, look, info.i);
+  (look.art ? taejo : hornBow)(body, p, la.h, ra.h, look, info.i, info.phase ?? 0);
 }
 
 /**
@@ -195,3 +196,5 @@ export const heroBow = withBow({ wood: hex('#6b3aa6'), horn: hex('#efc566'), wra
 export const legendBow = withBow({ wood: hex('#d9a53f'), horn: hex('#fff3cc'), wrap: hex('#fff6d8'), grip: hex('#1f7a60'), half: 31, width: 1.6, gem: hex('#58f0b8'), wing: 7, power: '255,220,120', glow: '255,200,80', glowSize: 10 });
 export const flameBow = withBow({ wood: hex('#b8341d'), horn: hex('#ffb347'), wrap: hex('#ffd98a'), grip: hex('#2c0a06'), half: 31, width: 1.5, gem: hex('#ffd84a'), wing: 6, power: '255,150,60', glow: '255,110,30', glowSize: 9, flame: true });
 export const tigerBow = withBow({ wood: hex('#eae7dc'), horn: hex('#bfe6ff'), wrap: hex('#2a2b36'), grip: hex('#23242e'), stripe: hex('#1c1d28'), half: 31, width: 1.6, gem: hex('#6fe8ff'), wing: 6, power: '170,235,255', glow: '140,210,255', glowSize: 10 });
+/** 신화: 태조의 궁. 원화를 입히므로 색은 정하지 않는다(taejoBow.js) */
+export const taejoBow = withBow({ art: true, half: 32, wide: 1.9, depth: 1.25, slack: 2.4, power: '255,214,110', glow: '255,190,70' });

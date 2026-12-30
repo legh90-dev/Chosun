@@ -6,6 +6,7 @@ const DIR = 'art/characters/references';
 const ORIGINALS = {
   'swordsman.png': '1db6ee17b1e43285b36d779b3f422ced62d3c9e2575677eef9b0418992e24b4e',
   'archer.png': '86fb8afb8254c8dd1628c859dc5de0b0ba29b56e1964ac69cd8a8b92211b1f22',
+  'taejo-bow.webp': 'd82dad806ef6dffc42e6254abb39e37e18c0dd8eaa791a5b0d234391da901d0e',
   'chiljido.png': 'a7fb202ba180fc0ad89a029b2b11948615b18cc53a8f9f11e7c1835325e0c1c3',
 };
 

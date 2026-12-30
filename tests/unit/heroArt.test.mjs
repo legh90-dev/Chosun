@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const { sheets, pages } = JSON.parse(readFileSync('src/assets/atlas.json', 'utf8'));
-const GEAR = { archer: ['hornBow', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow'], swordsman: ['ironSword', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword', 'chiljido'] };
+const GEAR = { archer: ['hornBow', 'rareBow', 'heroBow', 'legendBow', 'flameBow', 'tigerBow', 'taejoBow'], swordsman: ['ironSword', 'rareSword', 'heroSword', 'legendSword', 'flameSword', 'tigerSword', 'chiljido'] };
 const JOBS = Object.keys(GEAR);
 const cells = (name) => Array.from({ length: sheets[name].frames.length / 6 }, (_, i) => sheets[name].frames.slice(i * 6, i * 6 + 6));
 
