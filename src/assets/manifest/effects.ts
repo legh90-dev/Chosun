@@ -30,6 +30,8 @@ export const EFFECTS = {
   slashArc: fx(200, 200, draw.softGlow),
   /** 검객 무공의 단계마다 겹치는 것. 얇은 칼날과 반달(slashArc와 같은 자리), 곧게 뻗는 섬광, 몸에서 이는 기운 */
   bladeEdge: fx(200, 200, draw.softGlow), bladeMoon: fx(200, 200, draw.softGlow), bladeLance: fx(240, 40, draw.spark), bladeAura: fx(120, 170, draw.softGlow),
+  /** 궁수 무공의 단계마다 겹치는 것. 화살을 감싼 빛(머리가 오른쪽), 화살이 꿰뚫은 고리, 보름달, 물의 막, 위에서 본 연꽃, 바람의 날개 */
+  bowComet: fx(240, 64, draw.spark), bowRing: fx(56, 140, draw.softGlow), bowMoon: fx(200, 200, draw.softGlow), bowShell: fx(170, 210, draw.softGlow), bowLotus: fx(200, 200, draw.softGlow), bowWing: fx(220, 130, draw.softGlow),
   /** 무형검의 둥근 검기. 가운데 공, 도는 태극과 삼태극, 바깥 고리, 퍼지는 물결을 겹쳐 그린다 */
   swordOrb: fx(128, 128, draw.softGlow), orbSwirl: fx(128, 128, draw.softGlow), orbTrine: fx(128, 128, draw.softGlow), orbEdge: fx(144, 144, draw.softGlow), orbWave: fx(144, 144, draw.softGlow), orbRunes: fx(200, 200, draw.softGlow),
   smoke: fx(64, 64, draw.softGlow),

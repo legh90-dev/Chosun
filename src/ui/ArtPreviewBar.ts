@@ -1,6 +1,6 @@
 import { ART_STAGES } from '../data/mastery';
 import { SKILLS, type SkillId } from '../data/skills';
-import { STAGED_LOOKS, artsOfClass } from '../systems/artsAdmin';
+import { artsOfClass } from '../systems/artsAdmin';
 import type { ClassId } from '../data/classes';
 import { h } from './menu/dom';
 import './artPreview.css';
@@ -84,7 +84,6 @@ export class ArtPreviewBar {
     const pick = (stage: number) => () => { this.stop(); this.show(stage); };
     this.root!.replaceChildren(h('div', { class: 'bar' },
       h('p', { id: 'preview-title' }, h('b', {}, `${SKILLS[this.skill].skillName} ${this.stage}단계`), ' 미리 보기. 저장되지 않으며 게임은 멈춰 있습니다'),
-      !STAGED_LOOKS.includes(this.skill) && h('p', { id: 'preview-same', class: 'warn' }, '이 무공은 아직 모든 단계의 모습이 같습니다'),
       h('div', { class: 'row arts' }, ...artsOfClass(this.classId).map((id) => h('button', { id: `preview-${id}`, class: id === this.skill ? 'on' : '', onClick: () => { this.stop(); this.skill = id; this.show(this.stage); } }, SKILLS[id].skillName))),
       h('div', { class: 'foot' }, h('div', { class: 'row steps' }, ...Array.from({ length: ART_STAGES }, (_, i) => h('button', { id: `preview-stage-${i + 1}`, class: i + 1 === this.stage ? 'on' : '', onClick: pick(i + 1) }, `${i + 1}`))),
       h('div', { class: 'row' }, h('button', { id: 'preview-again', onClick: pick(this.stage) }, '다시 보기'),

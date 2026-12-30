@@ -1,7 +1,7 @@
 import { ART_STAGES } from '../../data/mastery';
 import { classDef } from '../../data/classes';
 import { SKILLS, type SkillId } from '../../data/skills';
-import { STAGED_LOOKS, artsOfClass, type ArtAction, type ArtAnswer, type ArtLog, type ArtResult } from '../../systems/artsAdmin';
+import { artsOfClass, type ArtAction, type ArtAnswer, type ArtLog, type ArtResult } from '../../systems/artsAdmin';
 import { withObject } from '../../systems/text';
 import { h } from './dom';
 import type { TownHost } from './townHost';
@@ -77,7 +77,6 @@ export class ArtsView {
     return h('div', { class: 'info' },
       h('h3', {}, name), h('p', { id: 'arts-now' }, `지금 ${step(now)}`),
       id === 'muhyeong' && s.isLearned && shown > now && h('p', { id: 'arts-old', class: 'warn' }, `앞의 수련이 ${shown}단계라 게임에서는 ${shown}단계로 보입니다. 초기화한 뒤 다시 익히면 고른 단계로 보입니다.`),
-      !STAGED_LOOKS.includes(id) && h('p', { class: 'dim' }, '이 무공은 아직 모든 단계의 모습이 같습니다. 단계별 모습은 다음 개발에서 만듭니다.'),
       h('div', { class: 'stages' }, ...Array.from({ length: ART_STAGES }, (_, i) => h('button', { id: `arts-stage-${i + 1}`, class: i + 1 === this.stage ? 'on' : '', onClick: () => { this.stage = i + 1; this.host.render(); } }, `${i + 1}`))),
       h('div', { class: 'actions stack' },
         h('button', { id: 'arts-preview', class: 'main', onClick: () => this.preview(id, this.stage) }, `${this.stage}단계 미리 보기 (저장 안 함)`),

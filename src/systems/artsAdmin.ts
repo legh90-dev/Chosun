@@ -60,6 +60,4 @@ export function changeArt(player: Player, { action, skill, stage }: ArtAsk): { r
   return { result: 'ok', from, to: stageOf(player, id) };
 }
 
-/** 단계마다 모습이 다른 무공. 나머지는 아직 어느 단계에서도 모습이 같다 */
-export const STAGED_LOOKS: readonly SkillId[] = ['muhyeong', 'flash', 'chainBlade', 'crescent'];
 export const artsOfClass = (classId: Player['classId']): SkillId[] => skillsOf(classId).filter((id) => ARTS[id] && SKILLS[id].mode === 'active');

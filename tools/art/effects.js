@@ -72,6 +72,52 @@ for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1
     // 네모나게 잘려 보이지 않도록 좌우와 아래를 풀어 준다
     g.globalCompositeOperation = 'destination-in'; g.save(); g.scale(1, 1.65); g.fillStyle = grad(g, [[0, '#000'], [0.3, 'rgba(0,0,0,.9)'], [0.7, 'rgba(0,0,0,.4)'], [1, 'rgba(0,0,0,0)']], 0, 0, 0, 0, 50); g.fillRect(-60, -60, 120, 120); g.restore();
   },
+  // 화살을 감싸고 뒤로 흩날리는 빛. 머리는 오른쪽 끝에 있다
+  bowComet(g) {
+    const r = rng(71);
+    const body = (w, back, c) => { g.fillStyle = grad(g, [[0, 'rgba(255,255,255,0)'], [0.7, c], [1, c]], back, 0, 96, 0); g.fill(smooth([[back, 0], [10, -w * 0.72], [74, -w], [104, 0], [74, w], [10, w * 0.72]])); };
+    body(24, -112, 'rgba(255,255,255,.16)'); body(15, -104, 'rgba(255,255,255,.28)'); body(7, -96, 'rgba(255,255,255,.6)'); body(3, -80, '#fff');
+    for (let i = 0; i < 16; i++) { const y = (r() - 0.5) * 34, x = 40 - r() * 60, l = 40 + r() * 60, p = []; for (let k = 0; k <= 10; k++) { const t = k / 10; p.push([x - l * t, y * (1 + t * 0.35) + sin(t * 5 + i) * 2.4]); } g.strokeStyle = '#fff'; stroke(g, poly(p, false), `rgba(255,255,255,${0.1 + r() * 0.25})`, 0.7 + r() * 1.5); }
+    glow(g, 86, 0, 26, 'rgba(255,255,255,.75)');
+  },
+  // 화살이 바람을 꿰뚫으며 남긴 고리를 옆에서 본 것
+  bowRing(g) {
+    g.shadowColor = '#fff'; g.shadowBlur = 12; stroke(g, ellipse(0, 0, 14, 54), 'rgba(255,255,255,.9)', 3.4); g.shadowBlur = 4; stroke(g, ellipse(0, 0, 14, 54), '#fff', 1.4); g.shadowBlur = 0;
+    stroke(g, ellipse(-4, 0, 11, 44), 'rgba(255,255,255,.4)', 1.4); stroke(g, ellipse(4, 0, 17, 61), 'rgba(255,255,255,.22)', 1.2);
+  },
+  // 보름달. 바다의 얼룩이 비치고 테두리가 밝다
+  bowMoon(g) {
+    glow(g, 0, 0, 99, 'rgba(255,255,255,.42)');
+    g.fillStyle = grad(g, [[0, 'rgba(255,255,255,.5)'], [0.7, 'rgba(255,255,255,.62)'], [1, 'rgba(255,255,255,.95)']], -16, -18, 0, 0, 74); g.fill(ellipse(0, 0, 72, 72));
+    g.save(); g.clip(ellipse(0, 0, 72, 72)); g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(5px)';
+    for (const [x, y, a, b, k] of [[-22, -24, 24, 17, 0.42], [12, -34, 15, 11, 0.34], [-34, 12, 15, 21, 0.36], [22, 6, 20, 15, 0.38], [-4, 34, 24, 12, 0.32], [42, 30, 11, 9, 0.28]]) { g.fillStyle = `rgba(0,0,0,${k})`; g.fill(ellipse(x, y, a, b)); }
+    g.restore(); g.shadowColor = '#fff'; g.shadowBlur = 9; stroke(g, ellipse(0, 0, 72, 72), 'rgba(255,255,255,.9)', 2); g.shadowBlur = 0;
+  },
+  // 몸을 둘러싼 물의 막. 가운데는 비치고 가장자리에 물결이 흐른다
+  bowShell(g) {
+    const shell = ellipse(0, 0, 74, 94);
+    g.fillStyle = grad(g, [[0, 'rgba(255,255,255,.02)'], [0.66, 'rgba(255,255,255,.08)'], [0.9, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,.6)']], 0, 0, 0, 0, 90); g.save(); g.scale(0.8, 1); g.fill(ellipse(0, 0, 92, 94)); g.restore();
+    g.save(); g.clip(shell); const r = rng(83);
+    for (let i = 0; i < 9; i++) { const y = -78 + i * 20, p = []; for (let k = 0; k <= 30; k++) { const t = k / 15 - 1; p.push([t * 76, y + (1 - t * t) * 15 + sin(t * 7 + i * 1.7) * 4]); } stroke(g, poly(p, false), `rgba(255,255,255,${0.14 + r() * 0.24})`, 1 + r() * 2.4); }
+    g.restore(); g.shadowColor = '#fff'; g.shadowBlur = 10; stroke(g, shell, 'rgba(255,255,255,.6)', 2); g.shadowBlur = 0;
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.filter = 'blur(2px)'; g.fill(smooth([[-46, -58], [-24, -78], [-30, -66], [-50, -36], [-56, -30]])); g.filter = 'none';
+  },
+  // 위에서 내려다본 연꽃. 바닥에 눕혀 쓴다
+  bowLotus(g) {
+    glow(g, 0, 0, 92, 'rgba(255,255,255,.2)');
+    for (const [n, r0, r1, w, turn, a] of [[12, 34, 91, 17, 0, 0.34], [10, 22, 70, 15, 0.3, 0.44], [8, 8, 47, 12, 0.1, 0.58]]) for (let i = 0; i < n; i++) {
+      g.save(); g.rotate(turn + (i / n) * PI * 2); const petal = smooth([[r0, 0], [lerp(r0, r1, 0.4), -w], [lerp(r0, r1, 0.78), -w * 0.72], [r1, 0], [lerp(r0, r1, 0.78), w * 0.72], [lerp(r0, r1, 0.4), w]]);
+      g.fillStyle = grad(g, [[0, 'rgba(255,255,255,.05)'], [1, `rgba(255,255,255,${a})`]], r0, 0, r1, 0); g.fill(petal); stroke(g, petal, `rgba(255,255,255,${a + 0.3})`, 1.3);
+      for (const s of [-0.35, 0, 0.35]) stroke(g, poly([[r0 + 5, s * w], [r1 - 9, s * w * 0.5]], false), `rgba(255,255,255,${a * 0.5})`, 0.8); g.restore(); }
+    glow(g, 0, 0, 20, 'rgba(255,255,255,.9)');
+  },
+  // 바람으로 이루어진 한쪽 날개. 어깨는 오른쪽 아래이고 깃은 왼쪽 위로 뻗는다
+  bowWing(g) {
+    const r = rng(97);
+    for (let i = 0; i < 13; i++) { const t = i / 12, a = PI + 0.12 + t * 1.02, l = lerp(118, 186, sin(t * 2.5)) * (0.94 + r() * 0.08), w = 6 + t * 5, dx = cos(a), dy = sin(a), nx = -dy, ny = dx, ox = 98, oy = 36, bend = 13 * (1 - t), at = (k, s) => [ox + dx * l * k + nx * s + 0, Math.max(-61, oy + dy * l * k * 0.66 + ny * s + sin(k * PI) * bend)];
+      const f = smooth([at(0.06, 0), at(0.4, -w * 0.7), at(0.8, -w), at(1, 0), at(0.8, w * 0.6), at(0.4, w * 0.5)]); g.fillStyle = grad(g, [[0, 'rgba(255,255,255,.4)'], [0.55, 'rgba(255,255,255,.22)'], [1, 'rgba(255,255,255,.05)']], ox, oy, ox + dx * l, oy + dy * l * 0.66); g.fill(f); stroke(g, poly([at(0.05, 0), at(0.35, 0), at(0.7, 0), at(0.97, 0)], false), 'rgba(255,255,255,.6)', 1.1); }
+    glow(g, 92, 33, 18, 'rgba(255,255,255,.6)');
+  },
   // 무형검: 안에서 밝고 가장자리로 갈수록 짙어지다, 테두리에서 다시 빛나는 기운의 공
   swordOrb(g) {
     glow(g, 0, 0, 63, 'rgba(70,160,255,.6)');

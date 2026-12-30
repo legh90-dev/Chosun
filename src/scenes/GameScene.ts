@@ -37,8 +37,10 @@ import { withSubject } from '../systems/text';
 import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
-import { CombatEffects } from './CombatEffects';
+import { CombatEffects, SHOT_HEIGHT } from './CombatEffects';
 import { BowSounds, soundsFor } from './combatSounds';
+import { BowArts } from './BowArts';
+import { isBowArt } from './bowLooks';
 import { SwordArts } from './SwordArts';
 import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
@@ -51,8 +53,6 @@ import type { UIScene, UISceneData } from './UIScene';
 import { TownView } from './TownView';
 import { ZoneView } from './ZoneView';
 
-/** 화살이 지면에서 떠 있는 높이(픽셀) */
-const SHOT_HEIGHT = 52;
 /** 카메라가 따라붙는 빠르기(1/초). 클수록 바짝 따라간다 */
 const CAMERA_FOLLOW_RATE = 7.5;
 
@@ -114,6 +114,7 @@ export class GameScene extends Phaser.Scene {
   private effects!: CombatEffects;
   private orbs!: SwordOrbs;
   private arts!: SwordArts;
+  private bows!: BowArts;
   private readonly bow = new BowSounds();
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
@@ -176,6 +177,7 @@ export class GameScene extends Phaser.Scene {
     this.effects = new CombatEffects(this);
     this.orbs = new SwordOrbs(this, this.effects);
     this.arts = new SwordArts(this, this.effects);
+    this.bows = new BowArts(this, this.effects);
     this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
@@ -437,6 +439,7 @@ export class GameScene extends Phaser.Scene {
     this.showDanger();
     this.syncShots();
     this.orbs.update(deltaMs, world);
+    this.bows.update(deltaMs, world, trial?.view ?? this.playerView);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
     if (this.scene.isActive('UI')) this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite, this.ui.mapCover(this.cameras.main));
@@ -514,7 +517,8 @@ export class GameScene extends Phaser.Scene {
         if (hurt) this.effects.playerHurt(s.x, s.y - SHOT_HEIGHT);
         else {
           this.effects.hit(s.x, s.y - SHOT_HEIGHT + 6, Math.atan2(d.y, d.x), e.crit);
-          const quake = this.arts.hit(s.x, s.y - SHOT_HEIGHT + 6, s.y, Math.atan2(d.y, d.x));
+          const at = [s.x, s.y - SHOT_HEIGHT + 6, s.y, Math.atan2(d.y, d.x)] as const;
+          const quake = this.arts.hit(...at) || this.bows.hit(e.dir, ...at);
           if (quake) this.shake(110, quake);
         }
         if (hurt || e.crit) this.shake(110, hurt ? 0.004 : 0.0025);
@@ -549,6 +553,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'absorb':
         this.effects.absorbed(player.x, player.y - SHOT_HEIGHT);
+        this.bows.absorbed(player.x, player.y - SHOT_HEIGHT);
         if (settings.damageNumbers) this.floating.show(player.x, player.y - 112, `흡수 ${e.amount}`, '#8fd8ff');
         break;
       case 'poisonTick':
@@ -565,11 +570,13 @@ export class GameScene extends Phaser.Scene {
       }
       case 'skillUsed': {
         const s = toScreen(e.from);
-        this.effects.skill(e.id, s.x, s.y, e.radius);
+        const { skills } = (this.trial?.art.world ?? this.world).player;
+        const stage = skills.artLevel(e.id) + 1;
+        const color = isBowArt(e.id) ? this.bows.begin(e.id, stage, s.x, s.y, e.radius) : undefined;
+        this.effects.skill(e.id, s.x, s.y, e.radius, color, color === undefined || stage < 5 ? 1 : 0.45);
         if (isSlashArt(e.id)) {
-          const { skills } = (this.trial?.art.world ?? this.world).player;
           const { effect } = SKILLS[e.id];
-          this.arts.begin(e.id, skills.artLevel(e.id) + 1, effect.kind === 'slash' ? Math.round(atMastery(effect.hits, skills.states[e.id].mastery)) : 1, s.x, s.y);
+          this.arts.begin(e.id, stage, effect.kind === 'slash' ? Math.round(atMastery(effect.hits, skills.states[e.id].mastery)) : 1, s.x, s.y);
         }
         if (e.restored) this.floating.show(s.x, s.y - 112, `+${e.restored.amount} ${e.restored.stat.toUpperCase()}`, e.restored.stat === 'hp' ? '#ffa79a' : '#9fd0ff');
         break;
@@ -751,19 +758,20 @@ export class GameScene extends Phaser.Scene {
     syncViews(
       shots, this.shotViews,
       (shot) => {
-        const img = this.takeImage(shot.kind);
+        const kind = this.bows.shotKey(shot);
+        const img = this.takeImage(kind);
         const d = toScreen(shot.dir);
         const angle = Math.atan2(d.y, d.x);
         if (shot.kind === 'arrow' || shot.kind === 'piercingArrow' || shot.kind === 'enemyArrow') img.setRotation(angle);
         const from = toScreen(shot.pos);
-        this.effects.release(shot.kind, from.x, from.y - SHOT_HEIGHT, angle, from.y);
+        this.effects.release(kind, from.x, from.y - SHOT_HEIGHT, angle, from.y);
         return img;
       },
       (img, shot) => {
         const { x, y } = toScreen(shot.pos);
         img.setPosition(x, y - SHOT_HEIGHT).setDepth(y + 1);
         if (shot.kind === 'shuriken') img.rotation += 0.5;
-        this.effects.trail(shot.kind, x, y - SHOT_HEIGHT);
+        this.effects.trail(this.bows.shotKey(shot), x, y - SHOT_HEIGHT);
       },
       (img) => this.returnImage(img),
     );

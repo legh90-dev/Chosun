@@ -17,6 +17,8 @@ const SKILL_TINT: Record<SkillId, number> = {
 };
 /** 몬스터가 쏘는 순간의 빛 */
 const SHOT_TINT: Partial<Record<ProjectileKind, number>> = { venom: 0x9be84a, soulFire: 0xd070ff, enemyArrow: 0xffd0a0, shuriken: 0xc8dcff };
+/** 화살이 나는 높이(px) */
+export const SHOT_HEIGHT = 52;
 export const GROUND = -1e6 + 25;
 /** 반지름이 한 칸인 원은 화면에서 가로 약 136px이다 */
 export const CIRCLE_W = 136;
@@ -30,6 +32,7 @@ interface FlashOptions {
   additive?: boolean;
   tint?: number;
   alpha?: number;
+  flipX?: boolean;
   /** 사라지는 동안 옮겨 갈 자리 */
   toX?: number;
   toY?: number;
@@ -58,6 +61,7 @@ export class CombatEffects {
   private readonly emitters: Emitter[] = [];
   /** 칼자국. 세로를 절반으로 눌러 바닥에 누운 원처럼 보이게 한다 */
   private readonly arcs: Phaser.GameObjects.Container[] = [];
+  private readonly echoes: Phaser.GameObjects.Image[] = [];
   private flashes = 0;
   private readonly sparks: Emitter;
   private readonly embers: Emitter;
@@ -163,13 +167,29 @@ export class CombatEffects {
     const img = this.pool.pop() ?? addImage(this.scene, key);
     this.flashes++;
     setImage(img, key)
-      .setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setDepth(o.depth ?? FRONT)
+      .setPosition(x, y).setScale(base * (o.from ?? 0.5)).setRotation(o.rotation ?? 0).setFlipX(o.flipX ?? false).setDepth(o.depth ?? FRONT)
       .setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(o.alpha ?? 1).setVisible(true).setTint(o.tint ?? 0xffffff);
     this.scene.tweens.add({
       targets: img, scale: base * (o.to ?? 1), alpha: { from: o.alpha ?? 1, to: 0, ease: 'Quad.easeIn' }, x: o.toX ?? x, y: o.toY ?? y, duration: o.duration, ease: 'Cubic.easeOut',
       onComplete: () => {
         img.setVisible(false);
         this.pool.push(img);
+        this.flashes--;
+      },
+    });
+  }
+
+  /** 지금 보이는 몸을 그 자리에 옅게 남긴다 */
+  copy(from: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, o: { duration: number; tint: number; alpha: number; depth: number }): void {
+    const img = this.echoes.pop() ?? this.scene.add.image(0, 0, from.texture.key);
+    this.flashes++;
+    img.setTexture(from.texture.key, from.frame.name).setOrigin(from.originX, from.originY).setPosition(from.x, from.y).setScale(from.scaleX, from.scaleY).setFlipX(from.flipX)
+      .setDepth(o.depth).setBlendMode(ADD).setTintFill(o.tint).setAlpha(o.alpha).setVisible(true);
+    this.scene.tweens.add({
+      targets: img, alpha: 0, duration: o.duration,
+      onComplete: () => {
+        img.setVisible(false);
+        this.echoes.push(img);
         this.flashes--;
       },
     });
@@ -343,9 +363,9 @@ export class CombatEffects {
     this.burst(this.embers, 24, x, y - 40);
   }
 
-  /** 무공을 쓴 자리. radius는 광역 무공의 반지름(칸) */
-  skill(id: SkillId, x: number, y: number, radius: number): void {
-    const tint = SKILL_TINT[id];
+  /** 무공을 쓴 자리. radius는 광역 무공의 반지름(칸), soft는 몸을 덮는 빛의 진하기. 위에 다른 빛이 겹칠 때 줄인다 */
+  skill(id: SkillId, x: number, y: number, radius: number, color?: number, soft = 1): void {
+    const tint = color ?? SKILL_TINT[id];
     // 검격은 칼이 지나갈 때 slash가 그린다.
     if (SKILLS[id].effect.kind === 'slash') {
       this.dust.explode(6, x, y);
@@ -360,7 +380,7 @@ export class CombatEffects {
         const size = (radius * CIRCLE_W) / 180;
         this.flash('shockRing', x, y, { from: 0.2, to: size, duration: 420, depth: GROUND, tint });
         this.flash('shockRing', x, y, { from: 0.1, to: size * 0.7, duration: 520, depth: GROUND, tint });
-        this.flash('glow', x, y - 40, { from: 0.8, to: 4.5, duration: 380, tint });
+        this.flash('glow', x, y - 40, { from: 0.8, to: 4.5, duration: 380, tint, alpha: soft });
         break;
       }
       case 'move':
@@ -368,7 +388,7 @@ export class CombatEffects {
         this.flash('shockRing', x, y, { from: 0.2, to: 0.8, duration: 260, depth: GROUND, tint });
         break;
       default:
-        this.flash('pillar', x, y - 112, { from: 0.55, to: 0.8, duration: 700, depth: y + 1, tint });
+        this.flash('pillar', x, y - 112, { from: 0.55, to: 0.8, duration: 700, depth: y + 1, tint, alpha: soft });
         this.flash('shockRing', x, y, { from: 0.25, to: 0.9, duration: 520, depth: GROUND, tint });
         this.burst(this.motes, 8, x, y - 40);
     }

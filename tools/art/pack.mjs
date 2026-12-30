@@ -22,7 +22,7 @@ const sheetsIn = (dir, keep) => readdirSync(`art/${dir}`).filter((f) => f.endsWi
   return { file: name, images: [], sheets: [{ name, src: dataUrl(`art/${dir}/${f}`) }] };
 });
 
-const isArt = (f) => f.startsWith('blade');
+const isArt = (f) => /^(blade|bow)/.test(f);
 /** 자주 함께 그려지는 것끼리 한 장에 묶어 텍스처 전환을 줄인다. */
 const PAGES = [
   { file: 'world', images: [...inDir('environment'), ...inDir('effects', isArt)], sheets: [] },

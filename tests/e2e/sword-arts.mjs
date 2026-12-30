@@ -4,120 +4,19 @@
  * 사용법: npm run test:sword-arts            네 부분을 함께
  *         node tests/e2e/sword-arts.mjs flash   하나만(flash, chainBlade, crescent, phone)
  */
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { preview } from 'vite';
+import { STAGES, openArts, runParts } from './arts-page.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
 /** 무공마다 찍을 순간(ms). 앞의 것으로 단계를 견준다 */
 const ARTS = { flash: [170, 280], chainBlade: [300, 1000], crescent: [210, 330] };
 const PARTS = [...Object.keys(ARTS), 'phone'];
-const part = process.argv[2];
-if (!PARTS.includes(part)) {
-  const run = (name) => new Promise((done) => spawn(process.execPath, [...process.execArgv, process.argv[1], name], { stdio: 'inherit' }).on('exit', done));
-  // 시간을 재는 phone은 다른 부분과 겹치지 않게 따로 돌린다
-  const codes = await Promise.all(PARTS.filter((p) => p !== 'phone').map(run));
-  process.exit([...codes, await run('phone')].some(Boolean) ? 1 : 0);
-}
-let failed = 0;
-const check = (name, ok, detail = '') => {
-  if (!ok) failed++;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  [sword-arts ${part}] ${name}${detail ? `  (${detail})` : ''}`);
-};
-mkdirSync('test-output', { recursive: true });
-const PORT = 4470 + PARTS.indexOf(part);
-const web = await preview({ build: { outDir: 'dist-preview' }, preview: { port: PORT, host: '127.0.0.1', strictPort: true } });
-const browser = await chromium.launch();
-const phone = part === 'phone';
-const context = await browser.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1152, height: 720 } });
-const page = await context.newPage();
-const errors = [];
-page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-const at = (id) => page.locator(`[data-id="${id}"]`);
-// 견주는 데 방해가 되는 흔들림, 낙엽, 숫자는 설정에서 끈다. 휴대전화 시험은 처음 설정 그대로 잰다
-if (!phone) await context.addInitScript(() => localStorage.setItem('chosun-rpg-settings', JSON.stringify({ shake: false, ambient: false, damageNumbers: false })));
-const boot = async () => {
-  await page.goto(`http://127.0.0.1:${PORT}/?debug`);
-  await page.waitForSelector('#select .stage', { timeout: 40000 });
-  if (await at('make').count()) {
-    await at('class-swordsman').click();
-    await at('name').fill('시험검객');
-    await at('make').click();
-  }
-  await at('start').click();
-  await page.waitForFunction(() => window.__game?.scene.isActive('UI') && window.__game.scene.getScene('Game').settled, null, { timeout: 40000 });
-
-  // 시간을 직접 넘긴다. 그린 것은 이름, 닿는 거리, 진하기를 적어 둔다.
-  await page.evaluate(() => {
-    const g = window.__game;
-    const s = g.scene.getScene('Game');
-    s.world.player.level = 200;
-    s.world.player.refreshStats();
-    g.loop.sleep();
-    let now = performance.now();
-    const gap = Date.now() - now;
-    const real = performance.now.bind(performance);
-    performance.now = () => now;
-    Date.now = () => Math.round(gap + now);
-    window.costs = [];
-    // 찍지 않는 장면은 계산만 하고 그리지 않는다
-    const render = g.scene.render.bind(g.scene);
-    window.draw = true;
-    g.scene.render = (r) => { if (window.draw) render(r); };
-    window.step = (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; const t = real(); g.step(now, 1000 / 60); window.costs.push(real() - t); } };
-    window.drawn = [];
-    const { effects } = s;
-    const [arc, flash, slash] = ['arc', 'flash', 'slash'].map((k) => effects[k].bind(effects));
-    effects.arc = (key, x, y, o) => { window.drawn.push({ key, reach: o.reachTo ?? o.reach, alpha: o.alpha ?? 1 }); arc(key, x, y, o); };
-    effects.flash = (key, x, y, o) => { window.drawn.push({ key }); flash(key, x, y, o); };
-    effects.slash = (x, y, f, a, o) => { window.drawn.push({ key: 'SLASH', reach: o.reach, arc: o.arc }); slash(x, y, f, a, o); };
-    window.shot = () => new Promise((r) => { const keep = window.draw; window.draw = true; g.renderer.snapshot((i) => r(i.src)); window.step(1); window.draw = keep; });
-    window.draw = false;
-    window.step(330);
-  });
-};
-await boot();
-const play = (skill, stage, frames) => page.evaluate(async ([skill, stage, frames, cost]) => {
-  const s = window.__game.scene.getScene('Game');
-  window.step(100);
-  window.drawn.length = window.costs.length = 0;
-  // 칼은 번갈아 휘두르므로 늘 같은 쪽부터 벤다
-  s.swings = 0;
-  window.draw = cost;
-  s.previewArt({ skill, stage });
-  let most = 0;
-  const shots = [];
-  for (let f = 1; f <= Math.max(90, ...frames); f++) {
-    if (frames.includes(f)) shots.push(await window.shot()); else window.step(1);
-    most = Math.max(most, s.effects.layers);
-  }
-  window.draw = false;
-  window.step(60);
-  return { most, left: s.effects.layers, shots, drawn: window.drawn.slice(), reach: s.trial.art.world.player.skills.artLevel(skill) + 1, costs: window.costs.slice(0, 90) };
-}, [skill, stage, frames, phone]);
-/** 캐릭터 둘레만 견준 두 장의 차이(0~255) */
-const differ = (a, b) => page.evaluate(async (srcs) => {
-  const [p, q] = await Promise.all(srcs.map(async (src) => {
-    const i = new Image(); i.src = src; await i.decode();
-    const c = Object.assign(document.createElement('canvas'), { width: 420, height: 320 });
-    const g = c.getContext('2d', { willReadFrequently: true });
-    const f = i.width / 1152;
-    g.drawImage(i, 366 * f, 200 * f, 420 * f, 320 * f, 0, 0, 420, 320);
-    return g.getImageData(0, 0, 420, 320).data;
-  }));
-  let sum = 0;
-  for (let i = 0; i < p.length; i += 4) sum += Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]);
-  return sum / (p.length / 4) / 3;
-}, [a, b]);
-const STAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const part = await runParts(PARTS);
+const { phone, check, page, context, boot, play, differ, save, finish } = await openArts({ label: 'sword-arts', part, port: 4470 + PARTS.indexOf(part), classId: 'swordsman', name: '시험검객' });
 
 if (!phone) {
   const runs = [];
   for (const stage of STAGES) {
     const r = await play(part, stage, ARTS[part].map((ms) => Math.round(ms * 0.06)));
-    r.shots.forEach((src, i) => writeFileSync(`test-output/sword-${part}-${stage}-${ARTS[part][i]}.png`, Buffer.from(src.split(',')[1], 'base64')));
+    r.shots.forEach((src, i) => save(`sword-${part}-${stage}-${ARTS[part][i]}`, src));
     runs.push(r);
   }
   check('열 단계를 모두 고른 단계로 그린다', runs.every((r, i) => r.reach === i + 1));
@@ -201,10 +100,6 @@ if (!phone) {
   check('10단계도 한 장면을 만드는 시간이 1/30초를 넘지 않는다(4배 느린 처리 장치)', table.every((t) => t.slow < 33), `가장 느린 5% ${Math.max(...table.map((t) => t.slow)).toFixed(1)}ms`);
   check('저사양 모드에서는 10단계의 겹이 절반 아래로 준다', Object.keys(ARTS).every((k) => of(true, k, 10).layers <= of(false, k, 10).layers * 0.55), Object.keys(ARTS).map((k) => `${of(false, k, 10).layers}→${of(true, k, 10).layers}`).join(' '));
   check('저사양 모드에서도 5단계와 10단계는 1단계보다 화려하다', Object.keys(ARTS).every((k) => of(true, k, 10).layers > of(true, k, 1).layers && of(true, k, 5).layers > of(true, k, 1).layers));
-  await play('crescent', 10, [13]).then((r) => writeFileSync('test-output/sword-phone-lowspec.png', Buffer.from(r.shots[0].split(',')[1], 'base64')));
+  await play('crescent', 10, [13]).then((r) => save('sword-phone-lowspec', r.shots[0]));
 }
-check('오류가 없다', errors.length === 0, errors.slice(0, 3).join(' | '));
-await browser.close();
-await web.close();
-console.log(failed ? `실패 ${failed}건` : '모두 통과');
-process.exit(failed ? 1 : 0);
+await finish();

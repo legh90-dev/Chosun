@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SKILLS, skillsOf } from '../../src/data/skills';
+import { ORB_LOOKS } from '../../src/scenes/orbLooks';
 import { isSlashArt, SLASH_LOOKS, type SlashArt, type SlashLook } from '../../src/scenes/slashLooks';
-import { STAGED_LOOKS } from '../../src/systems/artsAdmin';
 
 const IDS = Object.keys(SLASH_LOOKS) as SlashArt[];
 /** 이 값들은 단계가 오르며 줄지 않는다 */
@@ -12,7 +12,7 @@ describe('검객 무공의 단계별 모습', () => {
   it('베는 무공 셋에 열 가지씩 있고, 검객의 액티브는 모두 단계마다 모습이 다르다', () => {
     for (const id of IDS) expect(SLASH_LOOKS[id]).toHaveLength(10);
     const actives = skillsOf('swordsman').filter((id) => SKILLS[id].effect.kind !== 'passive');
-    expect([...STAGED_LOOKS].sort()).toEqual([...actives].sort());
+    expect(ORB_LOOKS).toHaveLength(10);
     expect(actives.filter((id) => SKILLS[id].effect.kind === 'slash').sort()).toEqual([...IDS].sort());
     expect(actives.filter(isSlashArt).sort()).toEqual([...IDS].sort());
     expect(isSlashArt(null)).toBe(false);

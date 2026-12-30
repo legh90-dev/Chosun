@@ -1,11 +1,9 @@
 import type Phaser from 'phaser';
 import { SKILLS } from '../data/skills';
-import { settings } from '../systems/settings';
+import { artRise, isRich } from './artRise';
 import { CIRCLE_W, GROUND, WIDE, WIDE_TURNS, type CombatEffects } from './CombatEffects';
 import { SLASH_LOOKS, type SlashArt, type SlashLook } from './slashLooks';
 
-/** 겹친 빛이 이보다 많으면 실제로 닿는 검기는 그대로 두고 꾸밈을 줄인다. 무공 하나는 10단계라도 이 안에 든다 */
-const BUSY = 90;
 /** 한 번에 칼자국을 남기는 적의 수 */
 const MARKED = 4;
 const ROSE = 0xff8a70;
@@ -35,7 +33,7 @@ export class SwordArts {
   }
 
   private get rich(): boolean {
-    return !settings.lowSpec && this.effects.layers < BUSY;
+    return isRich(this.effects);
   }
 
   /** 무공을 쓰기 시작했다. stage는 1부터, total은 이어 벨 횟수 */
@@ -45,18 +43,7 @@ export class SwordArts {
     const { effects } = this;
     const { effect } = SKILLS[id];
     const time = 420 + (effect.kind === 'slash' ? effect.interval * 1000 * (total - 1) : 0);
-    if (look.aura) {
-      const tint = look.tints[0];
-      effects.flash('bladeAura', x, footY - 52, { from: 0.75, to: 0.95 + look.aura * 0.3, duration: time, depth: footY - 1, tint, alpha: Math.min(1, look.aura) });
-      if (this.rich) {
-        effects.flash('bladeAura', x, footY - 44, { from: 0.55, to: 0.8, duration: time * 0.8, depth: footY + 1, tint: look.inner, alpha: look.aura * 0.35 });
-        effects.flash('glow', x, footY - 44, { from: 1.4, to: 2.2 + look.aura, duration: time, depth: footY - 2, tint, alpha: 0.5 });
-      }
-    }
-    if (look.pillar) effects.flash('bladeAura', x, footY - 100 * look.pillar, { from: look.pillar * 1.3, to: look.pillar * 1.8, duration: time + 260, depth: footY - 3, tint: look.tints[0] });
-    // 10단계: 몸을 감싸고 두 겹으로 퍼지는 고리
-    if (look.runes && this.rich) for (const i of [0, 1]) effects.arc('orbWave', x, footY, { from: 0, to: 1, reach: 1 + i * 0.3, reachTo: 1.9 + i * 0.3, flip: false, tint: i ? look.inner : look.tints[0], alpha: 0.8, delay: 60 + i * 110, duration: 460, depth: footY - 4 });
-    if (look.runes) effects.arc('orbRunes', x, footY, { from: 0, to: 1.1, reach: 1, reachTo: 1.12, flip: false, tint: look.tints[0], duration: time + 260, depth: GROUND + 1 });
+    artRise(effects, look, x, footY, time);
     // 반월참은 뒤로 달이 뜬다.
     if (id === 'crescent' && look.motif) this.moonrise(look, x, footY);
   }

@@ -137,6 +137,11 @@ export class ActorView {
     return started;
   }
 
+  /** 지금 몸을 이루는 그림들. 잔상을 남길 때 베낀다 */
+  get figure(): readonly (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] {
+    return this.body.filter((b) => b.visible);
+  }
+
   /** 장비가 따라갈 칸. null이면 본체의 칸을 그대로 따른다 */
   protected get gearIndex(): number | null {
     return null;
