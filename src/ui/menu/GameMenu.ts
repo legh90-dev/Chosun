@@ -12,6 +12,7 @@ import { notableDrops, scrollChance } from '../../data/loot';
 import { MONSTERS, RANK_LABEL, dangerOf, type MonsterType } from '../../data/monsters';
 import { MAX_LEVEL, expToNext } from '../../data/levels';
 import type { ShopTab } from '../../data/shop';
+import { ARTS, ART_STAGES, artStage } from '../../data/mastery';
 import {
   DISCIPLINES, MASTERY_LEVELS, PRACTICE_LABEL, SKILLS, SKILL_MODE_LABEL, SKILL_SLOTS, SKILL_TYPE_LABEL, mastered, masteryLevel, skillsOf, stageOf, type SkillId, type SkillMode,
 } from '../../data/skills';
@@ -544,11 +545,11 @@ export class GameMenu {
       this.onChange();
       this.render();
     };
-    const grown = DISCIPLINES[id] ? this.stageInfo(id) : [
+    const grown = [...this.artInfo(id), ...(DISCIPLINES[id] ? this.stageInfo(id) : [
       h('div', { class: 'line' }, h('span', { id: 'mastery' }, `숙련도 ${s.mastery.toFixed(2)}%`), h('b', { style: 'color:#ffd97c' }, MASTERY_LEVELS[level].name)),
       h('div', { class: 'gauge' }, h('i', { style: `width:${s.mastery}%` })),
       h('p', { class: 'dim' }, next ? `${next.name}까지 ${(next.from - s.mastery).toFixed(2)}% 남음` : '더 오를 곳이 없는 경지입니다'),
-    ];
+    ])];
     return h('div', { class: 'info' }, ...head, ...grown,
       def.practice && h('p', { class: 'dim' }, `장착하고 ${PRACTICE_LABEL[def.practice.trigger]} 숙련도가 오릅니다`),
       // 수련하는 무공의 공격력은 위에서 단계와 함께 보여 준다.
@@ -560,10 +561,29 @@ export class GameMenu {
         }, old ? `${i + 1}번 교체` : `${i + 1}번 장착`)))));
   }
 
+  /** 액티브 무공의 열 단계 숙련 */
+  private artInfo(id: SkillId): (HTMLElement | null)[] {
+    const art = ARTS[id];
+    if (!art) return [];
+    const { art: uses } = this.world.player.skills.states[id];
+    const { index, gained, need } = artStage(id, uses);
+    const row = (key: string, label: string, value: string) => h('div', { id: key, class: 'line' }, h('span', { class: 'dim' }, label), h('span', {}, value));
+    const more = (i: number) => `+${Math.round((art.rate[i] - 1) * 1000) / 10}%`;
+    const label = art.power && { damage: '피해', absorb: '흡수량', heal: '회복량' }[art.power];
+    return [
+      h('div', { id: 'art', class: 'stage' }, `숙련 ${index + 1}단계 / ${ART_STAGES}단계`),
+      row('art-uses', '다음 단계까지', need ? `${gained.toLocaleString()} / ${need.toLocaleString()}회` : '끝까지 익힘'),
+      h('div', { class: 'gauge' }, h('i', { style: `width:${need ? (gained / need) * 100 : 100}%` })),
+      ...(label ? [row('art-rate', `단계가 더하는 ${label}`, need ? `${more(index)} (다음 ${more(index + 1)})` : more(index))] : []),
+      DISCIPLINES[id] ? h('p', { id: 'art-note', class: 'dim' }, '이 숙련과 아래의 수련 가운데 높은 단계 하나의 공격력을 씁니다.') : null,
+    ];
+  }
+
   /** 쓴 횟수로 자라는 무공의 단계와 수련 */
   private stageInfo(id: SkillId): HTMLElement[] {
     const stages = DISCIPLINES[id]!;
-    const { uses, hits, drill } = this.world.player.skills.states[id];
+    const { skills } = this.world.player;
+    const { uses, hits, drill } = skills.states[id];
     const { index, gained } = stageOf(stages, drill);
     const [now, next] = [stages[index], stages[index + 1]];
     const row = (key: string, label: string, value: string) => h('div', { id: key, class: 'line' }, h('span', { class: 'dim' }, label), h('span', {}, value));
@@ -573,7 +593,8 @@ export class GameMenu {
       row('stage-drill', '현재 숙련도', next ? `${gained.toLocaleString()} / ${now.need.toLocaleString()}` : '끝까지 수련함'),
       h('div', { class: 'gauge' }, h('i', { style: `width:${next ? (gained / now.need) * 100 : 100}%` })),
       ...(next ? [row('stage-next', '다음 단계', `${index + 2}단계 · ${next.name}`)] : []),
-      row('stage-rate', '현재 공격력', rate(now.rate)), ...(next ? [row('stage-next-rate', '다음 단계 공격력', rate(next.rate))] : []),
+      // 앞의 수련과 열 단계 숙련 가운데 높은 단계 하나의 공격력을 쓴다.
+      row('stage-rate', '현재 공격력', rate(skills.damageRate(id))), ...(next && next.rate > skills.damageRate(id) ? [row('stage-next-rate', '다음 단계 공격력', rate(next.rate))] : []),
       row('stage-uses', '누적 사용 횟수', `${uses.toLocaleString()}회`), row('stage-hits', '누적 명중 횟수', `${hits.toLocaleString()}회`),
       h('p', { class: 'dim' }, '사냥하며 적에게 쏠수록 깊어집니다. 허공에 쏜 것은 사용 횟수에만 들어갑니다.'),
     ];

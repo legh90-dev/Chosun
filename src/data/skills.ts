@@ -1,4 +1,5 @@
 import type { ClassId } from './classes';
+import { ARTS } from './mastery';
 import type { StatKey } from './stats';
 
 /** [숙련도 0%, 숙련도 100%]일 때의 값. 그 사이는 비례해서 오른다 */
@@ -242,8 +243,10 @@ export type TrainKind = (typeof TRAIN_KINDS)[number];
 /** 한 번에 오르는 양(%) */
 export const trainGain = (id: SkillId, kind: TrainKind): number => (kind === 'practice' ? SKILLS[id].practice?.gain ?? 0 : SKILLS[id].training[kind]);
 /** 1초에 아무리 많아도 이만큼 일어난다 */
-export function trainPerSec(id: SkillId, kind: TrainKind): number {
+export function trainPerSec(id: SkillId, kind: TrainKind | 'art'): number {
   const { mode, cooldown, training, practice } = SKILLS[id];
+  // 열 단계 숙련(data/mastery.ts)은 한 번 쓸 때 한 번 센다.
+  if (kind === 'art') return ARTS[id] ? 1 / cooldown : 0;
   // 수련하는 무공은 쏜 것, 맞힌 것, 실전에서 쏜 것(practice)을 센다. 모두 재사용 시간보다 잦을 수 없다.
   if (DISCIPLINES[id]) return kind === 'extra' ? 0 : 1 / cooldown;
   if (kind === 'practice') return practice ? 1 / practice.interval : 0;

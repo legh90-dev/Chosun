@@ -540,6 +540,10 @@ export class GameScene extends Phaser.Scene {
         this.effects.levelUp(player.x, player.y);
         ui.toast(`${SKILLS[e.id].skillName} ${MASTERY_LEVELS[e.level].name}의 경지에 올랐습니다!`, '#ffd97c');
         break;
+      case 'artStage':
+        this.effects.levelUp(player.x, player.y);
+        ui.toast(`${SKILLS[e.id].skillName} ${e.stage}단계에 올랐습니다!`, '#ffd97c');
+        break;
       case 'pickup':
         this.onPickup(e, player);
         break;

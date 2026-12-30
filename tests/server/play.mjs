@@ -14,7 +14,7 @@ try {
   check('올릴 규칙 묶음이 지금 코드와 같다(아니면 npm run build:play)', bundleIsFresh);
   const asIs = playWith(db);
   /** 지금 화면이 보내는 규칙 번호를 붙인다. 옛 화면은 v를 따로 적는다 */
-  const play = (who, body) => asIs(who, { v: 14, ...body });
+  const play = (who, body) => asIs(who, { v: 15, ...body });
   const person = async (login) => {
     const { rows: [{ id }] } = await pool.query('insert into auth.users (email) values ($1) returning id', [login]);
     await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [id, login]);
@@ -159,7 +159,7 @@ try {
   const { rows: [{ state: exact }] } = await pool.query('select state from public.characters where id = $1', [old]);
   const asOld = await play(bob, { op: 'enter', v: 11, character: old });
   check('새 무공을 모르는 옛 화면의 검객은 기록을 건드리지 않고 다시 열게 한다', asOld.error === 'update' && JSON.stringify((await row(old)).state) === JSON.stringify(exact));
-  const moved = await play(bob, { op: 'enter', v: 14, character: old });
+  const moved = await play(bob, { op: 'enter', v: 15, character: old });
   const now = (await row(old)).state;
   const totals = (s) => JSON.stringify(Object.entries(s.inventory.reduce((t, i) => ({ ...t, [i.itemId]: (t[i.itemId] ?? 0) + i.count }), {})).sort());
   const same = ['name', 'classId', 'level', 'exp', 'gold', 'zone', 'previousZone'].every((k) => now[k] === phase1[k]) && totals(now) === totals(phase1) && now.equipped.weapon.itemId === 'longsword1'
@@ -176,18 +176,18 @@ try {
   await rpc('authenticated', chief, 'admin_restore_character', { backup_id: kept1.id });
   await rested();
   const stale = await play(bob, { op: 'report', character: old, session: moved.session, known: 1, batches: [{ n: 2, events: [] }] });
-  const again1 = await play(bob, { op: 'enter', v: 14, character: old });
+  const again1 = await play(bob, { op: 'enter', v: 15, character: old });
   check('관리자가 되살리면 원본으로 돌아가고, 하던 접속은 끝나며, 다시 들어가 이어 할 수 있다', stale.error === 'taken_over' && again1.state.gold === 12345 && totals(again1.state) === totals(phase1));
 
   // --- 무형검의 수련이 DB에 남는지 ---
   const [adept, novice] = [await rpc('authenticated', bob, 'create_character', { new_name: '무형수련', new_class: 'swordsman' }), await rpc('authenticated', bob, 'create_character', { new_name: '갓난검객', new_class: 'swordsman' })];
   await rested();
-  for (const one of [adept, novice]) await play(bob, { op: 'enter', v: 14, character: one });
+  for (const one of [adept, novice]) await play(bob, { op: 'enter', v: 15, character: one });
   await pool.query(`update public.characters set level = 100, rev = rev + 1, state = state || '{"level": 100, "slots": ["muhyeong", null, null]}' || jsonb_build_object('skills', state -> 'skills' || '{"muhyeong": {"isLearned": true, "autoUseEnabled": true, "mastery": 0, "uses": 499, "hits": 480, "drill": 498}}') where id = $1`, [adept]);
-  const on = await play(bob, { op: 'enter', v: 14, character: adept });
-  const trained = await play(bob, { op: 'report', v: 14, character: adept, session: on.session, known: 0, batches: [{ n: 1, events: [['train', 'muhyeong', 3, 1, 0, 2]] }] });
+  const on = await play(bob, { op: 'enter', v: 15, character: adept });
+  const trained = await play(bob, { op: 'report', v: 15, character: adept, session: on.session, known: 0, batches: [{ n: 1, events: [['train', 'muhyeong', 3, 1, 0, 2]] }] });
   const kept2 = (await row(adept)).state.skills.muhyeong;
-  const seen = (await play(bob, { op: 'enter', v: 14, character: adept })).state.skills.muhyeong;
+  const seen = (await play(bob, { op: 'enter', v: 15, character: adept })).state.skills.muhyeong;
   check('무형검의 사용, 명중, 수련이 DB에 저장되고 다시 들어와도 그대로다', !trained.error && [kept2.uses, kept2.hits, kept2.drill].join() === '502,481,500' && JSON.stringify([seen.uses, seen.hits, seen.drill]) === '[502,481,500]', JSON.stringify(kept2));
   check('같은 계정의 다른 검객에게는 수련이 옮겨지지 않는다', !(await row(novice)).state.skills.muhyeong.drill);
   const others = await as('authenticated', alice, 'select id from public.characters where id = $1', [adept]);

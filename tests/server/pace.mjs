@@ -23,7 +23,7 @@ try {
     await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [who, login]);
     const character = await rpc('authenticated', who, 'create_character', { new_name: `시험${made}`, new_class: 'archer' });
     const t = { session: '', n: 0, no: 0, tickets: {}, zone: 'forest', started: Date.now(), moved: 0 };
-    const play = (body) => call(who, { v: 14, character, ...body });
+    const play = (body) => call(who, { v: 15, character, ...body });
     const enter = async () => {
       // 빈도 제한에 기대지 않고 확인한다.
       await pool.query('delete from private.throttle');

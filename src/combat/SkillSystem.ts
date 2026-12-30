@@ -1,5 +1,6 @@
 import type { Player } from '../characters/Player';
 import { classDef } from '../data/classes';
+import { ARTS } from '../data/mastery';
 import { AUTO_SKILL, DISCIPLINES, SKILLS, TRAIN_KINDS, atMastery, masteryLevel, trainGain, type MartialArt, type PracticeTrigger, type SkillId, type SkillType, type TrainKind } from '../data/skills';
 import type { Monster } from '../monsters/Monster';
 import type { CollisionMap } from '../systems/CollisionMap';
@@ -14,13 +15,17 @@ import { findTarget } from './targeting';
 export interface Cast {
   id: SkillId;
   hit: Set<Monster>;
+  /** 열 단계 숙련에 이미 센 것. 여러 번 베거나 쏘아도 한 번만 센다 */
+  counted?: boolean;
 }
 export type CastResult = 'ok' | 'empty' | 'cooldown' | 'mp' | 'useless';
 
 export type SkillEvent =
   | { type: 'skillUsed'; id: SkillId; from: Vec2; radius: number; restored?: { stat: 'hp' | 'mp'; amount: number } }
   /** level은 단계가 올랐을 때만 있다 */
-  | { type: 'mastery'; id: SkillId; gain: number; level?: number };
+  | { type: 'mastery'; id: SkillId; gain: number; level?: number }
+  /** 열 단계 숙련이 올랐다. stage는 1부터 */
+  | { type: 'artStage'; id: SkillId; stage: number };
 
 export interface SkillContext {
   player: Player;
@@ -145,22 +150,25 @@ export class SkillSystem {
       case 'nova': {
         event.radius = atMastery(effect.radius, mastery);
         const attack = player.stats.attack * this.damageRate(skill);
-        for (const m of this.around(event.radius).slice(0, Math.round(atMastery(effect.targets, mastery)))) {
-          ctx.strike(m, attack, dirTo(player.pos, m.pos), cast);
-        }
+        const near = this.around(event.radius).slice(0, Math.round(atMastery(effect.targets, mastery)));
+        if (near.length > 0) this.count(cast);
+        for (const m of near) ctx.strike(m, attack, dirTo(player.pos, m.pos), cast);
         break;
       }
       case 'passive':
         return 'empty';
       case 'shield':
-        player.shield = { amount: Math.round(player.maxHp * atMastery(effect.absorb, mastery)), left: effect.duration };
+        player.shield = { amount: Math.round(player.maxHp * atMastery(effect.absorb, mastery) * player.skills.artRate(id)), left: effect.duration };
+        if (this.threatened) this.count(cast);
         break;
       case 'dash':
+        if (this.threatened) this.count(cast);
         this.dash(atMastery(effect.distance, mastery), atMastery(effect.evade, mastery));
         break;
       case 'heal': {
         const stat = player.hp / player.maxHp <= player.mp / player.stats.maxMp ? 'hp' : 'mp';
-        event.restored = { stat, amount: player.restore(stat, atMastery(effect[stat], mastery)) };
+        event.restored = { stat, amount: player.restore(stat, atMastery(effect[stat], mastery) * player.skills.artRate(id)) };
+        if (event.restored.amount > 0) this.count(cast);
         break;
       }
     }
@@ -178,6 +186,21 @@ export class SkillSystem {
     const extras = cast.hit.size - 1;
     if (extras === 0) this.train(cast.id, 'hit');
     else if (extras * extra <= extraMax + 1e-9) this.train(cast.id, 'extra');
+  }
+
+  /** 방어와 이동은 적이 가까이 있을 때 쓴 것만 제대로 쓴 것으로 본다 */
+  private get threatened(): boolean {
+    return (this.nearest()?.d ?? Infinity) <= AUTO_SKILL.combatRange;
+  }
+
+  /** 무공을 제대로 한 번 썼다. 허공에 쓴 것은 부르지 않는다. 수동과 자동이 같은 길을 지난다. */
+  private count(cast: Cast): void {
+    if (cast.counted || !ARTS[cast.id]) return;
+    cast.counted = true;
+    const { skills, record } = this.ctx.player;
+    const rose = skills.useArt(cast.id, 1);
+    record?.(['art', cast.id, 1]);
+    if (rose) this.ctx.emit({ type: 'artStage', id: cast.id, stage: skills.artLevel(cast.id) + 1 });
   }
 
   /** 전투 중 trigger가 일어났을 때 장착한 패시브의 숙련도를 올린다. 오른 만큼 능력치도 바로 바뀐다. */
@@ -234,6 +257,7 @@ export class SkillSystem {
     }));
     // 쏘는 순간에 센다. 겨눌 적이 있었던 것만 실전 수련이다.
     if (DISCIPLINES[cast.id]) this.drill(cast.id, 1, 0, live ? 1 : 0);
+    if (live) this.count(cast);
   }
 
   /** 한 번 휘두른다. 이어 벨 때는 두 동작을 번갈아 쓰고 마지막은 크게 휘두른다. */
@@ -252,6 +276,7 @@ export class SkillSystem {
       source: 'skill', dir, reach, arc: effect.arc, attack: player.stats.attack * this.damageRate(skill), maxTargets: Math.round(atMastery(effect.targets, mastery)),
       splashRate: 1, windup: effect.windup, heavy, cast,
     });
+    if (live && dist(player.pos, live.pos) <= reach + live.radius) this.count(cast);
   }
 
   /** radius 안에서 사이가 막히지 않은 적을 가까운 순서로 */

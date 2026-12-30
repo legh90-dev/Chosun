@@ -7,6 +7,7 @@ import { BAG_SIZE, EQUIP_SLOTS, ITEMS, type EquipmentItem, type Grade } from '..
 import { LEVEL_STEP, MAX_LEVEL, expToNext, fromOldLevel } from '../data/levels';
 import { RANDOM_GOODS, SHOP_GRADES, type ShopTab } from '../data/shop';
 import { VITALS } from '../data/potions';
+import { ARTS } from '../data/mastery';
 import { SKILL_SLOTS, skillsOf, type SkillId, DISCIPLINES, fullDrill } from '../data/skills';
 import type { SkillState } from '../characters/SkillBook';
 import { ZONES, isZoneId } from '../data/zones';
@@ -86,6 +87,7 @@ export function snapshot({ player, shop, autoHunt, potions, progress, zone, prev
       const { isLearned, autoUseEnabled, mastery } = skills.states[id];
       return [id, { isLearned, autoUseEnabled, mastery, ...drillOf(id, skills.states[id]) }];
     })),
+    ...artsOf(player),
     slots: [...skills.slots],
     passiveSlots: [...skills.passiveSlots],
     zone: zone?.id ?? ZONES[0].id,
@@ -100,6 +102,12 @@ export function snapshot({ player, shop, autoHunt, potions, progress, zone, prev
 
 /** 수련하는 무공의 횟수. 다른 무공의 기록에는 넣지 않는다 */
 export const drillOf = (id: SkillId, { uses, hits, drill }: SkillState): Raw => (DISCIPLINES[id] ? { uses, hits, drill } : {});
+
+/** 열 단계 숙련의 횟수. 앞서 있던 무공의 기록과 섞지 않고 따로 적으며, 한 번도 세지 않았으면 적지 않는다 */
+export function artsOf({ classId, skills }: Player): Raw {
+  const arts = skillsOf(classId).filter((id) => skills.states[id].art > 0).map((id) => [id, skills.states[id].art]);
+  return arts.length ? { arts: Object.fromEntries(arts) } : {};
+}
 
 export const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -140,11 +148,13 @@ export function restorePlayer(player: Player, data: Raw): void {
   }
 
   const saved = isObject(data.skills) ? data.skills : {};
+  const arts = isObject(data.arts) ? data.arts : {};
   const known = skillsOf(player.classId);
   for (const id of known) {
     const s = saved[id];
     if (!isObject(s)) continue;
     skills.states[id].isLearned = s.isLearned === true;
+    skills.states[id].art = s.isLearned === true && ARTS[id] ? integer(arts[id], 0, Number.MAX_SAFE_INTEGER, 0) : 0;
     skills.states[id].autoUseEnabled = s.autoUseEnabled !== false;
     const stages = DISCIPLINES[id];
     skills.states[id].mastery = s.isLearned === true && !stages ? number(s.mastery, 0, 100, 0) : 0;

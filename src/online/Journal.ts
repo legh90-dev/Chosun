@@ -11,7 +11,7 @@ export class Journal implements WorldLedger, TicketSource {
   /** 아직 보내지 않은 일 */
   private events: LedgerEvent[] = [];
   /** 숙련은 무척 잦으므로 무공마다 횟수만 센다 */
-  private readonly trained = new Map<SkillId, Extract<LedgerEvent, ["train", ...unknown[]]>>();
+  private readonly trained = new Map<string, Extract<LedgerEvent, ['train' | 'art', SkillId, ...unknown[]]>>();
   no = 0;
   tickets: Tickets = {};
   /** 몬스터마다 받아 본 가장 뒤의 표 */
@@ -24,10 +24,11 @@ export class Journal implements WorldLedger, TicketSource {
   constructor(private readonly world: World) {}
 
   record(e: LedgerEvent): void {
-    if (e[0] === 'train') {
-      const sum = this.trained.get(e[1]);
+    if (e[0] === 'train' || e[0] === 'art') {
+      const key = `${e[0]}/${e[1]}`;
+      const sum = this.trained.get(key);
       if (sum) for (let i = 2; i < e.length; i++) (sum[i] as number) += e[i] as number;
-      else this.trained.set(e[1], [...e]);
+      else this.trained.set(key, [...e]);
       return this.onRecord(false);
     }
     const urgent = !ROUTINE.has(e[0]);

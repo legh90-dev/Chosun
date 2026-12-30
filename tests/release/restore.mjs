@@ -1,12 +1,14 @@
 /**
  * 운영에서 읽기 전용으로 내보낸 게임 표를 빈 로컬 DB에 되살려 견주고, 그 사본에서 변경 12와 새 서버를 미리 해 본다.
  * 운영 서버에는 연결하지 않는다. 내보낸 자료에는 이용자의 아이디가 있으므로 저장소에 넣지 않는다.
+ * **더는 쓰지 않는다.** 2026-12-30부터 시험에 실제 운영 데이터를 쓰지 않기로 했다. 지난 전환의 기록으로만 남긴다.
  * 사용법: node --no-warnings tests/release/restore.mjs <extract.py가 만든 파일>
  */
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { startDb } from '../server/db.mjs';
 import { playWith } from '../server/playkit.mjs';
+if (!process.env.OWNER_APPROVED_LIVE_DATA) throw new Error('시험에 실제 운영 데이터를 쓰지 않습니다');
 const { at, tables } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 let failed = 0;
 const check = (n, ok, d = '') => { if (!ok) failed++; console.log(ok ? 'PASS' : 'FAIL', n, d); };
@@ -36,15 +38,15 @@ try {
   const play = playWith(db, () => 0);
   for (const name of [...new Set(list.map((g) => g.name))]) {
     const { rows: [c] } = await pool.query('select * from public.characters where name = $1', [name]);
-    const inn = await play(c.owner, { op: 'enter', v: 14, character: c.id });
+    const inn = await play(c.owner, { op: 'enter', v: 15, character: c.id });
     check(`${name}: 새 서버로 들어간다`, !!inn.session, inn.error ?? '');
     const now = () => pool.query('select state from public.characters where id = $1', [c.id]).then((r) => r.rows[0].state);
     const mine = JSON.stringify(JSON.parse(await gear()).filter((g) => g.name === name).map((g) => [g.place, g.slot, g.i.itemId, g.i.enhancementLevel, g.i.uid]));
     check(`${name}: 들어간 뒤에도 강화 장비의 자리와 단계가 같다`, mine === JSON.stringify(list.filter((g) => g.name === name).map((g) => [g.place, g.slot, g.i.itemId, g.i.enhancementLevel, g.i.uid])));
     let n = (await pool.query('select seq from private.play_sessions where character_id = $1', [c.id])).rows[0].seq;
     const rest = () => pool.query('delete from private.throttle');
-    const report = async (events) => { await rest(); const a = await play(c.owner, { op: 'report', v: 14, character: c.id, session: inn.session, known: n, batches: [{ n: n + 1, events }] }); if (!a.error) n++; return a; };
-    const trade = async (body) => { await rest(); return play(c.owner, { v: 14, character: c.id, session: inn.session, request: randomUUID(), ...body }); };
+    const report = async (events) => { await rest(); const a = await play(c.owner, { op: 'report', v: 15, character: c.id, session: inn.session, known: n, batches: [{ n: n + 1, events }] }); if (!a.error) n++; return a; };
+    const trade = async (body) => { await rest(); return play(c.owner, { v: 15, character: c.id, session: inn.session, request: randomUUID(), ...body }); };
     for (const g of list.filter((x) => x.name === name)) {
       const { uid, itemId, enhancementLevel: lv } = g.i;
       const find = (s) => [...s.inventory, ...Object.values(s.equipped).filter(Boolean)].filter((i) => i.itemId === itemId && i.enhancementLevel === lv).length;

@@ -21,6 +21,10 @@ Phaser 3 · TypeScript · Vite
 끝난 것: 공개 회원가입([설명](docs/v0.10.0-open-signup.md)), 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 캐릭터 랭킹과 무형검([설명](docs/v0.11.0-ranking-muhyeong.md)). 무형검 열 단계와 계정 공유 창고([설명](docs/v0.12.0-mastery-storage.md)). 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
 전투 판정은 기기에 있으므로 서버는 잡을 수 있는 만큼인지만 확인한다.
 
+## 개발 중: 무공의 열 단계 숙련 (v0.17.0)
+
+액티브 무공 10종이 제대로 쓴 횟수로 열 단계까지 자란다. 앞의 숙련도와 무형검의 수련은 그대로 두고 따로 센다. 1단계(자료와 서버 확인)만 만들었다. 규칙과 시험은 `docs/v0.17.0-step1-mastery-core.md`, 전체 계획은 `docs/v0.17.0-martial-mastery-plan.md`에 있다.
+
 ## 개발 중: 효과음과 레벨링 (v0.16.0)
 
 효과음 42종, 500레벨부터의 필요 경험치 배율, 너무 쉬운 사냥터의 경험치 50%다. 규칙과 잰 값, 되돌리는 방법은 `docs/v0.16.0-sound-leveling.md`에 있다. `npm run test:sound`로 브라우저에서 소리를 확인한다.

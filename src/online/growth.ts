@@ -8,23 +8,25 @@ import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
 import { ITEMS, scrollId, type EquipmentItem, itemDef, EQUIP_SLOTS, type EquipSlot } from '../data/items';
 import { MONSTERS, levelFactor, type MonsterType } from '../data/monsters';
+import { ARTS } from '../data/mastery';
 import { DISCIPLINES, SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, type SkillId, type TrainKind } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
-import { drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
+import { artsOf, drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
 import { Shop } from '../systems/Shop';
 
 /**
  * 규칙의 번호. 새 무공이나 아이템처럼 옛 화면이 모르는 것이 생기면 올린다. 13: 강화된 장비, 나누어 보내는 보고.
  * 14: 필요 경험치의 배율과 너무 쉬운 사냥터의 경험치. 셈이 다르면 기기와 서버의 레벨이 어긋나므로 모두 새 화면이어야 한다.
  *     강화에 실패하면 장비가 부서지는 규칙도 14부터다. 부서지지 않는다고 적힌 옛 화면에서는 강화할 수 없어야 한다
+ * 15: 액티브 무공의 열 단계 숙련. 옛 화면은 횟수를 세지 않아 기기와 서버의 공격력이 어긋난다.
  * 직업마다 필요한 번호를 따로 둔다. 창고로 어느 직업의 아이템이든 받을 수 있게 되어 지금은 모두 새 화면이어야 한다.
  */
-export const RULES = 14;
-const NEEDS: Partial<Record<ClassId, number>> = { archer: 14, swordsman: 14 };
+export const RULES = 15;
+const NEEDS: Partial<Record<ClassId, number>> = { archer: 15, swordsman: 15 };
 export const outdated = (classId: ClassId, version: unknown): boolean => (Number.isSafeInteger(version) ? (version as number) : 0) < (NEEDS[classId] ?? 0);
 
 /**
@@ -62,7 +64,9 @@ export type LedgerEvent =
   /** slot번 칸에 장착한다. -1이면 뺀다 */
   | ['skill', id: SkillId, slot: number]
   /** 그동안 숙련 조건을 채운 횟수. 오르는 양은 서버가 정한다. 수련하는 무공이면 practice는 실전에서 쏜 횟수다 */
-  | ['train', id: SkillId, use: number, hit: number, extra: number, practice: number];
+  | ['train', id: SkillId, use: number, hit: number, extra: number, practice: number]
+  /** 그동안 무공을 제대로 쓴 횟수. 열 단계 숙련이 오른다 */
+  | ['art', id: SkillId, count: number];
 
 export type Loot = [kind: 'exp', amount: number] | [kind: 'gold', amount: number] | [kind: 'item', id: string];
 /** 서버가 미리 정해 둔 한 마리분의 전리품. boss는 이 처치로 준보스가 나타날 차례인지 */
@@ -92,6 +96,8 @@ export interface PlayState {
   train: Record<string, number>;
   /** 처치로 증명되어 아직 쓰지 않은 실전 수련의 수. 잡은 것 없이 쏘기만 한 횟수는 수련으로 치지 않는다 */
   proof?: number;
+  /** 위와 같되 열 단계 숙련의 것. 무공마다 따로 세어 함께 쓰는 무공끼리 나누어 갖지 않는다 */
+  proofs?: Partial<Record<SkillId, number>>;
   /** 칸에서 뺀 무공과 그때의 서버 시각. 이미 쏜 화살이 뒤늦게 맞을 수 있다 */
   loose: Partial<Record<SkillId, number>>;
 }
@@ -126,10 +132,11 @@ export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, gr
 export function carryOver(old: PlayState, into: PlayState, now: number): void {
   into.used = old.used;
   into.proof = old.proof;
+  into.proofs = old.proofs;
   const away = Math.max(0, now - (old.at ?? now)) / 1000;
   into.credit = Math.min(START_CREDIT, old.credit + away);
   for (const [key, left] of Object.entries(old.train ?? {})) {
-    const [id, kind] = key.split('/') as [SkillId, TrainKind];
+    const [id, kind] = key.split('/') as [SkillId, TrainKind | 'art'];
     const rate = trainPerSec(id, kind);
     into.train[key] = DISCIPLINES[id] ? left : Math.min(START_TRAIN * rate + 2, left + away * rate);
   }
@@ -184,7 +191,9 @@ export function leastSeconds(player: Player, type: MonsterType): number {
   perSec += (hit(basicSkill.damageRate * (1 + stats.skillDamage)) * crowd(effect.kind === 'lunge' ? effect.targets : 4)) / basicSkill.cooldown;
   for (const id of skills.slots) {
     if (!id) continue;
-    const { effect: e, masterDamage, cooldown } = SKILLS[id];
+    const { effect: e, cooldown } = SKILLS[id];
+    // 한 보고 안에서 단계가 오를 수 있으므로 끝 단계의 배율로 넉넉히 어림한다.
+    const masterDamage = SKILLS[id].masterDamage * (ARTS[id]?.rate.at(-1) ?? 1);
     const blows = e.kind === 'shot' ? e.arrows[1] * crowd(e.targets[1]) : e.kind === 'slash' ? e.hits[1] * crowd(e.targets[1]) : e.kind === 'nova' ? crowd(e.targets[1]) : 0;
     perSec += (hit(masterDamage * (1 + stats.skillDamage)) * blows) / cooldown;
   }
@@ -217,6 +226,7 @@ export function growthOf({ player, shop, progress, previousZone, unlocked }: Gro
     equipped: Object.fromEntries(EQUIP_SLOTS.map((s) => [s, inventory.equipped[s] && pack(inventory.equipped[s]!)])),
     nextUid: inventory.nextUid,
     skills: Object.fromEntries(skillsOf(player.classId).map((id) => [id, { isLearned: skills.states[id].isLearned, mastery: skills.states[id].mastery, ...drillOf(id, skills.states[id]) }])),
+    ...artsOf(player),
     slots: [...skills.slots], passiveSlots: [...skills.passiveSlots],
     zone, previousZone, unlocked: ZONES.map((z) => z.id).filter((id) => unlocked.has(id)),
     progress: Object.fromEntries(ZONES.map(({ id }) => [id, { ...progress[id] }])),
@@ -227,7 +237,8 @@ export function growthOf({ player, shop, progress, previousZone, unlocked }: Gro
 function merge(state: Raw, grown: Raw): Raw {
   const old = isObject(state.skills) ? state.skills : {};
   const skills = Object.fromEntries(Object.entries(grown.skills as Record<string, object>).map(([id, s]) => [id, { autoUseEnabled: true, ...(isObject(old[id]) ? old[id] : {}), ...s }]));
-  return { ...state, ...grown, skills };
+  const { arts: _, ...rest } = state;
+  return { ...rest, ...grown, skills };
 }
 /** 기기와 서버의 기록이 같은지 견주는 값. 이것으로 무엇을 지급하지는 않는다 */
 export const growthMark = (g: Growing, zone: ZoneId): number => hash(JSON.stringify(growthOf(g, zone)));
@@ -237,7 +248,7 @@ export function loadGrowth(into: Growing, state: Raw): void {
   const { player, progress, unlocked } = into;
   const { inventory, skills, hp, mp, autoAttack } = player;
   const auto = skillsOf(player.classId).map((id) => [id, skills.states[id].autoUseEnabled] as const);
-  for (const s of Object.values(skills.states)) Object.assign(s, { isLearned: false, mastery: 0, uses: 0, hits: 0, drill: 0 });
+  for (const s of Object.values(skills.states)) Object.assign(s, { isLearned: false, mastery: 0, uses: 0, hits: 0, drill: 0, art: 0 });
   skills.slots.fill(null);
   skills.passiveSlots.fill(null);
   inventory.items = [];
@@ -385,12 +396,12 @@ export class Ledger implements Growing {
     play.credit = Math.min(MAX_CREDIT, play.credit + sec);
     play.at = o.now;
     // 장착한 무공은 아직 쓰지 않았어도 지금부터 잰다. 끊긴 동안 처음 쓴 무공의 숙련을 잃지 않게 한다.
-    for (const id of [...this.player.skills.slots, ...this.player.skills.passiveSlots]) if (id) for (const kind of TRAIN_KINDS) {
+    for (const id of [...this.player.skills.slots, ...this.player.skills.passiveSlots]) if (id) for (const kind of [...TRAIN_KINDS, 'art'] as const) {
       const rate = trainPerSec(id, kind);
       if (rate > 0) play.train[`${id}/${kind}`] ??= START_TRAIN * rate + 2;
     }
     for (const key of Object.keys(play.train)) {
-      const [id, kind] = key.split('/') as [SkillId, TrainKind];
+      const [id, kind] = key.split('/') as [SkillId, TrainKind | 'art'];
       const rate = trainPerSec(id, kind);
       play.train[key] = Math.min(MAX_CREDIT * rate + 2, play.train[key] + sec * rate);
     }
@@ -427,6 +438,7 @@ export class Ledger implements Growing {
     play.credit -= cost;
     play.no = no as number;
     play.proof = Math.min(PROOF.max, (play.proof ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
+    for (const id of player.skills.slots) if (id && ARTS[id]) (play.proofs ??= {})[id] = Math.min(PROOF.max, (play.proofs[id] ?? PROOF.start) + (normal ? PROOF.normal : PROOF.boss));
     bump(this.changes.kills, kind, 1);
     if (ticket) {
       const loot = lootOf(kind, player.level, zone, ticket);
@@ -619,6 +631,25 @@ export class Ledger implements Growing {
     return null;
   }
 
+  /** 열 단계 숙련. 재사용 시간보다 잦으면 거절하고, 잡은 것에 견주어 지나치게 많은 만큼은 세지 않는다. */
+  art(id: unknown, count: unknown): string | null {
+    if (!has(SKILLS, id) || !ARTS[id as SkillId] || !Number.isSafeInteger(count) || (count as number) < 1) return 'form';
+    const { player: { skills }, play, o } = this;
+    const skill = id as SkillId;
+    if (!skills.states[skill].isLearned) return 'unlearned';
+    if (!o.strict) return (skills.useArt(skill, count as number), null);
+    if (!skills.isEquipped(skill) && !(o.now - (play.loose[skill] ?? 0) < LOOSE_MS)) return 'unequipped';
+    const key = `${skill}/art`;
+    const left = (play.train[key] ?? (START_TRAIN + this.sec) * trainPerSec(skill, 'art') + 2) - (count as number);
+    if (left < 0) return 'fast';
+    play.train[key] = left;
+    const proof = play.proofs?.[skill] ?? PROOF.start;
+    const proven = Math.min(count as number, Math.floor(proof));
+    (play.proofs ??= {})[skill] = proof - proven;
+    skills.useArt(skill, proven);
+    return null;
+  }
+
   private receive([kind, value]: Loot): string | null {
     const { player, changes } = this;
     if (kind === 'exp') {
@@ -656,4 +687,5 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   reset: (l, [, uid]) => l.reset(uid),
   skill: (l, [, id, slot]) => l.skill(id, slot),
   train: (l, [, id, ...counts]) => l.train(id, counts),
+  art: (l, [, id, count]) => l.art(id, count),
 };

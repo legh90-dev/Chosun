@@ -46,6 +46,7 @@ export function soundsFor(e: WorldEvent, classId: ClassId, summoned = false): Cu
     case 'levelUp': return [['common-levelup']];
     // 무공의 경지가 올랐을 때도 몸에서 빛이 솟는다. 레벨이 오른 것보다는 작게 낸다.
     case 'mastery': return e.level === undefined ? [] : [['common-levelup', { gain: 0.7 }]];
+    case 'artStage': return [['common-levelup', { gain: 0.7 }]];
     case 'pickup': {
       if (e.kind !== 'item') return [];
       const { type, grade } = itemDef(e.itemId);

@@ -1,4 +1,5 @@
 import type { Stats } from '../data/stats';
+import { ARTS, artStage } from '../data/mastery';
 import { SKILLS, SKILL_IDS, SKILL_SLOTS, DISCIPLINES, atMastery, fullDrill, masteryLevel, stageOf, type Scale, type SkillId } from '../data/skills';
 
 export interface SkillState {
@@ -10,6 +11,8 @@ export interface SkillState {
   uses: number;
   hits: number;
   drill: number;
+  /** 열 단계 숙련(data/mastery.ts)에 드는 쓴 횟수. 위의 숙련도나 수련과는 따로 센다 */
+  art: number;
   /** 남은 재사용 시간(초) */
   cooldownLeft: number;
 }
@@ -17,7 +20,7 @@ export interface SkillState {
 /** 익힌 무공, 장착 칸, 숙련도. 무공의 효과는 combat/SkillSystem이 처리한다. */
 export class SkillBook {
   readonly states = Object.fromEntries(
-    SKILL_IDS.map((id): [SkillId, SkillState] => [id, { isLearned: false, autoUseEnabled: true, mastery: 0, uses: 0, hits: 0, drill: 0, cooldownLeft: 0 }]),
+    SKILL_IDS.map((id): [SkillId, SkillState] => [id, { isLearned: false, autoUseEnabled: true, mastery: 0, uses: 0, hits: 0, drill: 0, art: 0, cooldownLeft: 0 }]),
   ) as Record<SkillId, SkillState>;
   /** 액티브 장착 칸 */
   readonly slots: (SkillId | null)[] = Array(SKILL_SLOTS).fill(null);
@@ -71,10 +74,29 @@ export class SkillBook {
     return bonus;
   }
 
-  /** 단계 번호. 숙련도(%)의 여섯 단계이거나, 수련하는 무공의 열 단계 */
+  /** 열 단계 숙련의 단계(0부터) */
+  artLevel(id: SkillId): number {
+    return artStage(id, this.states[id].art).index;
+  }
+
+  /** 열 단계 숙련이 곱하는 배율 */
+  artRate(id: SkillId): number {
+    return ARTS[id]?.rate[this.artLevel(id)] ?? 1;
+  }
+
+  /** 무공을 제대로 쓴 횟수를 더한다. 단계가 올랐으면 true */
+  useArt(id: SkillId, count: number): boolean {
+    const s = this.states[id];
+    if (!ARTS[id] || !s.isLearned) return false;
+    const before = this.artLevel(id);
+    s.art += count;
+    return this.artLevel(id) > before;
+  }
+
+  /** 단계 번호. 숙련도(%)의 여섯 단계이거나, 수련하는 무공의 열 단계. 수련하는 무공은 앞의 수련과 열 단계 숙련 가운데 높은 쪽이다 */
   masteryLevel(id: SkillId): number {
     const stages = DISCIPLINES[id];
-    if (stages) return stageOf(stages, this.states[id].drill).index;
+    if (stages) return Math.max(stageOf(stages, this.states[id].drill).index, this.artLevel(id));
     return masteryLevel(this.states[id].mastery);
   }
 
@@ -90,7 +112,7 @@ export class SkillBook {
   /** 공격력에 곱하는 배율 */
   damageRate(id: SkillId): number {
     const { baseDamage, masterDamage } = SKILLS[id];
-    return DISCIPLINES[id]?.[this.masteryLevel(id)].rate ?? atMastery([baseDamage, masterDamage], this.states[id].mastery);
+    return DISCIPLINES[id]?.[this.masteryLevel(id)].rate ?? atMastery([baseDamage, masterDamage], this.states[id].mastery) * this.artRate(id);
   }
 
   /** 실제로 오른 양을 돌려준다. 100%를 넘지 않는다. */

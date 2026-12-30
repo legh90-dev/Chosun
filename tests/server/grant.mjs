@@ -75,7 +75,7 @@ try {
   // --- 팔기, 창고, 장터 ---
   await rested();
   let n = 0;
-  const report = async (events) => play(boss, { op: 'report', v: 14, character: mine, session: session[mine], known: n, batches: [{ n: ++n, events }], mark: 0, settings: null });
+  const report = async (events) => play(boss, { op: 'report', v: 15, character: mine, session: session[mine], known: n, batches: [{ n: ++n, events }], mark: 0, settings: null });
   s = (await row(mine)).state;
   const uid = (id, granted = true) => s.inventory.find((i) => i.itemId === id && !!i.granted === granted).uid;
   await report([['sell', uid('bow6'), 1]]);
