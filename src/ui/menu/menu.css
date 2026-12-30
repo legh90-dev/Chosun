@@ -283,3 +283,8 @@
 #menu .pager button[data-id="board-again"] { flex: 0 0 auto; white-space: nowrap; padding: 0 10px; font-size: 16px; }
 #menu .offer .mark { align-self: flex-start; margin-bottom: 3px; }
 #menu.short .post .actions button { padding: 2px 4px; line-height: 1.15; word-break: keep-all; white-space: normal; font-size: 15px; }
+/* 관리자의 무공 시험 */
+#menu .testing { padding: 6px 10px; border: 2px solid #e0a040; border-radius: 4px; background: #4a2f10; color: #ffe0a0; }
+#menu .stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#menu .stages button { min-width: 0; padding-inline: 2px; }
+#menu [data-id='arts-begin'], #menu [data-id='arts-end'] { margin: 6px 0; }

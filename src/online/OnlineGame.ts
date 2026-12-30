@@ -3,6 +3,7 @@ import { MemoryStorage, ROSTER_KEY, Roster, charKey, type CharacterActions, type
 import type { World } from '../systems/World';
 import { ApiError, type Api } from './api';
 import { MAX_BATCHES, MAX_EVENTS, RULES } from './growth';
+import type { ArtAsk } from '../systems/artsAdmin';
 import { Outbox, type Report, type ReportStore } from './Outbox';
 import type { BoardApi, Post, PostList } from '../data/board';
 import { ITEMS } from '../data/items';
@@ -177,7 +178,7 @@ export class OnlineGame implements CharacterActions {
     };
     return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), board,
       // 메뉴를 보일지만 정한다. 권한은 서버가 지급할 때마다 다시 본다.
-      ...(this.profile.role === 'admin' ? { grant: (itemId: string, count: number) => linked((l) => l.grant(itemId, count)) } : {}) };
+      ...(this.profile.role === 'admin' ? { grant: (itemId: string, count: number) => linked((l) => l.grant(itemId, count)), arts: (ask: ArtAsk) => linked((l) => l.arts(ask)) } : {}) };
   }
 
   /** 플레이를 시작한다. 다른 기기에서 같은 캐릭터로 하고 있었으면 그쪽은 끝난다. 실패하면 까닭을 던진다. */

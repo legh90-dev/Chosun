@@ -18,6 +18,7 @@ import { huntExp, zoneDef } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import { backGuard } from '../systems/backGuard';
 import type { Account } from '../systems/authority';
+import { ArtPreview } from '../systems/ArtPreview';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
@@ -63,6 +64,13 @@ const VIEW_FAR = 460;
 
 /** 특수 효과가 있는 검이 남기는 칼자국의 색 */
 const SLASH_TINT: Record<WeaponEffectId, number> = { flameBurst: 0xffa050, tigerFang: 0xb8e4ff };
+
+/** 카메라가 발보다 이만큼 위를 가운데에 둔다 */
+const FOLLOW_Y = 46;
+/** 미리 보기에서 보여 줄 일 */
+const TRIAL_EVENTS = new Set<WorldEvent['type']>(['slash', 'skillUsed', 'orbHit', 'damage']);
+/** 아무것도 보이지 않는 자리 */
+const NOWHERE = new Phaser.Geom.Rectangle(1e9, 1e9, 0, 0);
 
 const SKILL_FAIL = {
   mp: '기력이 부족합니다', cooldown: '아직 사용할 수 없습니다', useless: '이미 HP와 MP가 가득합니다', empty: '장착한 무공이 없습니다',
@@ -113,6 +121,8 @@ export class GameScene extends Phaser.Scene {
   /** 범위 공격이 떨어질 자리: 전체 범위와 차오르는 안쪽이 한 쌍 */
   private danger!: Phaser.GameObjects.Image[][];
   private saveWarned = false;
+  /** 관리자의 무공 미리 보기. 있는 동안 진짜 게임은 멈춘다 */
+  private trial: { art: ArtPreview; view: PlayerView; marks: Phaser.GameObjects.Image[] } | null = null;
   private saveTimer = 0;
   private masteryTimer = 0;
   private readonly masteryGains = new Map<SkillId, number>();
@@ -142,6 +152,7 @@ export class GameScene extends Phaser.Scene {
     for (const list of [this.shots, this.spareImages, this.nearMonsters]) list.length = 0;
     this.waiting = null;
     this.paused = this.traveling = this.leaving = this.closing = this.saveWarned = false;
+    this.trial = null;
     this.saveTimer = this.masteryTimer = this.swings = 0;
     this.pickupLine.at = 0;
     this.listeners = new AbortController();
@@ -167,7 +178,7 @@ export class GameScene extends Phaser.Scene {
     this.fitCamera();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this));
-    this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, 46);
+    this.cameras.main.startFollow(this.playerView.sprite, false, 1, 1, 0, FOLLOW_Y);
     this.showZone();
 
     const data: UISceneData = { world: this.world, account: this.account, controls: this.controls };
@@ -332,7 +343,31 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 관리자의 무공 미리 보기. 저장과 이어지지 않은 시험용 세계에서만 쓴다. null이면 끝내고 하던 게임을 잇는다 */
+  previewArt(pick: { skill: SkillId; stage: number } | null, cover = 0): void {
+    // 막대에 가려지지 않은 자리의 가운데에 캐릭터가 오게 한다.
+    const camera = this.cameras.main;
+    camera.setFollowOffset(0, FOLLOW_Y - (camera.height * cover) / 2 / camera.zoom);
+    if (!pick) {
+      this.trial?.view.destroy();
+      for (const m of this.trial?.marks ?? []) m.destroy();
+      this.trial = null;
+      return;
+    }
+    if (!this.settled || !this.world.player.alive) return;
+    if (!this.trial) {
+      const art = new ArtPreview(this.world.player);
+      this.trial = { art, marks: [], view: new PlayerView(this, art.world.player, classDef(this.world.player.classId).look.sheet as ActorSheetKey, this.weapon) };
+    }
+    const { trial } = this;
+    trial.art.play(pick.skill, pick.stage);
+    for (const m of trial.marks) m.destroy();
+    // 허수아비가 선 자리
+    trial.marks = trial.art.world.monsters.map((m) => { const at = toScreen(m.pos); return addImage(this, 'playerRing').setPosition(at.x, at.y).setDepth(-1e6 + 15).setTint(0xff7a5a); });
+  }
+
   private clearViews(): void {
+    this.previewArt(null);
     for (const v of this.monsterViews.values()) v.destroy();
     for (const views of [this.shotViews, this.dropViews]) {
       for (const img of views.values()) this.returnImage(img);
@@ -365,13 +400,17 @@ export class GameScene extends Phaser.Scene {
     }
     tickAmbience(deltaMs / 1000);
     if (this.paused || this.traveling || this.leaving || this.closing || this.online?.paused) return;
-    this.world.update(deltaMs / 1000, intent);
-    const { classId } = this.world.player;
-    for (const e of this.world.drainEvents()) {
-      for (const cue of soundsFor(e, classId, this.world.bosses?.summoned)) play(...cue);
+    const { trial } = this;
+    // 미리 보는 동안 진짜 세계는 시간이 흐르지 않는다.
+    if (!trial) this.world.update(deltaMs / 1000, intent);
+    const world = trial?.art.world ?? this.world;
+    const { classId } = world.player;
+    for (const e of trial ? trial.art.update(deltaMs / 1000) : world.drainEvents()) {
+      if (trial && !(TRIAL_EVENTS.has(e.type) && !(e.type === 'damage' && e.target === 'player'))) continue;
+      for (const cue of soundsFor(e, classId, world.bosses?.summoned)) play(...cue);
       this.onWorldEvent(e);
     }
-    if (classId === 'archer') this.bow.update(this.world);
+    if (classId === 'archer') this.bow.update(world);
     this.updateWaiting();
 
     // 프레임 속도와 무관하게 같은 빠르기로 따라가도록 경과 시간으로 보간 비율을 정한다.
@@ -379,11 +418,12 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setLerp(lerp, lerp);
 
     this.updateWeapon();
-    this.playerView.update(null);
-    const { sprite } = this.playerView;
-    this.ring.setPosition(sprite.x, sprite.y).setVisible(this.world.player.alive);
-    this.honor.update(deltaMs, this.world.player, sprite.x, sprite.y);
-    this.aura.setVisible(this.world.player.shield !== null);
+    this.playerView.update(trial ? NOWHERE : null);
+    trial?.view.update(null);
+    const { sprite } = trial?.view ?? this.playerView;
+    this.ring.setPosition(sprite.x, sprite.y).setVisible(world.player.alive);
+    this.honor.update(deltaMs, world.player, sprite.x, sprite.y);
+    this.aura.setVisible(world.player.shield !== null);
     if (this.aura.visible) this.aura.setPosition(sprite.x, sprite.y - 42).setDepth(sprite.y + 1).setScale(2.1 + Math.sin(_time / 180) * 0.12);
     this.showMasteryGains(deltaMs, sprite.x, sprite.y);
     const { anchor } = this.world.autoHunt;
@@ -392,7 +432,7 @@ export class GameScene extends Phaser.Scene {
     this.syncMonsters();
     this.showDanger();
     this.syncShots();
-    this.orbs.update(deltaMs, this.world);
+    this.orbs.update(deltaMs, world);
     this.syncDrops();
     this.zoneView.update(this.world.player.pos);
     if (this.scene.isActive('UI')) this.townView?.update(this.world.nearNpc, this.world.heading, this.playerView.sprite, this.ui.mapCover(this.cameras.main));
@@ -689,7 +729,7 @@ export class GameScene extends Phaser.Scene {
   private syncShots(): void {
     const { shots } = this;
     shots.length = 0;
-    for (const list of [this.world.playerShots, this.world.monsterShots]) for (const s of list) if (s.kind !== 'swordOrb') shots.push(s);
+    for (const list of [this.world.playerShots, this.world.monsterShots, this.trial?.art.world.playerShots ?? []]) for (const s of list) if (s.kind !== 'swordOrb') shots.push(s);
     syncViews(
       shots, this.shotViews,
       (shot) => {

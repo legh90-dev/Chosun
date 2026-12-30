@@ -1,9 +1,12 @@
+import type { SkillState } from '../characters/SkillBook';
 import { BOARD_PAGE, type BoardApi, type BoardId, type Post, type PostLine } from '../data/board';
 import { itemDef } from '../data/items';
 import { PEDLAR_MS, checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarView } from '../data/pedlar';
+import { skillsOf, type SkillId } from '../data/skills';
 import { NEWS } from '../data/town';
 import type { ForgeAnswer, PedlarAnswer, PedlarBuy } from '../online/PlayLink';
 import type { GrantAnswer } from './adminShop';
+import { changeArt, readArtAsk, type ArtAnswer, type ArtAsk, type ArtLog } from './artsAdmin';
 import { forge } from './forge';
 import type { World } from './World';
 
@@ -16,9 +19,13 @@ export interface TownServices {
   readonly board: BoardApi;
   /** 관리자 상점. 온라인의 관리자 계정에만 있다 */
   readonly grant?: (itemId: string, count: number) => Promise<GrantAnswer>;
+  /** 무공 시험. 온라인의 관리자와, 서버 없는 시험판의 개발자 상점에만 있다 */
+  readonly arts?: (ask: ArtAsk) => Promise<ArtAnswer>;
 }
 const KEY = 'chosun-rpg-town';
-interface Saved { period: number; goods: PedlarGood[]; posts: (Post & { gone?: boolean })[]; nextId: number }
+interface Saved { period: number; goods: PedlarGood[]; posts: (Post & { gone?: boolean })[]; nextId: number; tests: Record<string, ArtTest>; artLog: Record<string, ArtLog[]> }
+/** 시험을 시작할 때 떠 둔 무공 */
+interface ArtTest { at: number; states: Partial<Record<SkillId, SkillState>>; slots: (SkillId | null)[]; passiveSlots: (SkillId | null)[] }
 
 /** 혼자 하는 시험판의 마을. 같은 규칙을 쓰지만 다른 이용자와 나누지 않는다. */
 export class LocalTown implements TownServices {
@@ -27,7 +34,7 @@ export class LocalTown implements TownServices {
 
   constructor(private readonly world: World, private readonly store: Pick<Storage, 'getItem' | 'setItem'> | null, private readonly persist: () => void, private readonly rand: () => number = Math.random, private readonly now: () => number = Date.now) {
     const posts = NEWS.map((n, i): Post => ({ id: i + 1, board: 'notice', title: n.title, body: n.text, author: '운영자', staff: true, pinned: i === 0, at: now(), editedAt: null, canEdit: false, canDelete: false })).reverse();
-    this.saved = { period: -1, goods: [], posts, nextId: posts.length + 1 };
+    this.saved = { period: -1, goods: [], posts, nextId: posts.length + 1, tests: {}, artLog: {} };
     try {
       const old = JSON.parse(store?.getItem(KEY) ?? 'null') as Saved | null;
       if (old && Array.isArray(old.goods) && Array.isArray(old.posts)) Object.assign(this.saved, old);
@@ -50,6 +57,39 @@ export class LocalTown implements TownServices {
     if (done) this.keep();
     return { result, success: done?.success ?? false, broken: done?.broken ?? false, level: done?.to ?? level };
   }
+
+  /** 서버와 같은 규칙으로 이 기기의 캐릭터만 바꾼다. 개발자 상점을 쓸 수 있을 때만 된다 */
+  readonly arts = async (input: ArtAsk): Promise<ArtAnswer> => {
+    const { player, devShop } = this.world;
+    const { tests, artLog } = this.saved;
+    const who = `${player.classId}/${player.name}`;
+    const answer = (result: ArtAnswer['result']): ArtAnswer => ({ result, testing: tests[who]?.at ?? null, log: [...(artLog[who] ?? [])] });
+    if (!devShop.available) return { result: 'denied', testing: null, log: [] };
+    const ask = readArtAsk(input, player.classId);
+    if (!ask) return answer('invalid');
+    if (ask.action === 'look') return answer('ok');
+    const test = tests[who];
+    if (ask.action === 'begin' ? test : !test) return answer(ask.action === 'begin' ? 'same' : 'idle');
+    const { skills } = player;
+    let [from, to] = [0, 0];
+    if (ask.action === 'begin') {
+      const states = Object.fromEntries(skillsOf(player.classId).map((id) => [id, { ...skills.states[id], cooldownLeft: 0 }]));
+      tests[who] = { at: this.now(), states, slots: [...skills.slots], passiveSlots: [...skills.passiveSlots] };
+    } else if (ask.action === 'end') {
+      for (const [id, s] of Object.entries(test.states)) Object.assign(skills.states[id as SkillId], s);
+      skills.slots.splice(0, skills.slots.length, ...test.slots);
+      skills.passiveSlots.splice(0, skills.passiveSlots.length, ...test.passiveSlots);
+      player.refreshStats();
+      delete tests[who];
+    } else {
+      const done = changeArt(player, ask);
+      if (done.result !== 'ok') return answer(done.result);
+      ({ from, to } = done);
+    }
+    artLog[who] = [{ at: this.now(), action: ask.action, skill: ask.skill ?? null, from, to }, ...(artLog[who] ?? [])].slice(0, 30);
+    this.keep();
+    return answer('ok');
+  };
 
   private shelf(): PedlarView {
     const now = this.now();

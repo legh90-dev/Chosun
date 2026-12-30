@@ -20,6 +20,7 @@ import { withDirection, withSubject } from '../systems/text';
 import { screenPlan, uiZoom, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton, MIN_TOUCH } from '../ui/ActionButton';
+import { ArtPreviewBar } from '../ui/ArtPreviewBar';
 import { ExitDialog } from '../ui/ExitDialog';
 import { HudPanel } from '../ui/HudPanel';
 import { SKILL_ICON } from '../ui/icons';
@@ -129,6 +130,8 @@ export class UIScene extends Phaser.Scene {
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
   private exit!: ExitDialog;
+  /** 관리자의 무공 미리 보기 */
+  private artPreview!: ArtPreviewBar;
   private death!: DeathOverlay;
 
   constructor() {
@@ -198,7 +201,12 @@ export class UIScene extends Phaser.Scene {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
     };
-    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town, () => this.worldMap.open());
+    this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town, () => this.worldMap.open(), (skill, stage) => {
+      this.releaseAll();
+      this.menu.close();
+      this.artPreview.open(skill, stage);
+    });
+    this.artPreview = new ArtPreviewBar(this.world.player.classId, (pick) => (this.scene.get('Game') as GameScene).previewArt(pick, this.artPreview.cover), () => this.menu.openStaff());
     this.talk = new TownDialog(this, this.world, this.menu, go, (message, color) => this.toast(message, color), () => this.worldMap.open(true), (id) => {
       const npc = this.world.map.town?.npcs.find((n) => n.id === id);
       if (npc) this.goTo(npc);
@@ -322,6 +330,7 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.BLUR, this.releaseAll, this);
       this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
       this.exit.destroy();
+      this.artPreview.destroy();
       this.menu.destroy();
       this.talk.destroy();
       this.townMap.destroy();
@@ -337,6 +346,7 @@ export class UIScene extends Phaser.Scene {
   /** 뒤로가기. 열린 창을 맨 위의 것부터 하나씩 닫고, 닫을 것이 없으면 종료할지 묻는다. */
   goBack(): void {
     if (this.exit.isOpen) return;
+    if (this.artPreview.isOpen) return this.artPreview.close();
     const code = document.getElementById('code-dialog');
     if (code) return code.remove();
     for (const panel of [this.worldMap, this.townMap, this.routes, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();

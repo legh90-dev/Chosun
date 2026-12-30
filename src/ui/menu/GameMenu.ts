@@ -35,6 +35,7 @@ import type { RankRow, Ranking } from '../../online/OnlineGame';
 import type { StorageAnswer } from '../../online/PlayLink';
 import type { StorageMove } from '../../online/storage';
 import type { TownServices } from '../../systems/localTown';
+import { ArtsView } from './ArtsView';
 import { AdminShopView } from './AdminShopView';
 import { BoardView } from './BoardView';
 import { ForgeView } from './ForgeView';
@@ -98,7 +99,9 @@ export class GameMenu {
   private readonly ranks = new Map<string, { at: number; data: Ranking }>();
   private readonly store: StorageView | null;
   /** 마을의 화면. 마을을 켜지 않았으면 없다 */
-  private readonly townViews: { forge: ForgeView; pedlar: PedlarView; board: BoardView; admin: AdminShopView | null } | null = null;
+  private readonly townViews: { forge: ForgeView; pedlar: PedlarView; board: BoardView; admin: AdminShopView | null; arts: ArtsView | null } | null = null;
+  /** 관리자 상점과 개발자 상점에서 보고 있는 갈래 */
+  private staffTab: 'items' | 'arts' = 'items';
   private rankFrom = 1;
   /** 직업별 랭킹. null이면 전체 */
   private rankClass: ClassId | null = null;
@@ -144,6 +147,8 @@ export class GameMenu {
     town: TownServices | null = null,
     /** 팔도 지도를 편다. 마을을 켠 빌드에서만 쓴다 */
     private readonly onWorld: () => void = () => undefined,
+    /** 관리자가 고른 무공의 단계를 보여 준다 */
+    onPreview: (skill: SkillId, stage: number) => void = () => undefined,
   ) {
     this.store = moveStorage && new StorageView({
       world, move: moveStorage, img: (key) => this.img(key), head: (def, level) => this.itemHead(def, level), details: (def, stack) => this.details(def, stack),
@@ -153,11 +158,11 @@ export class GameMenu {
     if (TOWN_OPEN && town) {
       const host: TownHost = {
         world, town, img: (key) => this.img(key), head: (def, level) => this.itemHead(def, level), details: (def, stack) => this.details(def, stack), say: (message) => this.say(message),
-        render: () => { if (this.isOpen && this.tab in this.townViews!) this.render(); },
+        render: () => { if (this.isOpen && (this.tab === 'dev' || this.tab in this.townViews!)) this.render(); },
         confirm: (title, body, verb, act) => this.confirm(title, body, verb, act), counter: (max, n, changed) => this.counter(max, n, changed), search: (id, label, input) => this.searchBox(id, label, input),
         ranking: askRanking && { view: () => this.rankTab(), show: () => this.showRanking() },
       };
-      this.townViews = { forge: new ForgeView(host), pedlar: new PedlarView(host), board: new BoardView(host), admin: town.grant ? new AdminShopView(host) : null };
+      this.townViews = { forge: new ForgeView(host), pedlar: new PedlarView(host), board: new BoardView(host), admin: town.grant ? new AdminShopView(host) : null, arts: town.arts ? new ArtsView(host, onPreview) : null };
     }
     const first = (mode: SkillMode) => skillsOf(world.player.classId).find((id) => SKILLS[id].mode === mode)!;
     this.skill = { active: first('active'), passive: first('passive') };
@@ -233,6 +238,11 @@ export class GameMenu {
     this.show();
   }
 
+  /** 관리자 상점이나 개발자 상점을 보던 갈래 그대로 다시 연다 */
+  openStaff(): void {
+    this.open(this.has('admin') ? 'admin' : 'dev');
+  }
+
   /** 상점의 정한 갈래를 연다 */
   openShop(tab: ShopTab | 'sell'): void {
     this.shopTab = tab;
@@ -257,6 +267,7 @@ export class GameMenu {
     if (this.shut(this.tab)) return this.render();
     if (this.tab === 'storage') this.store!.open();
     if (this.tab === 'rank') return this.showRanking();
+    if ((this.tab === 'dev' || this.tab === 'admin') && this.staffTab === 'arts') this.townViews?.arts?.open();
     if (this.tab === 'forge' || this.tab === 'pedlar' || this.tab === 'board') this.townViews![this.tab].open();
     this.render();
   }
@@ -344,7 +355,7 @@ export class GameMenu {
     const scroll = [...this.root.querySelectorAll('.list, .info')].map((e) => e.scrollTop);
     const key = this.root.dataset.view;
     this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankKey].join();
-    const body = this.shut(this.tab) ? [previewNotice()] : { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.devTab(), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view(), admin: () => this.townViews!.admin!.view() }[this.tab]();
+    const body = this.shut(this.tab) ? [previewNotice()] : { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.staff(() => this.devTab()), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view(), admin: () => this.staff(() => this.townViews!.admin!.view()) }[this.tab]();
     const purse = h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`));
     const alone = ALONE[this.tab];
     this.root.replaceChildren(
@@ -386,6 +397,17 @@ export class GameMenu {
 
   private tabs<T extends string>(prefix: string, list: readonly (readonly [T, string])[], current: T, select: (id: T) => void): HTMLElement {
     return h('div', { class: 'tabs' }, ...list.map(([id, label]) => h('button', { id: `${prefix}-${id}`, class: id === current ? 'on' : '', onClick: () => { select(id); this.render(); } }, label)));
+  }
+
+  /** 관리자 상점과 개발자 상점. 아이템을 받는 화면과 무공을 시험하는 화면으로 나뉜다 */
+  private staff(items: () => HTMLElement[]): HTMLElement[] {
+    const arts = this.townViews?.arts;
+    if (!arts) return items();
+    const pick = (id: 'items' | 'arts') => {
+      this.staffTab = id;
+      if (id === 'arts') arts.open();
+    };
+    return [this.tabs('staff', [['items', '아이템'], ['arts', '무공 시험']] as const, this.staffTab, pick), ...(this.staffTab === 'arts' ? arts.view() : items())];
   }
 
   // --- 캐릭터 ---

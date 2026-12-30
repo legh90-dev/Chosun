@@ -5,6 +5,7 @@ import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth,
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
 import { grantItem, type AdminGrantResult } from '../../../src/systems/adminShop';
+import { changeArt, readArtAsk, withArts, type ArtAsk, type ArtLog, type ArtResult } from '../../../src/systems/artsAdmin';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
 import type { Raw } from '../../../src/systems/save';
 
@@ -43,6 +44,7 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (body.op === 'forge') return smith(who, body.character, body, deps);
   if (body.op === 'pedlar') return pedlar(who, body.character, body, deps);
   if (body.op === 'grant') return grant(who, body.character, body, deps);
+  if (body.op === 'arts') return arts(who, body.character, body, deps);
   return { error: 'form' };
 }
 
@@ -275,6 +277,46 @@ async function grant(who: string, character: string, body: Record<string, unknow
     if (saved === 'denied') return { result: 'denied' };
     if (saved !== 'ok') return { error: saved };
     return answer('ok', state);
+  }
+  return { error: 'busy' };
+}
+
+interface ArtsLoaded extends Loaded { denied?: boolean; done: boolean; test: { at: number; kept: Raw } | null; log: ArtLog[] }
+/**
+ * 관리자의 무공 시험. 관리자인지는 읽을 때와 저장할 때 DB가 확인하고, 관리자 자신의 시험 캐릭터만 바꾼다.
+ * 시험을 시작할 때 무공 기록을 떠 두고 끝내면 그대로 되돌린다. 같은 요청 번호를 다시 보내면 한 번만 처리한다.
+ */
+async function arts(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const ids = await readTrade(who, character, body, [], deps);
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<ArtsLoaded>('arts_load', { ...key, request: ids.request });
+    if (got.denied) {
+      const { action, skill, stage } = body;
+      await rpc('play_reject', { who, character_id: character, why: 'denied', detail: JSON.stringify({ op: 'arts', action, skill, stage }).slice(0, 300) });
+      return { result: 'denied', testing: null, log: [] };
+    }
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const seen = (result: ArtResult) => ({ result, testing: got.test?.at ?? null, log: got.log });
+    const ask: ArtAsk | null = readArtAsk(body, got.state.classId as ClassId);
+    if (!ask) return seen('invalid');
+    if (ask.action === 'look') return seen('ok');
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    if (got.done) return { ...settled(got, opened, got.state), ...seen('ok') };
+    if (ask.action === 'begin' ? got.test : !got.test) return seen(ask.action === 'begin' ? 'same' : 'idle');
+    const plain = ask.action === 'begin' || ask.action === 'end';
+    const { result, from, to } = plain ? { result: 'ok' as const, from: 0, to: 0 } : changeArt(opened.ledger.player, ask);
+    if (result !== 'ok') return seen(result);
+    const state = ask.action === 'end' ? withArts(got.state, got.test!.kept) : opened.ledger.result();
+    const saved = await rpc<string>('arts_commit', { ...key, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: opened.ledger.play, request: ids.request, act: ask.action, art: ask.skill ?? null, from_stage: from, to_stage: to });
+    if (saved === 'conflict') continue;
+    if (saved === 'denied') return { result: 'denied', testing: null, log: [] };
+    if (saved !== 'ok') return { error: saved };
+    const log: ArtLog[] = [{ at: got.now, action: ask.action, skill: ask.skill ?? null, from, to }, ...got.log].slice(0, 30);
+    return { ...settled(got, opened, state), result, testing: ask.action === 'begin' ? got.now : ask.action === 'end' ? null : got.test!.at, log };
   }
   return { error: 'busy' };
 }

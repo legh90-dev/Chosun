@@ -1,5 +1,6 @@
 import { MONSTERS, type MonsterType } from '../data/monsters';
 import type { PedlarResult, PedlarView } from '../data/pedlar';
+import type { ArtAnswer, ArtAsk } from '../systems/artsAdmin';
 import type { GrantAnswer } from '../systems/adminShop';
 import type { ForgeResult } from '../systems/forge';
 import { isObject, type Raw } from '../systems/save';
@@ -27,7 +28,7 @@ export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
-type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number };
+type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
 interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -299,6 +300,12 @@ export class PlayLink {
   async grant(item: string, count: number): Promise<GrantAnswer> {
     const { result } = await this.trade<GrantAnswer>({ op: 'grant', item, count }, true);
     return { result };
+  }
+
+  /** 관리자의 무공 시험. 관리자인지와 시험 캐릭터인지는 서버가 그때마다 확인한다 */
+  async arts(ask: ArtAsk): Promise<ArtAnswer> {
+    const { result, testing, log } = await this.trade<ArtAnswer>({ op: 'arts', ...ask }, ask.action !== 'look');
+    return { result, testing, log };
   }
 
   /**
