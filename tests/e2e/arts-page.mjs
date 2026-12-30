@@ -37,8 +37,8 @@ export async function openArts({ label, part, port, classId, name, box = [366, 2
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const at = (id) => page.locator(`[data-id="${id}"]`);
-  // 견주는 데 방해가 되는 흔들림, 낙엽, 숫자는 설정에서 끈다. 휴대전화 시험은 처음 설정 그대로 잰다
-  if (!phone) await context.addInitScript(() => localStorage.setItem('chosun-rpg-settings', JSON.stringify({ shake: false, ambient: false, damageNumbers: false })));
+  // 견주는 데 방해가 되는 흔들림, 낙엽, 숫자는 설정에서 끈다. 휴대전화 시험은 가장 무거운 '화려하게'로 잰다
+  await context.addInitScript((first) => { if (!localStorage.getItem('chosun-rpg-settings')) localStorage.setItem('chosun-rpg-settings', first); }, JSON.stringify(phone ? { effects: 'high' } : { shake: false, ambient: false, damageNumbers: false }));
   const boot = async () => {
     await page.goto(`http://127.0.0.1:${port}/?debug`);
     await page.waitForSelector('#select .stage', { timeout: 40000 });

@@ -1,7 +1,7 @@
 import { MAX_ENHANCE } from './enhance';
 import type { PlaceId } from './town';
 
-/** 효과음 42종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
+/** 효과음 45종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
 export interface SoundDef {
   /** 파일의 수. 계속 나는 소리일수록 여럿을 돌려 쓴다 */
   variants: number;
@@ -31,6 +31,9 @@ export const SOUNDS = {
   'archer-fullmoon': def(1, 2, 0.5, 1, 0.1),
   'archer-draw': def(2, 0, 4, 1),
   'common-levelup': def(1, 3, 1.5, 1),
+  'common-artup': def(1, 2, 0.4, 1),
+  'common-artevolve': def(1, 3, 1.5, 1),
+  'common-artlegend': def(1, 3, 1.5, 1),
   'common-guard': def(1, 2, 0.5, 1, 0.1),
   'common-hurt': def(2, 1, 0.25, 2),
   'common-heal': def(1, 2, 0.5, 1),

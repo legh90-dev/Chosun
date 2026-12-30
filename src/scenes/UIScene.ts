@@ -7,7 +7,8 @@ import { MAX_LEVEL, expToNext } from '../data/levels';
 import { VITALS } from '../data/potions';
 import { GRADES, itemDef, type ItemDef } from '../data/items';
 import { MONSTERS, RANK_LABEL, type MonsterType } from '../data/monsters';
-import { SKILLS, SKILL_SLOTS } from '../data/skills';
+import { riseOf, riseText } from '../data/mastery';
+import { SKILLS, SKILL_SLOTS, type SkillId } from '../data/skills';
 import { TOWN_OPEN } from '../data/features';
 import { placeOf } from '../data/gameMap';
 import { townDef, type NpcDef, type Place, type PlaceId } from '../data/town';
@@ -41,6 +42,9 @@ import { LootFeed } from '../ui/LootFeed';
 import { COLORS, FONT } from '../ui/theme';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import type { GameScene } from './GameScene';
+
+/** 무공이 크게 오른 알림의 차례. 전설 아이템보다 앞, 유니크 아이템보다 뒤다 */
+const ART_RANK = 4.5;
 
 export interface UISceneData {
   world: World;
@@ -453,6 +457,14 @@ export class UIScene extends Phaser.Scene {
   /** 화면 위쪽에 크게 알린다. danger면 준보스의 출현이다. */
   bossAlert(title: string, note: string, danger = true): void {
     this.showBanner(title, note, danger ? '#ff9a5c' : '#ffd97c', 2600);
+  }
+
+  /** 무공의 단계가 올랐다. 보통의 오름은 한 줄로, 첫 진화와 전설의 경지는 화면 위쪽에 크게 알린다. 단추는 막지 않는다 */
+  artRose(id: SkillId, stage: number): void {
+    const { title, note } = riseText(SKILLS[id].skillName, id, stage);
+    const rise = riseOf(stage);
+    if (rise === 'step') this.toast(note ? `${title} ${note}` : title, '#ffd97c');
+    else this.lootBanner(ART_RANK, title, note, rise === 'legend' ? '#ffcf5a' : '#a8dcff', rise === 'legend' ? 3400 : 2600);
   }
 
   /** 마을에서는 싸움 단추를 치우고, 공격 단추로 가까운 주민에게 말을 건다. */

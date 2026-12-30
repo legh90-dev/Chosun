@@ -599,7 +599,8 @@ export class GameMenu {
       row('art-uses', '다음 단계까지', need ? `${gained.toLocaleString()} / ${need.toLocaleString()}회` : '끝까지 익힘'),
       h('div', { class: 'gauge' }, h('i', { style: `width:${need ? (gained / need) * 100 : 100}%` })),
       ...(label ? [row('art-rate', `단계가 더하는 ${label}`, need ? `${more(index)} (다음 ${more(index + 1)})` : more(index))] : []),
-      DISCIPLINES[id] ? h('p', { id: 'art-note', class: 'dim' }, '이 숙련과 아래의 수련 가운데 높은 단계 하나의 공격력을 씁니다.') : null,
+      h('p', { id: 'art-note', class: 'dim' }, DISCIPLINES[id] ? '이 숙련과 아래의 수련 가운데 높은 단계 하나의 공격력을 씁니다.'
+        : '새로 생긴 숙련이라 누구나 1단계부터 자랍니다. 아래의 숙련도(%)와 그 위력은 그대로이며, 단계의 위력은 거기에 더해집니다.'),
     ];
   }
 

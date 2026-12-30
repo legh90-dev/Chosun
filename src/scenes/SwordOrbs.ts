@@ -4,10 +4,10 @@ import { addImage, imageScale } from '../assets/textures';
 import type { Projectile } from '../combat/Projectile';
 import { SKILLS } from '../data/skills';
 import { toScreen } from '../systems/iso';
-import { settings } from '../systems/settings';
 import { play } from '../systems/AudioManager';
 import type { World } from '../systems/World';
 import type { CombatEffects } from './CombatEffects';
+import { effectLevel } from './effectLevel';
 import { ORB_LOOKS, type OrbLook } from './orbLooks';
 
 const BLUE = 0x8fd6ff;
@@ -16,6 +16,8 @@ const GOLD = 0xffd98a;
 /** 손 앞에 띄우는 거리(칸)와 높이(px) */
 const AHEAD = 0.75;
 const HEIGHT = 48;
+/** 무형검은 전부터 이 모습이었으므로 '보통'에서도 그대로 두고, '간단히'에서만 줄인다 */
+const plain = (): boolean => effectLevel() === 'low';
 /** 한꺼번에 살아 있는 이펙트가 이보다 많으면 잔상과 물결을 내지 않는다 */
 const BUSY = 110;
 /** 잔상 하나가 남는 시간(ms)과 간격(px) */
@@ -207,7 +209,7 @@ export class SwordOrbs {
     view.travelled += Math.hypot(x - view.last.x, y - view.last.y);
     // 잔상은 지나온 길에 고르게 남긴다. 단계가 높을수록 오래 남아 여럿이 보인다.
     const gap = Math.hypot(x - view.last.x, y - view.last.y);
-    const most = settings.lowSpec ? Math.ceil(look.ghosts / 2) : look.ghosts;
+    const most = plain() ? Math.ceil(look.ghosts / 2) : look.ghosts;
     if (gap >= GHOST_GAP) {
       if (!this.busy) {
         const count = Math.min(3, Math.floor(gap / GHOST_GAP));
@@ -217,12 +219,12 @@ export class SwordOrbs {
           const size = look.size / 92;
           this.effects.flash(look.ghost, gx, gy, { from: size * 0.88, to: size * 0.3, duration: GHOST_MS * (0.5 + most * 0.12), rotation: view.travelled * 0.05 + k, tint: look.gold && i % 2 ? GOLD : BLUE, depth: p.y });
         }
-        if (look.spray && !settings.lowSpec) this.effects.shards(look.spray, x, y, look.gold);
+        if (look.spray && !plain()) this.effects.shards(look.spray, x, y, look.gold);
       }
       view.last = { x, y };
     }
     view.sinceWave += deltaMs;
-    if (look.wave > 0 && view.sinceWave >= look.wave && !settings.lowSpec && !this.busy) {
+    if (look.wave > 0 && view.sinceWave >= look.wave && !plain() && !this.busy) {
       view.sinceWave = 0;
       this.effects.flash('orbWave', x, y, { from: look.size / 110, to: look.size / 58, duration: 230, tint: look.gold ? GOLD : BLUE, depth: p.y });
     }
@@ -239,10 +241,10 @@ export class SwordOrbs {
     for (let i = 0; i < (busy ? 1 : look.rings); i++) {
       const wave = () => this.effects.flash('orbWave', x, y, { from: size * 0.4, to: size * (1.35 + i * 0.4), duration: 300 + i * 50, tint: look.gold && i % 2 ? GOLD : i ? BLUE : PALE });
       if (i === 0) wave();
-      else if (!settings.lowSpec) this.scene.time.delayedCall(i * 65, wave);
+      else if (!plain()) this.scene.time.delayedCall(i * 65, wave);
     }
     if (busy) return;
-    const rays = settings.lowSpec ? Math.min(4, look.rays) : look.rays;
+    const rays = plain() ? Math.min(4, look.rays) : look.rays;
     const turn = Math.random() * 6;
     for (let i = 0; i < rays; i++) {
       const a = turn + (i / rays) * Math.PI * 2;

@@ -188,7 +188,14 @@ async function online() {
   await a.at(`arts-${ARTS[cls].at(-1)}`).tap();
   await a.at('arts-preview').tap();
   await a.at('preview-tour').tap();
-  check('1~10 이어 보기가 열 단계를 차례로 보여 주고 멈춘다', await until(async () => (await a.text('preview-title')).includes('10단계') && (await a.text('preview-tour')) === '1~10 이어 보기', 40000));
+  check('1~10 이어 보기가 열 단계를 차례로 보여 주고 멈춘다', await until(async () => (await a.text('preview-title')).includes('10단계') && (await a.text('preview-tour')) === '이어 보기', 40000));
+  await a.at('preview-rise').tap();
+  await a.at('preview-stage-5').tap();
+  check('성장 연출을 켜면 그 단계에 오르는 연출을 보여 준다', (await a.text('preview-title')).includes('5단계에 오르는 연출') && await a.game(() => window.__game.scene.getScene('UI').banner[0].text.includes('5단계, 첫 진화')));
+  const levels = [];
+  for (let i = 0; i < 3; i++) { await a.at('preview-level').tap(); levels.push(await a.text('preview-level')); }
+  check('이펙트의 세기를 바꾸어 견줄 수 있다', levels.join() === '세기 간단히,세기 화려,세기 보통', levels.join());
+  await a.at('preview-rise').tap();
   await a.game(() => window.__game.scene.getScene('UI').goBack());
   check('뒤로 가기를 누르면 미리 보기만 닫힌다', !(await a.page.locator('#art-preview').count()) && await a.at('arts-target').isVisible());
   for (const [name, size] of [['land', { width: 740, height: 360 }], ['tall', { width: 390, height: 844 }]]) {

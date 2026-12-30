@@ -5,7 +5,7 @@ import { ITEMS } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
 import { soundsFor } from '../../src/scenes/combatSounds';
 import { LIMIT, audio, ceilingCurve, volumeOf } from '../../src/systems/AudioManager';
-import { loadSettings, setSetting, setVolume, settings } from '../../src/systems/settings';
+import { firstEffects, loadSettings, setEffects, setSetting, setVolume, settings } from '../../src/systems/settings';
 import { Voices } from '../../src/systems/voices';
 import type { WorldEvent } from '../../src/systems/World';
 import credits from '../../docs/AUDIO_CREDITS.md?raw';
@@ -17,9 +17,9 @@ const tracks = names(import.meta.glob('../../src/assets/audio/bgm/*'), 'audio/bg
 const masters = names(import.meta.glob('../../audio/sfx/*/*'), 'audio/sfx/').map((f) => f.replace(/\.(wav|flac)$/, ''));
 
 describe('효과음 파일', () => {
-  it('42종 63개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
+  it('45종 66개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
     const wanted = SOUND_IDS.flatMap((id) => Array.from({ length: SOUNDS[id].variants }, (_, i) => `${id}_${i + 1}.mp3`)).sort();
-    expect([SOUND_IDS.length, files.length]).toEqual([42, 63]);
+    expect([SOUND_IDS.length, files.length]).toEqual([45, 66]);
     expect(files).toEqual(wanted);
     expect(masters).toEqual(files.map((f) => f.replace('-', '/').replace('.mp3', '')).sort());
   });
@@ -127,6 +127,24 @@ describe('음량', () => {
     expect([volumeOf(-5), volumeOf(0), volumeOf(100), volumeOf(400)]).toEqual([0, 0, 1, 1]);
     const steps = Array.from({ length: 11 }, (_, i) => volumeOf(i * 10));
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
+  it('무공 이펙트의 세기는 저장되고, 모르는 값은 버리며, 옛 설정을 쓰던 사람은 기기에 맞는 처음 값을 쓴다', () => {
+    expect([firstEffects(5), firstEffects(0), firstEffects(undefined)]).toEqual(['medium', 'high', 'high']);
+    const first = settings.effects;
+    kept.set(KEY, JSON.stringify({ shake: true, lowSpec: false }));
+    loadSettings();
+    expect(settings.effects).toBe(first);
+    setEffects('low');
+    settings.effects = 'high';
+    loadSettings();
+    expect(settings.effects).toBe('low');
+    for (const wrong of ['ultra', 3, null, true]) {
+      kept.set(KEY, JSON.stringify({ effects: wrong }));
+      loadSettings();
+      expect(settings.effects).toBe('low');
+    }
+    settings.effects = first;
   });
 
   it('제한 곡선은 작은 소리를 그대로 두고 어떤 입력도 한도를 넘기지 않는다', () => {

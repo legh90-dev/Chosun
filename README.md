@@ -23,7 +23,7 @@ Phaser 3 · TypeScript · Vite
 
 ## 개발 중: 무공의 열 단계 숙련 (v0.17.0)
 
-액티브 무공 10종이 제대로 쓴 횟수로 열 단계까지 자란다. 앞의 숙련도와 무형검의 수련은 그대로 두고 따로 센다. 1단계(자료와 서버 확인), 2단계(관리자 무공 테스트), 3단계(검객 이펙트), 4단계(궁수 이펙트)를 만들었다. 열 무공 모두 단계마다 모습이 다르다. 규칙과 시험은 `docs/v0.17.0-step1-mastery-core.md`, `docs/v0.17.0-step2-admin-arts.md`, `docs/v0.17.0-step3-sword-effects.md`, `docs/v0.17.0-step4-bow-effects.md`, 전체 계획은 `docs/v0.17.0-martial-mastery-plan.md`에 있다.
+액티브 무공 10종이 제대로 쓴 횟수로 열 단계까지 자란다. 앞의 숙련도와 무형검의 수련은 그대로 두고 따로 센다. 1단계(자료와 서버 확인), 2단계(관리자 무공 테스트), 3단계(검객 이펙트), 4단계(궁수 이펙트), 5단계(단계가 오르는 연출과 소리, 이펙트 세기 설정)를 만들었다. 열 무공 모두 단계마다 모습이 다르다. 규칙과 시험은 `docs/v0.17.0-step1-mastery-core.md`, `docs/v0.17.0-step2-admin-arts.md`, `docs/v0.17.0-step3-sword-effects.md`, `docs/v0.17.0-step4-bow-effects.md`, `docs/v0.17.0-step5-growth.md`, 전체 계획은 `docs/v0.17.0-martial-mastery-plan.md`에 있다.
 
 ## 개발 중: 효과음과 레벨링 (v0.16.0)
 

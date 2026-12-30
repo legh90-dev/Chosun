@@ -1,9 +1,8 @@
-import { settings } from '../systems/settings';
 import { GROUND, type CombatEffects } from './CombatEffects';
+import { BUSY, effectLevel } from './effectLevel';
 
-/** 겹친 빛이 이보다 많으면 실제로 닿는 자리의 빛은 그대로 두고 꾸밈을 줄인다. 무공 하나는 10단계라도 이 안에 든다 */
-const BUSY = 90;
-export const isRich = (effects: CombatEffects): boolean => !settings.lowSpec && effects.layers < BUSY;
+/** 꾸밈을 다 그려도 되는지. 아니면 실제로 닿는 자리의 빛은 그대로 두고 꾸밈을 줄인다 */
+export const isRich = (effects: CombatEffects): boolean => effects.layers < BUSY[effectLevel()];
 
 export interface RiseLook { tints: readonly number[]; inner: number; aura: number; pillar: number; runes: boolean }
 

@@ -1520,17 +1520,21 @@ try {
     await frames();
     const widths = [];
     for (let i = 0; i < 4; i++) {
-      await page.mouse.click(640, 310);
+      await page.mouse.click(640, 302);
       await frames();
       await page.waitForTimeout(150);
       widths.push((await inspect(page)).width);
     }
     check('화질에 따라 캔버스 해상도가 바뀐다', widths[0] >= widths[1] && widths[1] > widths[2], `높음 ${widths[0]}, 보통 ${widths[1]}, 낮음 ${widths[2]}, 자동 ${widths[3]}`);
-    await page.mouse.click(640, 366);
+    const effects = () => page.evaluate(() => JSON.parse(localStorage.getItem('chosun-rpg-settings')).effects);
+    const levels = [];
+    for (let i = 0; i < 3; i++) { await page.mouse.click(640, 349); await page.waitForTimeout(150); levels.push(await effects()); }
+    check('무공 이펙트의 세기를 바꾸면 저장하고, PC는 화려하게에서 시작한다', levels.join() === 'medium,low,high', levels.join());
+    await page.mouse.click(640, 396);
     await page.waitForTimeout(150);
     check('저사양 모드를 켜면 장식을 줄이고 설정을 저장한다', await page.evaluate(() => JSON.parse(localStorage.getItem('chosun-rpg-settings')).lowSpec === true));
-    await page.mouse.click(640, 366);
-    await page.mouse.click(640, 422);
+    await page.mouse.click(640, 396);
+    await page.mouse.click(640, 443);
     await page.mouse.click(640, 502);
     await page.waitForTimeout(2600);
     const perf = await page.locator('#perf').textContent();

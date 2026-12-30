@@ -141,6 +141,17 @@ describe('숙련을 세는 때', () => {
     expect(events.filter((e) => e.type === 'artStage')).toEqual([{ type: 'artStage', id: 'flash', stage: 2 }]);
   });
 
+  it('무형검은 앞의 수련이 같거나 더 높으면 모습이 그대로라고 함께 알리고, 수련 자체의 오름은 알리지 않는다', () => {
+    const rises = (drill: number, uses = 99) => {
+      const w = world('muhyeong');
+      Object.assign(w.player.skills.states.muhyeong, { art: uses, drill });
+      return run(w, 3, { slot: 0 }).filter((e) => e.type === 'artStage');
+    };
+    expect(rises(0)).toEqual([{ type: 'artStage', id: 'muhyeong', stage: 2 }]);
+    for (const drill of [500, 15_000]) expect(rises(drill)).toEqual([{ type: 'artStage', id: 'muhyeong', stage: 2, hidden: true }]);
+    expect(rises(499, 5)).toEqual([]);
+  });
+
   it.each(ids)('%s: 10단계여도 재사용 시간, 닿는 거리, 대상과 타격의 수는 1단계와 같다', (id) => {
     const shape = (uses: number) => {
       const w = world(id, 5);

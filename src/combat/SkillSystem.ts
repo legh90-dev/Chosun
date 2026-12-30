@@ -24,8 +24,8 @@ export type SkillEvent =
   | { type: 'skillUsed'; id: SkillId; from: Vec2; radius: number; restored?: { stat: 'hp' | 'mp'; amount: number } }
   /** level은 단계가 올랐을 때만 있다 */
   | { type: 'mastery'; id: SkillId; gain: number; level?: number }
-  /** 열 단계 숙련이 올랐다. stage는 1부터 */
-  | { type: 'artStage'; id: SkillId; stage: number };
+  /** 열 단계 숙련이 올랐다. stage는 1부터. hidden이면 앞서 쌓은 수련이 같거나 더 높아 위력과 모습은 그대로다 */
+  | { type: 'artStage'; id: SkillId; stage: number; hidden?: true };
 
 export interface SkillContext {
   player: Player;
@@ -199,9 +199,12 @@ export class SkillSystem {
     if (cast.counted || !ART_OPEN.has(cast.id)) return;
     cast.counted = true;
     const { skills, record } = this.ctx.player;
+    const before = skills.masteryLevel(cast.id);
     const rose = skills.useArt(cast.id, 1);
     record?.(['art', cast.id, 1]);
-    if (rose) this.ctx.emit({ type: 'artStage', id: cast.id, stage: skills.artLevel(cast.id) + 1 });
+    if (!rose) return;
+    const hidden = DISCIPLINES[cast.id] && skills.masteryLevel(cast.id) === before;
+    this.ctx.emit({ type: 'artStage', id: cast.id, stage: skills.artLevel(cast.id) + 1, ...(hidden ? { hidden } : {}) });
   }
 
   /** 전투 중 trigger가 일어났을 때 장착한 패시브의 숙련도를 올린다. 오른 만큼 능력치도 바로 바뀐다. */

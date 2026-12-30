@@ -19,6 +19,9 @@ import type { Monster } from '../monsters/Monster';
 import { backGuard } from '../systems/backGuard';
 import type { Account } from '../systems/authority';
 import { ArtPreview } from '../systems/ArtPreview';
+import type { ArtPick } from '../ui/ArtPreviewBar';
+import { RISE_SOUND, riseOf } from '../data/mastery';
+import { ArtAscend } from './ArtAscend';
 import { Controls } from '../systems/Controls';
 import type { Drop } from '../systems/Drop';
 import { toScreen } from '../systems/iso';
@@ -115,6 +118,7 @@ export class GameScene extends Phaser.Scene {
   private orbs!: SwordOrbs;
   private arts!: SwordArts;
   private bows!: BowArts;
+  private rises!: ArtAscend;
   private readonly bow = new BowSounds();
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
@@ -178,6 +182,7 @@ export class GameScene extends Phaser.Scene {
     this.orbs = new SwordOrbs(this, this.effects);
     this.arts = new SwordArts(this, this.effects);
     this.bows = new BowArts(this, this.effects);
+    this.rises = new ArtAscend(this, this.effects);
     this.honor = new HonorAura(this, this.effects);
 
     // 발이 아니라 몸통이 화면 중앙에 오도록 조금 올려서 따라간다.
@@ -350,7 +355,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 관리자의 무공 미리 보기. 저장과 이어지지 않은 시험용 세계에서만 쓴다. null이면 끝내고 하던 게임을 잇는다 */
-  previewArt(pick: { skill: SkillId; stage: number } | null, cover = 0): void {
+  previewArt(pick: ArtPick | null, cover = 0): void {
     // 막대에 가려지지 않은 자리의 가운데에 캐릭터가 오게 한다.
     const camera = this.cameras.main;
     camera.setFollowOffset(0, FOLLOW_Y - (camera.height * cover) / 2 / camera.zoom);
@@ -358,6 +363,7 @@ export class GameScene extends Phaser.Scene {
       this.trial?.view.destroy();
       for (const m of this.trial?.marks ?? []) m.destroy();
       this.trial = null;
+      this.rises.stop();
       return;
     }
     if (!this.settled || !this.world.player.alive) return;
@@ -366,10 +372,20 @@ export class GameScene extends Phaser.Scene {
       this.trial = { art, marks: [], view: new PlayerView(this, art.world.player, classDef(this.world.player.classId).look.sheet as ActorSheetKey, this.weapon) };
     }
     const { trial } = this;
-    trial.art.play(pick.skill, pick.stage);
+    trial.art.play(pick.skill, pick.stage, !pick.rise);
+    if (pick.rise) {
+      play(RISE_SOUND[riseOf(pick.stage)]);
+      this.ascend(pick.skill, pick.stage);
+    }
     for (const m of trial.marks) m.destroy();
     // 허수아비가 선 자리
     trial.marks = trial.art.world.monsters.map((m) => { const at = toScreen(m.pos); return addImage(this, 'playerRing').setPosition(at.x, at.y).setDepth(-1e6 + 15).setTint(0xff7a5a); });
+  }
+
+  /** 무공의 단계가 오르는 연출. 싸움은 멈추지 않는다 */
+  private ascend(id: SkillId, stage: number): void {
+    this.rises.play(id, stage, () => { const { sprite } = this.trial?.view ?? this.playerView; return { x: sprite.x, y: sprite.y }; }, (shake) => this.shake(260, shake));
+    this.ui.artRose(id, stage);
   }
 
   private clearViews(): void {
@@ -606,8 +622,8 @@ export class GameScene extends Phaser.Scene {
         ui.toast(`${SKILLS[e.id].skillName} ${MASTERY_LEVELS[e.level].name}의 경지에 올랐습니다!`, '#ffd97c');
         break;
       case 'artStage':
-        this.effects.levelUp(player.x, player.y);
-        ui.toast(`${SKILLS[e.id].skillName} ${e.stage}단계에 올랐습니다!`, '#ffd97c');
+        if (e.hidden) ui.toast(`${SKILLS[e.id].skillName} 숙련 ${e.stage}단계. 앞서 쌓은 수련의 힘을 그대로 씁니다`, '#ffd97c');
+        else this.ascend(e.id, e.stage);
         break;
       case 'pickup':
         this.onPickup(e, player);

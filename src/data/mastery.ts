@@ -1,4 +1,5 @@
 import type { SkillId } from './skills';
+import type { SoundId } from './sounds';
 
 /**
  * 액티브 무공의 열 단계 숙련. 무공을 제대로 쓴 횟수로만 오른다.
@@ -41,3 +42,20 @@ export function artStage(id: SkillId, uses: number): { index: number; gained: nu
 }
 /** 그 단계(0부터)에 이르는 데 드는 횟수의 합 */
 export const artUsesAt = (id: SkillId, index: number): number => needOf(id).slice(0, index).reduce((a, b) => a + b, 0);
+
+export type Rise = 'step' | 'evolve' | 'legend';
+/** 단계가 오르는 순간의 등급. 5단계는 첫 진화, 9단계와 10단계는 전설의 경지, 나머지는 보통의 오름이다. stage는 1부터 */
+export const riseOf = (stage: number): Rise => (stage >= 9 ? 'legend' : stage === 5 ? 'evolve' : 'step');
+export const RISE_SOUND: Record<Rise, SoundId> = { step: 'common-artup', evolve: 'common-artevolve', legend: 'common-artlegend' };
+
+const POWER = { damage: '피해', absorb: '흡수량', heal: '회복량' } as const;
+/** 화면 위쪽에 띄울 말. 보통의 오름은 한 줄로만 알린다 */
+export function riseText(name: string, id: SkillId, stage: number): { title: string; note: string } {
+  const art = ARTS[id]!;
+  const gain = art.power ? `${POWER[art.power]} +${Math.round((art.rate[stage - 1] - 1) * 1000) / 10}%` : '';
+  const say = (text: string) => [text, gain].filter(Boolean).join(' · ');
+  if (stage >= 10) return { title: `${name} 대성!`, note: say('10단계, 더 오를 곳이 없는 경지입니다') };
+  if (stage === 9) return { title: `${name} 9단계, 금빛 경지`, note: say('무공의 기운이 금빛으로 바뀝니다') };
+  if (stage === 5) return { title: `${name} 5단계, 첫 진화`, note: say('무공의 모습이 크게 달라집니다') };
+  return { title: `${name} ${stage}단계에 올랐습니다!`, note: gain };
+}

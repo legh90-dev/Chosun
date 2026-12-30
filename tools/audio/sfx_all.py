@@ -299,6 +299,61 @@ def level_up(v):
     return done(m, 340, 2.3, 60, .6, 1.7, .13, hits, [(at, .8, .08)])
 
 
+def art_up(v):
+    """무공의 단계가 오름: 칼이 맑게 울리고 세 음이 짧게 뛰어오른다. 사냥 중에 자주 듣는 소리들보다 살짝 앞에 선다"""
+    rng, n, m = canvas(1.5, 360)
+    hits = np.zeros((2, n)); at = .1
+    whoosh(m, rng, at, .1, .06, 900, 7000, .35, .3)
+    punch(hits, at, .34, 5)
+    metal(m, rng, at, .42, 1661, .11)
+    stab(hits, rng, at, [56, 68, 75], .07, .5, 8000)
+    run(m, rng, [80, 87, 92], at + .02, .075, .42, .15, .42)
+    for i, k in enumerate([68, 75, 80, 87]): add(m, gayageum(k, 1.0, .7, rng, None, True), at + .01 + i * .036, .3, -.45 + .3 * i)
+    glitter(m, rng, at + .16, .7, 16, [92, 96, 99, 104], .09)
+    return done(m, 360, 1.9, 90, .4, 1.0, .12, hits, [(at, .4, .05)])
+
+
+def art_evolve(v):
+    """첫 진화(5단계): 기운이 모여들다 한순간 터지고, 징과 가야금 위로 화음이 열린다"""
+    rng, n, m = canvas(2.8, 370)
+    hits = np.zeros((2, n)); at = .42
+    whoosh(m, rng, at - .02, .4, .1, 300, 7600, .7, .3, .4)
+    suck(m, at - .008, .36, .34)
+    for i, k in enumerate([56, 63, 68, 70, 75, 80]): add(m, gayageum(k, .8, .5 + .06 * i, rng, None, True), .05 + i * .055, .26, -.6 + .24 * i)
+    strike(hits, rng, at, 1.05)
+    metal(m, rng, at, .7, 1330, .16)
+    add(m, gong(rng, 104, 2.2, .8), at, .3)
+    stab(hits, rng, at, [44, 56, 63, 68, 75, 80], .22, 1.0, 11000)
+    stab(hits, rng, at + .3, [56, 68, 72, 75, 80, 87], .34, .85, 12000)
+    run(m, rng, [80, 84, 87, 92, 99], at + .3, .07, .32, .16, .55)
+    voices(m, rng, at + .04, [68, 75, 80], 2.1, .12, .55, .36, .2)
+    glitter(m, rng, at + .34, 1.4, 38, [92, 94, 96, 99, 104, 106], .12)
+    return done(m, 370, 2.2, 60, .6, 1.6, .13, hits, [(at, .8, .08), (at + .3, .5, .06)])
+
+
+def art_legend(v):
+    """전설의 경지(9, 10단계): 큰북 두 번, 숨을 멈춘 뒤의 큰 한 방, 하늘에서 내려오는 합창"""
+    rng, n, m = canvas(3.6, 380)
+    hits = np.zeros((2, n)); at = .74
+    for w, g in ((0.004, .5), (.3, .68)):
+        strike(hits, rng, w, g)
+        add(hits, drive(rec('drum_tom_lo_hard', -3, .14), 2.6), w, .55 * g)
+    whoosh(m, rng, at - .02, .42, .1, 260, 8200, .7, .3, .5)
+    suck(m, at - .01, .4, .36)
+    strike(hits, rng, at, 1.25)
+    metal(m, rng, at, .85, 1100, .24)
+    add(m, gong(rng, 78, 2.8, 1.15), at, .42)
+    stab(hits, rng, at, [44, 51, 56, 63, 68, 75, 80], .26, 1.05, 11000)
+    stab(hits, rng, at + .24, [58, 65, 70, 77, 82], .08, .75, 11000)
+    stab(hits, rng, at + .42, [56, 68, 75, 80, 84, 87, 92], .5, 1.05, 12500)
+    for i, k in enumerate([68, 70, 75, 77, 80, 82, 87, 89, 92]): add(m, gayageum(k, 1.2, .75, rng, None, True), at + .1 + i * .036, .24, -.7 + .17 * i)
+    run(m, rng, [80, 87, 92, 96, 99, 104], at + .42, .07, .34, .17, .8, .6)
+    add(m, rec('elec_chime', -1.2, .5, lo=3000), at + .8, .26)
+    voices(m, rng, at + .02, [68, 75, 80, 84, 87], 2.8, .2, .95, .5, .24)
+    glitter(m, rng, at + .5, 2.0, 60, [92, 94, 96, 99, 101, 104, 106, 108], .13)
+    return done(m, 380, 2.3, 50, .8, 2.0, .14, hits, [(at, .85, .09), (at + .42, .5, .06)])
+
+
 def potion(v):
     """물약: 마개를 따고 꿀꺽, 기운이 돈다"""
     rng, n, m = canvas(.75, 350)
@@ -615,7 +670,8 @@ REST = {
     'swordsman/charge': (charge, 1, -15, .45, '무형검 응축'), 'swordsman/orbhit': (orb_hit, 2, -10.8, .012, '무형검 적중'),
     'archer/draw': (draw, 2, -20, .42, '활시위 당김'), 'archer/shoot': (shoot, 4, -16, .002, '발사'), 'archer/power': (power_shot, 2, -11.8, .07, '이격필살'), 'archer/fullmoon': (full_moon, 1, -11, .15, '만월경'),
     'common/guard': (guard, 1, -14.5, .16, '수벽'), 'common/dash': (dash, 1, -16.5, .07, '비천보'), 'common/heal': (heal, 1, -15.5, .05, '도심경'), 'common/hurt': (hurt, 2, -15, .003, '내가 맞음'),
-    'common/levelup': (level_up, 1, -10.2, .36, '레벨업'), 'common/potion': (potion, 1, -19, .09, '물약'), 'common/travel': (travel, 1, -16, .46, '지역 이동'),
+    'common/levelup': (level_up, 1, -10.2, .36, '레벨업'), 'common/potion': (potion, 1, -19, .09, '물약'),
+    'common/artup': (art_up, 1, -13.2, .1, '무공 단계 오름'), 'common/artevolve': (art_evolve, 1, -10.8, .42, '무공 첫 진화'), 'common/artlegend': (art_legend, 1, -10.2, .74, '무공 전설의 경지'), 'common/travel': (travel, 1, -16, .46, '지역 이동'),
     'monster/hit': (mob_hit, 3, -18.5, .002, '몬스터 피격'), 'monster/die': (mob_die, 3, -13, .004, '몬스터 처치'), 'monster/slam': (mob_slam, 1, -13, .05, '내려치기'), 'monster/roar': (mob_roar, 1, -13.5, .1, '포효'),
     'monster/blink': (mob_blink, 1, -16, .112, '순간이동'), 'monster/boss': (boss_in, 1, -12.6, .004, '보스 출현'), 'monster/summon': (boss_summon, 1, -12.3, 1.05, '보스 소환'), 'monster/bossdie': (boss_die, 1, -11, .78, '보스 처치'),
     'weapon/flame': (flame, 1, -12.9, .03, '화염 폭발'), 'weapon/spark': (spark, 1, -14.5, .003, '무기 기운'),

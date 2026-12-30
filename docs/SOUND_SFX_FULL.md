@@ -76,6 +76,7 @@
 3. `swordsman/charge`는 0.45초에 끊기고 그때 `swordsman/orb`가 터진다. `orb`의 타격 시각(0.11초)만큼 먼저 튼다.
 4. `archer/draw`는 자동사냥의 빠른 평타에 쓰지 않는다.
 5. 강화 대성공(`forge/great`)은 +7에 성공했을 때 낸다(v0.16.0에서 정함). 그때 장비 파괴(`forge/break`)도 새로 만들었다. 1.75초이고 **승인 전**이다([설명](v0.16.0-forge-policy.md)).
+6. 무공의 단계가 오르는 소리 셋(`common/artup`, `common/artevolve`, `common/artlegend`)은 v0.17.0에서 새로 만들었다. 쓴 녹음은 전과 같은 CC0 20개뿐이고 **승인 전**이다([설명](v0.17.0-step5-growth.md)).
 
 ## 권리
 

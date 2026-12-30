@@ -9,6 +9,7 @@ import type { Vec2 } from '../systems/math';
 import type { World } from '../systems/World';
 import { artRise, isRich } from './artRise';
 import { BOW_LOOKS, isBowArt, type BowArt, type BowLook } from './bowLooks';
+import { soften } from './effectLevel';
 import { GROUND, SHOT_HEIGHT as HEIGHT, type CombatEffects } from './CombatEffects';
 
 /** 한 번에 달빛이 내리는 적의 수 */
@@ -27,6 +28,7 @@ interface Flight { look: BowLook; id: BowArt; tint: number; body: Phaser.GameObj
  */
 export class BowArts {
   private readonly looks = new Map<BowArt, BowLook>();
+  private readonly stages = new Map<string, number>();
   private readonly flying = new Map<Projectile, Flight>();
   private readonly spare: Phaser.GameObjects.Image[] = [];
   /** 이번 장면에 맞은 자리. 만월경은 맞은 뒤에 썼다고 알려 오므로 모아 둔다 */
@@ -46,14 +48,14 @@ export class BowArts {
   }
 
   private stageOf(id: string): number {
-    const look = isBowArt(id as BowArt) ? this.looks.get(id as BowArt) : undefined;
-    return look ? BOW_LOOKS[id as BowArt].indexOf(look) + 1 : 1;
+    return this.stages.get(id) ?? 1;
   }
 
   /** 무공을 썼다. stage는 1부터, radius는 만월경이 닿는 거리(칸). 바탕의 빛에 쓸 색을 돌려준다 */
   begin(id: BowArt, stage: number, x: number, footY: number, radius: number): number {
-    const look = BOW_LOOKS[id][stage - 1];
+    const look = soften(BOW_LOOKS[id][stage - 1]);
     this.looks.set(id, look);
+    this.stages.set(id, stage);
     const { effects } = this;
     const { effect } = SKILLS[id];
     const time = id === 'volley' && effect.kind === 'shot' ? 460 + effect.interval * 1000 * effect.arrows[1] : 480;
@@ -275,7 +277,7 @@ export class BowArts {
   /** 수벽이 이어지는 동안 몸을 둘러싼 물의 막과 도는 물방울 */
   private guard(world: World): void {
     const { player } = world;
-    const look = player.shield ? BOW_LOOKS.waterGuard[player.skills.artLevel('waterGuard')] : null;
+    const look = player.shield ? soften(BOW_LOOKS.waterGuard[player.skills.artLevel('waterGuard')]) : null;
     const shells = look?.halo ? (look.gold && isRich(this.effects) ? 2 : 1) : 0;
     const drops = look ? (isRich(this.effects) ? look.motif + (look.trail ? 1 : 0) : Math.min(2, look.motif)) : 0;
     this.resize(this.shell, shells, 'bowShell');

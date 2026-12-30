@@ -3,6 +3,7 @@ import { classDef, type ClassId } from '../data/classes';
 import { itemDef, type Grade } from '../data/items';
 import { SKILLS } from '../data/skills';
 import type { SoundId } from '../data/sounds';
+import { RISE_SOUND, riseOf } from '../data/mastery';
 import { play, type PlayOptions } from '../systems/AudioManager';
 import { dist } from '../systems/math';
 import type { World, WorldEvent } from '../systems/World';
@@ -46,7 +47,8 @@ export function soundsFor(e: WorldEvent, classId: ClassId, summoned = false): Cu
     case 'levelUp': return [['common-levelup']];
     // 무공의 경지가 올랐을 때도 몸에서 빛이 솟는다. 레벨이 오른 것보다는 작게 낸다.
     case 'mastery': return e.level === undefined ? [] : [['common-levelup', { gain: 0.7 }]];
-    case 'artStage': return [['common-levelup', { gain: 0.7 }]];
+    // 앞의 수련이 더 높아 모습이 바뀌지 않는 오름은 작은 소리로만 알린다.
+    case 'artStage': return [[e.hidden ? 'common-artup' : RISE_SOUND[riseOf(e.stage)]]];
     case 'pickup': {
       if (e.kind !== 'item') return [];
       const { type, grade } = itemDef(e.itemId);

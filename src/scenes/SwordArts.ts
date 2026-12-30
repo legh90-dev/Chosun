@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { SKILLS } from '../data/skills';
 import { artRise, isRich } from './artRise';
 import { CIRCLE_W, GROUND, WIDE, WIDE_TURNS, type CombatEffects } from './CombatEffects';
+import { soften } from './effectLevel';
 import { SLASH_LOOKS, type SlashArt, type SlashLook } from './slashLooks';
 
 /** 한 번에 칼자국을 남기는 적의 수 */
@@ -38,7 +39,7 @@ export class SwordArts {
 
   /** 무공을 쓰기 시작했다. stage는 1부터, total은 이어 벨 횟수 */
   begin(id: SlashArt, stage: number, total: number, x: number, footY: number): void {
-    const look = SLASH_LOOKS[id][stage - 1];
+    const look = soften(SLASH_LOOKS[id][stage - 1]);
     Object.assign(this, { art: id, look, index: 0, total, marks: 0 });
     const { effects } = this;
     const { effect } = SKILLS[id];

@@ -5,7 +5,7 @@ import { EVENT_RATES } from '../data/events';
 import { EXP_RATES } from '../systems/AdminTools';
 import { ROLE_LABEL, type Account } from '../systems/authority';
 import { play } from '../systems/AudioManager';
-import { VOLUME_STEP, setSetting, setVolume, settings, type SettingKey, type VolumeKey } from '../systems/settings';
+import { EFFECT_LEVELS, VOLUME_STEP, setEffects, setSetting, setVolume, settings, type EffectLevel, type SettingKey, type VolumeKey } from '../systems/settings';
 import type { World } from '../systems/World';
 import { QUALITIES, setQuality, viewport, type Quality } from '../systems/viewport';
 import { askCode } from './CodeDialog';
@@ -26,6 +26,8 @@ interface Row {
 /** 계정 탭 첫 줄의 높이. 권한이 둘 다 있어도 단추가 모두 들어가도록 위에서부터 채운다 */
 const ACCOUNT_Y = -60;
 const QUALITY_LABEL: Record<Quality, string> = { auto: '자동', high: '높음', medium: '보통', low: '낮음' };
+
+export const EFFECT_LABEL: Record<EffectLevel, string> = { high: '화려하게', medium: '보통', low: '간단히' };
 
 /** 자동사냥, 화면, 성능 설정. 줄을 누를 때마다 다음 값으로 바뀐다. */
 export class SettingsPanel extends Panel {
@@ -71,6 +73,11 @@ export class SettingsPanel extends Panel {
         {
           label: '화질', active: () => true, value: () => QUALITY_LABEL[viewport.quality],
           next: () => setQuality(scene.game, QUALITIES[(QUALITIES.indexOf(viewport.quality) + 1) % QUALITIES.length]),
+        },
+        {
+          // 저사양 모드에서는 고른 것과 상관없이 간단히 그리므로 흐리게 보인다.
+          label: '무공 이펙트', name: 'effects', active: () => !settings.lowSpec, value: () => EFFECT_LABEL[settings.lowSpec ? 'low' : settings.effects],
+          next: () => setEffects(EFFECT_LEVELS[(EFFECT_LEVELS.indexOf(settings.effects) + 1) % EFFECT_LEVELS.length]),
         },
         setting('lowSpec', '저사양 모드(효과와 장식 줄이기)'),
         toggle('성능 모니터 (개발자용)', () => monitor.shown, () => monitor.toggle()),
@@ -147,15 +154,20 @@ export class SettingsPanel extends Panel {
     this.accountPage.add(parts);
   }
 
+  /** 줄마다 지금 값을 다시 적는 일 */
+  private readonly rows: (() => void)[] = [];
+
   private createRow(row: Row, y: number, height = 50): Phaser.GameObjects.GameObject[] {
     const value = this.text(188, y, '', 21, '#ffffff').setOrigin(1, 0.5);
     const refresh = () => value.setText(row.value()).setColor(row.active() ? '#9ff0bd' : '#a49aa0');
     const press = (act: () => void) => () => {
       act();
       play('ui-click');
-      refresh();
+      // 저사양 모드처럼 다른 줄의 값도 바꾸는 것이 있다.
+      for (const paint of this.rows) paint();
     };
     refresh();
+    this.rows.push(refresh);
     if (row.back) {
       value.setOrigin(0.5, 0.5).setX(100).setName(`${row.name}-value`);
       const step = (x: number, sign: string, side: string, act: () => void) => [
@@ -165,6 +177,7 @@ export class SettingsPanel extends Panel {
       return [this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05), this.text(-188, y, row.label, 20, '#efe3c8').setOrigin(0, 0.5), value, ...step(30, '−', 'down', row.back), ...step(170, '+', 'up', row.next)];
     }
     const back = this.scene.add.rectangle(0, y, 404, height, 0xffffff, 0.05).setInteractive({ useHandCursor: true }).on('pointerdown', press(row.next));
+    if (row.name) back.setName(row.name);
     return [back, this.text(-188, y, row.label, 20, '#efe3c8').setOrigin(0, 0.5), value];
   }
 }

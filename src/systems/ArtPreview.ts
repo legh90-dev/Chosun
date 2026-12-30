@@ -30,8 +30,8 @@ export class ArtPreview {
     this.world.player.autoAttack = false;
   }
 
-  /** 고른 단계로 무공을 한 번 쓴다. 숙련도(%)는 내 것을, 익히지 않았으면 100%를 쓴다. stage는 1부터 */
-  play(id: SkillId, stage: number): void {
+  /** 고른 단계로 무공을 한 번 쓴다. 숙련도(%)는 내 것을, 익히지 않았으면 100%를 쓴다. stage는 1부터. cast가 false이면 그 단계로 서 있기만 한다 */
+  play(id: SkillId, stage: number, cast = true): void {
     const { world, real } = this;
     const { player } = world;
     Object.assign(this, { skill: id, stage, time: 0 });
@@ -56,7 +56,7 @@ export class ArtPreview {
     player.hp = SKILLS[id].effect.kind === 'heal' ? player.maxHp * 0.3 : player.maxHp;
     world.monsters = this.dummies(id, skills.states[id].mastery);
     world.drainEvents();
-    world.skills.useSlot(0);
+    if (cast) world.skills.useSlot(0);
   }
 
   /** 무공이 닿을 만한 자리에 세운 허수아비. 맞아도 쓰러지거나 움직이지 않는다 */
