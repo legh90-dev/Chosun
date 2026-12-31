@@ -2,6 +2,7 @@ import { renderOrganic } from './organic.js';
 import { glow } from './paint.js';
 import { poseOf } from './archerPose.js';
 import { taejo } from './taejoBow.js';
+import { pitch } from './runUpper.js';
 import { LIGHT, abs, add, arm, cloth, cos, cross, ellipse, eyes, fallen, flesh, frame, gain, headAt, hex, legs, lerp, max, mid, min, mixc, noise, pattern, poly, robe, sin, smooth, ss, stroke, torso, turn, unit, PI } from './heroKit.js';
 
 /**
@@ -26,7 +27,8 @@ const blend = (a, b, t) => ({
 export function archerPose(info) {
   const idle = stand(0);
   if (info.name === 'idle') return stand(info.phase);
-  if (info.name === 'walk') { const p = poseOf(info); return { ...p, ...REST, L: add(p.L, [5, -1, 2]) }; }
+  // 활은 아래팔을 따라 조금만 돈다. 손목이 꺾이지 않고, 활 끝이 다리에 걸리지 않는 폭이다
+  if (info.name === 'walk') { const p = poseOf(info), turned = -5 * p.foreL.lag; return { ...p, bowUp: pitch(REST.bowUp, turned), bowFwd: pitch(REST.bowFwd, turned) }; }
   if (info.name === 'attack' || info.name === 'skill') {
     const p = poseOf(info);
     if (info.i < 3) return p;
@@ -41,7 +43,7 @@ export function archerPose(info) {
 }
 
 function pose(body, info, look) {
-  const p = archerPose(info), F = frame(body, p), { U, fwd, fwdHip } = F, y = p.yaw, fl = p.flutter;
+  const p = archerPose(info), F = frame(body, p), { U, fwd, fwdHip } = F, y = F.turn, fl = p.flutter;
   const knees = legs(body, p, C);
   robe(body, p, F, knees, { main: C.green, lining: C.slate, band: pattern(C.brown, C.brownLit), edge: C.brownDark, front: ['#1a100a', '#5e4636', 'rgba(170,134,98,.6)'] });
   torso(body, p, F, { main: C.green, collar: ['#1c110b', '#604838', 'rgba(176,140,104,.65)'], neck: C.brown, sash: C.slate, belt: C.brown });
@@ -79,7 +81,7 @@ function pose(body, info, look) {
   body.blob(U(5.4, -11.6, 5), [3, 2.4, 3.8], leather(C.brownLit), { group: 'pouch', k: 1, axis: fwdHip });
 
   // 오른쪽 허리의 화살통. 입구가 앞으로 기울어 화살 깃이 옆으로 보인다
-  const yy = y * 0.4, Y = (f, r, u) => [f * cos(yy) - r * sin(yy), f * sin(yy) + r * cos(yy), p.hip + u];
+  const yy = p.yaw * 0.4, Y = (f, r, u) => [f * cos(yy) - r * sin(yy), f * sin(yy) + r * cos(yy), p.hip + u];
   const qa = Y(5 - fl * 3, 18.4, 6 - fl * 0.6), qb = Y(-9 - fl * 2, 14.4, -13 + fl), up = unit(add(qa, qb.map((v) => -v)));
   body.tube(qb, qa, 3.5, 5, (x) => [...mixc(leather()(x), C.brass, max(ss(0.05, 0.02, abs(x.t - 0.5)), ss(0.09, 0.04, x.t))), 0.35], { group: 'quiver', k: 1, wide: 0.85, flat: true });
   for (let i = 0; i < 6; i++) {
@@ -90,7 +92,7 @@ function pose(body, info, look) {
 
   // 팔. 갑옷은 왼쪽 어깨에만 있다
   const tone = { sleeve: C.slate, guard: C.leather, trim: C.brass, skin: C.skin };
-  const la = arm(body, F, -1, p.L, [-0.2, -0.5, -0.9], tone), ra = arm(body, F, 1, p.R, p.pull ? [-0.8, 0.5, 0.1] : [-0.6, 0.6, -0.6], tone);
+  const la = arm(body, F, -1, p.L, p.poleL ?? [-0.2, -0.5, -0.9], tone), ra = arm(body, F, 1, p.R, p.poleR ?? (p.pull ? [-0.8, 0.5, 0.1] : [-0.6, 0.6, -0.6]), tone);
   const end = add(mid(la.sh, la.el, 0.62), [0, -1, 0]), start = add(la.sh, [0, 1.6, 1.4]);
   for (const [n, t0, t1, r] of [[2, 0.56, 1, 7.4], [1, 0.28, 0.72, 7.5], [0, -0.06, 0.44, 7.2]]) {
     const plate = (x) => { const rivet = ss(0.72, 0.9, sin(x.ang * 6)) * ss(0.1, 0.05, abs(x.t - 0.74)); return [...mixc(mixc(C.leather, C.leatherDark, 0.5 * noise(x.ang * 4 + n, x.t * 5)), C.brass, max(ss(0.84, 0.92, x.t) * 0.9, rivet)), 0.45]; };

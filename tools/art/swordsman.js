@@ -67,7 +67,7 @@ function pose(body, info, look) {
 
   // 팔과 두 어깨의 비늘 갑옷
   const side = (s, hand) => {
-    const a = arm(body, F, s, hand, s < 0 ? [-0.3, -0.5, -0.8] : [-0.6, 0.6, -0.5], { sleeve: C.navy, guard: C.plate, trim: C.bronze, skin: C.skin });
+    const a = arm(body, F, s, hand, (s < 0 ? p.poleL : p.poleR) ?? (s < 0 ? [-0.3, -0.5, -0.8] : [-0.6, 0.6, -0.5]), { sleeve: C.navy, guard: C.plate, trim: C.bronze, skin: C.skin });
     const end = add(mid(a.sh, a.el, 0.64), [0, s * 0.8, 0]), start = add(a.sh, [0, s * -0.6, 0.6]);
     for (const [n, t0, t1, r] of [[2, 0.56, 1, 6.6], [1, 0.3, 0.74, 6.6], [0, 0, 0.46, 6.3]]) {
       const scales = (x) => { const q = ((x.ang * 2.1 + n * 0.5) % 1 + 1) % 1; return [...mixc(mixc(C.plate, C.plateDark, ss(0.32, 0.5, abs(q - 0.5))), C.bronze, ss(0.8, 0.9, x.t) * 0.95), 0.6]; };

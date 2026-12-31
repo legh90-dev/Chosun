@@ -1,5 +1,6 @@
-import { PI, abs, lerp, mix3, sin } from './paint.js';
+import { PI, lerp, mix3, sin } from './paint.js';
 import { add, run } from './human.js';
+import { FREE, pitch, runUpper } from './runUpper.js';
 
 /** 검객의 자세. 관절의 자리만 정하고, 그림은 swordsman.js가 그린다 */
 
@@ -22,13 +23,12 @@ export function poseOf({ name, i, phase }) {
     return { ...READY, hip: 55 + b * 0.6, chest: b, L: add(READY.L, [0, 0, b * 0.6]), R: add(READY.R, [0, 0, b * 1.2]), blade: unit([0.8, -0.1, 0.42 + b * 0.02]), flutter: b * 0.25 };
   }
   if (name === 'walk') {
-    // 칼은 오른쪽 뒤로 늘어뜨리고 몸을 낮춰 달린다. 왼팔만 크게 젓는다.
-    const r = run(phase, 6.5), sw = r.swing;
-    return {
-      ...READY, ...r, yaw: 0.08 + sw * 0.22, lean: 12, chest: -2,
-      L: [4 - sw * 17, -16, r.hip + 8 + abs(sw) * 6], R: [-5 + sw * 6, 18, r.hip + 1 + abs(sw) * 2], blade: unit([-0.82, 0.2 + sw * 0.06, 0.18 - sw * 0.06]),
-      flutter: 1.1 + sin(phase * 2) * 0.4, drag: 10,
-    };
+    // 칼은 오른쪽 뒤로 늘어뜨리고 달린다. 왼팔은 크게 젓고, 칼을 든 팔은 팔꿈치를 조금 굽힌 채 몸통의 반동만 따른다.
+    const r = run(phase, 6.5);
+    const p = runUpper(phase, { ...READY, ...r, yaw: 0.08 + r.swing * 0.22, lean: 12, flutter: 1.1 + sin(phase * 2) * 0.4, drag: 10 }, {
+      bend: -4.5, arms: [{ ...FREE, out: 16, turn: 4, cross: 14 }, { mid: -46, amp: 8, flex: 48, bend: 4, out: 14, turn: -4, late: 0.02 }],
+    });
+    return { ...p, blade: unit(pitch([-0.86, 0.2, 0.3], -4 * p.foreR.lag)) };
   }
   if (name === 'attack') {
     // 오른쪽 위에서 왼쪽 아래로 크게 벤다. 세 번째 칸에서 칼이 앞을 지난다.

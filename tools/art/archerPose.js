@@ -1,5 +1,6 @@
-import { PI, abs, lerp, mix3, sin } from './paint.js';
+import { PI, lerp, mix3, sin } from './paint.js';
 import { add, run } from './human.js';
+import { FREE, runUpper } from './runUpper.js';
 
 /** 궁수의 자세. 관절의 자리만 정하고, 그림은 archer.js가 그린다 */
 
@@ -25,12 +26,11 @@ export function poseOf({ name, i, phase }) {
     return { ...READY, hip: 57 + b * 0.6, chest: b * 1.0, L: add(READY.L, [0, 0, b]), R: add(READY.R, [0, 0, b]), flutter: b * 0.25 };
   }
   if (name === 'walk') {
-    const r = run(phase), sw = r.swing;
-    // 활은 앞에 낮게 들고, 오른팔은 반대쪽 다리와 엇갈려 젓는다.
-    return {
-      ...READY, ...r, yaw: 0.1 + sw * 0.2, lean: 9, chest: -1,
-      L: [13 - sw * 5, -17, r.hip + 7 + sw], R: [2 + sw * 17, 16, r.hip + 8 + abs(sw) * 6], flutter: 1 + sin(phase * 2) * 0.4, drag: 9,
-    };
+    const r = run(phase);
+    // 오른팔은 화살통을 스치지 않게 조금 벌려 젓고, 왼팔은 활을 옆구리 앞에 든 채 작게 젓는다.
+    return runUpper(phase, { ...READY, ...r, yaw: 0.1 + r.swing * 0.2, lean: 9, flutter: 1 + sin(phase * 2) * 0.4, drag: 9 }, {
+      bend: -2, arms: [{ mid: -13, amp: 11, flex: 64, bend: 4, out: 14, turn: -4, late: 0.02 }, { ...FREE, out: 20, turn: 2, cross: 16 }],
+    });
   }
   if (name === 'attack') {
     const release = { ...DRAWN, R: [-15, 14, 95], pull: 0, L: [38, -4, 92] };

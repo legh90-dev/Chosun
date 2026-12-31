@@ -1,5 +1,6 @@
 import { joint, sin, cos, PI, abs, max, min, stroke, smooth, ellipse, poly, lerp, mix3, HERO_CELL } from './paint.js';
 import { hex, mixc, ss, noise } from './organic.js';
+import { bodyPoint } from './runUpper.js';
 
 /**
  * 두 직업(swordsman.js, archer.js)이 함께 쓰는 몸과 옷.
@@ -31,10 +32,10 @@ export const pattern = (a, b) => (s) => mixc(a, b, ss(0.45, 0.75, 0.5 + 0.5 * si
 
 /** 몸의 기울기를 정하고, 허리를 기준으로 앞 f, 오른쪽 r, 위 u인 점을 돌려주는 함수를 만든다 */
 export function frame(body, p) {
-  const { hip, yaw: y, lean } = p;
+  const y = p.yaw, turn = p.twist ?? y;
   body.tilt = { pitch: p.pitch ?? 0, roll: 0, pivot: 50, off: [(p.slide ?? 0) - (p.shift ?? 0) * -body.view[0][1], 0, p.drop ?? 0] };
-  const U = (f, r, u) => { const k = min(1, max(0.35, u / 26)), a = y * k; return [lean * (u / 30) + f * cos(a) - r * sin(a), f * sin(a) + r * cos(a), hip + u + (u > 14 && u < 34 ? (p.chest ?? 0) : 0)]; };
-  return { U, fwd: [cos(y), sin(y), 0], fwdHip: [cos(y * 0.4), sin(y * 0.4), 0] };
+  const U = (f, r, u) => bodyPoint(p, f, r, u);
+  return { U, turn, fwd: [cos(turn), sin(turn), 0], fwdHip: [cos(y * 0.4), sin(y * 0.4), 0] };
 }
 
 /** 바지와, 끈을 엇갈려 묶은 가죽 장화. 무릎의 자리를 돌려준다 */
@@ -81,7 +82,7 @@ export function robe(body, p, F, knees, { main, lining, band, edge, front }) {
 /** 가슴, 흰 속깃과 넓은 겉깃, 허리천과 가죽 띠 */
 export function torso(body, p, F, { main, collar, neck, sash, belt }) {
   body.part = 'upper';
-  const { U, fwd, fwdHip } = F, y = p.yaw, vest = cloth(main, 0.12, 0.42, 4);
+  const { U, fwd, fwdHip } = F, y = F.turn, vest = cloth(main, 0.12, 0.42, 4);
   body.tube(U(0, 0, 9), U(0.3, 0, 31), 8.4, 9.6, vest, { group: 'vest', k: 5, wide: 1.3, ref: fwd, disp: (t, a) => 0.45 * sin(t * 10 + a * 3) * max(0, 1 - t * 1.4) });
   body.tube(U(-0.4, -9.4, 35.2), U(-0.4, 9.4, 35.2), 5.3, 5.3, vest, { group: 'vest', k: 5, ref: fwd });
   const nf = [cos(y), sin(y), 0.1];
@@ -115,7 +116,7 @@ export function fallen(p, t) {
 }
 /** 머리의 자리. H는 점, D는 방향 */
 export function headAt(p, U) {
-  const y = p.yaw, ha = y * (p.look ?? 0.55), tip = -0.06 - p.lean * 0.004, hd = U(1.4 + p.head * 0.6, 0, 50.5);
+  const ha = p.face ?? p.yaw * (p.look ?? 0.55), tip = -0.06 - p.lean * 0.004, hd = U(1.4 + p.head * 0.6, 0, 50.5);
   const H = (f, r, u) => { const f2 = f * cos(tip) - u * sin(tip), u2 = f * sin(tip) + u * cos(tip); return [hd[0] + f2 * cos(ha) - r * sin(ha), hd[1] + f2 * sin(ha) + r * cos(ha), hd[2] + u2]; };
   const D = (f, r, u) => H(f, r, u).map((v, i) => v - hd[i]);
   return { H, D };

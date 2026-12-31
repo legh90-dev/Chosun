@@ -182,7 +182,8 @@ if (part === 'fight') {
       out.arts[id] = { used, ...window.count(110, false, hold), costs: 0 };
     }
     player.attackCooldown = 0;
-    window.count(120, false);
+    // 몬스터가 다가와 때리면 맞은 빛이 남아 활의 것과 섞이므로 멀리 떼어 둔다
+    window.count(120, false, () => s.world.monsters.forEach((m) => { m.pos.x = player.pos.x + 40; }));
     out.left = [s.effects.layers, s.royal.flying.size, s.shotViews.size];
     // 그림: 쏘기, 날기, 맞기
     out.shots = [];
