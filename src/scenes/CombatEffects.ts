@@ -50,6 +50,8 @@ export interface ArcOptions {
   delay?: number;
   duration: number;
   depth: number;
+  /** false면 바탕에 빛을 더하지 않고 그림의 색을 그대로 얹는다 */
+  additive?: boolean;
 }
 /** 이보다 넓게 벨 때는 초승달 둘을 이 각도로 벌려 잇는다 */
 export const WIDE = 2.8;
@@ -225,7 +227,7 @@ export class CombatEffects {
     const to = o.reachTo ?? o.reach;
     this.flashes++;
     box.setPosition(x, y).setScale(1, 0.5).setDepth(o.depth).setVisible(true);
-    setImage(img, key).setTint(o.tint).setAlpha(0).setScale(base * o.reach, base * o.reach * side).setRotation(o.from);
+    setImage(img, key).setTint(o.tint).setBlendMode(o.additive === false ? Phaser.BlendModes.NORMAL : ADD).setAlpha(0).setScale(base * o.reach, base * o.reach * side).setRotation(o.from);
     const show = () => img.setAlpha(o.alpha ?? 1);
     if (!o.delay) show();
     this.scene.tweens.add({
@@ -240,12 +242,12 @@ export class CombatEffects {
   }
 
   /** 칼이 지나간 자국. angle은 지면에서의 방향을 화면의 원 위로 옮긴 각도, reach는 칼이 닿는 거리(칸) */
-  slash(x: number, y: number, footY: number, angle: number, o: { reach: number; arc: number; heavy: boolean; skill: SkillId | null; flip: boolean; tint: number; color?: number }): void {
+  slash(x: number, y: number, footY: number, angle: number, o: { reach: number; arc: number; heavy: boolean; skill: SkillId | null; flip: boolean; tint: number; color?: number; key?: EffectKey }): void {
     const tint = o.color ?? (o.skill ? SKILL_TINT[o.skill] : o.tint);
     // 초승달 하나는 약 150도를 덮는다. 더 넓게 벨 때는 겹쳐서 잇는다.
     const side = o.flip ? -1 : 1;
     for (const turn of o.arc > WIDE ? WIDE_TURNS : [0]) {
-      this.arc('slashArc', x, y, { from: angle + turn - 0.5 * side, to: angle + turn + 0.22 * side, reach: o.reach * 0.9, reachTo: o.reach * 1.04, flip: o.flip, tint, duration: o.heavy ? 240 : 170, depth: footY + (Math.sin(angle) >= 0 ? 2 : -2) });
+      this.arc(o.key ?? 'slashArc', x, y, { additive: !o.key, from: angle + turn - 0.5 * side, to: angle + turn + 0.22 * side, reach: o.reach * 0.9, reachTo: o.reach * 1.04, flip: o.flip, tint, duration: o.heavy ? 240 : 170, depth: footY + (Math.sin(angle) >= 0 ? 2 : -2) });
     }
     if (o.heavy) this.dust.explode(5, x + Math.cos(angle) * 40, footY + Math.sin(angle) * 20);
     if (o.skill === 'flash') this.flash('spark', x + Math.cos(angle) * 60, y + Math.sin(angle) * 34, { from: 3, to: 5.5, duration: 200, rotation: Math.atan2(Math.sin(angle) * 0.5, Math.cos(angle)) });

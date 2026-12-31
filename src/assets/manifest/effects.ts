@@ -30,6 +30,10 @@ export const EFFECTS = {
   slashArc: fx(200, 200, draw.softGlow),
   /** 검객 무공의 단계마다 겹치는 것. 얇은 칼날과 반달(slashArc와 같은 자리), 곧게 뻗는 섬광, 몸에서 이는 기운 */
   bladeEdge: fx(200, 200, draw.softGlow), bladeMoon: fx(200, 200, draw.softGlow), bladeLance: fx(240, 40, draw.spark), bladeAura: fx(120, 170, draw.softGlow),
+  /** 칠지도의 기본 공격. 일곱 갈래 검기(slashArc와 같은 자리)와, 맞은 자리에 남는 칠지도 모양의 빛. 색이 그림에 들어 있다 */
+  bladeSeven: fx(200, 200, draw.softGlow), bladeSevenHit: fx(170, 90, draw.burst),
+  /** 태조의 궁의 기본 공격. 꼬리까지 그린 금빛 화살과, 맞은 자리에 퍼지는 금빛 충격파. 오른쪽으로 날아간다 */
+  bowRoyal: fx(168, 34, draw.arrow), bowRoyalHit: fx(150, 150, draw.burst),
   /** 궁수 무공의 단계마다 겹치는 것. 화살을 감싼 빛(머리가 오른쪽), 화살이 꿰뚫은 고리, 보름달, 물의 막, 위에서 본 연꽃, 바람의 날개 */
   bowComet: fx(240, 64, draw.spark), bowRing: fx(56, 140, draw.softGlow), bowMoon: fx(200, 200, draw.softGlow), bowShell: fx(170, 210, draw.softGlow), bowLotus: fx(200, 200, draw.softGlow), bowWing: fx(220, 130, draw.softGlow),
   /** 무형검의 둥근 검기. 가운데 공, 도는 태극과 삼태극, 바깥 고리, 퍼지는 물결을 겹쳐 그린다 */

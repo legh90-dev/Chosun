@@ -41,6 +41,8 @@ import { CombatEffects, SHOT_HEIGHT } from './CombatEffects';
 import { BowSounds, soundsFor } from './combatSounds';
 import { BowArts } from './BowArts';
 import { isBowArt } from './bowLooks';
+import { SevenBlades } from './SevenBlades';
+import { RoyalBow } from './RoyalBow';
 import { SwordArts } from './SwordArts';
 import { SwordOrbs } from './SwordOrbs';
 import { HonorAura } from './HonorAura';
@@ -114,6 +116,9 @@ export class GameScene extends Phaser.Scene {
   private effects!: CombatEffects;
   private orbs!: SwordOrbs;
   private arts!: SwordArts;
+  /** 칠지도를 들었을 때의 기본 공격 */
+  private seven!: SevenBlades;
+  private royal!: RoyalBow;
   private bows!: BowArts;
   private readonly bow = new BowSounds();
   private ring!: Phaser.GameObjects.Image;
@@ -177,6 +182,8 @@ export class GameScene extends Phaser.Scene {
     this.effects = new CombatEffects(this);
     this.orbs = new SwordOrbs(this, this.effects);
     this.arts = new SwordArts(this, this.effects);
+    this.seven = new SevenBlades(this.effects, () => this.time.now);
+    this.royal = new RoyalBow(this.effects);
     this.bows = new BowArts(this, this.effects);
     this.honor = new HonorAura(this, this.effects);
 
@@ -516,8 +523,8 @@ export class GameScene extends Phaser.Scene {
         const d = toScreen(e.dir);
         if (hurt) this.effects.playerHurt(s.x, s.y - SHOT_HEIGHT);
         else {
-          this.effects.hit(s.x, s.y - SHOT_HEIGHT + 6, Math.atan2(d.y, d.x), e.crit);
           const at = [s.x, s.y - SHOT_HEIGHT + 6, s.y, Math.atan2(d.y, d.x)] as const;
+          if (!this.seven.hit(at[0], at[1], at[3], e.crit) && !this.royal.hit(e.dir, this.world.player, at[0], at[1], at[3], e.crit)) this.effects.hit(at[0], at[1], at[3], e.crit);
           const quake = this.arts.hit(...at) || this.bows.hit(e.dir, ...at);
           if (quake) this.shake(110, quake);
         }
@@ -533,15 +540,19 @@ export class GameScene extends Phaser.Scene {
         const s = toScreen(e.pos);
         const d = toScreen(e.dir);
         const worn = this.world.player.inventory.equipped.weapon;
-        const effect = worn && (itemDef(worn.itemId) as EquipmentItem).weaponEffect;
+        const { weaponEffect: effect, appearanceId } = worn ? (itemDef(worn.itemId) as EquipmentItem) : { weaponEffect: null, appearanceId: null };
         const angle = Math.atan2(d.y * 2, d.x);
         const flip = this.swings++ % 2 === 1;
         // 무공은 단계의 모습을 겹치고, 실제로 닿는 검기는 전과 같은 크기로 그린다.
         const color = isSlashArt(e.skill) ? this.arts.slash({ x: s.x, y: s.y - 46, footY: s.y, angle, reach: e.reach, arc: e.arc, flip, hits: e.hits }) : undefined;
         if (color === undefined) this.arts.end();
-        this.effects.slash(s.x, s.y - 46, s.y, angle, {
-          reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip, color, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
-        });
+        if (e.skill === null && SevenBlades.worn(appearanceId)) this.seven.slash({ x: s.x, y: s.y - 46, footY: s.y, angle, reach: e.reach, arc: e.arc, flip, heavy: e.heavy, hits: e.hits });
+        else {
+          this.seven.end();
+          this.effects.slash(s.x, s.y - 46, s.y, angle, {
+            reach: e.reach, arc: e.arc, heavy: e.heavy, skill: e.skill, flip, color, tint: effect ? SLASH_TINT[effect] : 0xf4f0ff,
+          });
+        }
         if (e.heavy && e.hits > 0) this.shake(90, 0.002);
         break;
       }
@@ -759,22 +770,24 @@ export class GameScene extends Phaser.Scene {
       shots, this.shotViews,
       (shot) => {
         const kind = this.bows.shotKey(shot);
-        const img = this.takeImage(kind);
         const d = toScreen(shot.dir);
         const angle = Math.atan2(d.y, d.x);
+        const at = toScreen(shot.pos);
+        const royal = this.royal.launch(shot, this.world.player, at.x, at.y - SHOT_HEIGHT, angle);
+        const img = this.takeImage(royal ? 'bowRoyal' : kind);
         if (shot.kind === 'arrow' || shot.kind === 'piercingArrow' || shot.kind === 'enemyArrow') img.setRotation(angle);
-        const from = toScreen(shot.pos);
-        this.effects.release(kind, from.x, from.y - SHOT_HEIGHT, angle, from.y);
+        if (!royal) this.effects.release(kind, at.x, at.y - SHOT_HEIGHT, angle, at.y);
         return img;
       },
       (img, shot) => {
         const { x, y } = toScreen(shot.pos);
         img.setPosition(x, y - SHOT_HEIGHT).setDepth(y + 1);
         if (shot.kind === 'shuriken') img.rotation += 0.5;
-        this.effects.trail(this.bows.shotKey(shot), x, y - SHOT_HEIGHT);
+        if (!this.royal.fly(shot, x, y - SHOT_HEIGHT, y)) this.effects.trail(this.bows.shotKey(shot), x, y - SHOT_HEIGHT);
       },
       (img) => this.returnImage(img),
     );
+    this.royal.settle(this.world.player);
   }
 
   private syncDrops(): void {

@@ -28,7 +28,7 @@ const ITEM_ICON: Record<string, UiKey | undefined> = {
   banditTag: 'itTag', venomSac: 'itVenomSac', fiendClaw: 'itClaw', templeShard: 'itShard', beastCore: 'itBeastCore', lordCore: 'itLordCore',
   softFur: 'itFur', feather: 'itFeather', wakoTag: 'itWakoTag', foxBead: 'itFoxBead', deathScroll: 'itDeathScroll',
   uForestBow: 'itUniqueBow', uGhostwoodBow: 'itUniqueBow', uHellBow: 'itUniqueBow',
-  uForestSword: 'itUniqueSword', uGhostwoodSword: 'itUniqueSword', uHellSword: 'itUniqueSword', flameSword: 'itFlameSword', whiteTigerSword: 'itTigerSword',
+  uForestSword: 'itUniqueSword', uGhostwoodSword: 'itUniqueSword', uHellSword: 'itUniqueSword', flameSword: 'itFlameSword', whiteTigerSword: 'itTigerSword', chiljido: 'itChiljido', taejoBow: 'itTaejoBow',
   hpPotion2: 'itHpPotion2', mpPotion2: 'itMpPotion2', resetPill: 'itFoxBead',
   flameBow: 'itFlameBow', whiteTigerBow: 'itTigerBow',
 };

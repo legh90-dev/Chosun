@@ -4,8 +4,8 @@ import { createZoneMap } from '../../src/data/gameMap';
 import { ITEMS } from '../../src/data/items';
 import { cleanGrowth, growthOf, loadGrowth } from '../../src/online/growth';
 import { applyMoves } from '../../src/online/storage';
-import { discard } from '../../src/systems/actions';
-import { MAX_GRANT, grantItem, searchItems } from '../../src/systems/adminShop';
+import { discard, useItem } from '../../src/systems/actions';
+import { MAX_GRANT, grantItem, levelFree, searchItems } from '../../src/systems/adminShop';
 import { SellSelection } from '../../src/systems/SellSelection';
 import { World } from '../../src/systems/World';
 
@@ -77,6 +77,20 @@ describe('관리자 상점의 지급품', () => {
     loadGrowth(back, cleanGrowth(JSON.parse(JSON.stringify(saved))));
     expect(back.player.inventory.equipped.weapon).toMatchObject({ itemId: 'bow1', granted: true });
     expect(back.player.inventory.items).toMatchObject([{ itemId: 'starIron', count: 3, granted: true }]);
+  });
+
+  it('지급받은 신화 무기 둘만 레벨과 상관없이 찬다. 직업은 지켜야 한다', () => {
+    const { player } = world();
+    const take = (itemId: string, granted: boolean) => {
+      if (granted) grantItem(player.inventory, itemId, 1); else player.inventory.add(itemId, 1);
+      return player.inventory.items.find((i) => i.itemId === itemId && !!i.granted === granted)!.uid;
+    };
+    expect(useItem(player, take('bow6', true))).toBe('level');
+    expect(useItem(player, take('taejoBow', false))).toBe('level');
+    expect(useItem(player, take('chiljido', true))).toBe('class');
+    expect(useItem(player, take('taejoBow', true))).toBe('ok');
+    expect([...ITEMS.keys()].filter((itemId) => levelFree({ itemId, granted: true }))).toEqual(['chiljido', 'taejoBow']);
+    expect([...ITEMS.keys()].some((itemId) => levelFree({ itemId }))).toBe(false);
   });
 
   it('지급품만 버릴 수 있다', () => {

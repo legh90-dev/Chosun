@@ -64,6 +64,63 @@ for (let i = 0; i < 18; i++) crescent(93 - i * 0.08, 36 * Math.pow(1 - i / 18, 1
     beam(17, 'rgba(255,255,255,.2)'); beam(10, 'rgba(255,255,255,.4)'); beam(4.6, 'rgba(255,255,255,.95)'); beam(2, '#fff');
     glow(g, 72, 0, 18, 'rgba(255,255,255,.55)');
   },
+  // 태조의 궁의 화살. 가운데는 금빛이고 둘레에 옅은 청색이 감돈다. 화살촉의 자리는 보통 화살과 같다
+  bowRoyal(g) {
+    const tail = (w, from, c, k = 1) => { g.fillStyle = grad(g, [[0, c.replace('A', 0)], [0.55, c.replace('A', 0.55 * k)], [0.8, c.replace('A', 0.95 * k)], [1, c.replace('A', 0.95 * k)]], from, 0, 34, 0); g.fill(smooth([[from, 0], [(from + 34) / 2, -w * 0.62], [24, -w], [36, 0], [24, w], [(from + 34) / 2, w * 0.62]])); };
+    g.shadowColor = 'rgba(60,150,255,.9)'; g.shadowBlur = 8; tail(5.8, -82, 'rgba(70,150,255,A)', 0.5); g.shadowBlur = 0;
+    tail(4.8, -74, 'rgba(255,184,58,A)'); tail(2, -58, 'rgba(255,238,170,A)');
+    // 감기는 두 줄기 금빛
+    for (const s of [-1, 1]) stroke(g, smooth(Array.from({ length: 12 }, (_, i) => [-66 + i * 7.6, sin(i * 0.95) * s * (2 + i * 0.42)]), false), 'rgba(255,206,96,.75)', 1);
+    // 깃, 살대, 촉
+    for (const s of [-1, 1]) { g.fillStyle = 'rgba(150,196,255,.95)'; g.fill(poly([[-24, s * 0.8], [-31, s * 6], [-19, s * 5.4], [-10, s * 0.8]])); }
+    stroke(g, poly([[-28, 0], [30, 0]], false), '#8a5a14', 3.4); stroke(g, poly([[-28, 0], [30, 0]], false), '#fff1b8', 1.8);
+    g.shadowColor = 'rgba(255,200,80,1)'; g.shadowBlur = 7; const head = poly([[42, 0], [26, -6.4], [30, 0], [26, 6.4]]); stroke(g, head, '#8a5a14', 1.6); g.fillStyle = grad(g, [[0, '#ffc94e'], [1, '#fffbe6']], 26, 0, 42, 0); g.fill(head); g.shadowBlur = 0;
+    glow(g, 34, 0, 9, 'rgba(255,236,176,.55)');
+  },
+  // 태조의 궁이 맞은 자리. 활의 휜 모양 그대로 앞으로 퍼지는 금빛 충격파와, 그 가운데를 꿰뚫고 나간 화살의 빛
+  bowRoyalHit(g) {
+    glow(g, 6, 0, 58, 'rgba(255,176,50,.36)');
+    // 각궁의 선: 줌통에서 뒤로 휘었다가 활고자가 앞으로 되휜다
+    const bow = (x, h, w, c) => {
+      const at = (t) => { const k = abs(t); return [x - 30 * k * k + (k > 0.7 ? (k - 0.7) * 62 : 0), t * h]; }, a = [], b = [];
+      for (let i = 0; i <= 60; i++) { const t = i / 30 - 1, [px, py] = at(t), k = w * (0.18 + 0.82 * Math.pow(cos(t * PI * 0.5), 0.7)); a.push([px + k * 0.62, py]); b.unshift([px - k * 0.38, py]); }
+      g.fillStyle = c; g.fill(poly([...a, ...b]));
+    };
+    g.shadowColor = 'rgba(60,150,255,1)'; g.shadowBlur = 9; bow(33, 60, 5, 'rgba(110,184,255,.6)');
+    g.shadowColor = 'rgba(255,180,60,1)'; g.shadowBlur = 10; bow(21, 62, 13, 'rgba(255,190,74,.95)'); g.shadowBlur = 0; bow(22.5, 57, 5.4, 'rgba(255,247,208,.98)');
+    g.shadowColor = 'rgba(255,180,60,.9)'; g.shadowBlur = 6; bow(-4, 42, 5, 'rgba(255,196,84,.6)'); g.shadowBlur = 0;
+    // 앞으로 튀는 빛 여섯
+    for (const [q, r, l] of [[-0.95, 40, 17], [-0.6, 47, 19], [-0.27, 50, 16], [0.27, 50, 16], [0.6, 47, 19], [0.95, 40, 17]]) { const at = (d, n) => [cos(q) * d - sin(q) * n, sin(q) * d + cos(q) * n]; g.fillStyle = 'rgba(255,226,140,.95)'; g.fill(poly([at(r, 0), at(r + l * 0.4, -2), at(r + l, 0), at(r + l * 0.4, 2)])); }
+    g.shadowColor = 'rgba(255,190,70,1)'; g.shadowBlur = 8; g.fillStyle = 'rgba(255,214,112,.95)'; g.fill(poly([[-66, 0], [16, -4.6], [74, 0], [16, 4.6]])); g.shadowBlur = 0; g.fillStyle = '#fffdf0'; g.fill(poly([[-46, 0], [16, -2], [64, 0], [16, 2]]));
+    glow(g, 12, 0, 17, 'rgba(255,250,224,.9)');
+  },
+  // 칠지도의 검기. 청색 초승달 하나에서 안팎으로 번갈아 여섯 갈래가 돋아 모두 일곱 날이 된다. 닿는 거리(92)를 넘지 않는다
+  bladeSeven(g) {
+    const at = (q, r) => [cos(q) * r, sin(q) * r];
+    const crescent = (r, w, from, to, c) => { const a = [], b = []; for (let i = 0; i <= 60; i++) { const t = i / 60, q = lerp(from, to, t), k = Math.pow(sin(PI * Math.pow(t, 1.5)), 0.8) * w; a.push(at(q, r + k * 0.3)); b.unshift(at(q, r - k * 0.7)); } g.fillStyle = c; g.fill(poly([...a, ...b])); };
+    for (let i = 0; i < 12; i++) crescent(78, 40 * Math.pow(1 - i / 12, 1.6) + 2, -1.36 + i * 0.02, 1.26, `rgba(${36 + i * 6},${120 + i * 9},255,${0.1 + i * 0.016})`);
+    // 갈래: 큰 날에서 비스듬히 나와 칼끝 쪽으로 굽는다
+    [-0.86, -0.56, -0.24, 0.1, 0.44, 0.78].forEach((q, i) => {
+      const out = i % 2 ? 1 : -1, len = 0.34 + i * 0.022, w = 2.6 + i * 0.5, reach = out > 0 ? 13.5 : 24, a = [], b = [];
+      for (let k = 0; k <= 20; k++) { const t = k / 20, r = 78 + out * reach * Math.pow(sin(t * PI * 0.5), 0.8), h = w * (1 - t) * (0.4 + t * 1.6) + 0.25; a.push(at(q + t * len, r + h)); b.unshift(at(q + t * len, r - h)); }
+      const hook = poly([...a, ...b]);
+      g.shadowColor = 'rgba(50,170,255,.95)'; g.shadowBlur = 9; g.fillStyle = 'rgba(96,206,255,.9)'; g.fill(hook); g.shadowBlur = 0;
+      stroke(g, poly(a.map((p, k) => p.map((v, n) => (v + b[b.length - 1 - k][n]) / 2)), false), 'rgba(255,226,140,.95)', 1.5);
+    });
+    g.shadowColor = 'rgba(60,180,255,1)'; g.shadowBlur = 10; crescent(79, 9, -1.3, 1.34, 'rgba(120,214,255,.95)');
+    g.shadowColor = 'rgba(255,190,70,.95)'; g.shadowBlur = 6; crescent(80, 4.6, -1.16, 1.34, 'rgba(255,214,112,.98)'); g.shadowBlur = 0; crescent(80.4, 1.9, -0.9, 1.33, '#fffbe8');
+    glow(g, ...at(1.16, 79), 13, 'rgba(255,240,190,.9)');
+  },
+  // 맞은 자리의 빛. 곧은 날 하나와 좌우로 어긋난 여섯 가지, 칠지도의 실루엣이다. 칼끝이 오른쪽이다
+  bladeSevenHit(g) {
+    g.save(); g.scale(1.7, 1); glow(g, 0, 0, 40, 'rgba(40,140,255,.38)'); g.restore();
+    const blade = (w, c) => { g.fillStyle = c; g.fill(poly([[-76, 0], [-60, -w * 0.7], [56, -w], [80, 0], [56, w], [-60, w * 0.7]])); };
+    const branch = (x, s, w, c) => { const p = [[x, 0], [x + 12, s * 9], [x + 17, s * 20], [x + 34, s * 33]]; g.fillStyle = c; g.fill(smooth([p[0], [p[1][0] - w, p[1][1] + s * w * 0.5], [p[2][0] - w, p[2][1] + s * w * 0.4], p[3], [p[2][0] + w * 1.1, p[2][1] - s * w * 0.6], [p[1][0] + w * 1.2, p[1][1] - s * w]])); };
+    const roots = [[-56, 1], [-40, -1], [-22, 1], [-6, -1], [12, 1], [28, -1]];
+    g.shadowColor = 'rgba(50,160,255,1)'; g.shadowBlur = 14; for (const [x, s] of roots) branch(x, s, 3.6, 'rgba(70,180,255,.9)'); blade(6.6, 'rgba(80,190,255,.95)');
+    g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = 5; for (const [x, s] of roots) branch(x, s, 1.7, 'rgba(255,222,130,.95)'); blade(3.6, 'rgba(255,220,126,1)'); g.shadowBlur = 0; blade(1.7, '#fffdf0');
+    glow(g, 4, 0, 13, 'rgba(255,252,230,.8)');
+  },
   // 발치에서 위로 타오르는 기운의 갈래
   bladeAura(g) {
     const r = rng(12); g.filter = 'blur(5px)';

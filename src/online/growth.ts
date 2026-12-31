@@ -12,6 +12,7 @@ import { ARTS, ART_OPEN } from '../data/mastery';
 import { DISCIPLINES, SKILLS, TRAIN_KINDS, skillsOf, trainGain, trainPerSec, type SkillId, type TrainKind } from '../data/skills';
 import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
+import { levelFree } from '../systems/adminShop';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
@@ -368,6 +369,8 @@ export interface LedgerOptions {
   rand: () => number;
   /** 기기가 자기 기록을 다시 맞출 때는 한도를 보지 않는다 */
   strict: boolean;
+  /** 관리자인지 방금 서버가 확인했다. 레벨 제한 없는 지급품을 찰 때만 본다 */
+  waive?: boolean;
 }
 
 const has = (o: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(o, key);
@@ -539,6 +542,7 @@ export class Ledger implements Growing {
     const stack = this.player.inventory.find(uid as number);
     const kind = stack && itemDef(stack.itemId).type;
     if (!stack || (kind !== 'equipment' && kind !== 'book')) return 'item';
+    if (this.o.strict && !this.o.waive && levelFree(stack) && this.player.level < itemDef(stack.itemId).level) return 'level';
     const result = useItem(this.player, stack.uid);
     if (result !== 'ok') return result;
     if (kind === 'book') this.moved(stack.itemId, -1);

@@ -21,7 +21,7 @@ export const GEAR_SHEETS: Record<'hornBow' | 'ironSword' | AppearanceId, SheetAs
   rareBow: { draw: () => undefined }, heroBow: { draw: () => undefined }, legendBow: { draw: () => undefined },
   flameBow: { draw: () => undefined }, tigerBow: { draw: () => undefined },
   ironSword: { draw: () => undefined }, rareSword: { draw: () => undefined }, heroSword: { draw: () => undefined }, legendSword: { draw: () => undefined },
-  flameSword: { draw: () => undefined }, tigerSword: { draw: () => undefined },
+  flameSword: { draw: () => undefined }, tigerSword: { draw: () => undefined }, chiljido: { draw: () => undefined }, taejoBow: { draw: () => undefined },
 };
 
 /**

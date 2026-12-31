@@ -87,7 +87,7 @@ function pose(body, info, look) {
 
   head(body, p, U, fl);
   body.part = 'gear';
-  hwando(body, p, RH, look, info.i);
+  (look.art ? sevenBlades : hwando)(body, p, RH, look, info.i, info.phase ?? 0);
 }
 
 /**
@@ -131,13 +131,67 @@ function hwando(body, p, RH, K, n) {
     }
   });
   if (p.power) body.lights.push((g) => { for (const k of [10, 18, 26, 34, L]) { const q = V(k); glow(g, q[0], q[1], 8 * p.power, `rgba(${K.trail},.32)`); } });
+  sweep(body, p, K, along);
+}
+/** 벨 때 칼끝을 따라 남는 빛의 자취 */
+function sweep(body, p, K, along) {
   if (!p.trail) return;
-  const steps = Array.from({ length: 11 }, (_, i) => turn(p.trail, p.blade, i / 10));
+  const L = K.length, steps = Array.from({ length: 11 }, (_, i) => turn(p.trail, p.blade, i / 10));
   const outer = steps.map((v) => body.V(along(v, L + 2))), inner = steps.map((v) => body.V(along(v, L * 0.45)));
   body.lights.push((g) => {
     for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(${K.trail},${0.04 + (i / 10) * 0.32})`; g.fill(poly([outer[i], outer[i + 1], inner[i + 1], inner[i]])); }
     stroke(g, smooth(outer.slice(3), false), 'rgba(255,255,255,.8)', 1);
   });
+}
+
+/**
+ * 칠지도. 공식 원화(art/characters/references/chiljido.png)에서 떼어 낸 그림을 칼의 자세에 맞춰 눕혀 입힌다.
+ * 모양과 색을 새로 그리지 않으므로 일곱 날, 금 장식, 보석이 원화 그대로다. 청록 기운만 칸마다 움직이게 따로 그린다.
+ * 날의 넓은 면은 늘 보는 쪽으로 돌려 어느 방향에서도 가지가 보인다.
+ */
+const ART = { cx: 80.5, tip: 7, guard: 848, pommel: 1087, grip: 948 };
+const chilArt = typeof Image === 'undefined' ? null : await (async () => {
+  const i = new Image(); i.src = '/art/weapons/chiljido.png'; await i.decode();
+  // 다섯 배 넘게 줄여 그리므로 미리 반으로 줄여 결이 깨지지 않게 한다
+  const c = Object.assign(document.createElement('canvas'), { width: i.width / 2, height: i.height / 2 }), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high'; g.filter = 'brightness(1.12) contrast(1.08) saturate(1.7)'; g.drawImage(i, 0, 0, c.width, c.height);
+  return { c, w: i.width, h: i.height };
+})();
+function sevenBlades(body, p, RH, K, n, phase) {
+  const d = unit(p.blade), per = K.span / (ART.pommel - ART.tip), wide = per * K.wide;
+  // 몸 좌표로 옮긴 보는 쪽. 날의 옆 방향은 칼과 보는 쪽 모두에 수직이다
+  const eye = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => body.dirv(v)[2]), e = unit(cross(d, eye));
+  /** 원화의 화소가 놓이는 자리. 손은 자루의 가운데를 쥔다 */
+  const at = (x, y) => add(RH, d.map((v, i) => v * (ART.grip - y) * per + e[i] * (x - ART.cx) * wide));
+  const along = (v, k) => add(RH, v.map((q) => q * k));
+  // 자루는 손가락에 가려져야 하므로 둥근 기둥으로 두고, 나머지는 원화를 조각조각 입힌다
+  body.tube(at(ART.cx, 1015), at(ART.cx, 880), 1.35, 1.35, (x) => mixc(hex('#242126'), C.brass, ss(0.9, 0.97, abs(sin(x.u * 13 + x.ang)))), { group: 'grip', k: 0.6 });
+  const strip = (y0, y1, xs) => {
+    for (const [x0, x1] of xs) body.mark([at((x0 + x1) / 2, (y0 + y1) / 2), at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], (g) => {
+      const [o, px, py] = [at(0, 0), at(1, 0), at(0, 1)].map((q) => body.V(q));
+      g.transform(px[0] - o[0], px[1] - o[1], py[0] - o[0], py[1] - o[1], o[0], o[1]);
+      // 이웃 조각과 살짝 겹쳐 틈을 없앤다
+      const [a, b] = [Math.max(0, x0 - 4), Math.max(0, y0 - 4)], [w, h] = [Math.min(chilArt.w, x1 + 4) - a, Math.min(chilArt.h, y1 + 4) - b];
+      g.imageSmoothingQuality = 'high'; g.drawImage(chilArt.c, a / 2, b / 2, w / 2, h / 2, a, b, w, h);
+    }, { slack: 2.2 });
+  };
+  const all = [[0, 54], [54, 107], [107, 160]];
+  for (let y = 0; y < 840; y += 42) strip(y, y + 42, all);
+  strip(840, 890, all); strip(1005, 1050, [[40, 120]]); strip(1050, 1094, [[40, 120]]);
+  // 빛은 몸에 가려진 자리에서 비치지 않도록 덧그림으로 얹는다
+  const shine = (pts, draw) => body.mark(pts, draw, { slack: 3, top: true });
+  for (let k = 0; k < 7; k++) shine([at(ART.cx, 90 + k * 118)], (g, [q]) => glow(g, q[0], q[1], K.glowSize, `rgba(${K.glow},.055)`));
+  // 푸른 보석 셋
+  for (const y of [327, 515, 705]) shine([at(ART.cx, y)], (g, [q]) => { glow(g, q[0], q[1], 2.6, 'rgba(60,120,255,.95)'); glow(g, q[0], q[1], 0.9, 'rgba(210,230,255,.9)'); });
+  // 날을 감고 오르는 청록 기운. 칼 뒤로 돌아간 부분은 긋지 않는다
+  const turn = (t) => t * 15 + phase + n * 1.05, wisp = (t) => at(ART.cx + sin(turn(t)) * 36, lerp(820, 60, t));
+  for (let i = 0; i < 44; i++) {
+    const t = i / 44, beat = max(0, sin(t * 12 + n * 1.3 + phase) - 0.1);
+    if (Math.cos(turn(t)) < -0.2 || beat <= 0) continue;
+    shine([wisp(t), wisp((i + 1) / 44)], (g, [q, w]) => { stroke(g, poly([q, w], false), `rgba(40,225,205,${0.42 * beat})`, 1.5); stroke(g, poly([q, w], false), `rgba(190,255,244,${0.8 * beat})`, 0.55); });
+  }
+  if (p.power) body.lights.push((g) => { for (const y of [60, 220, 400, 580, 760]) { const q = body.V(at(ART.cx, y)); glow(g, q[0], q[1], 7 * p.power, `rgba(${K.trail},.2)`); } });
+  sweep(body, p, K, along);
 }
 
 function head(body, p, U, fl) {
@@ -185,3 +239,7 @@ export const heroSword = withSword({ steel: ['#3d2263', '#8f63c8', '#f4e6ff', '#
 export const legendSword = withSword({ steel: ['#8a5f1c', '#e2bc5c', '#fffbe4', '#ffffff'], brass: metal('#ffe08a'), grip: metal('#1f6a56'), gripDark: metal('#0d3128'), cord: metal('#2fae86'), length: 42, width: 2.3, guard: 3.6, collar: 4, inlay: '#1f7a60', gem: '#58f0b8', trail: '255,220,120', glow: '255,200,80', glowSize: 10 });
 export const flameSword = withSword({ steel: ['#5a120c', '#d8482a', '#ffe6a0', '#fff6d8'], brass: metal('#4a2420'), grip: metal('#7a2114'), gripDark: metal('#2c0a06'), cord: metal('#ff8a2a'), length: 42, width: 2.2, guard: 3.4, collar: 3, gem: '#ffd84a', trail: '255,150,60', glow: '255,110,30', glowSize: 9, flame: true });
 export const tigerSword = withSword({ steel: ['#5c6470', '#e6ebf0', '#ffffff', '#ffffff'], brass: metal('#3a3b48'), grip: metal('#e9e6da'), gripDark: metal('#6c6a66'), cord: metal('#7fdcff'), length: 42, width: 2.3, guard: 3.5, collar: 3, stripe: '#1c1d28', gem: '#6fe8ff', trail: '170,235,255', glow: '140,210,255', glowSize: 10 });
+/** 신화. length는 손에서 칼끝까지, span은 칼 전체의 길이(칸의 1px), wide는 작은 화면에서도 가지가 보이도록 옆으로만 넓힌 배율 */
+const mythic = withSword({ art: true, span: 49.5, length: 43, wide: 1.7, trail: '70,190,235', glow: '40,205,200', glowSize: 9 });
+// 가지가 가늘어 몸과 같은 역광을 두르면 흑철색이 묻힌다
+export const chiljido = { ...mythic, rim: 'rgba(150,200,235,.22)', edge: 'rgba(255,236,190,.16)' };

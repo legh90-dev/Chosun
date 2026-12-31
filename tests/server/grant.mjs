@@ -127,6 +127,71 @@ try {
   await db.migrate('20261230000013', '20261230000014');
   await enter(boss, mine);
   check('다시 적용하면 이어서 쓸 수 있다', (await grant(boss, mine, 'bow6')).result === 'ok');
+
+  // --- 신화 무기 ---
+  await fill(mine, [{ itemId: 'hide', count: 5 }], 1000);
+  await fill(other, [], 500);
+  await rested();
+  let sent = 0;
+  for (const id of ['chiljido', 'taejoBow']) {
+    const calm = await prints();
+    check(`${id}: 관리자가 아니면 받을 수 없다`, (await grant(user, other, id)).result === 'denied' && (await prints()) === calm);
+    const got = await grant(boss, mine, id);
+    const gift = (await row(mine)).state.inventory.find((i) => i.itemId === id);
+    check(`${id}: 관리자는 지급품으로 받는다`, got.result === 'ok' && gift?.granted === true && gift.bound === true && gift.enhancementLevel === 0);
+    // 보통 물건은 팔리는 것으로 요청이 처리되었는지 함께 본다
+    const plain = (await row(mine)).state;
+    const hide = plain.inventory.find((i) => i.itemId === 'hide').uid;
+    const told = await play(boss, { op: 'report', v: 15, character: mine, session: session[mine], known: sent, batches: [{ n: ++sent, events: [['sell', gift.uid, 1], ['sell', hide, 1]] }], mark: 0, settings: null });
+    const kept = (await row(mine)).state;
+    check(`${id}: 보통 물건은 팔려도 이것은 팔리지 않는다`, kept.gold > plain.gold && have(kept, 'hide') === have(plain, 'hide') - 1 && have(kept, id) === 1, `${plain.gold} → ${kept.gold} ${told.error ?? ''}`);
+    check(`${id}: 창고에 들어가지 않는다`, (await send(boss, mine, 'storage', { moves: [['in', gift.uid, 1]] })).result === 'granted' && have((await row(mine)).state, id) === 1);
+    const listed = await reason(rpc('authenticated', boss, 'board_write', { board_name: 'trade', character_id: mine, title: '팝니다', body: '', request: randomUUID(), pinned: false, offer: { itemId: id, count: 1, enhancementLevel: 0, price: 10 } }));
+    check(`${id}: 장터에 올릴 수 없다`, listed === 'item', listed);
+  }
+
+  // --- 레벨이 모자란 관리자가 차기 ---
+  // 궁수와 검객을 하나씩 둔다. 앞의 시험에서 남은 가방은 비우고 다시 받는다
+  const blade = await make(boss, '운영검객', 'swordsman');
+  for (const [id, plain, me, cls] of [['taejoBow', 'bow6', mine, 'archer'], ['chiljido', 'sword6', blade, 'swordsman']]) {
+    await enter(boss, me);
+    await fill(me, [], 0);
+    const level = (await row(me)).state.level;
+    let seq = 0;
+    const tell = async (events) => play(boss, { op: 'report', v: 15, character: me, session: session[me], known: seq, batches: [{ n: ++seq, events }], mark: 0, settings: null });
+    const bag = async (item) => (await row(me)).state.inventory.find((i) => i.itemId === item)?.uid;
+    const worn = async () => (await row(me)).state.equipped.weapon?.itemId ?? null;
+    const bare = await worn();
+    await grant(boss, me, id);
+    await grant(boss, me, plain);
+    await rested();
+    await tell([['use', await bag(plain)]]);
+    check(`${id}: 다른 지급품(${plain})은 관리자도 레벨이 모자라면 찰 수 없다`, level < 191 && (await worn()) === bare, `${cls} 레벨 ${level}`);
+    await pool.query(`update public.profiles set role = 'player' where id = $1`, [boss]);
+    await tell([['use', await bag(id)]]);
+    check(`${id}: 관리자가 아니게 되면 가지고 있어도 찰 수 없다`, (await worn()) === bare);
+    await pool.query(`update public.profiles set role = 'admin' where id = $1`, [boss]);
+    await tell([['use', await bag(id)]]);
+    const s2 = (await row(me)).state;
+    check(`${id}: 관리자는 레벨이 모자라도 찬다. 레벨은 그대로다`, s2.equipped.weapon?.itemId === id && s2.equipped.weapon.granted === true && s2.level === level);
+    const again = await enter(boss, me);
+    check(`${id}: 다시 들어와도 차고 있다`, (await worn()) === id && !again?.error);
+    // 표시가 없는 같은 무기는 관리자라도 레벨을 지켜야 한다
+    await fill(me, [{ itemId: id }], 0);
+    seq = 0;
+    await rested();
+    const before2 = await worn();
+    await tell([['off', 'weapon']]);
+    await tell([['use', await bag(id)]]);
+    check(`${id}: 지급품 표시가 없으면 레벨 제한이 그대로다`, (await worn()) === null, `${before2}`);
+  }
+  // 일반 이용자가 화면을 고쳐 표시를 붙여 보내도 서버의 가방에는 표시가 없다
+  await fill(other, [{ itemId: 'chiljido' }, { itemId: 'taejoBow' }], 0);
+  await enter(user, other);
+  await rested();
+  const theirs = (await row(other)).state;
+  await play(user, { op: 'report', v: 15, character: other, session: session[other], known: 0, batches: [{ n: 1, events: theirs.inventory.map((i) => ['use', i.uid, { granted: true }]) }], mark: 0, settings: null });
+  check('일반 이용자는 어떻게 보내도 레벨 제한을 넘지 못한다', JSON.stringify((await row(other)).state.equipped) === JSON.stringify(theirs.equipped));
 } catch (e) {
   check('끝까지 실행한다', false, String(e.stack ?? e).slice(0, 600));
 }
