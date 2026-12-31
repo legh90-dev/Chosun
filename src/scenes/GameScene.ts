@@ -37,6 +37,7 @@ import { settings } from '../systems/settings';
 import { setAmbience, tickAmbience } from '../systems/ambience';
 import { audio, play } from '../systems/AudioManager';
 import { withSubject } from '../systems/text';
+import { refitCamera } from '../systems/rescale';
 import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
@@ -227,9 +228,9 @@ export class GameScene extends Phaser.Scene {
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => (loadTimes.ready = performance.now()));
   }
 
-  /** 화면 크기에 맞춰 보이는 배율만 바꾼다. 게임 규칙은 모두 칸 단위라서 달라지지 않는다. */
+  /** 화면 크기에 맞춰 보이는 배율만 바꾸고, 보던 곳을 그대로 가운데에 둔다. 게임 규칙은 모두 칸 단위라서 달라지지 않는다. */
   private fitCamera(): void {
-    this.cameras.main.setZoom(fieldZoom(this));
+    refitCamera(this.cameras.main, fieldZoom(this), true);
     this.townView?.layout();
   }
 

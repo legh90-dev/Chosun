@@ -675,7 +675,7 @@ try {
     const speeds = [];
     for (const size of ['small', 'large']) {
       await change(page, `hud-all-${size}`);
-      speeds.push(await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const p = { x: 0, y: 0, isDown: true }; const z = ui.cameras.main.zoom; ui.joystick.pointer = p; p.x = (ui.joystick.base.x + 300) * z; p.y = ui.joystick.base.y * z; ui.joystick.update(); const { x, y } = ui.controls.touch.stick; ui.joystick.release(); return Math.hypot(x, y); }));
+      speeds.push(await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); const z = ui.cameras.main.zoom; const p = { x: 0, y: 0, downX: ui.joystick.base.x * z, downY: ui.joystick.base.y * z, isDown: true }; ui.joystick.pointer = p; p.x = (ui.joystick.base.x + 300) * z; p.y = ui.joystick.base.y * z; ui.joystick.update(); const { x, y } = ui.controls.touch.stick; ui.joystick.release(); return Math.hypot(x, y); }));
     }
     check('조이스틱의 크기가 달라도 걷는 빠르기는 같다', speeds.every((v) => Math.abs(v - 1) < 1e-9), speeds.join());
     const pc = await open({ viewport: { width: 1366, height: 768 } });

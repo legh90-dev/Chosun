@@ -18,6 +18,7 @@ import { onKey, type Controls } from '../systems/Controls';
 import { actionSpots, hudConfig, hudScale, type HudItem, type Spot } from '../systems/hud';
 import { dist, type Vec2 } from '../systems/math';
 import { withDirection, withSubject } from '../systems/text';
+import { refitCamera } from '../systems/rescale';
 import { screenPlan, uiZoom, viewSize } from '../systems/viewport';
 import type { World } from '../systems/World';
 import { ActionButton, MIN_TOUCH } from '../ui/ActionButton';
@@ -634,7 +635,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    this.cameras.main.setZoom(uiZoom(this));
+    refitCamera(this.cameras.main, uiZoom(this), false);
     const { width, height } = viewSize(this);
     const { mode, device } = screenPlan(this);
     this.curtain.setDisplaySize(width, height);

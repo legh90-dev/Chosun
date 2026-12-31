@@ -60,6 +60,8 @@ export class VirtualJoystick {
       return;
     }
     const zoom = uiZoom(this.scene);
+    // 쥔 자리도 포인터에서 읽는다. 쥔 채로 해상도가 바뀌거나 화면이 돌아가도 손가락과 함께 옮겨진다.
+    this.base.setPosition(p.downX / zoom, p.downY / zoom);
     const dx = p.x / zoom - this.base.x;
     const dy = p.y / zoom - this.base.y;
     const len = Math.hypot(dx, dy);

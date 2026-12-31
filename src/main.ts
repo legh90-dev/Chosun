@@ -8,6 +8,7 @@ import { audio } from './systems/AudioManager';
 import { backGuard } from './systems/backGuard';
 import { setupLandscape } from './systems/landscape';
 import { loadHud } from './systems/hud';
+import { pointerRefit } from './systems/rescale';
 import { loadSettings } from './systems/settings';
 import { canvasSize, fitCanvas } from './systems/viewport';
 
@@ -40,12 +41,17 @@ const game = new Phaser.Game({
 });
 
 // 화면이 돌아가는 순간에 크기를 계산하면 Phaser가 옛 크기로 그려 놓고 바뀐 것을 놓친다. 어긋났으면 바로 다시 맞춘다.
+let refitPointers: (() => void) | null = null;
 game.scale.on(Phaser.Scale.Events.RESIZE, () => {
+  // 누르고 있는 손가락의 자리를 가장 먼저 새 크기로 옮긴다. 아래에서 크기를 또 바꾸면 그때 한 번 더 옮긴다.
+  refitPointers?.();
   // 가로와 세로가 바뀌었으면 기준 크기부터 바꾼다.
   if (fitCanvas(game)) return;
   const { displaySize, parentSize } = game.scale;
   if (Math.abs(displaySize.width - parentSize.width) > 1 || Math.abs(displaySize.height - parentSize.height) > 1) game.scale.refresh();
 });
+
+game.events.once(Phaser.Core.Events.READY, () => (refitPointers = pointerRefit(game.scale, () => game.input.pointers)));
 
 // 개발 서버이거나 주소에 ?debug가 있을 때만 콘솔/자동 테스트에서 게임에 접근할 수 있다.
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
