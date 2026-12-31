@@ -23,6 +23,7 @@ import { TOWN_ID, TOWNS, type PlaceId } from '../../data/town';
 import type { SoundId } from '../../data/sounds';
 import { play } from '../../systems/AudioManager';
 import { ZONES, expShare, levelGap, recommendedZone, zoneAdvice, zoneDef, type ZoneDef, type ZoneId } from '../../data/zones';
+import { levelFree } from '../../systems/adminShop';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem, type UseResult } from '../../systems/actions';
 import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
@@ -861,10 +862,10 @@ export class GameMenu {
       const def = itemDef(picked.itemId);
       const use = { equipment: ['장착', `${withObject(def.name)} 장착했습니다`], book: ['사용', '새 무공을 익혔습니다. 무공 창에서 장착하세요'], consumable: ['사용', `${withObject(def.name)} 썼습니다`], scroll: ['사용', ''], material: null }[def.type];
       const { ignoreLevel } = this.world.devShop;
-      const usable = def.type === 'scroll' ? this.world.checkScroll(picked.uid) === 'ok' : usableBy(def, player.classId) && (player.level >= def.level || ignoreLevel);
+      const usable = def.type === 'scroll' ? this.world.checkScroll(picked.uid) === 'ok' : usableBy(def, player.classId) && (player.level >= def.level || ignoreLevel || levelFree(picked));
       const act = () => (def.type === 'scroll' ? this.confirmScroll(def, picked.uid) : def.type === 'consumable' && !def.restore ? this.confirmReset(picked.uid) : this.done(useItem(player, picked.uid, ignoreLevel), use![1]));
       info.push(...this.itemHead(def, picked.enhancementLevel), ...this.details(def, picked), h('div', { class: 'actions' }, h('p', { class: 'dim' }, picked.granted ? `보유 ${picked.count.toLocaleString()}개. 관리자 상점의 지급품이라 팔거나 창고에 넣을 수 없습니다` : def.keep ? `보유 ${picked.count.toLocaleString()}개, 팔 수 없는 아이템` : `보유 ${picked.count.toLocaleString()}개, 판매가 ${sellPrice(def).toLocaleString()}냥`),
-        this.levelNote(def), this.potionPick(def),
+        levelFree(picked) && player.level < def.level ? h('p', { id: 'level-free', class: 'dim' }, '관리자 지급품이라 레벨과 상관없이 착용할 수 있습니다') : this.levelNote(def), this.potionPick(def),
         h('div', { class: 'row' }, use && h('button', { id: 'use', class: 'main', disabled: !usable, onClick: act }, use[0]), picked.granted ? h('button', { id: 'discard', onClick: () => this.confirmDiscard(picked) }, '버리기') : !def.keep && h('button', { id: 'sell', onClick: () => this.confirmSell(picked) }, '판매')),
         h('button', { id: 'pick-start', onClick: () => { this.picking.start(); this.render(); } }, '여러 개 팔기')));
     }

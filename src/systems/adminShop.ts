@@ -1,4 +1,4 @@
-import type { Inventory } from '../characters/Inventory';
+import type { Inventory, ItemStack } from '../characters/Inventory';
 import { ITEMS, type EquipSlot, type Grade, type ItemDef, type ItemType } from '../data/items';
 
 export interface ItemFilter {
@@ -14,6 +14,14 @@ export function searchItems({ text, grade, type, slot }: ItemFilter): ItemDef[] 
     (!grade || i.grade === grade) && (!type || i.type === type) && (!slot || (i.type === 'equipment' && i.slot === slot))
     && words.every((w) => i.name.toLowerCase().includes(w) || i.id.toLowerCase().includes(w)));
 }
+
+/** 관리자가 레벨과 상관없이 차 볼 수 있는 것. 능력치는 그대로 적용된다 */
+const LEVEL_FREE: ReadonlySet<string> = new Set(['chiljido', 'taejoBow']);
+/**
+ * 레벨 제한 없이 찰 수 있는 물건인지. 지급품 표시는 관리자인지 확인한 서버만 붙이므로 보통 물건은 여기에 들지 않는다.
+ * 서버는 찰 때에도 관리자인지 다시 묻는다(Ledger의 waive).
+ */
+export const levelFree = ({ itemId, granted }: Pick<ItemStack, 'itemId' | 'granted'>): boolean => granted === true && LEVEL_FREE.has(itemId);
 
 /** 한 번에 받을 수 있는 수. DB의 grant_commit도 같은 한도를 본다 */
 export const MAX_GRANT = 9999;

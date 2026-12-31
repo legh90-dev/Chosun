@@ -3,6 +3,7 @@ import { ATTRIBUTE_KEYS, noAttributes, spentPoints, type Attributes } from '../d
 import { itemDef, usableBy, type EquipSlot } from '../data/items';
 import { POTION_COOLDOWN } from '../data/potions';
 import type { SkillId } from '../data/skills';
+import { levelFree } from './adminShop';
 
 export type UseResult = 'ok' | 'class' | 'cooldown' | 'level' | 'learned' | 'useless' | 'full' | 'dead' | 'invalid' | 'unlearned' | 'storage' | 'unspent';
 
@@ -17,7 +18,7 @@ export function useItem(player: Player, uid: number, ignoreLevel = false): UseRe
   const def = itemDef(stack.itemId);
   // 레벨 제한과 달리 직업 제한은 시험용 설정으로도 풀리지 않는다. 다른 직업의 동작에는 그 무기의 그림이 없다.
   if (!usableBy(def, player.classId)) return 'class';
-  if (player.level < def.level && !ignoreLevel) return 'level';
+  if (player.level < def.level && !ignoreLevel && !levelFree(stack)) return 'level';
   switch (def.type) {
     case 'equipment':
       player.inventory.equip(uid);

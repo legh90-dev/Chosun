@@ -128,6 +128,31 @@ try {
   await a.at('ok').tap();
   check('버리면 화면과 서버의 가방에서 사라진다', (await seen()) === 0 && await a.page.evaluate(() => window.__game.scene.getScene('Game').online.link.flush()) && !(await bag()).some((i) => i.itemId === 'bow3'));
 
+  // --- 레벨이 모자란 관리자의 신화 무기 ---
+  const rejected = async () => (await count('play_rejects'));
+  const calm = await rejected();
+  for (const id of ['bow6', 'taejoBow']) {
+    await a.at('tab-admin').tap();
+    await a.at('admin-search').fill(id);
+    await a.at(`admin-${id}`).tap({ timeout: 15000 });
+    await a.at('admin-take').tap();
+    await until(async () => (await bag()).some((i) => i.itemId === id));
+  }
+  await a.at('tab-bag').tap();
+  await a.at('bag-equipment').tap();
+  await a.at('item-bow6').tap();
+  check('다른 무기는 관리자도 레벨이 모자라면 장착 단추가 잠긴다', await a.at('use').isDisabled() && (await a.at('level-note').count()) === 1);
+  await a.at('item-taejoBow').tap();
+  check('태조의 궁은 레벨과 상관없이 장착할 수 있다고 알린다', !(await a.at('use').isDisabled()) && (await a.text('level-free')).includes('레벨과 상관없이'));
+  await a.page.screenshot({ path: 'test-output/town-26-admin-mythic.png' });
+  await a.at('use').tap();
+  const armed = () => a.page.evaluate(() => { const g = window.__game.scene.getScene('Game'); return g.weapon === 'taejoBow' && g.world.player.inventory.equipped.weapon?.itemId === 'taejoBow'; });
+  const told = async () => { await a.page.evaluate(() => window.__game.scene.getScene('Game').online.link.flush()); const { state } = await row('운영궁수'); return state.equipped.weapon?.itemId === 'taejoBow' && state.level; };
+  check('장착하면 화면과 서버가 같고 레벨은 그대로다', await until(armed) && (await until(told)) && (await told()) < 191 && (await rejected()) === calm, `레벨 ${await told()}, 거절 ${(await rejected()) - calm}`);
+  await a.reload();
+  check('다시 접속해도 차고 있다', await until(armed) && !!(await told()));
+  await open(a);
+
   // --- 휴대폰 화면, 권한 거두기 ---
   for (const [name, size] of [['land', { width: 740, height: 360 }], ['tall', { width: 390, height: 844 }]]) {
     await a.page.setViewportSize(size);

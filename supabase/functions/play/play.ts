@@ -4,7 +4,8 @@ import { zoneDef } from '../../../src/data/zones';
 import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
-import { grantItem, type AdminGrantResult } from '../../../src/systems/adminShop';
+import { itemDef } from '../../../src/data/items';
+import { grantItem, levelFree, type AdminGrantResult } from '../../../src/systems/adminShop';
 import { changeArt, readArtAsk, withArts, type ArtAsk, type ArtLog, type ArtResult } from '../../../src/systems/artsAdmin';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
 import type { Raw } from '../../../src/systems/save';
@@ -26,11 +27,11 @@ const RETRIES = 3;
 
 const seed = (rand: () => number): string => Array.from({ length: 6 }, () => Math.floor(rand() * 2 ** 32).toString(36)).join('');
 
-function open(state: Raw, play: PlayState, now: number, before: number, rand: () => number) {
+function open(state: Raw, play: PlayState, now: number, before: number, rand: () => number, waive = false) {
   let ledger: Ledger;
   const tickets = new SeededTickets(play, state.classId as ClassId, () => zoneDef(ledger.zone), rand);
   const rate = currentEvent(now)?.rate ?? 1;
-  ledger = new Ledger(state, play, { now, before, rate, tickets, rand, strict: true });
+  ledger = new Ledger(state, play, { now, before, rate, tickets, rand, strict: true, waive });
   return { ledger, tickets, rate };
 }
 const sums = (s: Raw) => ({ level: s.level, exp: s.exp, gold: s.gold });
@@ -81,6 +82,18 @@ function readBatches(v: unknown): Batch[] | null {
   return total <= MAX_EVENTS ? (v as Batch[]) : null;
 }
 
+/**
+ * 레벨이 모자란 지급품을 차려는 보고면 관리자인지 DB에 묻는다. 그런 물건이 없으면 묻지 않는다.
+ * grant_load는 읽기만 하며, 관리자가 아니면 denied를 돌려준다.
+ */
+async function mayWaive(who: string, character: string, session: string, state: Raw, batches: Batch[], rpc: PlayDeps['rpc']): Promise<boolean> {
+  const bag = Array.isArray(state.inventory) ? (state.inventory as { itemId: string; granted?: boolean }[]) : [];
+  const worn = Object.values((state.equipped ?? {}) as Record<string, { itemId: string; granted?: boolean } | null>);
+  if (![...bag, ...worn].some((i) => i && levelFree(i) && Number(state.level) < itemDef(i.itemId).level) || !batches.some((b) => b.events.some((e) => Array.isArray(e) && e[0] === 'use'))) return false;
+  const got = await rpc<{ denied?: boolean; error?: string }>('grant_load', { who, character_id: character, play_session: session, request: crypto.randomUUID() });
+  return !got.denied && !got.error;
+}
+
 async function report(who: string, character: string, body: Record<string, unknown>, { rpc, rand }: PlayDeps): Promise<object> {
   const batches = readBatches(body.batches);
   if (!batches || typeof body.session !== 'string' || !UUID.test(body.session)) {
@@ -93,7 +106,8 @@ async function report(who: string, character: string, body: Record<string, unkno
     // 이미 처리한 번호는 건너뛴다. 답을 잃어 다시 보낸 것이다.
     const fresh = batches.filter((b) => b.n > got.seq);
     if (fresh.some((b, k) => b.n !== got.seq + 1 + k)) return { error: 'order' };
-    const { ledger, tickets, rate } = open(withSettings(got.state, body.settings), got.play, got.now, got.last, rand);
+    const waive = await mayWaive(who, character, body.session, got.state, fresh, rpc);
+    const { ledger, tickets, rate } = open(withSettings(got.state, body.settings), got.play, got.now, got.last, rand, waive);
     const before = sums(got.state);
     const edge = tickets.edge;
     const rejects: [string, string][] = [];
