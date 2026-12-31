@@ -1,7 +1,7 @@
 import { MAX_ENHANCE } from './enhance';
 import type { PlaceId } from './town';
 
-/** 효과음 45종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
+/** 효과음 47종. 이름은 src/assets/audio/sfx의 파일 이름과 같다. 출처와 권리는 docs/AUDIO_CREDITS.md에 있다 */
 export interface SoundDef {
   /** 파일의 수. 계속 나는 소리일수록 여럿을 돌려 쓴다 */
   variants: number;
@@ -18,8 +18,11 @@ export interface SoundDef {
 const def = (variants: number, rank: SoundDef['rank'], gap: number, most: number, skip = 0, gain = 1): SoundDef => ({ variants, rank, gap, most, skip, gain });
 
 export const SOUNDS = {
-  'swordsman-slash': def(4, 1, 0.09, 3, 0.04),
-  'swordsman-swing': def(2, 0, 0.12, 2, 0.05),
+  // 휘두름은 칼을 들 때, 적중은 닿을 때 따로 낸다. 휘두름의 앞을 얼마나 건너뛸지는 공격 속도에 맞춰 combatSounds.ts가 정한다
+  'swordsman-swing': def(4, 1, 0.1, 2, 0, 0.9),
+  'swordsman-slash': def(4, 1, 0.09, 3),
+  'swordsman-chilswing': def(3, 1, 0.1, 2, 0, 0.9),
+  'swordsman-chilhit': def(4, 1, 0.09, 3),
   'swordsman-heavy': def(3, 2, 0.45, 2, 0.07),
   'swordsman-crescent': def(2, 2, 0.4, 2),
   'swordsman-charge': def(1, 2, 0.5, 1),
@@ -30,7 +33,8 @@ export const SOUNDS = {
   'archer-power': def(2, 2, 0.3, 2, 0.045),
   'archer-fullmoon': def(1, 2, 0.5, 1, 0.1),
   'archer-draw': def(2, 0, 4, 1),
-  'common-levelup': def(1, 3, 1.5, 1),
+  // 잇따라 오를 때 앞의 울림이 끝난 다음에만 다시 난다
+  'common-levelup': def(1, 3, 1.9, 1),
   'common-artup': def(1, 2, 0.4, 1),
   'common-artevolve': def(1, 3, 1.5, 1),
   'common-artlegend': def(1, 3, 1.5, 1),

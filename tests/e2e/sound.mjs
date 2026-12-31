@@ -87,7 +87,7 @@ try {
     await loaded(page);
     const result = await page.evaluate(async () => {
       const a = window.__audio;
-      const wanted = { 'swordsman-orb': 2, 'swordsman-orbhit': 2, 'swordsman-crescent': 2, 'swordsman-heavy': 3, 'swordsman-slash': 4, 'swordsman-charge': 1, 'swordsman-swing': 2, 'archer-fullmoon': 1, 'archer-power': 2, 'archer-hit': 3, 'archer-shoot': 4, 'archer-draw': 2, 'common-levelup': 1, 'common-artup': 1, 'common-artevolve': 1, 'common-artlegend': 1, 'common-guard': 1, 'common-hurt': 2, 'common-heal': 1, 'common-travel': 1, 'common-dash': 1, 'common-potion': 1, 'monster-bossdie': 1, 'monster-summon': 1, 'monster-boss': 1, 'monster-die': 3, 'monster-slam': 1, 'monster-roar': 1, 'monster-blink': 1, 'monster-hit': 3, 'weapon-flame': 1, 'weapon-spark': 1, 'item-legend': 1, 'item-epic': 1, 'item-rare': 1, 'item-common': 1, 'forge-great': 1, 'forge-win': 1, 'forge-start': 1, 'forge-fail': 1, 'forge-break': 1, 'ui-buy': 1, 'ui-item': 1, 'ui-open': 1, 'ui-click': 1 };
+      const wanted = { 'swordsman-orb': 2, 'swordsman-orbhit': 2, 'swordsman-crescent': 2, 'swordsman-heavy': 3, 'swordsman-slash': 4, 'swordsman-charge': 1, 'swordsman-swing': 4, 'swordsman-chilswing': 3, 'swordsman-chilhit': 4, 'archer-fullmoon': 1, 'archer-power': 2, 'archer-hit': 3, 'archer-shoot': 4, 'archer-draw': 2, 'common-levelup': 1, 'common-artup': 1, 'common-artevolve': 1, 'common-artlegend': 1, 'common-guard': 1, 'common-hurt': 2, 'common-heal': 1, 'common-travel': 1, 'common-dash': 1, 'common-potion': 1, 'monster-bossdie': 1, 'monster-summon': 1, 'monster-boss': 1, 'monster-die': 3, 'monster-slam': 1, 'monster-roar': 1, 'monster-blink': 1, 'monster-hit': 3, 'weapon-flame': 1, 'weapon-spark': 1, 'item-legend': 1, 'item-epic': 1, 'item-rare': 1, 'item-common': 1, 'forge-great': 1, 'forge-win': 1, 'forge-start': 1, 'forge-fail': 1, 'forge-break': 1, 'ui-buy': 1, 'ui-item': 1, 'ui-open': 1, 'ui-click': 1 };
       a.preload('archer', 'forge', 'item', 'weapon', 'monster', 'common', 'ui', 'swordsman');
       await a.queue;
       const bad = [], silent = [], seen = {};
@@ -98,21 +98,21 @@ try {
         files++; seconds += b.duration; bytes += b.length * b.numberOfChannels * 4;
         if (b.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 0) < 0.02) silent.push(`${id}_${k}`);
       }
-      // 실제로 트는 길로 45종의 변형을 모두 한 번 넘게 낸다.
+      // 실제로 트는 길로 47종의 변형을 모두 한 번 넘게 낸다.
       const Source = window.AudioBufferSourceNode;
       const used = new Set();
       const names = new Map();
       for (const [id, n] of Object.entries(wanted)) for (let k = 1; k <= n; k++) names.set(await a.sample(id, k), `${id}_${k}`);
       window.AudioBufferSourceNode = class extends Source { constructor(c, o) { super(c, o); used.add(names.get(o.buffer)); } };
-      for (let round = 0; round < 40 && used.size < 66; round++) {
+      for (let round = 0; round < 40 && used.size < 75; round++) {
         for (const id of Object.keys(wanted)) { const wait = a.voices.last.get(id); if (wait) wait.at = -99; a.voices.clear(); if (a.play(id)) seen[id] = (seen[id] ?? 0) + 1; }
         await new Promise((d) => setTimeout(d, 30));
       }
       window.AudioBufferSourceNode = Source;
       return { kinds: Object.keys(wanted).length, files, seconds, mb: bytes / 2 ** 20, bad, silent, played: Object.keys(seen).length, variants: [...used].filter(Boolean).length };
     });
-    check('45종 66개가 모두 풀리고 빈 소리가 없다', result.kinds === 45 && result.files === 66 && !result.bad.length && !result.silent.length, JSON.stringify(result));
-    check('45종의 변형 66개가 모두 게임이 쓰는 길로 재생된다', result.played === 45 && result.variants === 66, `${result.played}종 ${result.variants}개`);
+    check('47종 75개가 모두 풀리고 빈 소리가 없다', result.kinds === 47 && result.files === 75 && !result.bad.length && !result.silent.length, JSON.stringify(result));
+    check('47종의 변형 75개가 모두 게임이 쓰는 길로 재생된다', result.played === 47 && result.variants === 75, `${result.played}종 ${result.variants}개`);
     check('풀어 놓은 소리가 차지하는 메모리가 20MB 아래다', result.mb < 20, `${result.mb.toFixed(1)}MB, ${result.seconds.toFixed(0)}초`);
   }
 
@@ -157,7 +157,7 @@ try {
       };
     });
     const f = (r) => `넣은 최대 ${r.raw.toFixed(2)} → 나온 최대 ${r.out.toFixed(3)}, 닮음 ${r.same.toFixed(3)}, 크기 ${r.level.toFixed(2)}배`;
-    check('45종을 한순간에 모두 틀어도 1을 넘지 않는다', got.everything.raw > 3 && got.everything.out <= 0.981 && !got.everything.bad, f(got.everything));
+    check('47종을 한순간에 모두 틀어도 1을 넘지 않는다', got.everything.raw > 3 && got.everything.out <= 0.981 && !got.everything.bad, f(got.everything));
     check('가장 많은 20개가 큰 소리로 겹쳐도 1을 넘지 않는다', got.voices.raw > 2 && got.voices.out <= 0.981, f(got.voices));
     check('음량 100의 격한 전투도 1을 넘지 않는다', got.fight.out <= 0.981, f(got.fight));
     check('기본 음량의 소리 하나는 제한기를 지나도 그대로다', got.alone.same > 0.999 && Math.abs(got.alone.level - 1) < 0.02 && got.legend.same > 0.999 && Math.abs(got.legend.level - 1) < 0.02, `${f(got.alone)} / ${f(got.legend)}`);
@@ -197,6 +197,39 @@ try {
     }
     // 허공에 휘두른 칼은 바람 소리만 난다.
     if (!bow) {
+      const strikes = await page.evaluate(async () => {
+        const g = window.__game.scene.getScene('Game'), w = g.world, p = w.player, a = window.__audio;
+        const wait = (ms) => new Promise((d) => setTimeout(d, ms));
+        const log = [], real = a.play.bind(a);
+        a.play = (id, o) => { const ok = real(id, o); if (ok && id.startsWith('swordsman')) log.push([id, performance.now()]); return ok; };
+        if (w.autoHunt.enabled) w.toggleAutoHunt();
+        p.autoAttack = false;
+        const foe = w.monsters.find((m) => m.alive);
+        const out = { foe: !!foe };
+        // 세 번 휘두른다. foe를 주면 바로 앞에 세워 맞힌다. 소리마다 첫 소리에서 지난 시간을 함께 적는다.
+        const round = async (target) => {
+          await wait(600);
+          w.monsters = []; log.length = 0;
+          for (let i = 0; i < 3; i++) {
+            if (target) { target.hp = target.maxHp = 1e12; target.pos = { x: p.pos.x + 1, y: p.pos.y }; w.monsters = [target]; }
+            p.hp = p.maxHp; p.attackCooldown = 0; w.melee.combo = 0;
+            w.melee.tryBasic(w.monsters, true, false);
+            await wait(450);
+          }
+          w.monsters = [];
+          return log.map(([id, t]) => [id.replace('swordsman-', ''), Math.round(t - log[0][1])]);
+        };
+        const { equipped } = p.inventory, kept = equipped.weapon;
+        out.miss = await round(); out.hit = await round(foe);
+        equipped.weapon = { ...kept, uid: 990001, itemId: 'chiljido' };
+        out.chilMiss = await round(); out.chilHit = await round(foe);
+        equipped.weapon = kept; a.play = real;
+        return out;
+      });
+      const kinds = (list) => list.map(([id]) => id).join();
+      check('휘두를 때마다 휘두름이 한 번씩 나고, 맞지 않으면 적중음은 없다', kinds(strikes.miss) === 'swing,swing,swing', JSON.stringify(strikes.miss));
+      check('맞으면 휘두름 뒤에 적중음이 따로 난다', kinds(strikes.hit) === 'swing,slash,swing,slash,swing,slash' && strikes.hit[1][1] >= 40 && strikes.hit[1][1] < 260, JSON.stringify(strikes.hit));
+      check('칠지도는 저만의 휘두름과 적중음을 낸다', kinds(strikes.chilMiss) === 'chilswing,chilswing,chilswing' && kinds(strikes.chilHit) === 'chilswing,chilhit,chilswing,chilhit,chilswing,chilhit', JSON.stringify([strikes.chilMiss, strikes.chilHit]));
       const swing = await page.evaluate(async () => { const g = window.__game.scene.getScene('Game'); if (g.world.autoHunt.enabled) g.world.toggleAutoHunt(); g.world.monsters = []; g.world.player.autoAttack = false; await new Promise((d) => setTimeout(d, 700)); g.world.monsters = []; const [a, b] = ['swordsman-swing', 'swordsman-slash'].map((k) => window.__audio.played.get(k) ?? 0); g.world.player.attackCooldown = 0; g.world.melee.tryBasic([], true, false); await new Promise((d) => setTimeout(d, 700)); return [(window.__audio.played.get('swordsman-swing') ?? 0) - a, (window.__audio.played.get('swordsman-slash') ?? 0) - b]; });
       check('빗나간 칼은 바람 소리만 난다', swing[0] === 1 && swing[1] === 0, JSON.stringify(swing));
     }

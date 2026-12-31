@@ -12,14 +12,14 @@ export type Cue = [id: SoundId, options?: PlayOptions];
 
 const LOOT: Record<Grade, SoundId> = { common: 'item-common', uncommon: 'item-common', rare: 'item-rare', hero: 'item-epic', legend: 'item-legend', unique: 'item-legend', mythic: 'item-legend' };
 
-/** 게임에서 일어난 일에 어떤 소리를 낼지. 소리만 정하고 게임의 규칙에는 아무것도 하지 않는다. summoned는 주문서로 부른 보스인지 */
-export function soundsFor(e: WorldEvent, classId: ClassId, summoned = false): Cue[] {
+/** 게임에서 일어난 일에 어떤 소리를 낼지. 소리만 정하고 게임의 규칙에는 아무것도 하지 않는다. summoned는 주문서로 부른 보스인지, chil은 칠지도를 들었는지 */
+export function soundsFor(e: WorldEvent, classId: ClassId, summoned = false, chil = false): Cue[] {
   switch (e.type) {
     case 'slash':
-      if (e.hits === 0) return e.skill && aheadOfBlade(e.skill) ? [] : [['swordsman-swing']];
-      // 무공의 큰 소리는 휘두르기 시작할 때 이미 냈다.
-      if (e.skill && aheadOfBlade(e.skill)) return [];
-      return [[e.heavy ? 'swordsman-heavy' : 'swordsman-slash']];
+      // 휘두르는 소리와 무공의 큰 소리는 휘두르기 시작할 때 이미 냈다. 닿은 순간에는 부딪힌 소리만 낸다.
+      if (e.hits === 0 || (e.skill && aheadOfBlade(e.skill))) return [];
+      if (!chil) return [[e.heavy ? 'swordsman-heavy' : 'swordsman-slash']];
+      return e.heavy ? [['swordsman-heavy', { gain: 0.8 }], ['swordsman-chilhit', { gain: 0.8 }]] : [['swordsman-chilhit']];
     case 'skillUsed': {
       const { effect, skillType } = SKILLS[e.id];
       switch (effect.kind) {
@@ -64,6 +64,27 @@ export function soundsFor(e: WorldEvent, classId: ClassId, summoned = false): Cu
 function aheadOfBlade(id: keyof typeof SKILLS): boolean {
   const { effect } = SKILLS[id];
   return effect.kind === 'slash' && effect.interval === 0;
+}
+
+/** 휘두르는 소리에서 바람이 가장 빠른 때(초). 칼이 닿는 순간에 맞춘다 */
+const SWING_PEAK = 0.13;
+
+/**
+ * 칼을 휘두르기 시작하는 순간에 휘두름과 검풍의 소리를 낸다. 손으로 치든 자동사냥이든 같은 곳을 본다.
+ * 새로 휘둘렀는지만 보며 게임에는 손대지 않는다.
+ */
+export class SwordSounds {
+  private heard?: object;
+
+  update(world: World, chil = false): void {
+    const swing = world.melee.latest;
+    if (!swing || swing === this.heard) return;
+    this.heard = swing;
+    // 한 번 크게 베는 무공과 비천보는 저마다의 소리가 따로 있다.
+    if (swing.source !== 'basic' && (!swing.cast || aheadOfBlade(swing.cast.id))) return;
+    // 공격이 빨라 칼이 일찍 닿으면 앞을 그만큼 건너뛴다.
+    play(chil ? 'swordsman-chilswing' : 'swordsman-swing', { skip: Math.max(0, SWING_PEAK - swing.windup) });
+  }
 }
 
 /** 활시위를 당기는 소리를 내는 거리(칸). 사거리보다 이만큼 먼 데서부터다 */

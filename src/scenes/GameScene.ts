@@ -42,7 +42,7 @@ import { autoQuality, fieldZoom } from '../systems/viewport';
 import type { TravelResult, World, WorldEvent } from '../systems/World';
 import { itemIcon } from '../ui/icons';
 import { CombatEffects, SHOT_HEIGHT } from './CombatEffects';
-import { BowSounds, soundsFor } from './combatSounds';
+import { BowSounds, SwordSounds, soundsFor } from './combatSounds';
 import { BowArts } from './BowArts';
 import { isBowArt } from './bowLooks';
 import { SevenBlades } from './SevenBlades';
@@ -126,6 +126,7 @@ export class GameScene extends Phaser.Scene {
   private bows!: BowArts;
   private rises!: ArtAscend;
   private readonly bow = new BowSounds();
+  private readonly sword = new SwordSounds();
   private ring!: Phaser.GameObjects.Image;
   /** 자동사냥 기준점 표시 */
   private anchorMark!: Phaser.GameObjects.Image;
@@ -435,12 +436,15 @@ export class GameScene extends Phaser.Scene {
     if (!trial) this.world.update(deltaMs / 1000, intent);
     const world = trial?.art.world ?? this.world;
     const { classId } = world.player;
+    const weapon = this.world.player.inventory.equipped.weapon;
+    const chil = !!weapon && SevenBlades.worn((itemDef(weapon.itemId) as EquipmentItem).appearanceId);
     for (const e of trial ? trial.art.update(deltaMs / 1000) : world.drainEvents()) {
       if (trial && !(TRIAL_EVENTS.has(e.type) && !(e.type === 'damage' && e.target === 'player'))) continue;
-      for (const cue of soundsFor(e, classId, world.bosses?.summoned)) play(...cue);
+      for (const cue of soundsFor(e, classId, world.bosses?.summoned, chil)) play(...cue);
       this.onWorldEvent(e);
     }
     if (classId === 'archer') this.bow.update(world);
+    else this.sword.update(world, chil);
     this.updateWaiting();
 
     // 프레임 속도와 무관하게 같은 빠르기로 따라가도록 경과 시간으로 보간 비율을 정한다.

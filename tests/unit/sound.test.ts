@@ -3,25 +3,31 @@ import { BGM, SOUNDS, SOUND_IDS, bgmOf, forgeSound, groupOf, type SoundId } from
 import { SKILLS } from '../../src/data/skills';
 import { ITEMS } from '../../src/data/items';
 import { MONSTERS } from '../../src/data/monsters';
-import { soundsFor } from '../../src/scenes/combatSounds';
+import { SwordSounds, soundsFor } from '../../src/scenes/combatSounds';
 import { LIMIT, audio, ceilingCurve, volumeOf } from '../../src/systems/AudioManager';
 import { firstEffects, loadSettings, setEffects, setSetting, setVolume, settings } from '../../src/systems/settings';
 import { Voices } from '../../src/systems/voices';
-import type { WorldEvent } from '../../src/systems/World';
+import type { World, WorldEvent } from '../../src/systems/World';
 import credits from '../../docs/AUDIO_CREDITS.md?raw';
 import cc0 from '../../tools/audio/CC0_SOURCES.md?raw';
 
 const names = (found: Record<string, unknown>, from: string) => Object.keys(found).map((p) => p.slice(p.indexOf(from) + from.length)).sort();
 const files = names(import.meta.glob('../../src/assets/audio/sfx/*'), 'audio/sfx/');
 const tracks = names(import.meta.glob('../../src/assets/audio/bgm/*'), 'audio/bgm/');
-const masters = names(import.meta.glob('../../audio/sfx/*/*'), 'audio/sfx/').map((f) => f.replace(/\.(wav|flac)$/, ''));
+const masters = names(import.meta.glob('../../audio/sfx/*/*'), 'audio/sfx/').map((f) => f.replace(/\.(wav|flac)$/, '')).filter((f) => !f.startsWith('v1/'));
+/** 새 소리로 바꾸기 전의 원본. 게임에는 들어가지 않고 되돌릴 때 쓴다 */
+const kept = names(import.meta.glob('../../audio/sfx/v1/*'), 'v1/');
 
 describe('효과음 파일', () => {
-  it('45종 66개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
+  it('47종 75개가 표와 하나도 어긋나지 않게 있고, 원본도 함께 있다', () => {
     const wanted = SOUND_IDS.flatMap((id) => Array.from({ length: SOUNDS[id].variants }, (_, i) => `${id}_${i + 1}.mp3`)).sort();
-    expect([SOUND_IDS.length, files.length]).toEqual([45, 66]);
+    expect([SOUND_IDS.length, files.length]).toEqual([47, 75]);
     expect(files).toEqual(wanted);
     expect(masters).toEqual(files.map((f) => f.replace('-', '/').replace('.mp3', '')).sort());
+  });
+
+  it('바꾸기 전의 검격, 휘두름, 레벨업의 원본이 남아 있다', () => {
+    expect(kept).toEqual(['levelup_1.flac', 'slash_1.wav', 'slash_2.flac', 'slash_3.flac', 'slash_4.flac', 'swing_1.flac', 'swing_2.flac']);
   });
 
   it('게임에 든 소리는 모두 출처와 권리가 문서에 적혀 있다', () => {
@@ -34,7 +40,7 @@ describe('효과음 파일', () => {
   });
 
   it('자주 나는 소리에는 변형이 둘에서 넷 있다', () => {
-    for (const id of ['swordsman-slash', 'swordsman-heavy', 'archer-shoot', 'archer-hit', 'monster-hit', 'monster-die', 'common-hurt'] as SoundId[]) expect(SOUNDS[id].variants).toSatisfy((n: number) => n >= 2 && n <= 4);
+    for (const id of ['swordsman-swing', 'swordsman-slash', 'swordsman-chilswing', 'swordsman-chilhit', 'swordsman-heavy', 'archer-shoot', 'archer-hit', 'monster-hit', 'monster-die', 'common-hurt'] as SoundId[]) expect(SOUNDS[id].variants).toSatisfy((n: number) => n >= 2 && n <= 4);
     expect(groupOf('swordsman-orbhit')).toBe('swordsman');
     expect([bgmOf('cheongun'), bgmOf('forest')]).toEqual(['cheongun', null]);
   });
@@ -165,14 +171,45 @@ describe('게임의 일과 소리', () => {
   const ids = (e: unknown, who: 'archer' | 'swordsman' = 'swordsman', summoned = false) => soundsFor(e as WorldEvent, who, summoned).map(([id]) => id);
   const slash = (o: object) => ({ type: 'slash', pos: at, dir: at, reach: 1, arc: 1, heavy: false, skill: null, hits: 1, ...o });
 
-  it('검객: 맞은 칼, 크게 벤 칼, 빗나간 칼, 무공의 소리가 다르다', () => {
-    expect([ids(slash({})), ids(slash({ heavy: true })), ids(slash({ hits: 0 })), ids(slash({ hits: 0, heavy: true }))]).toEqual([['swordsman-slash'], ['swordsman-heavy'], ['swordsman-swing'], ['swordsman-swing']]);
+  it('검객: 닿은 순간에는 부딪힌 소리만 나고, 크게 벤 칼과 무공의 소리가 다르다', () => {
+    expect([ids(slash({})), ids(slash({ heavy: true })), ids(slash({ hits: 0 })), ids(slash({ hits: 0, heavy: true }))]).toEqual([['swordsman-slash'], ['swordsman-heavy'], [], []]);
     expect(ids({ type: 'skillUsed', id: 'crescent', from: at, radius: 1 })).toEqual(['swordsman-crescent']);
     expect(ids({ type: 'skillUsed', id: 'flash', from: at, radius: 1 })).toEqual(['swordsman-heavy']);
     // 휘두르기 시작할 때 낸 소리를 닿을 때 또 내지 않는다.
     expect(ids(slash({ skill: 'crescent', heavy: true }))).toEqual([]);
     expect(ids(slash({ skill: 'chainBlade' }))).toEqual(['swordsman-slash']);
     expect(ids({ type: 'orbHit', pos: at, dir: at, tier: 1 })).toEqual(['swordsman-orbhit']);
+  });
+
+  it('칠지도는 저만의 적중음을 내고, 크게 벨 때는 겹쳐 낸다', () => {
+    const chil = (o: object) => soundsFor(slash(o) as unknown as WorldEvent, 'swordsman', false, true).map(([id]) => id);
+    expect([chil({}), chil({ heavy: true }), chil({ hits: 0 }), chil({ skill: 'crescent' })]).toEqual([['swordsman-chilhit'], ['swordsman-heavy', 'swordsman-chilhit'], [], []]);
+  });
+
+  it('휘두르는 소리는 칼을 들 때 한 번만 나고, 공격이 빠르면 앞을 건너뛰어 닿는 순간에 맞춘다', () => {
+    const played: unknown[][] = [];
+    const spy = vi.spyOn(audio, 'play').mockImplementation((...a) => { played.push(a); return true; });
+    const swords = new SwordSounds();
+    const world = { melee: { latest: undefined as object | undefined } };
+    const see = (swing: object | undefined, chil = false) => { world.melee.latest = swing; swords.update(world as unknown as World, chil); };
+    see(undefined);
+    const first = { source: 'basic', windup: 0.13 };
+    see(first); see(first);
+    see({ source: 'basic', windup: 0.05 }, true);
+    see({ source: 'skill', windup: 0.14, cast: { id: 'crescent' } });
+    see({ source: 'skill', windup: 0.1 });
+    see({ source: 'skill', windup: 0.2, cast: { id: 'chainBlade' } });
+    spy.mockRestore();
+    expect(played.map(([id]) => id)).toEqual(['swordsman-swing', 'swordsman-chilswing', 'swordsman-swing']);
+    expect(played.map(([, o]) => (o as { skip: number }).skip)).toEqual([0, expect.closeTo(0.08, 5), 0]);
+  });
+
+  it('잇따라 레벨이 올라도 레벨업의 울림이 겹치지 않는다', () => {
+    const v = new Voices();
+    let got = 0;
+    for (let t = 0; t < 10; t += 0.1) if (v.admit('common-levelup', t, 20)) got++;
+    expect(got).toBeLessThanOrEqual(Math.ceil(10 / SOUNDS['common-levelup'].gap));
+    expect(SOUNDS['common-levelup'].gap).toBeGreaterThan(1.8);
   });
 
   it('궁수와 공통: 명중, 피격, 방어, 회복, 이동 무공', () => {

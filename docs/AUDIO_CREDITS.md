@@ -6,7 +6,7 @@
 - **CC0 녹음 20개의 이름, 녹음한 사람, 확인한 방법:** `tools/audio/CC0_SOURCES.md`. 15개는 원래 게시물에서, 5개는 데비안 패키지의 권리 기록에서 확인했다.
 - **쓸 수 있는 범위:** 상업적 이용, 수정, 공개 저장소에서의 재배포가 가능하다. 출처 표시는 의무가 아니지만 기록으로 남긴다.
 - **만드는 도구:** `tools/audio/sfx_all.py`(효과음), `tools/audio/`의 배경음악 도구. 같은 녹음을 넣으면 같은 파일이 나온다.
-- **원본:** `audio/sfx/` (48 kHz, 24비트, 스테레오). 처음 승인된 다섯 개는 WAV, 나머지 61개는 음질이 그대로인 FLAC이다.
+- **원본:** `audio/sfx/` (48 kHz, 24비트, 스테레오). 처음 승인된 소리 가운데 지금 쓰는 네 개는 WAV, 나머지는 음질이 그대로인 FLAC이다. 0.17.0-dev.12에서 바꾼 검격·휘두름·레벨업의 앞 원본 일곱 개는 `audio/sfx/v1/`에 그대로 두었다.
 - **게임용:** `src/assets/audio/` (효과음은 MP3 96 kbps 모노 44.1 kHz).
 
 ## 배경음악
@@ -17,7 +17,7 @@
 
 한양, 사냥터, 보스, 로그인 화면의 곡은 아직 없다. 없는 곳에서는 배경음악이 나지 않는다.
 
-## 효과음 45종 66개
+## 효과음 47종 75개
 
 | 이름 | 쓰임 | 파일 수 |
 | --- | --- | --- |
@@ -25,9 +25,11 @@
 | `swordsman-orbhit` | 무형검 적중 | 2 |
 | `swordsman-crescent` | 반월참 검풍 | 2 |
 | `swordsman-heavy` | 강한 베기 | 3 |
-| `swordsman-slash` | 일반 검격 | 4 |
+| `swordsman-slash` | 적중 충격과 금속성 검격음 | 4 |
 | `swordsman-charge` | 무형검 응축 | 1 |
-| `swordsman-swing` | 빗나간 휘두름 | 2 |
+| `swordsman-swing` | 휘두름과 검풍 | 4 |
+| `swordsman-chilswing` | 칠지도 휘두름 | 3 |
+| `swordsman-chilhit` | 칠지도 적중 | 4 |
 | `archer-fullmoon` | 만월경 | 1 |
 | `archer-power` | 이격필살 | 2 |
 | `archer-hit` | 화살 명중 | 3 |

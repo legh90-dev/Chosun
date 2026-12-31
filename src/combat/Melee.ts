@@ -68,6 +68,8 @@ export class Melee {
   private swings: Swing[] = [];
   private combo = 0;
   private sinceSwing = Infinity;
+  /** 마지막에 휘두르기 시작한 칼. 소리를 낼 때를 알려고 보기만 한다 */
+  latest?: Readonly<Swing>;
 
   constructor(private readonly ctx: MeleeContext) {}
 
@@ -110,6 +112,7 @@ export class Melee {
 
   add(swing: Swing): void {
     this.swings.push(swing);
+    this.latest = swing;
   }
 
   /** 닿는 거리 안에서 사이가 막히지 않은 가장 가까운 적 */

@@ -99,13 +99,87 @@ def done(mix, seed, push=1.9, low=100, tail=.12, room=.32, amount=.08, hits=None
 
 # ── 검객 ─────────────────────────────────────────────────────
 
-def swing(v):
+def swing_v1(v):
     """맞히지 못한 휘두름. 바람과 가는 쇳소리뿐이다"""
     rng, n, m = canvas(.34, 110 + v)
     whoosh(m, rng, .085, .085, .035, 700, 6400 + 700 * v, .8, .3)
     whoosh(m, rng, .09, .06, .025, 2600, 9000, .35, .22)
     add(m, rec('elec_cymbal', v * 1.5, .05, lo=4500), .08, .1, .4)
     return done(m, 110, 1.5, 200)
+
+
+def swing(v):
+    """휘두르기 시작할 때마다 나는 소리: 묵직한 칼이 공기를 가르는 휘두름과, 날끝을 따라오는 가는 검풍. 0.13초에 가장 빠르다"""
+    rng, n, m = canvas(.44, 1100 + v)
+    p = (0, -2, 1.5, .8)[v]; k = 2 ** (p / 12); at = .13
+    # 휘두름: 낮고 굵은 바람이 몸을 싣는다
+    whoosh(m, rng, at - .012, .115, .05, 190 * k, 1500 * k, .95, .5, .5)
+    whoosh(m, rng, at, .095, .038, 620 * k, 5200 * k, .8, .3)
+    # 검풍: 날끝이 지나간 뒤에 가늘게 갈라지며 따라온다
+    whoosh(m, rng, at + .014, .05, .055, 2600 * k, 9000, .42, .15, .95)
+    whoosh(m, rng, at + .045, .03, .045, 1700 * k, 7000, .2, .12, -.8)
+    add(m, unit(steel(int(.25 * SR), 2480 * k, rng, .035, .9)) * np.clip(np.arange(int(.25 * SR)) / (.012 * SR), 0, 1), at - .01, .09, .5)
+    return done(m, 1100, 1.6, 90, .14)
+
+
+def cut(v):
+    """칼이 닿는 순간: 살을 파고드는 묵직한 충격과 단단한 쇳소리. 바람은 swing이 따로 낸다"""
+    rng, n, m = canvas(.5, 1120 + v)
+    hits = np.zeros((2, n)); p = (0, -1.8, 1.4, -.8)[v]; k = 2 ** (p / 12); at = .004
+    # 충격: 딱, 퍽, 쿵이 2밀리초 안에 모인다
+    punch(hits, at, 1.0, p - 1, 1.35)
+    add(hits, drive(rec('drum_bass_hard', 9 + p, .04), 3.2), at + .001, .24)
+    add(hits, drive(rec('bd_ada', 3 + p, .035), 3), at + .002, .26)
+    # 베임: 짧고 거칠게 찢어지는 소리
+    s = np.arange(int(.12 * SR)) / SR
+    add(hits, unit(gust(len(s), rng, 1500 + 5200 * np.exp(-s / .018), .55, np.exp(-s / .024))), at + .002, .85, .15)
+    # 검격음: 세 겹의 쇳소리가 짧게 울고, 높은 날울림만 조금 더 남는다
+    metal(hits, rng, at + .001, 1.45, (1240, 1105, 1390, 1310)[v], .07)
+    add(m, unit(steel(int(.45 * SR), 2950 * k, rng, .12, .8)), at + .003, .42, .35)
+    add(m, unit(steel(int(.45 * SR), 1870 * k, rng, .1, .85)), at + .003, .36, -.4)
+    for _ in range(9): add(m, rec('perc_snap', float(rng.choice([9, 12, 14])), .004, lo=3500), at + .012 + .09 * rng.beta(1, 2.4), .13 * rng.uniform(.4, 1), rng.uniform(-.85, .85))
+    return done(m, 1120, 2.0, 95, .14, .38, .1, hits, [(at, .4, .03)])
+
+
+# 칠지도: 청동 종처럼 우는 낮은 쇳소리와 청금색 기운. 배경음악과 같은 다섯 음(Ab Bb C Eb F)에 맞춘다
+CHIL = [80, 84, 87, 75]
+
+
+def chil_swing(v):
+    """칠지도를 휘두름: 일곱 갈래 날이 기운을 끌고 지나간다"""
+    rng, n, m = canvas(.62, 1140 + v)
+    p = (0, -2, 2)[v]; k = 2 ** (p / 12); at = .13; t = np.arange(n) / SR
+    whoosh(m, rng, at - .01, .115, .055, 200 * k, 1700 * k, .85, .45, .5)
+    whoosh(m, rng, at, .095, .04, 700 * k, 5600 * k, .62, .28)
+    # 갈래마다 조금씩 늦게 갈라지는 바람
+    for i in range(4): whoosh(m, rng, at + .012 + .016 * i, .035, .032, 2100 + 900 * i, 8600, .2, .13, (-1) ** i * .9)
+    # 기운: 넓게 흔들리는 화음이 날을 따라 부풀었다가 스러진다
+    lev = np.where(t < at, (t / at) ** 2, np.exp(-np.maximum(t - at, 0) / .1))
+    hum = sum(saws(n, note, rng, 5, .14, 900 + 5200 * lev, 5 * lev - 2) for note in (56, 63, 68)) * lev * (1 + .35 * np.sin(TAU * 27 * t))
+    m += .34 * hum / np.abs(hum).max()
+    add(m, crystal(CHIL[v] + 12, .1, rng), at + .012, .12, .5)
+    add(m, crystal(CHIL[v] + 7 + 12, .08, rng), at + .05, .08, -.5)
+    return done(m, 1140, 1.6, 95, .22, .7, .12)
+
+
+def chil_hit(v):
+    """칠지도가 닿는 순간: 묵직한 충격 위로 청동의 울림과 청금색 기운이 터진다"""
+    rng, n, m = canvas(1.05, 1160 + v)
+    hits = np.zeros((2, n)); p = (0, -1.6, 1.3, -.7)[v]; at = .004; note = CHIL[v]
+    punch(hits, at, .95, p - 2, 1.4)
+    add(hits, drive(rec('drum_bass_hard', 8 + p, .05), 3.2), at + .001, .26)
+    metal(hits, rng, at + .001, 1.15, 1046 * 2 ** (p / 12), .07)
+    # 기운이 갈라져 터진다
+    blade(hits, rng, at + .002, 68 + p, .06, .36, 20, .018, 420)
+    push_air(m, rng, at + .002, int(.4 * SR), 900, 8200, .06, .34)
+    # 청동의 울림: 치고 난 뒤 천천히 맥놀이하며 가라앉는다
+    f = hz(note)
+    add(m, unit(steel(n, f, rng, .3, .62)), at + .002, .36, -.25)
+    add(m, unit(steel(n, f * 1.4983, rng, .22, .6)), at + .004, .22, .35)
+    add(m, unit(gong(rng, hz(note - 24), 1.0, .2)), at + .002, .16)
+    for i, step in enumerate((12, 19, 24)): add(m, crystal(note + step, (.16, .12, .1)[i], rng), at + .02 + .034 * i, (.16, .12, .09)[i], (-.5, .6, -.2)[i])
+    glitter(m, rng, at + .03, .4, 12, [92, 96, 99, 104], .06, (.02, .06))
+    return done(m, 1160, 2.0, 90, .4, .9, .13, hits, [(at, .5, .035)])
 
 
 def heavy(v):
@@ -281,8 +355,8 @@ def hurt(v):
     return done(m, 330, 1.9, 80)
 
 
-def level_up(v):
-    """레벨업: 밝게 뛰어올라 환하게 펼쳐진다"""
+def level_up_v1(v):
+    """전의 레벨업: 밝게 뛰어올라 환하게 펼쳐진다"""
     rng, n, m = canvas(2.6, 340)
     hits = np.zeros((2, n)); at = .36
     punch(hits, .004, .4, 4)
@@ -297,6 +371,31 @@ def level_up(v):
     voices(m, rng, at, [75, 80, 87], 2.0, .15, .45, .36, .18)
     glitter(m, rng, at + .1, 1.5, 48, [92, 94, 96, 99, 101, 104, 108], .13)
     return done(m, 340, 2.3, 60, .6, 1.7, .13, hits, [(at, .8, .08)])
+
+
+def level_up(v):
+    """레벨업: 발밑에서 기운이 모여 솟구치고(0.32초), 묵직한 저음과 맑은 고음이 한순간에 열린 뒤 넓게 울리며 가라앉는다"""
+    rng, n, m = canvas(1.95, 1340)
+    hits = np.zeros((2, n)); at = .32; t = np.arange(n) / SR; k = (t / at).clip(0, 1)
+    on = np.clip((at + .004 - t) / .012, 0, 1)
+    # 모임: 화면의 빛 고리(0, 0.16, 0.32초)에 맞추어 세 번 밀려 올라온다
+    rise = saws(n, 44, rng, 7, .18, 300 + 8200 * k ** 2.4, 24 * k ** 1.5) * k ** 1.6 * on * (.75 + .25 * np.cos(TAU * t / .16))
+    m += .42 * rise / np.abs(rise).max()
+    whoosh(m, rng, at - .004, .31, .02, 260, 7600, .42, .24, .4)
+    suck(m, at - .006, .24, .34)
+    for i, note in enumerate([56, 63, 68, 72, 75, 80, 84, 87]): add(m, crystal(note + 12, .07 + .012 * i, rng), .02 + .29 * (i / 8) ** .8, .1 + .02 * i, (-1) ** i * (.7 - .07 * i))
+    # 터짐: 땅을 울리는 저음, 넓은 화음, 선명한 고음
+    strike(hits, rng, at, .95)
+    low = np.arange(int(.9 * SR)) / SR
+    add(hits, drive(unit(np.sin(TAU * np.cumsum(51.9 + 70 * np.exp(-low / .03)) / SR) * np.exp(-low / .22)), 2.2), at, .5)
+    add(hits, drive(rec('drum_bass_hard', 5, .16), 3), at, .42)
+    stab(hits, rng, at, [44, 56, 63, 68, 75, 80, 84], .3, 1.05, 11500)
+    for note, g, life, side in ((92, .42, .5, 0), (99, .24, .4, .35), (104, .15, .34, -.35)): add(m, crystal(note, life, rng), at + .006, g, side)
+    add(m, rec('elec_chime', -1.2, .42, lo=3000), at + .01, .26)
+    # 여운: 합창과 빛가루가 잔향 속으로 사라진다
+    voices(m, rng, at, [68, 75, 80, 87], 1.6, .1, .32, .3, .2)
+    glitter(m, rng, at + .08, 1.1, 42, [92, 94, 96, 99, 101, 104, 108], .12)
+    return done(m, 1340, 2.3, 42, .55, 1.6, .15, hits, [(at, .75, .07)])
 
 
 def art_up(v):
@@ -666,11 +765,14 @@ def ui_buy(v):
 
 # 이름: (만드는 함수, 변형 수, 크기 dB(500 Hz 위에서 가장 큰 0.05초), 타격 시각(초), 설명)
 REST = {
-    'swordsman/swing': (swing, 2, -21, .085, '빗나간 휘두름'), 'swordsman/heavy': (heavy, 3, -12.3, .1, '강한 베기'), 'swordsman/crescent': (crescent, 2, -11.6, .14, '반월참 검풍'),
+    'swordsman/swing': (swing, 4, -18, .13, '휘두름과 검풍'), 'swordsman/slash': (cut, 4, -12.8, .004, '적중 충격과 검격음'),
+    'swordsman/chilswing': (chil_swing, 3, -17, .13, '칠지도 휘두름'), 'swordsman/chilhit': (chil_hit, 4, -12.2, .004, '칠지도 적중'),
+    'v1/swing': (swing_v1, 2, -21, .085, '빗나간 휘두름(dev.11까지)'), 'v1/levelup': (level_up_v1, 1, -10.2, .36, '레벨업(dev.11까지)'),
+    'swordsman/heavy': (heavy, 3, -12.3, .1, '강한 베기'), 'swordsman/crescent': (crescent, 2, -11.6, .14, '반월참 검풍'),
     'swordsman/charge': (charge, 1, -15, .45, '무형검 응축'), 'swordsman/orbhit': (orb_hit, 2, -10.8, .012, '무형검 적중'),
     'archer/draw': (draw, 2, -20, .42, '활시위 당김'), 'archer/shoot': (shoot, 4, -16, .002, '발사'), 'archer/power': (power_shot, 2, -11.8, .07, '이격필살'), 'archer/fullmoon': (full_moon, 1, -11, .15, '만월경'),
     'common/guard': (guard, 1, -14.5, .16, '수벽'), 'common/dash': (dash, 1, -16.5, .07, '비천보'), 'common/heal': (heal, 1, -15.5, .05, '도심경'), 'common/hurt': (hurt, 2, -15, .003, '내가 맞음'),
-    'common/levelup': (level_up, 1, -10.2, .36, '레벨업'), 'common/potion': (potion, 1, -19, .09, '물약'),
+    'common/levelup': (level_up, 1, -10.2, .32, '레벨업'), 'common/potion': (potion, 1, -19, .09, '물약'),
     'common/artup': (art_up, 1, -13.2, .1, '무공 단계 오름'), 'common/artevolve': (art_evolve, 1, -10.8, .42, '무공 첫 진화'), 'common/artlegend': (art_legend, 1, -10.2, .74, '무공 전설의 경지'), 'common/travel': (travel, 1, -16, .46, '지역 이동'),
     'monster/hit': (mob_hit, 3, -18.5, .002, '몬스터 피격'), 'monster/die': (mob_die, 3, -13, .004, '몬스터 처치'), 'monster/slam': (mob_slam, 1, -13, .05, '내려치기'), 'monster/roar': (mob_roar, 1, -13.5, .1, '포효'),
     'monster/blink': (mob_blink, 1, -16, .112, '순간이동'), 'monster/boss': (boss_in, 1, -12.6, .004, '보스 출현'), 'monster/summon': (boss_summon, 1, -12.3, 1.05, '보스 소환'), 'monster/bossdie': (boss_die, 1, -11, .78, '보스 처치'),
@@ -681,7 +783,7 @@ REST = {
 }
 # 승인받은 소리와 그 변형. 1번은 승인본 그대로다
 KEPT = {
-    'swordsman/slash': ([lambda: slash(), lambda: slash(12, 1.3), lambda: slash(13, -1.2), lambda: slash(14, 2.4)], -4, .062, '일반 검격'),
+    'v1/slash': ([lambda: slash(), lambda: slash(12, 1.3), lambda: slash(13, -1.2), lambda: slash(14, 2.4)], -4, .062, '일반 검격(dev.11까지)'),
     'archer/hit': ([lambda: arrow_hit(), lambda: arrow_hit(23, 1.6), lambda: arrow_hit(24, -1.4)], -3, .038, '화살 명중'),
     'swordsman/orb': ([lambda: release(), lambda: release(34, 1.5)], -1.3, .11, '무형검 방출'),
     'item/legend': ([lambda: legendary()], -1.3, .34, '전설 획득'), 'forge/great': ([lambda: great_forge()], -1.3, .46, '강화 대성공'),
