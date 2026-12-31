@@ -301,9 +301,9 @@ export function renderFrame(actor, dir, slot, layer) {
   const info = slotInfo(slot);
   if (info.name === 'skill' && !actor.hasSkill) return c;
   if (actor.render) {
-    const { canvas: o, body } = actor.render(actor, dir, info, layer), h = o.getContext('2d'), q = SS * (actor.scale ?? 1);
+    const { canvas: o, body, ox = FOOT[0] * SS, oy = FOOT[1] * SS } = actor.render(actor, dir, info, layer), h = o.getContext('2d'), q = SS * (actor.scale ?? 1);
     finish(o, actor);
-    h.setTransform(q, 0, 0, q, FOOT[0] * SS, FOOT[1] * SS);
+    h.setTransform(q, 0, 0, q, ox, oy);
     actor.before?.(h, info, body);
     for (const l of body.lights) l(h);
     actor.after?.(h, info, body);

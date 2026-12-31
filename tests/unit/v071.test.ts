@@ -304,9 +304,9 @@ describe('저장 호환과 그림', () => {
     expect(w.expRates.final).toBe(1);
   });
 
-  it('새로 그린 몬스터도 다섯 방향, 서른두 칸이 모두 채워져 있다', () => {
+  it('모든 몬스터가 다섯 방향, 서른두 칸이 모두 채워져 있다', () => {
     const sheets = atlas.sheets as unknown as Record<string, { frames: number[] }>;
-    for (const t of ['rabbit', 'boar', 'tigerling', 'bandit', 'wraith']) {
+    for (const t of Object.keys(MONSTERS)) {
       const { frames } = sheets[t];
       expect(frames.length, t).toBe(160 * 6);
       for (let i = 0; i < 160; i++) {

@@ -113,13 +113,14 @@ export const rabbit = beast(hare, { scale: 1.36 });
 
 // ---------- 멧돼지 ----------
 const BOAR = { h: 24, front: 13, back: -15, wide: 5.2, stride: 14, lift: 7, bound: 3, flex: 0.16, body: 13, lunge: 0.45, gore: true };
-const boarHide = (() => {
-  const back = hex('#45332a'), side = hex('#8f6f54'), belly = hex('#a08468'), leg = hex('#33261f');
+const boarHide = (...colors) => {
+  const [back, side, belly, leg] = colors.map(hex);
   const f = (s) => { const a = abs(s.ang) / PI, n = noise(s.u * 22, s.ang * 6) - 0.5; return mixc(mixc(back, side, ss(0.06, 0.46, a + n * 0.22)), belly, ss(0.72, 0.95, a + n * 0.1) * 0.6); };
   f.leg = (s) => mixc(f({ ...s, ang: 1.3 }), leg, ss(0.1, 0.8, s.u)); f.dark = leg;
   return f;
-})();
-function boarBody(body, info) {
+};
+const boarOf = (K) => (body, info) => {
+  const boarHide = K.hide;
   const S = BOAR, m = motion(S, info), at = spine(m), hoof = hex('#1a1412');
   settle(body, m, S);
   const coat = (n, len, more) => [{ n, len, flow: -1, tint: 0.36, w: 0.72, lift: 0.36, ...more }];
@@ -129,7 +130,7 @@ function boarBody(body, info) {
   body.blob(at(0, 0, 0.4), [14, 10.4 + b, 12.4 + b], boarHide, { uv: [0.25, 0.75], k: 8, fur: coat(480, 5.2) });
   body.blob(at(12, 0, 1.8), [11.5, 10, 13.8], boarHide, { uv: [0.6, 1], k: 8, fur: coat(440, 5.4) });
   // 등줄기를 따라 선 억센 갈기
-  body.tube(at(-15, 0, 9.4), at(13, 0, 14.2), 1.6, 2.4, hex('#241a15'), { k: 5, uv: [0, 1], fur: [{ n: 330, len: 7.5 + m.jaw * 2.4, flow: -0.7, lift: 1.25, arc: [0, 0.7], tint: 0.5, w: 0.95, mess: 0.3, fall: 0, droop: 0.05, over: 2 }] });
+  body.tube(at(-15, 0, 9.4), at(13, 0, 14.2), 1.6, 2.4, hex(K.mane), { k: 5, uv: [0, 1], fur: [{ n: 330, len: K.maneL + m.jaw * 2.4, flow: -0.7, lift: 1.25, color: K.maneC && hex(K.maneC), arc: [0, 0.7], tint: 0.5, w: 0.95, mess: 0.3, fall: 0, droop: 0.05, over: 2 }] });
   [0, 1, 2, 3].forEach((n) => {
     const s = n % 2 ? 1 : -1, ft = m.feet[n], front = n < 2, toe = m.toe[n];
     const top = front ? at(12, s * 5.2, -2) : at(-13.5, s * 5, -1), an = [ft[0] + toe * 3.4, ft[1], ft[2] + 6.2 - toe * 1.2];
@@ -144,7 +145,7 @@ function boarBody(body, info) {
 
   // 쐐기처럼 긴 머리가 목 없이 어깨에서 바로 이어진다
   const a = m.nod - 0.3, hd = add(at(24.5, 0, 2.6), m.head), H = headAt(hd, a, 1.12), ax = [cos(a), 0, sin(a)];
-  const face = (s) => mixc(boarHide(s), hex('#6a4f3d'), 0.45);
+  const face = (s) => mixc(boarHide(s), hex(K.face), 0.45);
   body.tube(at(13, 0, 2), H(-1, 0, 0.5), 11.6, 8, boarHide, { k: 7, uv: [0.8, 1], fur: coat(260, 5.4) });
   body.blob(H(0, 0, 0), [8.4, 6.7, 7.4], face, { axis: ax, k: 5, uv: [0.5, 0.8], fur: coat(200, 3.4) });
   body.tube(H(4, 0, -0.6), H(14.5, 0, -1.8), 5.4, 3.1, (s) => mixc(face(s), hex('#8d6f5c'), ss(0.4, 1, s.t) * 0.6), { k: 5, uv: [0.7, 1], fur: coat(120, 2.2) });
@@ -156,13 +157,17 @@ function boarBody(body, info) {
     body.tube(e0, mid(e0, e1, 0.55), 1.6, 2.5, (x) => mixc(boarHide.dark, hex('#6a4a3c'), ss(0.45, 0.2, abs(x.ang) / PI) * 0.6), { group: `ear${s}`, wide: 0.45, ref: [1, s * 0.6, 0], k: 2, fur: coat(50, 3, { flow: 1, arc: [PI, 1.8] }) });
     body.tube(mid(e0, e1, 0.55), e1, 2.5, 0.5, boarHide.dark, { group: `ear${s}`, wide: 0.45, ref: [1, s * 0.6, 0], k: 2, fur: coat(40, 3, { flow: 1, arc: [PI, 1.8] }) });
     // 윗입술을 밀고 올라온 엄니
-    const ivory = (x) => [...mixc(hex('#c8b48c'), hex('#fbf3dc'), clamp(x.u)), 0.35];
-    const q = [H(9.8, s * 2.8, -3.4), H(11.2, s * 4.8, -2.6), H(11, s * 5.5, 0.6), H(9.6, s * 5.2, 3)];
-    for (let i = 0; i < 3; i++) body.tube(q[i], q[i + 1], 1.05 - i * 0.28, 0.78 - i * 0.28, ivory, { group: `tusk${s}`, k: 0.8, uv: [i / 3, (i + 1) / 3] });
-    eye(body, H, [4.6, s * 4.9, 2.7], 1.3, { iris: '#a8642a', rim: '#120a08', pupil: 0.5, shut: m.wince, brow: true });
+    const z = K.tusk, ivory = (x) => [...mixc(hex('#c8b48c'), hex('#fbf3dc'), clamp(x.u)), 0.35];
+    const q = [H(9.8, s * 2.8, -3.4), H(9.8 + 1.4 * z, s * (2.8 + 2 * z), -3.4 + 0.8 * z), H(9.8 + 1.2 * z, s * (2.8 + 2.7 * z), -3.4 + 4 * z), H(9.8 - 0.2 * z, s * (2.8 + 2.4 * z), -3.4 + 6.4 * z)];
+    for (let i = 0; i < 3; i++) body.tube(q[i], q[i + 1], (1.05 - i * 0.28) * z ** 0.6, (0.78 - i * 0.28) * z ** 0.6, ivory, { group: `tusk${s}`, k: 0.8, uv: [i / 3, (i + 1) / 3] });
+    eye(body, H, [4.6, s * 4.9, 2.7], 1.3, { iris: K.eye, rim: '#120a08', pupil: 0.5, shut: m.wince, brow: true });
+    if (K.glow && !m.wince && body.dirv([cos(a), s * 0.8, sin(a)])[2] > 0.12) body.light(H(5, s * 5, 2.7), (g, x, y) => glow(g, x, y, 4.4, K.glow));
   }
-}
-export const boar = beast(boarBody, { scale: 1.06 });
+};
+export { add, mid, motion, settle, spine, headAt, eye, line, beast, stripes };
+export const boar = beast(boarOf({ hide: boarHide('#45332a', '#8f6f54', '#a08468', '#33261f'), face: '#6a4f3d', mane: '#241a15', maneL: 7.5, tusk: 1, eye: '#a8642a' }), { scale: 1.06 });
+/** 피 냄새에 미친 큰 멧돼지. 붉은 갈기가 서고 엄니가 눈까지 휘어 올라온다 */
+export const madBeast = beast(boarOf({ hide: boarHide('#2e100e', '#6e281f', '#8d4a3a', '#220c0b'), face: '#4a1c16', mane: '#5a1410', maneC: '#5e1712', maneL: 13, tusk: 1.75, eye: '#ffdf4a', glow: 'rgba(255,90,30,.7)' }), { scale: 1.12, rim: 'rgba(255,150,90,.55)' });
 
 // ---------- 호랑이 ----------
 const TIGER = { h: 25.5, front: 15, back: -16, wide: 4.8, stride: 18, lift: 9, bound: 5, flex: 0.3, body: 11, lunge: 1 };

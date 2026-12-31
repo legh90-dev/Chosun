@@ -96,6 +96,8 @@ function dist(p, x, y, z, want) {
   if (want || p.disp) { const an = atan2(c, b); if (p.disp) d -= p.disp(t, an); if (want) { want.t = t; want.ang = an; want.u = lerp(p.uv[0], p.uv[1], a / p.len); } }
   return p.wide < 1 ? d * max(p.wide, 0.35) : d;
 }
+/** 부위를 여럿 녹이면 몸에서 먼 허공까지 겹겹이 부풀어 헛표면이 생긴다. actor.pad를 준 몸은 표면 가까이에서만 녹인다 */
+let snug = false;
 /** 같은 묶음은 녹여 붙이고 다른 묶음은 맞댄다 */
 function field(list, x, y, z) {
   let best = 1e9, cur = 1e9, g = null;
@@ -103,7 +105,8 @@ function field(list, x, y, z) {
     const p = list[i], d = dist(p, x, y, z);
     if (p.group !== g) { if (cur < best) best = cur; cur = d; g = p.group; continue; }
     const h = max(p.k - abs(cur - d), 0) / p.k;
-    cur = min(cur, d) - h * h * p.k * 0.25;
+    const lo = min(cur, d);
+    cur = lo - h * h * p.k * 0.25 * (snug ? clamp(1.5 - (2 * lo) / p.k) : 1);
   }
   return cur < best ? cur : best;
 }
@@ -136,8 +139,14 @@ export function renderOrganic(actor, dir, info, layer) {
   const only = actor.gear ? layer : undefined, gear = only === 'gear';
   const mine = (p) => !only || gear || (only === 'body' ? p.part !== 'gear' : p.part === only);
   const c = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = c.getContext('2d', { willReadFrequently: true });
-  const body = new Body(dir), k = SS * (actor.scale ?? 1), ox = FOOT[0] * SS, oy = FOOT[1] * SS;
+  const body = new Body(dir), k = SS * (actor.scale ?? 1);
+  let ox = FOOT[0] * SS, oy = FOOT[1] * SS;
   actor.pose(body, info);
+  // 쓰러지며 길게 뻗은 몸이 칸 밖으로 나가 잘리지 않게, 넘친 만큼만 안으로 옮긴다
+  if (info.name === 'death' && !actor.gear) {
+    const over = (lo, hi, o) => max(0, (4 * SS - o - lo * k)) - max(0, hi * k + o - (S - 4 * SS)), of = (n, f) => f(...body.prims.map((p) => p.box[n]));
+    ox += over(of(0, min), of(1, max), ox); oy += over(of(2, min), of(3, max), oy);
+  }
   body.prims = body.prims.filter(mine);
   body.marks = body.marks.filter((p) => mine(p) && (!gear || p.part === 'gear'));
   body.hairs = gear ? [] : body.hairs.filter(mine);
@@ -147,15 +156,17 @@ export function renderOrganic(actor, dir, info, layer) {
   // 무기만 그릴 때는 무기가 지나는 곳만 계산한다. 그 밖에는 무기의 화소가 없다
   const zone = gear && [...body.prims.filter((p) => p.part === 'gear').map((p) => p.box), ...body.marks.flatMap((m) => m.pts.map(([x, y]) => [x, x, y, y]))].map((b) => [b[0] - 4, b[1] + 4, b[2] - 4, b[3] + 4]);
   // 16px 칸마다 닿을 수 있는 부위만 추려서 계산을 줄인다
-  const T = 16;
+  // 크게 녹여 붙인 부위(k가 큰 것)는 제 테두리 밖의 표면까지 밀어 올린다. actor.pad만큼 넓게 보지 않으면 칸의 경계가 줄로 비친다
+  const T = 16, pad = actor.pad ?? 0;
+  snug = pad > 0;
   for (let ty = 0; ty < S; ty += T) for (let tx = 0; tx < S; tx += T) {
     const x0 = (tx - ox) / k, x1 = (tx + T - ox) / k, y0 = (ty - oy) / k, y1 = (ty + T - oy) / k;
     if (zone && !zone.some((b) => b[0] < x1 && b[1] > x0 && b[2] < y1 && b[3] > y0)) continue;
-    const list = prims.filter((p) => p.box[0] < x1 && p.box[1] > x0 && p.box[2] < y1 && p.box[3] > y0);
+    const list = prims.filter((p) => p.box[0] < x1 + pad && p.box[1] > x0 - pad && p.box[2] < y1 + pad && p.box[3] > y0 - pad);
     if (!list.length) continue;
     const zTop = max(...list.map((p) => p.box[4])), zLow = min(...list.map((p) => p.box[5]));
     // 그림자와 움푹한 곳은 옆 칸의 부위까지 본다
-    const near = prims.filter((p) => p.box[0] < x1 + 9 && p.box[1] > x0 - 14 && p.box[2] < y1 + 9 && p.box[3] > y0 - 16);
+    const near = prims.filter((p) => p.box[0] < x1 + 9 + pad && p.box[1] > x0 - 14 - pad && p.box[2] < y1 + 9 + pad && p.box[3] > y0 - 16 - pad);
     for (let j = ty; j < ty + T; j++) for (let i = tx; i < tx + T; i++) {
       const x = (i + 0.5 - ox) / k, y = (j + 0.5 - oy) / k;
       let z = zTop, hit = false;
@@ -207,7 +218,7 @@ export function renderOrganic(actor, dir, info, layer) {
   // 수염처럼 가는 것은 윤곽선이 생기지 않도록 마지막에 긋는다
   g.setTransform(k, 0, 0, k, ox, oy);
   paint(true);
-  return { canvas: c, body };
+  return { canvas: c, body, ox, oy };
 }
 const shown = ({ depth, k, ox, oy }, p, slack) => {
   const i = floor(p[0] * k + ox), j = floor(p[1] * k + oy);

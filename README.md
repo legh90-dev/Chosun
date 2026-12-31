@@ -239,10 +239,10 @@ node tools/art/pack.mjs               # 그린 뒤에는 반드시 다시 묶는
 
 `src/data/zones.ts`의 지형을 바꿨다면 `node tools/art/build.mjs ground:<사냥터>`로 지면을 다시 그려야 배경과 충돌이 맞는다.
 
-### 몬스터 그림의 두 방식
+### 몬스터 그림
 
-- 새 방식(`tools/art/organic.js`): 몸 전체를 한 덩어리로 이어 털, 천, 살갗을 입힌다. `beasts.js`, `folk.js`, `ghosts.js`가 쓴다.
-- 이전 방식(`paint.js`): 관절마다 따로 테두리를 두른 도형을 잇는다. 나머지 66종이 아직 쓴다. 바꿀 순서는 `docs/monster-art.md`에 있다.
+- 71종 모두 `tools/art/organic.js`로 몸 전체를 한 덩어리로 이어 털, 천, 살갗을 입힌다. 네발짐승은 `beasts.js`와 `wild.js`, 사람과 도깨비는 `folk.js`와 `brute.js`, 귀신은 `ghosts.js`, 새·이무기·지네는 `scaled.js`가 그린다.
+- 게임 안의 몸집은 `src/assets/manifest/monsters.ts`의 배율과 `tools/art/page.js`의 `SIZE`가 함께 정한다. 새로 그릴 때는 전의 몸집에 맞춘다. 전수 조사와 규칙은 `docs/monster-art.md`에 있다.
 
 ## 성능
 

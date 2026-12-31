@@ -149,4 +149,4 @@ function bandit(body, info) {
 const unitv = (v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const banditActor = { pose: bandit, render: renderOrganic, scale: 1.02, rim: 'rgba(255,222,180,.3)' };
-export { banditActor as bandit };
+export { banditActor as bandit, motion, cloth, folds, crease, unitv, cross, poly2, HIP, REST };
