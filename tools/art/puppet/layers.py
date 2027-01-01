@@ -1,5 +1,5 @@
 """
-방향별 원화를 머리, 몸통, 옷자락, 두 팔, 두 장화로 나눈다. 나눈 층을 관절에 맞춰 움직이는 일은 puppet.js가 한다.
+방향별 원화를 머리, 몸통, 옷자락, 두 팔, 두 장화, 등의 띠로 나눈다. 나눈 층을 관절에 맞춰 움직이는 일은 puppet.js가 한다.
   python tools/art/puppet/layers.py swordsman [확인용 그림.png]
 원화에 그려진 칼은 지우고(무기는 게임이 따로 겹친다), 칼과 팔에 가려져 있던 옷은 둘레의 색으로 메운다.
 입력: art/characters/references/muse/<이름>/frames-8directions, tools/art/puppet/<이름>.json   출력: art/characters/puppet/<이름>.webp
@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
 DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne']
-PARTS = ['head', 'torso', 'skirt', 'armR', 'armL', 'bootR', 'bootL']
+PARTS = ['head', 'torso', 'skirt', 'armR', 'armL', 'bootR', 'bootL', 'sash']
 N = 512
 
 
@@ -68,8 +68,18 @@ def split(name, d, spec):
     # 머리에서 떨어져 떠 있는 끈 조각은 작은 화면에서 먼지로 보이므로 뺀다
     lab, n = nd.label((label == 'head') & (a > 120)); size = np.bincount(lab.ravel()); size[0] = 0
     label[(label == 'head') & ~nd.binary_dilation(lab == size.argmax(), iterations=3)] = ''
+    # 팔 둘레에 붙은 옷자락의 가는 조각을 떼어 낸다
+    for p in ['armL', 'armR']:
+        core = nd.binary_opening(label == p, iterations=3); lab, n = nd.label(core)
+        if n: label[(label == p) & ~nd.binary_dilation(lab == np.bincount(lab.ravel())[1:].argmax() + 1, iterations=4)] = ''
+    if 'trim' in spec: label[(label == 'skirt') & mask(spec['trim'])] = ''
+    if 'sash' in spec: label[(label == 'skirt') & mask(spec['sash']['seen'])] = 'sash'
     get = lambda p: label == p
     out = {p: cut(rgb, a, get(p)) for p in PARTS if p in spec}
+    # 등의 띠는 팔 뒤로 어깨까지 이어진다. 팔을 들면 이 자리가 드러난다
+    if 'sash' in spec:
+        k = nd.binary_opening(get('sash'), iterations=2); want = k | mask(spec['sash']['band'])
+        r = fill(rgb, k & (a > 200) & ~nd.binary_dilation(drop | get('armL') | get('armR') | get('head'), iterations=2), want, .1); out['sash'] = cut(r, np.where(want & ~k, 255, a), want, want)
     # 몸통은 팔과 머리카락에 가려진 곳까지 잇는다
     t = mask(spec['torso']); tk = get('torso') & (a > 200) & ~nd.binary_dilation(get('armL') | get('armR') | get('head') | drop, iterations=2)
     r = rgb.copy(); body = (t & (a > 20)) | get('torso') | (t & nd.binary_erosion(t, iterations=3))
@@ -80,6 +90,7 @@ def split(name, d, spec):
     # 허리띠 밑으로 겹칠 만큼 위로도 잇는다
     under = mask(spec['torso']) & (rows > 200)
     want = k | hole | under; clean = k & (a > 200) & ~nd.binary_dilation(drop | get('armL') | get('armR'), iterations=2)
+    lab, n = nd.label(want); want = np.bincount(lab.ravel())[lab] * want > 300  # 떨어진 점을 버린다
     r = fill(rgb, clean, want); out['skirt'] = cut(r, np.where(hole | under, 255, a), want, want)
     return out
 

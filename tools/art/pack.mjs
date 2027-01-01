@@ -36,8 +36,8 @@ const PAGES = [
   { file: 'hanyangfolk', images: inDir('hanyangfolk'), sheets: [] },
   { file: 'dosung', images: inDir('dosung'), sheets: [] },
   { file: 'gwana', images: inDir('gwana'), sheets: [] },
-  // 주인공은 칸이 촘촘해(240px) 몸과 기본 무기를 한 장씩 나눈다
-  ...[['archer', 'archer_body'], ['hornBow', 'archer_bow'], ['swordsman', 'swordsman_body'], ['ironSword', 'swordsman_sword']].map(([name, file]) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/characters/${file}.webp`) }] })),
+  // 주인공은 칸이 촘촘해(240px) 몸과 기본 무기를 한 장씩 나눈다. 검객은 옷자락이 넓어 꽉 차므로 보이지 않을 만큼 옅은 가장자리(faint)까지 잘라 낸다
+  ...[['archer', 'archer_body'], ['hornBow', 'archer_bow'], ['swordsman', 'swordsman_body'], ['ironSword', 'swordsman_sword']].map(([name, file]) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/characters/${file}.webp`) }], ...(name === 'swordsman' && { faint: 10 }) })),
   // 움직이며 공격할 때 겹치는 윗몸과 다리
   ...['archer', 'swordsman'].map((n) => ({ file: `${n}_parts`, images: [], sheets: ['Legs', 'Upper'].map((p) => ({ name: n + p, src: dataUrl(`art/characters/${n}_${p.toLowerCase()}.webp`) })) })),
   // 몬스터와 희귀 무기는 쓰일 때만 불러오도록 한 장씩 따로 둔다
@@ -45,7 +45,7 @@ const PAGES = [
 ];
 
 /** 브라우저 안에서 실행된다. */
-async function packPage({ images, sheets, FRAME, HERO, COLUMNS }) {
+async function packPage({ images, sheets, faint, FRAME, HERO, COLUMNS }) {
   const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   const load = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
   const items = [];
@@ -61,7 +61,7 @@ async function packPage({ images, sheets, FRAME, HERO, COLUMNS }) {
     else {
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          if (data[(y * w + x) * 4 + 3] < 3) continue;
+          if (data[(y * w + x) * 4 + 3] < faint) continue;
           x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
         }
       }
@@ -180,7 +180,7 @@ try {
     const page = await browser.newPage();
     while (queue.length) {
       const p = queue.shift();
-      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, FRAME, HERO, COLUMNS }));
+      record(atlas, p, await page.evaluate(packPage, { images: p.images, sheets: p.sheets, faint: p.faint ?? 3, FRAME, HERO, COLUMNS }));
     }
   }));
   const page = await browser.newPage();

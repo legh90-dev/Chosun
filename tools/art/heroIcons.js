@@ -12,16 +12,18 @@ const load = async (name) => { const i = new Image(); i.src = `/art/characters/s
 export function longSword(g, k, { side = '#98a4b4', edge = '#f6fafd', brass = '#c9a052', dark = '#6f5426', grip = '#2b3a72', cord = '#3f5cc0', inlay } = {}) {
   g.save(); if (k < 1) g.translate(1.5, -3.5); g.scale(k, k); g.rotate(PI / 4 - 0.12); g.translate(0, 2);
   // 날은 위로 곧게 서 있다고 두고 그린다
-  const blade = poly([[-3.4, 9], [-3.1, -32], [1.4, -41], [3.4, -31], [3.4, 9]]);
-  stroke(g, blade, '#10131c', 3); g.fillStyle = side; g.fill(blade);
-  g.save(); g.clip(blade); stroke(g, poly([[3, 9], [3, -31], [1.4, -41]], false), edge, 4.4); stroke(g, poly([[-3.2, 9], [-3, -32]], false), 'rgba(20,26,44,.45)', 1.6); if (inlay) stroke(g, poly([[-0.8, 7], [-0.8, -26]], false), inlay, 1.3); g.restore();
-  const hilt = poly([[0, 12], [0, 28]], false);
-  stroke(g, hilt, '#120a08', 9); stroke(g, hilt, grip, 6.4);
-  for (const y of [16, 20, 24]) stroke(g, poly([[-3, y - 1.4], [3, y + 1.4]], false), 'rgba(8,10,24,.7)', 1.2);
+  const blade = poly([[-3.3, 8], [-2.9, -32], [0, -41], [2.9, -32], [3.3, 8]]), half = poly([[0, 8], [0, -41], [2.9, -32], [3.3, 8]]);
+  stroke(g, blade, '#10131c', 3); g.fillStyle = side; g.fill(blade); g.fillStyle = edge; g.fill(half);
+  stroke(g, poly([[0, 8], [0, -38]], false), inlay ?? 'rgba(20,26,44,.4)', inlay ? 1.5 : 0.8);
+  const hilt = poly([[0, 11], [0, 31]], false);
+  stroke(g, hilt, '#120a08', 8.4); stroke(g, hilt, grip, 5.8);
+  for (const y of [14.5, 18, 21.5, 25, 28.5]) stroke(g, poly([[-2.8, y - 1.3], [2.8, y + 1.3]], false), 'rgba(8,10,24,.7)', 1.1);
   const metal = grad(g, [[0, '#f4dc9a'], [0.5, brass], [1, dark]], -8, 0, 8, 6);
-  for (const shape of [ellipse(0, 10.5, 9.4, 2.9), ellipse(0, 30, 4.2, 2.8)]) { g.lineWidth = 2.4; g.strokeStyle = '#140d06'; g.stroke(shape); g.fillStyle = metal; g.fill(shape); }
+  // 칼끝 쪽으로 벌어진 날개 모양의 코등이
+  const wings = poly([[0, 12.6], [-6, 11.6], [-10.6, 6], [-9, 5], [-5, 8], [0, 6.4], [5, 8], [9, 5], [10.6, 6], [6, 11.6]]);
+  for (const shape of [wings, ellipse(0, 33, 4, 2.7)]) { g.lineWidth = 2.4; g.strokeStyle = '#140d06'; g.stroke(shape); g.fillStyle = metal; g.fill(shape); }
   // 술은 칼이 기울어도 아래로 늘어진다
-  g.translate(3, 30); g.rotate(0.12 - PI / 4);
+  g.translate(2.6, 33); g.rotate(0.12 - PI / 4);
   const rope = smooth([[0, 0], [3.4, 0.6], [4.4, 4]], false); stroke(g, rope, '#120a08', 3); stroke(g, rope, cord, 1.6);
   const t = smooth([[2.8, 3.6], [6, 3.6], [7.6, 12], [1.2, 12]]); stroke(g, t, '#120a08', 2); g.fillStyle = cord; g.fill(t); for (const x of [3, 4.5, 6]) stroke(g, poly([[x, 5], [x, 11]], false), 'rgba(6,8,30,.45)', 0.7);
   g.restore();
