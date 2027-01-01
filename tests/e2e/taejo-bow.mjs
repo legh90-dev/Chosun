@@ -42,20 +42,23 @@ const ready = () => page.evaluate(async () => {
   /** 몇 장면을 넘기며 그린 것과 일어난 일을 센다. attack이면 공격 단추를 누르고 있는 것과 같다 */
   window.count = (frames, attack, each) => {
     window.drawn.length = window.costs.length = 0;
-    const seen = { shots: 0, /** 쏘자마자 코앞의 적에 맞아 그릴 틈이 없던 화살 */ instant: 0, arts: 0, damage: 0, crit: 0, most: 0, royal: 0, plainArrow: 0, plainHit: 0 };
+    const seen = { shots: 0, /** 쏘자마자 코앞의 적에 맞아 그릴 틈이 없던 화살 */ instant: 0, arts: 0, damage: 0, crit: 0, most: 0, royal: 0, plainArrow: 0, plainHit: 0, /** 활이 그린 겹. 몬스터의 공격과 준보스가 나타날 때의 것은 세지 않는다 */ bow: 0 };
     const known = new Set(s.world.playerShots);
     const real = s.onWorldEvent.bind(s);
     s.onWorldEvent = (e) => { if (e.type === 'damage' && e.target !== 'player') { seen.damage++; if (e.crit) seen.crit++; } real(e); };
     // 주인공이 맞을 때의 붉은 빛도 같은 그림을 쓰므로, 적의 타격 빛은 부른 횟수로 센다
     const plain = s.effects.hit.bind(s.effects);
     s.effects.hit = (...a) => { seen.plainHit++; plain(...a); };
+    // 화살을 쏘고, 날리고, 맞힐 때 늘어난 것만 활의 몫이다
+    const mine = [[s.effects, 'release'], [s.effects, 'hit'], [s.royal, 'launch'], [s.royal, 'fly'], [s.royal, 'hit']];
+    for (const [o, name] of mine) { const run = o[name]; o[name] = (...a) => { const was = window.drawn.length; const out = run.apply(o, a); seen.bow += window.drawn.length - was; return out; }; }
     const update = s.world.update.bind(s.world);
     s.world.update = (dt, intent) => { const serial = player.animSerial; update(dt, attack ? { ...intent, attack: true } : intent); if (player.animSerial > serial) { if (player.anim !== 'shoot') seen.arts++; else { seen.shots++; if (!s.world.playerShots.some((p) => p.dir.x === player.facing.x && p.dir.y === player.facing.y && !known.has(p))) seen.instant++; } } };
     for (let i = 0; i < frames; i++) {
       window.heal(); each?.(); window.step(1); seen.most = Math.max(seen.most, s.effects.layers);
       for (const [shot, img] of s.shotViews) if (!known.has(shot)) { known.add(shot); if (img.frame.name === 'bowRoyal') seen.royal++; else if (shot.kind === 'arrow' && !shot.cast) seen.plainArrow++; }
     }
-    delete s.onWorldEvent; delete s.world.update; delete s.effects.hit;
+    delete s.onWorldEvent; delete s.world.update; for (const [o, name] of mine) delete o[name];
     const of = (k) => window.drawn.filter((d) => d.key === k).length;
     return { ...seen, hit: of('bowRoyalHit'), trail: of('bladeLance'), total: window.drawn.length, costs: window.costs.slice() };
   };
@@ -254,14 +257,14 @@ if (phone || part === 'tablet') {
     const a = await measure('bow6'), b = await measure('taejoBow'), b2 = await measure('taejoBow'), a2 = await measure('bow6');
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const cost = (x, y) => [pick([...x.costs, ...y.costs], 0.5), pick([...x.costs, ...y.costs], 0.95)];
-    row[effects] = { plain: cost(a, a2), royal: cost(b, b2), layers: [a.total, b.total], most: [a.most, b.most], extra: [a, b].map((x) => x.total - x.shots - x.damage - x.crit), hit: b.hit, damage: b.damage, shots: b.shots, arrows: b.royal };
+    row[effects] = { plain: cost(a, a2), royal: cost(b, b2), layers: [a.total, b.total], most: [a.most, b.most], extra: [a, b].map((x) => x.bow - x.shots - x.damage - x.crit), all: [a, b].map((x) => x.total - x.bow), hit: b.hit, damage: b.damage, shots: b.shots, arrows: b.royal };
     const t = row[effects];
     console.log(`      ${effects.padEnd(6)} 기존 신화 활 ${t.plain.map((v) => v.toFixed(1)).join(' / ')}ms, 태조의 궁 ${t.royal.map((v) => v.toFixed(1)).join(' / ')}ms (가운데 / 느린 5%)  그린 겹 ${t.layers.join(' → ')}, 한때 ${t.most.join(' → ')}`);
   }
   check('한 장면을 만드는 시간이 1/30초를 넘지 않는다(4배 느린 처리 장치)', Object.values(row).every((t) => t.royal[1] < 33));
   check('이펙트 세기를 낮추면 그리는 겹이 준다', row.high.layers[1] > row.medium.layers[1] && row.medium.layers[1] > row.low.layers[1], [row.high, row.medium, row.low].map((t) => t.layers[1]).join(' → '));
   // 쏠 때마다 하나, 맞은 적마다 하나, 치명타에 하나 더
-  check('간단히에서는 기존 활과 똑같은 수만 그린다', row.low.extra[0] === row.low.extra[1], `덧그린 것 ${row.low.extra.join(' / ')}`);
+  check('간단히에서는 기존 활과 똑같은 수만 그린다', row.low.extra.every((n) => n === 0), `덧그린 것 ${row.low.extra.join(' / ')}, 활과 상관없는 것 ${row.low.all.join(' / ')}`);
   check('어느 세기에서나 금빛 화살과 충격은 나온다', Object.values(row).every((t) => t.hit === t.damage && t.hit > 0 && t.arrows > 0));
   await enter('medium');
   save(`taejo-${part}`, await page.evaluate(async () => {

@@ -38,7 +38,9 @@ import { TownDialog } from '../ui/TownDialog';
 import { TownMap } from '../ui/TownMap';
 import { RoutePanel } from '../ui/RoutePanel';
 import { GuidePanel } from '../ui/GuidePanel';
+import { FirstSteps, type StepId } from '../systems/firstSteps';
 import { firstTime } from '../systems/tips';
+import { StepNote } from '../ui/StepNote';
 import { WorldMap } from '../ui/WorldMap';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
@@ -141,6 +143,11 @@ export class UIScene extends Phaser.Scene {
   private worldMap!: WorldMap;
   private guide!: GuidePanel;
   private routes!: RoutePanel;
+  /** 처음 시작한 사람을 위한 첫걸음 안내 */
+  private steps!: FirstSteps;
+  private stepNote!: StepNote;
+  /** 전리품 알림의 자리. 쪽지가 떠 있으면 그 아래로 내린다 */
+  private lootAt: { y: number; rows?: number; note: number } = { y: 0, note: 0 };
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
@@ -161,6 +168,7 @@ export class UIScene extends Phaser.Scene {
     this.shownRate = 0;
     this.shownInTown = null;
     this.menuOpen = this.foldOnUp = false;
+    this.bannerUntil = 0;
     Object.assign(this.bannerLoot, { rank: -1, until: 0 });
   }
 
@@ -259,6 +267,12 @@ export class UIScene extends Phaser.Scene {
       game.paused = open || held;
     });
     this.menu.onGuide = this.worldMap.onGuide = (article) => this.openGuide(article);
+    this.steps = new FirstSteps((this.scene.get('Game') as GameScene).characterId, this.world, TOWN_OPEN);
+    this.stepNote = new StepNote(this.steps, touch, (step) => this.openStep(step), () => this.endSteps());
+    this.guide.onSteps = () => {
+      this.guide.close();
+      this.steps.start();
+    };
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
       this.world.potions.toggle(stat);
@@ -368,6 +382,7 @@ export class UIScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.FULLSCREEN_FAILED, this.fullscreenFailed, this);
       this.exit.destroy();
       this.artPreview.destroy();
+      this.stepNote.destroy();
       this.menu.destroy();
       this.talk.destroy();
       this.townMap.destroy();
@@ -412,6 +427,46 @@ export class UIScene extends Phaser.Scene {
     this.guide.open(article);
   }
 
+  private updateSteps(): void {
+    const { traveling } = this.scene.get('Game') as GameScene;
+    if (traveling) return void this.stepNote.update(false);
+    if (this.menu.isOpen && this.menu.showing === 'forge' ? this.steps.mark('forge') : this.steps.watch()) this.endSteps();
+    // 지역 이름이 떠 있거나, 어디로 걸어가는 중이거나, 보스와 싸울 때는 비켜 준다.
+    const clear = this.time.now >= this.bannerUntil && this.banner[0].alpha === 0 && !this.world.goal && !this.world.bosses?.active && this.world.player.alive && !this.busy && !this.talk.isOpen && !this.exit.isOpen && !this.artPreview.isOpen && !(this.compact && hudConfig('phone').fold && this.menuOpen);
+    if (this.stepNote.update(clear)) this.placeSteps();
+  }
+
+  /** 첫걸음 안내에 한 일을 알린다 */
+  did(step: StepId): void {
+    if (this.steps.mark(step)) this.endSteps();
+  }
+
+  /** 마쳤거나 그만 보기를 눌렀다 */
+  private endSteps(): void {
+    const over = this.steps.finished;
+    this.steps.stop();
+    this.toast(over ? '첫걸음을 모두 마쳤습니다' : '첫걸음은 가이드의 게임 시작에서 다시 켤 수 있습니다', '#c9e8bd');
+  }
+
+  /** 쪽지의 단추. 창을 열거나 길을 잡아 줄 뿐, 대신 해 주지는 않는다 */
+  private openStep(step: StepId): void {
+    if (step === 'art') return this.menu.open('skill');
+    if (step === 'wear') return this.menu.open('bag');
+    // 대장간이 있는 마을이면 걸어가고, 아니면 마을로 돌아가는 단추가 있는 창을 연다.
+    const smith = this.world.map.town?.npcs.find((n) => n.id === 'smith');
+    if (smith) this.goTo(smith);
+    else this.menu.open('zone');
+  }
+
+  /** 상태 표시의 아래에 쪽지를 놓고, 전리품 알림을 그 아래로 내린다. */
+  private placeSteps(): void {
+    const { y, rows, note } = this.lootAt;
+    const box = this.game.canvas.getBoundingClientRect();
+    const k = (uiZoom(this) * box.width) / this.scale.width;
+    this.stepNote.place(Math.max(8, 14 * k), note * k);
+    this.loot.setPosition(26, this.stepNote.isOpen ? Math.max(y, note + this.stepNote.height / k + 10) : y, rows);
+  }
+
   private fullscreenFailed(): void {
     this.toast('이 화면에서는 전체화면을 쓸 수 없습니다', '#c9d6e8');
   }
@@ -454,6 +509,7 @@ export class UIScene extends Phaser.Scene {
     this.menu.update(this.time.now);
     this.talk.update();
     this.showTownButtons();
+    this.updateSteps();
 
     this.joystick.update();
     this.controls.touch.attack = this.attackButton.update();
@@ -611,7 +667,11 @@ export class UIScene extends Phaser.Scene {
     this.showBanner(title, note, color, hold);
   }
 
+  /** 큰 글씨가 모두 사라지는 때 */
+  private bannerUntil = 0;
+
   private showBanner(title: string, note: string, color: string, hold: number): void {
+    this.bannerUntil = this.time.now + hold + 700;
     this.tweens.killTweensOf(this.banner);
     this.banner[0].setText(title).setColor(color).setScale(0.62);
     // 휴대폰에서는 설명이 미니맵 아래의 지역 이름과 같은 높이에 온다. 긴 설명은 그 앞까지만 쓰도록 줄인다.
@@ -673,8 +733,9 @@ export class UIScene extends Phaser.Scene {
     this.showSky();
     this.tweens.killTweensOf(this.curtain);
     this.tweens.add({ targets: this.curtain, alpha: 0, duration: 380, onComplete: () => this.curtain.setVisible(false) });
-    if (moved) this.showPlaceName();
-    else for (const t of this.banner) {
+    if (moved) return this.showPlaceName();
+    this.bannerUntil = 0;
+    for (const t of this.banner) {
       this.tweens.killTweensOf(t);
       t.setAlpha(0);
     }
@@ -888,7 +949,7 @@ export class UIScene extends Phaser.Scene {
     for (const [b, { x, y }] of spots) b.setPosition(x, y);
     this.placePoints(spots, more);
     const top = open ? from + Math.ceil(this.foldButtons.length / perRow) * (step + 12) : Math.max(under, more.y + this.more.reach) + 34;
-    this.placeNotices(width / 2, top, top + 62, top + 160, 3);
+    this.placeNotices(width / 2, top, top + 62, top + 160, 3, top - 30);
     const { radius } = this.joystick;
     this.joystick.layout(radius + 20, height - radius - 22);
     const [hp, mp] = this.potionButtons;
@@ -967,13 +1028,15 @@ export class UIScene extends Phaser.Scene {
     return mx - halfWidth;
   }
 
-  private placeNotices(cx: number, bossY: number, bannerY: number, lootY: number, lootRows?: number): void {
+  /** noteY는 첫걸음 쪽지의 위쪽. 적지 않으면 전리품 알림의 자리다 */
+  private placeNotices(cx: number, bossY: number, bannerY: number, lootY: number, lootRows?: number, noteY = lootY): void {
     this.bossBar.setPosition(cx, bossY);
     Object.assign(this.goal, { x: cx, y: bossY }); // 준보스가 없는 마을에서만 쓴다
     this.banner[0].setPosition(cx, bannerY);
     this.banner[1].setPosition(cx, bannerY + 38);
     this.message.setPosition(cx, bannerY + 76); // 사냥터 이름과 추천 레벨의 바로 아래
-    this.loot.setPosition(26, lootY, lootRows);
+    this.lootAt = { y: lootY, rows: lootRows, note: noteY };
+    this.placeSteps();
   }
 
   /** 단추의 크기에 맞춰 싸움 단추 사이를 벌리는 비율 */

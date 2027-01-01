@@ -266,6 +266,11 @@ export class GameMenu {
     this.open('shop');
   }
 
+  /** 지금 보고 있는 탭 */
+  get showing(): MenuTab {
+    return this.tab;
+  }
+
   has(tab: MenuTab): boolean {
     if (tab === 'dev') return this.world.devShop.available;
     if (tab === 'admin') return !!this.townViews?.admin;

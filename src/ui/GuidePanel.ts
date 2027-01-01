@@ -23,6 +23,8 @@ export class GuidePanel {
   private category = 'start';
   private article: Article | null = null;
   private wide = false;
+  /** 첫걸음 안내를 다시 켠다 */
+  onSteps: () => void = () => undefined;
 
   constructor(private readonly scene: Phaser.Scene, private readonly who: () => GuideFor, private readonly onToggle: (open: boolean) => void) {
     this.root.id = 'guide';
@@ -210,6 +212,7 @@ export class GuidePanel {
 
   private block(b: Block): HTMLElement {
     switch (b.kind) {
+      case 'steps-on': return h('button', { id: 'steps-on', class: 'start', onClick: () => this.onSteps() }, b.label);
       case 'text': return h('p', {}, b.text);
       case 'tip': return h('p', { class: 'tip' }, h('b', {}, '도움말'), b.text);
       case 'care': return h('p', { class: 'tip care' }, h('b', {}, '주의'), b.text);

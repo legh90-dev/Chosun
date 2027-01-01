@@ -17,6 +17,7 @@ import { DISCIPLINES, MASTERY_LEVELS, PRACTICE_LABEL, SKILLS, SKILL_SLOTS, SKILL
 import { STAT_KEYS, STAT_LABEL, formatStat } from './stats';
 import { AREAS } from './worldMap';
 import { ZONES, TOO_EASY_GAP, EASY_EXP } from './zones';
+import { STEP_TEXT, stepsFor } from '../systems/firstSteps';
 
 /**
  * 게임 가이드의 내용. 수치는 모두 게임이 쓰는 자료에서 읽어 오므로 규칙을 고치면 설명도 함께 바뀐다.
@@ -33,7 +34,9 @@ export type Block =
   | { kind: 'table'; head: string[]; rows: Cell[][] }
   /** tip은 알아 두면 좋은 것, care는 잃을 수 있는 것 */
   | { kind: 'tip' | 'care'; text: string }
-  | { kind: 'picture'; scene: string; alt: string };
+  | { kind: 'picture'; scene: string; alt: string }
+  /** 첫걸음 안내를 켜는 단추 */
+  | { kind: 'steps-on'; label: string };
 export interface Article { id: string; title: string; icon?: GuideIcon; blocks: Block[]; /** 본문에 없어도 찾아지는 말 */ also?: string }
 export interface Category { id: CategoryId; name: string; icon: GuideIcon; about: string; articles: Article[] }
 export type CategoryId = 'start' | 'battle' | 'gear' | 'forge' | 'grade' | 'art' | 'goods' | 'map' | 'word';
@@ -113,6 +116,15 @@ function start({ classId, town, online }: GuideFor): Category {
   return {
     id: 'start', name: '게임 시작', icon: { ui: 'uiMenuCharacter' }, about: '계정과 캐릭터, 조작, 능력치',
     articles: [
+      {
+        id: 'first-steps', title: '첫걸음 안내', icon: { ui: 'uiMenuGuide' }, also: '튜토리얼 초보 처음 도움말',
+        blocks: [
+          text('새 캐릭터를 만들면 화면 왼쪽에 쪽지가 떠서 처음 해 볼 일을 하나씩 알려 준다. 그 일을 하면 다음으로 넘어간다.'),
+          steps(...stepsFor(town).map((s) => `${STEP_TEXT[s].title}: ${STEP_TEXT[s].text}`)),
+          tip('넘기기는 그 일만 건너뛰고, 그만 보기는 쪽지를 끈다. 마쳐도 받는 보상은 없다. 어디까지 했는지는 이 기기에만 적힌다.'),
+          { kind: 'steps-on', label: '처음부터 켜기' },
+        ],
+      },
       {
         id: 'account', title: '계정과 캐릭터 만들기', also: online ? '회원가입 로그인 아이디 비밀번호 이름' : '이름 저장',
         blocks: [
@@ -549,6 +561,7 @@ const words = (b: Block): string => {
     case 'table': return [...b.head, ...b.rows.flat().map((c) => (typeof c === 'string' ? c : c.text))].join(' ');
     case 'list': case 'steps': return b.items.join(' ');
     case 'picture': return b.alt;
+    case 'steps-on': return b.label;
     default: return b.text;
   }
 };

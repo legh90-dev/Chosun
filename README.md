@@ -21,6 +21,10 @@ Phaser 3 · TypeScript · Vite
 끝난 것: 공개 회원가입([설명](docs/v0.10.0-open-signup.md)), 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 캐릭터 랭킹과 무형검([설명](docs/v0.11.0-ranking-muhyeong.md)). 무형검 열 단계와 계정 공유 창고([설명](docs/v0.12.0-mastery-storage.md)). 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
 전투 판정은 기기에 있으므로 서버는 잡을 수 있는 만큼인지만 확인한다.
 
+## 개발 중: 첫걸음 안내 (v0.17.0-dev.18)
+
+새로 만든 캐릭터에게 처음 해 볼 일 여섯 가지를 쪽지로 하나씩 알린다. 게임 규칙과 저장 자료는 바꾸지 않는다([설명](docs/v0.17.0-first-steps.md)). `npm run test:first-steps`로 본다.
+
 ## 개발 중: 검객 그래픽 리뉴얼 (v0.17.0-dev.17)
 
 기존 검객의 그림만 Muse 디자인으로 바꾼다. 직업, 성장, 장비, 판정은 그대로다. 궁수는 에셋을 받은 뒤 같은 방법으로 한다([설명](docs/v0.17.0-muse-renewal.md)). 칼은 곧은 장검이고, 모든 동작에서 두 손으로 쥔다([설명](docs/v0.17.0-swordsman-motion.md)). `npm run test:swordsman-motion`이 여섯 동작을 여덟 방향으로 확인한다.

@@ -236,6 +236,11 @@ export class GameScene extends Phaser.Scene {
     this.townView?.layout();
   }
 
+  /** 지금 캐릭터의 이름표 */
+  get characterId(): string {
+    return this.saveGame.id;
+  }
+
   get remote(): boolean {
     return this.saveGame.roster.remote;
   }
@@ -719,6 +724,7 @@ export class GameScene extends Phaser.Scene {
         const s = toScreen(e.monster.pos);
         const { soul, glow } = MONSTER_SHEETS[e.monster.type];
         this.effects.monsterDeath(s.x, s.y, soul);
+        ui.did('hunt');
         if (glow === undefined) break;
         this.effects.bossDeath(s.x, s.y, glow);
         ui.bossAlert(`${e.monster.def.name} 처치!`, `경험치 ${huntExp(this.world.zone, this.world.player.level, e.monster.type).toLocaleString()}과 전리품을 얻습니다.`, false);

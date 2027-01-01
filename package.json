@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.17.0-dev.17",
+  "version": "0.17.0-dev.18",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -51,6 +51,7 @@
     "test:back": "node --experimental-strip-types --no-warnings tests/e2e/back.mjs",
     "test:outbox": "node --experimental-strip-types --no-warnings tests/e2e/outbox.mjs",
     "test:board": "node --no-warnings tests/server/board.mjs",
+    "test:first-steps": "npm run build:town -- --logLevel error && node tests/e2e/first-steps.mjs",
     "test:guide": "npm run build:town -- --logLevel error && node tests/e2e/guide.mjs",
     "test:travel-map": "npm run build:town -- --logLevel error && node tests/e2e/travel.mjs",
     "test:sound": "npm run build:town -- --logLevel error && node tests/e2e/sound.mjs"
