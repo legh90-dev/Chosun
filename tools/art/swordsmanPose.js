@@ -4,7 +4,7 @@ import { lerp, mid, min, turn, unit } from './heroKit.js';
 import { bodyPoint, runUpper } from './runUpper.js';
 
 /**
- * 검객의 자세. 모든 동작에서 장검을 두 손으로 쥔다. 관절의 자리만 정하고, 그림은 swordsman.js와 puppet/puppet.js가 그린다.
+ * 검객의 자세. 대기에서는 한 손으로, 그 밖의 동작에서는 두 손으로 장검을 쥔다. 관절의 자리만 정하고, 그림은 swordsman.js와 puppet/puppet.js가 그린다.
  * 몸 좌표는 f 앞, r 오른쪽, u 위다. R은 코등이 쪽 오른손, L은 자루 끝 쪽 왼손, poleR, poleL은 팔꿈치가 놓일 쪽, blade는 칼끝의 방향이다.
  * 왼손의 자리는 따로 정하지 않고 늘 오른손과 칼의 방향에서 나온다(held). 그래서 두 팔이 칼과 한 덩어리로 움직인다.
  * 사람의 팔이 할 수 있는 자세인지는 tests/unit/swordsmanPose.test.mjs가 모든 칸에서 잰다.
@@ -23,6 +23,8 @@ const stand = (phase) => {
   const b = sin(phase), late = sin(phase - 0.7);
   return held({ ...OUT, yaw: 0.06, lean: 0, rest: 1, arms: 0, hip: 55 + b * 0.35, stance: FEET, R: [14, 7, 61 + b * 0.6], blade: unit([0.3, 0.58, -0.76 + late * 0.012]), chest: b, flutter: b * 0.25, head: 0 });
 };
+/** 게임에 나오는 대기. 칼은 오른손 하나로 비껴 내리고, 왼손은 허리에 찬 칼집 위에 얹는다. 움직이기 시작하면 두 손으로 쥔다 */
+const rest = (phase) => { const b = sin(phase); return { ...stand(phase), two: false, R: [11, 16, 57.5 + b * 0.6], L: [7, -15, 62 + b * 0.5], poleL: [-0.5, -0.8, -0.4] }; };
 /** a에서 b로 t만큼. 칼끝은 둥글게 돌고, 빛의 자취는 남기지 않는다 */
 const blend = (a, b, t) => held({
   ...a, yaw: lerp(a.yaw, b.yaw, t), lean: lerp(a.lean, b.lean, t), hip: lerp(a.hip, b.hip, t), stance: a.stance.map((s, i) => mid(s, b.stance[i], t)),
@@ -59,20 +61,22 @@ function skill(i, idle) {
  * 달리기. 호위무사답게 허리를 세우고 앞을 보며, 두 손으로 쥔 칼을 오른쪽 옆구리에서 뒤로 길게 빼고 내달린다.
  * 팔을 따로 젓지 않고 어깨가 크게 도는 대로 두 손이 앞뒤로 함께 밀린다. 발을 디딜 때 손이 내려앉고, 무거운 칼끝은 손보다 늦게 따라온다.
  */
-function walk(phase) {
+function walk(phase, dir) {
   const r = run(phase, 6.5), still = { mid: 0, amp: 0, flex: 60, out: 10, turn: 0 };
   const p = runUpper(phase, { ...r, yaw: 0.42 + r.swing * 0.26, lean: 13, flutter: 1.7 + sin(phase * 2) * 0.6, drag: 10, head: -1, stream: 1 }, { bend: -2, twist: 0.34, arms: [still, still] });
   // drive: 어깨가 팔을 앞으로 밀어 내는 정도, drop: 발이 땅을 디딜 때의 무게, lag: 칼끝이 늦는 정도
   const drive = cos(phase + 0.3), drop = sin(phase * 2 - 0.9), lag = cos(phase - 0.75), sink = sin(phase * 2 - 1.9);
   const at = bodyPoint(p, 12 + drive * 3, 9.2 + drive * 1.2, 7.8 + drop * 1.4);
-  return held({ ...p, poleR: [-0.38, 0.48, -0.68], poleL: [-0.18, -1, -0.2], R: at, blade: unit([-0.66 + lag * 0.1, 0.42 + lag * 0.08, -0.44 - sink * 0.09]) });
+  // 뒤로 뺀 칼이 남서쪽에서는 몸 뒤로 곧장, 서쪽에서는 도포 뒤로 숨는다. 남서쪽은 칼끝을 오른쪽 바깥으로 돌리고, 서쪽은 더 눕혀 칼날을 드러낸다
+  const blade = dir === 3 ? [-0.12 + lag * 0.1, 0.86 + lag * 0.05, -0.46 - sink * 0.09] : dir === 4 ? [-0.95 + lag * 0.10, 0.20 + lag * 0.05, -0.32 - sink * 0.07] : [-0.66 + lag * 0.1, 0.42 + lag * 0.08, -0.44 - sink * 0.09];
+  return held({ ...p, poleR: [-0.38, 0.48, -0.68], poleL: [-0.18, -1, -0.2], R: at, blade: unit(blade) });
 }
 
 export function poseOf(info) {
-  const { name, i = 0, phase = 0 } = info;
+  const { name, i = 0, phase = 0, dir } = info;
   if (name === 'origin') return origin;
   const idle = stand(0);
-  if (name === 'walk') return walk(phase);
+  if (name === 'walk') return walk(phase, dir);
   if (name === 'attack') return attack(i, idle);
   if (name === 'skill') return skill(i, idle);
   // 맞는 순간 상체가 젖혀지고 무릎이 꺾이며, 두 손은 자루를 놓지 않고 가슴 앞으로 끌려온다
@@ -84,5 +88,5 @@ export function poseOf(info) {
     const laid = { ...idle, poleR: [-0.3, 0.8, -0.5], poleL: [-0.2, -0.9, -0.4], R: [12, 5, 63], blade: unit([0.14, 0.22, -0.96]) };
     return { ...blend({ ...hurt, lean: -8 }, laid, [0.3, 0.45, 0.7, 0.9, 1, 1][i]), hip: 55 - 9 * sin(min(1, k * 1.5) * PI), flutter: lerp(-0.8, 0, k), fall: [5, 20, 46, 74, 88, 86][i] };
   }
-  return stand(phase);
+  return rest(phase);
 }

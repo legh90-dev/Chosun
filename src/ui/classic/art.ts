@@ -19,7 +19,7 @@ export interface ClassArt {
   face: readonly [x: number, y: number];
 }
 export const CLASS_ART: Partial<Record<ClassId, ClassArt>> = {
-  swordsman: { figure: swordsman, yard: swordsmanYard, face: [0.42, 0.155] },
+  swordsman: { figure: swordsman, yard: swordsmanYard, face: [0.463, 0.155] },
   archer: { figure: archer, yard: archerYard, face: [0.508, 0.168] },
 };
 export const HANYANG = hanyang;

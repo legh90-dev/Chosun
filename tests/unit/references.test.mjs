@@ -18,6 +18,16 @@ const ORIGINALS = {
   'muse/swordsman/frames-8directions/swordsman-idle-se.png': 'f6a20f6cfbecc4f1394d61c0d345aaefbdc18733aecc55887e85ffe309c7bb08',
   'muse/swordsman/frames-8directions/swordsman-idle-sw.png': '558ca20e0bacb760e200bc38fdc83a40e164dd95335929a32ae788ccb4c25098',
   'muse/swordsman/frames-8directions/swordsman-idle-w.png': '0d39fdbdfca93526421c128d8f37ab7dcf8c48947f389ac28cedeae4e7f090e5',
+  'muse/swordsman-dopo/attack/e_2.png': '0d27238f174df9fb6220a4b3de19f292a2418760053445ee755c1ad27c68a52b',
+  'muse/swordsman-dopo/attack/s_2.png': '6fdac61c2272bb83858df8362572a1f1502e70a319f671d9f241f51d51b2eae6',
+  'muse/swordsman-dopo/attack/se_2.png': '91f522fa142a76cae4e213fbfc34bf9617d19f2b7a6337675bec9439081cfd97',
+  'muse/swordsman-dopo/attack/se_5.png': '5fc4ad391112447a536ef82e2fa86d1f01ae95504d03e53e0869141cbdf088da',
+  'muse/swordsman-dopo/idle/e_0.png': '3cb50c92fb6ac8c99a3bc10ddfe86edc9a8948b47b69d892a4bcf65e9a3473d8',
+  'muse/swordsman-dopo/idle/n_0.png': 'd80b827e512d04340fe1a7a4223668ff1c41a374fc2c80c160896d7d6aaf2f12',
+  'muse/swordsman-dopo/idle/ne_0.png': 'd96fa48121ff91390dc32f52c0238a269aab3f5d387e078168f09495e89f41ff',
+  'muse/swordsman-dopo/idle/s_0.png': '8941891a1d7acf64fe8870ff41edb1b5d956496f558e1fc68560891aa2afc556',
+  'muse/swordsman-dopo/idle/se_0.png': 'b364b30eb42a0d9d96e8522acff14373aedb116a5d71aa19ca2cfed1234152b7',
+  'muse/swordsman-dopo/walk/se_2.png': '1d4ca80e89dfbdeb437554304ec6274462a2758640767a080899fd9c1d7cd18d',
 };
 
 it('공식 레퍼런스의 원본이 받은 그대로다', () => {

@@ -83,20 +83,28 @@ async function previewAll(p, tag, stages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
   const before = await real(p);
   await p.at('arts-preview').tap();
   await p.at('preview-title').waitFor();
+  // 무공을 쓰는 순간부터 게임의 모든 장면을 적는다. 단추를 누른 뒤에 보기 시작하면 컴퓨터가 바쁠 때 검기를 놓친다
+  await p.game(() => {
+    const scene = window.__game.scene.getScene('Game'), { art } = scene.trial, play = art.play.bind(art);
+    art.play = (...a) => { window.seen = { skill: a[0], stage: a[1], most: 0, orb: -1, shield: false, time: 0 }; play(...a); };
+    scene.events.on('postupdate', (_, delta) => {
+      const { seen } = window;
+      if (!seen || scene.trial?.art !== art) return;
+      seen.time += delta / 1000;
+      seen.most = Math.max(seen.most, scene.effects.activeCount);
+      seen.shield ||= art.world.player.shield !== null;
+      for (const s of art.world.playerShots) if (s.kind === 'swordOrb') seen.orb = s.tier;
+    });
+  });
   for (const id of ARTS[p.cls]) {
     await p.at(`preview-${id}`).tap();
     for (const stage of stages) {
       await p.at(`preview-stage-${stage}`).tap();
-      const got = await p.game(async (skill) => {
-        const scene = window.__game.scene.getScene('Game');
-        const w = scene.trial.art.world;
-        let most = 0, orb = -1;
-        for (const end = performance.now() + (skill === 'muhyeong' ? 900 : 260); performance.now() < end;) {
-          await new Promise((r) => requestAnimationFrame(r));
-          most = Math.max(most, scene.effects.activeCount);
-          for (const s of w.playerShots) if (s.kind === 'swordOrb') orb = s.tier;
-        }
-        return { stage: w.player.skills.artLevel(skill) + 1, most, orb, alone: w !== scene.world, shield: w.player.shield !== null };
+      const need = id === 'muhyeong' ? 0.4 : 0.2;
+      await p.page.waitForFunction(([skill, n, s]) => window.seen?.skill === skill && window.seen.stage === n && window.seen.time >= s, [id, stage, need], { timeout: 30000 });
+      const got = await p.game((skill) => {
+        const scene = window.__game.scene.getScene('Game'), w = scene.trial.art.world, { most, orb, shield } = window.seen;
+        return { stage: w.player.skills.artLevel(skill) + 1, most, orb, alone: w !== scene.world, shield };
       }, id);
       seen.push({ id, wanted: stage, title: await p.text('preview-title'), ...got });
       if (id === 'muhyeong' || stage === stages[0]) {
