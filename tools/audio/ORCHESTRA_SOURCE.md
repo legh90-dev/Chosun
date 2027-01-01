@@ -7,7 +7,7 @@
 - 꾸러미의 SHA-256: `eadee8a07697a15789c16c542b355cdf5bc01f97f7c19d1ac8ae237c7d73fce4`
 - 이용 조건: **MIT**. 꾸러미 안의 `usr/share/doc/fluid-soundfont-gm/copyright`에서 2027-01-01에 직접 읽었다. 만든 사람은 "일부는 공유 재산(public domain)인 녹음을 다듬은 것이고, 대부분은 나와 함께한 사람들이 녹음한 것"이라고 적었다.
 - 쓸 수 있는 범위: 상업적 이용, 고침, 재배포. 저작권 표시와 아래의 글을 함께 두어야 한다. 게임과 함께 나가는 사본은 `public/licenses.txt`다.
-- 쓰는 소리: `common-levelup`(레벨업). `proposals.py`의 견본은 아직 게임에 없다.
+- 쓰는 소리: `common-levelup`(레벨업). `proposals.py`의 견본(`audio/proposals/`)은 아직 게임에 없다.
 - **리니지M을 비롯한 다른 게임의 소리는 쓰지도, 베끼지도 않았다.** 참고한 것은 "웅장하고 묵직한 모바일 MMORPG"라는 방향뿐이다.
 
 ```sh

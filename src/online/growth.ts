@@ -2,7 +2,6 @@ import { traits, type ItemStack } from '../characters/Inventory';
 import { Player } from '../characters/Player';
 import { HUNTING_RADII } from '../data/autoHunt';
 import { VITALS, potionsFor } from '../data/potions';
-import { PLAYER } from '../data/player';
 import type { Attributes } from '../data/attributes';
 import { classDef, type ClassId } from '../data/classes';
 import { rollLoot, scrollChance } from '../data/loot';
@@ -16,6 +15,7 @@ import { levelFree } from '../systems/adminShop';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
 import { checkRide, type RideResult } from '../systems/ride';
 import { fareOf } from '../data/fares';
+import { PLAYER } from '../data/player';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { artsOf, drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
@@ -26,10 +26,11 @@ import { Shop } from '../systems/Shop';
  * 14: 필요 경험치의 배율과 너무 쉬운 사냥터의 경험치. 셈이 다르면 기기와 서버의 레벨이 어긋나므로 모두 새 화면이어야 한다.
  *     강화에 실패하면 장비가 부서지는 규칙도 14부터다. 부서지지 않는다고 적힌 옛 화면에서는 강화할 수 없어야 한다
  * 15: 액티브 무공의 열 단계 숙련. 옛 화면은 횟수를 세지 않아 기기와 서버의 공격력이 어긋난다.
+ * 16: 사냥터로 바로 떠날 때의 삯. 옛 화면은 멀리 떠난 것도 걸어서 넘은 것으로 알리므로 모두 새 화면이어야 한다.
  * 직업마다 필요한 번호를 따로 둔다. 창고로 어느 직업의 아이템이든 받을 수 있게 되어 지금은 모두 새 화면이어야 한다.
  */
-export const RULES = 15;
-const NEEDS: Partial<Record<ClassId, number>> = { archer: 15, swordsman: 15 };
+export const RULES = 16;
+const NEEDS: Partial<Record<ClassId, number>> = { archer: 16, swordsman: 16 };
 export const outdated = (classId: ClassId, version: unknown): boolean => (Number.isSafeInteger(version) ? (version as number) : 0) < (NEEDS[classId] ?? 0);
 
 /**
@@ -105,6 +106,8 @@ export interface PlayState {
   ride?: { request: string; to: ZoneId };
   /** 아직 접속 기록(play_log)에 옮겨 적지 않은 이동. 다음 보고를 저장할 때 함께 적고 비운다 */
   rides?: RideLog[];
+  /** 걸어서 사냥터를 넘을 수 있는 남은 시간(초)과, 출구 쪽에 서 있는지. 이것이 없던 때의 기록에는 없다 */
+  walk?: { left: number; top: boolean };
   /** 칸에서 뺀 무공과 그때의 서버 시각. 이미 쏜 화살이 뒤늦게 맞을 수 있다 */
   loose: Partial<Record<SkillId, number>>;
 }
@@ -131,8 +134,22 @@ const PROOF = { start: 60, normal: 6, boss: 60, max: 600 };
 /** 줍지 않은 것을 기억하는 처치의 수 */
 const MAX_GROUND = 200;
 
-/** 삯을 낸 이동 하나. at은 서버 시각(ms) */
-export interface RideLog { at: number; from: ZoneId; to: ZoneId; fare: number }
+/** 삯을 낸 이동 하나. at은 서버 시각(ms), rev는 그때의 삯표(FARE_REV), level과 gold는 떠나기 전의 것이다 */
+export interface RideLog { at: number; from: ZoneId; to: ZoneId; fare: number; rev: number; level: number; gold: number }
+
+/** 보고 사이에 쌓아 두는 걷는 시간(초). 가장 오래 걸리는 길보다 넉넉해야 늦게 온 보고를 막지 않는다 */
+const WALK_MOST = 20;
+/** 이보다 바로 이어 온 보고(초)는 밀린 일을 나누어 보내는 것으로 본다 */
+const SPLIT = 3;
+/** 들어온 길로 되돌아 나가는 데 드는 가장 짧은 시간(초). 길목에 서 있어야 하는 시간이다 */
+const WALK_BACK = 1;
+/** 아무리 빨라도 이보다 빠를 수는 없는 걸음(칸/초). 가장 좋은 신과 돌진을 겹친 것보다 빠르다 */
+const WALK_TOP = PLAYER.speed * 2;
+/** 사냥터를 걸어서 가로지르는 데 드는 가장 짧은 시간(초). 길이 굽은 것은 셈하지 않는다 */
+export function crossSeconds(zone: ZoneDef): number {
+  const { entrance: a, exit: b } = zone.terrain;
+  return Math.max(WALK_BACK, (Math.hypot(a.x - b.x, a.y - b.y) - 7) / WALK_TOP);
+}
 export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT, train: {}, loose: {} });
 /**
  * 다시 들어와도 이어지는 것. 드나들기를 되풀이해 사냥과 숙련의 한도를 새로 받지 못하게 한다.
@@ -143,6 +160,8 @@ export function carryOver(old: PlayState, into: PlayState, now: number): void {
   into.proof = old.proof;
   into.proofs = old.proofs;
   const away = Math.max(0, now - (old.at ?? now)) / 1000;
+  // 다시 들어오면 입구에 선다.
+  if (old.walk) into.walk = { left: Math.min(WALK_MOST, old.walk.left + away), top: false };
   into.credit = Math.min(START_CREDIT, old.credit + away);
   for (const [key, left] of Object.entries(old.train ?? {})) {
     const [id, kind] = key.split('/') as [SkillId, TrainKind | 'art'];
@@ -405,6 +424,9 @@ export class Ledger implements Growing {
     this.zone = state.zone as ZoneId;
     const sec = this.sec = Math.min(MAX_CREDIT, Math.max(0, o.now - o.before) / 1000);
     play.credit = Math.min(MAX_CREDIT, play.credit + sec);
+    const walk = play.walk ?? { left: WALK_MOST, top: false };
+    // 오래 비웠다 보낸 일은 그동안 걸은 시간까지 인정하되, 나누어 보내는 중이 아니면 남은 것을 쌓아 두지 않는다.
+    play.walk = { ...walk, left: sec < SPLIT ? Math.min(Math.max(WALK_MOST, walk.left), walk.left + sec) : Math.min(WALK_MOST, walk.left) + sec };
     play.at = o.now;
     // 장착한 무공은 아직 쓰지 않았어도 지금부터 잰다. 끊긴 동안 처음 쓴 무공의 숙련을 잃지 않게 한다.
     for (const id of [...this.player.skills.slots, ...this.player.skills.passiveSlots]) if (id) for (const kind of [...TRAIN_KINDS, 'art'] as const) {
@@ -490,8 +512,25 @@ export class Ledger implements Growing {
     return null;
   }
 
-  travel(to: unknown): string | null {
-    if (!isZoneId(to) || to === this.zone) return 'zone';
+  /** 걸어서 넘었다는 보고. 이웃한 사냥터로, 걸을 수 있는 시간만큼만 받는다. 멀리 가려면 삯을 내고 ride로 떠나야 한다 */
+  walk(to: unknown): string | null {
+    if (!isZoneId(to)) return 'zone';
+    const step = ZONES.findIndex((z) => z.id === to) - ZONES.findIndex((z) => z.id === this.zone);
+    if (this.o.strict) {
+      if (Math.abs(step) !== 1) return 'zone';
+      const walk = this.play.walk!;
+      // 마을에 다녀오면 언제든 입구에 서므로, 아래 사냥터로 내려가는 길은 짧게 셈한다.
+      const cost = step === 1 && !walk.top ? crossSeconds(zoneDef(this.zone)) : WALK_BACK;
+      if (walk.left < cost) return 'soon';
+      walk.left -= cost;
+    }
+    return this.travel(to);
+  }
+
+  private travel(to: ZoneId): string | null {
+    if (to === this.zone) return 'zone';
+    // 위의 사냥터에서 내려오면 출구 쪽에 선다.
+    if (this.play.walk) this.play.walk.top = ZONES.findIndex((z) => z.id === to) + 1 === ZONES.findIndex((z) => z.id === this.zone);
     this.previousZone = this.zone;
     this.zone = to;
     this.unlocked.add(to);
@@ -506,7 +545,7 @@ export class Ledger implements Growing {
     const fare = fareOf(this.zone, to as ZoneId);
     this.player.gold -= fare;
     this.earn('travel', -fare);
-    this.travel(to);
+    this.travel(to as ZoneId);
     return 'ok';
   }
 
@@ -696,7 +735,7 @@ const HANDLERS: Record<LedgerEvent[0], (ledger: Ledger, e: unknown[]) => string 
   lost: (l, [, no, index]) => l.pick(no, index, false),
   boss: (l, [, type]) => l.bossCame(type),
   gone: (l) => l.bossLeft(),
-  zone: (l, [, to]) => l.travel(to),
+  zone: (l, [, to]) => l.walk(to),
   buy: (l, [, itemId, price, index, count]) => l.buy(itemId, price, index, count),
   sell: (l, [, uid, count]) => l.sell([[uid, count]], false, false),
   sells: (l, [, picks, precious]) => l.sell(picks, precious, true),

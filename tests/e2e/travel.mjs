@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['flow', 'auto', 'fail', '568x320', '844x390', '390x844', '800x1280', '1280x800', '1366x768'];
+const PARTS = ['flow', 'same', 'auto', 'fail', '568x320', '844x390', '390x844', '800x1280', '1280x800', '1366x768'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -118,6 +118,58 @@ try {
     await at(page, 'area-gyeongsang').tap();
     check('마을 안에서 편 지도는 전과 같이 보기만 하고 역참을 알려 준다', !(await page.locator(`${M} [data-id^="go-"]`).count()) && (await at(page, 'world-hint').innerText()).includes('역참'));
   }
+  if (part === 'same') {
+    // 메뉴, 역참, 나루가 지도와 같은 값을 받고, 마을로 가는 길과 떠나온 곳으로 돌아가는 길은 값이 없다
+    const page = await open(1280, 800);
+    const menu = (id) => page.locator(`#menu [data-id="${id}"]`);
+    const route = (id) => page.locator(`#route-panel [data-id="${id}"]`);
+    const town = async (id) => { await page.evaluate((t) => void window.__game.scene.getScene('Game').travel(t), id); await page.waitForFunction((t) => { const g = window.__game.scene.getScene('Game'); return g.world.map.town?.id === t && !g.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, id, { timeout: 30000 }); };
+    const zones = () => page.evaluate(() => window.__game.scene.getScene('UI').menu.open('zone'));
+    await zones();
+    await menu('zone-coast').tap();
+    check('사냥터 메뉴에 지도와 같은 값이 보인다', (await menu('travel-fare').innerText()).includes('이동 비용 1,000냥 · 보통'), await menu('travel-fare').innerText());
+    await menu('travel').tap();
+    await page.screenshot({ path: `${OUT}/travel-04-menu.png` });
+    await menu('cancel').tap();
+    check('메뉴에서 취소하면 그대로다', (await now(page)).gold === 5000 && (await now(page)).zone === 'forest');
+    await menu('travel').tap();
+    await page.evaluate(() => { const b = document.querySelector('#menu [data-id="ok"]'); for (let i = 0; i < 6; i++) b.click(); });
+    await landed(page, 'coast');
+    check('메뉴에서 떠나도 값은 한 번만 나간다', (await now(page)).gold === 4000, JSON.stringify(await now(page)));
+    await town('cheongun');
+    check('마을로 돌아가는 것은 값이 없다', (await now(page)).gold === 4000);
+    await zones();
+    await menu('zone-coast').tap();
+    check('떠나온 사냥터로 돌아가는 것은 값이 없다고 적혀 있다', (await menu('travel-fare').innerText()).startsWith('비용 없음') && (await menu('travel').innerText()).includes('돌아가기'));
+    await menu('travel').tap();
+    await landed(page, 'coast');
+    check('돌아가도 골드가 줄지 않는다', (await now(page)).gold === 4000);
+    await town('cheongun');
+    await page.evaluate(() => window.__game.scene.getScene('UI').worldMap.open(true));
+    await at(page, 'area-jeolla').tap();
+    check('역참의 지도도 값을 보인다', (await at(page, 'fare-field').innerText()).includes('이동 비용 150냥') && (await at(page, 'go-field').innerText()) === '말 타고 가기', await at(page, 'fare-field').innerText());
+    await at(page, 'go-field').tap();
+    await at(page, 'ride-yes').tap();
+    await landed(page, 'field');
+    check('역참에서 떠나도 값을 낸다', (await now(page)).gold === 3850);
+    await town('jongno');
+    for (const [by, to, left] of [['boat', 'stronghold', 3400], ['horse', 'valley', 3200]]) {
+      await page.evaluate((b) => window.__game.scene.getScene('UI').routes.open(b), by);
+      await route(`route-go-${to}`).tap();
+      if (by === 'boat') {
+        await page.screenshot({ path: `${OUT}/travel-05-route.png` });
+        await page.evaluate(() => window.__game.scene.getScene('UI').goBack());
+        check('나루에서 뒤로가기는 묻는 창부터 닫는다', (await route('ride-ask').count()) === 0 && (await page.evaluate(() => window.__game.scene.getScene('UI').routes.isOpen)));
+        await route(`route-go-${to}`).tap();
+      }
+      await route('ride-yes').tap();
+      await landed(page, to);
+      check(`${by}: 떠나면 지도와 같은 값을 낸다`, (await now(page)).gold === left, `${(await now(page)).gold}`);
+      await town('jongno');
+    }
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 10; window.__game.scene.getScene('UI').routes.open('horse'); });
+    check('모자라면 역참의 단추도 잠긴다', await route('route-go-wraithvale').isDisabled());
+  }
   if (part === 'auto') {
     const page = await open(1280, 800, true, 1e6);
     await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); Object.defineProperty(world.player, 'vulnerable', { get: () => false }); world.toggleAutoHunt(); });
@@ -145,7 +197,7 @@ try {
     await page.waitForTimeout(600);
     let s = await now(page);
     check('화면을 거치지 않고 떠나려 해도 규칙이 막고 골드는 그대로다', forced.join() === 'gold,changed,same' && s.zone === 'forest' && s.gold === 999 && !s.traveling && !s.curtain, `${forced} ${JSON.stringify(s)}`);
-    const offline = await page.evaluate(async () => { const g = window.__game.scene.getScene('Game'); g.world.player.gold = 5000; const { town } = g; Object.defineProperty(g, 'town', { configurable: true, get: () => ({ ride: () => Promise.reject(new Error('끊김')) }) }); const r = await g.ride('coast', 1000); Object.defineProperty(g, 'town', { configurable: true, get: () => town }); return r; });
+    const offline = await page.evaluate(async () => { const g = window.__game.scene.getScene('Game'); g.world.player.gold = 5000; const { services } = g; Object.defineProperty(g, 'services', { configurable: true, get: () => ({ ride: () => Promise.reject(new Error('끊김')) }) }); const r = await g.ride('coast', 1000); Object.defineProperty(g, 'services', { configurable: true, get: () => services }); return r; });
     await page.waitForTimeout(600);
     s = await now(page);
     check('서버에 닿지 않으면 있던 곳에서 이어 가고 골드도 그대로다', offline === 'offline' && s.zone === 'forest' && s.gold === 5000 && !s.traveling && !s.curtain && s.monsters > 0, JSON.stringify(s));

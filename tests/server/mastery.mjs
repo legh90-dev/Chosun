@@ -28,7 +28,7 @@ try {
 
   let n = 0;
   const later = (sec, id = sword) => pool.query('update private.play_sessions set last_at = last_at - make_interval(secs => $2) where character_id = $1', [id, sec]);
-  const report = (events, { v = 15, deps = play, no = ++n } = {}) => deps(alice, { op: 'report', v, character: sword, session: session[sword], known: no - 1, batches: [{ n: no, events }], mark: 0, settings: null });
+  const report = (events, { v = 16, deps = play, no = ++n } = {}) => deps(alice, { op: 'report', v, character: sword, session: session[sword], known: no - 1, batches: [{ n: no, events }], mark: 0, settings: null });
   await later(100);
   const first = await report([['art', 'flash', 7], ['art', 'muhyeong', 5], ['train', 'muhyeong', 5, 5, 0, 5]]);
   let s = await now();
@@ -46,7 +46,7 @@ try {
   const { rows: [{ c: rejects }] } = await pool.query('select count(*)::int c from private.play_rejects');
   await report([['art', 'flash', 5000], ['art', 'crescent', 1], ['art', 'swordAura', 1], ['arts', { flash: 1e6 }]]);
   check('꾸며 낸 횟수는 저장되지 않고 까닭이 남는다', JSON.stringify((await now()).arts) === '{"flash":10,"muhyeong":5}' && (await pool.query('select count(*)::int c from private.play_rejects')).rows[0].c > rejects);
-  check('화면이 보낸 설정이나 기록으로 단계를 바꿀 수 없다', await (async () => { const at = ++n; await play(alice, { op: 'report', v: 15, character: sword, session: session[sword], known: at - 1, batches: [{ n: at, events: [] }], mark: 0, settings: { arts: { flash: 1e6 }, skills: { flash: { art: 1e6 } } }, state: { arts: { flash: 1e6 } } }); return (await now()).arts.flash === 10; })());
+  check('화면이 보낸 설정이나 기록으로 단계를 바꿀 수 없다', await (async () => { const at = ++n; await play(alice, { op: 'report', v: 16, character: sword, session: session[sword], known: at - 1, batches: [{ n: at, events: [] }], mark: 0, settings: { arts: { flash: 1e6 }, skills: { flash: { art: 1e6 } } }, state: { arts: { flash: 1e6 } } }); return (await now()).arts.flash === 10; })());
   check('옛 화면은 새로 열라는 답을 받는다', (await play(alice, { op: 'enter', v: 14, character: sword })).error === 'update');
 
   // --- 다른 기능과 함께 ---

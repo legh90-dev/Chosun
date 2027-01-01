@@ -206,10 +206,12 @@ try {
     await travelled(page, true);
     check('사냥터 창에서 마을로 돌아온다', (await state(page)).town);
     await page.keyboard.press('m');
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 300; });
     await page.locator('#menu [data-id="zone-field"]').click();
     await page.locator('#menu [data-id="travel"]').click();
+    await page.locator('#menu [data-id="ok"]').click();
     await travelled(page, false);
-    check('마을에서 다른 사냥터로 바로 간다', (await state(page)).zone === 'field');
+    check('마을에서 다른 사냥터로 삯을 내고 간다', (await state(page)).zone === 'field' && (await page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) === 0);
     await page.keyboard.press('m');
     await page.locator('#menu [data-id="travel-town"]').click();
     await travelled(page, true);
@@ -741,7 +743,8 @@ try {
     const shown = (page) => page.evaluate(() => ({ open: !!document.querySelector('#world-map.open'), name: document.querySelector('#world-map [data-id="world-name"]')?.textContent, go: [...document.querySelectorAll('#world-map [data-id^="go-"]')].map((b) => `${b.dataset.id}${b.disabled ? '×' : ''}`), on: document.querySelector('#world-map .name.on')?.dataset.id }));
     const page = await open({ viewport: { width: 1280, height: 800 }, ...TOUCH });
     const { attack } = await page.evaluate(() => ({ attack: window.__game.scene.getScene('Game').world.zone.id }));
-    // 역참 관리인에게서 연다
+    // 떠날 단추가 잠기지 않게 골드를 준다. 역참 관리인에게서 연다
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 10000; });
     await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); const npc = g.world.map.town.npcs.find((n) => n.id === 'station'); g.world.player.pos = { x: npc.pos.x, y: npc.pos.y + 1.2 }; g.talkTo(npc); });
     await page.locator('#town-dialog button', { hasText: '팔도 지도에서 고르기' }).tap();
     await page.waitForSelector('#world-map.open');
@@ -795,6 +798,7 @@ try {
     await at(page, 'world-tab-peninsula').tap();
     await at(page, 'area-jeolla').tap();
     await at(page, 'go-field').tap();
+    await at(page, 'ride-yes').tap();
     check('떠나면 지도가 닫히고 그 사냥터에 닿는다', await page.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return !g.traveling && !g.world.inTown && g.world.zone.id === 'field'; }, null, { timeout: 15000 }).then(() => true, () => false) && !(await shown(page)).open && attack !== 'field');
     check('떠난 뒤에는 게임이 다시 움직인다', !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
     await page.waitForTimeout(500);
@@ -1050,6 +1054,7 @@ try {
     const P = '#route-panel';
     const panel = () => page.evaluate(() => ({ open: document.querySelector('#route-panel').classList.contains('open'), on: document.querySelector('#route-panel .tab.on')?.dataset.id, go: [...document.querySelectorAll('#route-panel [data-id^="route-go-"]')].filter((b) => !b.disabled).map((b) => b.dataset.id.slice(9)), lock: [...document.querySelectorAll('#route-panel [data-id^="route-lock-"]')].filter((b) => b.disabled).map((b) => b.dataset.id.slice(11)) }));
     const ask = async (npc, n) => { await unfold(page); await page.locator(`#town-map [data-id="map-${npc}"]`).tap(); const ok = await arrive(page, npc); await page.locator(`${D} [data-id="talk-${n}"]`).tap(); return ok; };
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 2000; });
     await goTown(page, 'hangang');
     check('지도에서 역참 관리를 고르면 걸어가 말을 걸고, 이동 화면이 열린다', (await ask('postmaster', 0)) && (await panel()).open);
     const horse = await panel();
@@ -1064,8 +1069,9 @@ try {
     check('닫으면 게임이 이어진다', !(await panel()).open && !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
     check('뱃사공에게 걸어가 말을 걸면 나루 화면이 열린다', (await ask('ferryman', 0)) && (await panel()).on === 'route-tab-boat');
     await page.locator(`${P} [data-id="route-go-coast"]`).tap();
+    await page.locator(`${P} [data-id="ride-yes"]`).tap();
     await travelled(page, false);
-    check('배를 타면 실제로 그 사냥터에 닿는다', (await state(page)).zone === 'coast' && !(await panel()).open);
+    check('배를 타면 삯을 내고 실제로 그 사냥터에 닿는다', (await state(page)).zone === 'coast' && !(await panel()).open && (await page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) === 1000);
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__game.scene.getScene('Game').travel('cheongun'));
     await travelled(page, true);

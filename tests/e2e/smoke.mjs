@@ -843,7 +843,7 @@ try {
         const { player } = world;
         if (!player.alive) world.revivePlayer();
         window.__game.scene.getScene('UI').death.hide();
-        player.level = l; player.exp = 0; player.refreshStats(); player.hp = player.maxHp;
+        player.gold = 1e6; player.level = l; player.exp = 0; player.refreshStats(); player.hp = player.maxHp;
         if (world.autoHunt.enabled) world.toggleAutoHunt();
       }, level);
       await page.keyboard.press('m');
@@ -852,6 +852,7 @@ try {
       const enabled = await id('travel').isEnabled();
       if (shot) await page.screenshot({ path: `${OUT}/${shot}` });
       await id('travel').click();
+      await id('ok').click();
       const ok = await page.waitForFunction((z) => { const g = window.__game.scene.getScene('Game'); return g.world.zone.id === z && !g.traveling; }, zone, { timeout: 20000 }).then(() => true, () => false);
       return { text, enabled, ok };
     };
@@ -900,13 +901,17 @@ try {
     await click('zone-stronghold');
     const text = await info();
     check('추천 레벨, 레벨 차이, 몬스터, 준보스, 경험치, 골드, 보상을 보여 준다', ['401~500', '현재 레벨', '400 모자람', '주의하세요', '산적 궁수', '준보스 산채 두목', '경험치', '골드', '얻을 수 있는 아이템'].every((t) => text.includes(t)), text.replaceAll('\n', ' ').slice(0, 90));
+    check('골드가 없으면 이동 단추가 눌리지 않고 삯을 알려 준다', (await id('travel').isDisabled()) && (await id('travel-fare').innerText()).includes('이동 비용 450냥'));
+    await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 450; });
+    await click('zone-field');
+    await click('zone-stronghold');
     check('레벨이 모자라도 안내만 하고 이동 단추는 열려 있다', (await id('zone-advice').isVisible()) && await id('travel').isEnabled());
     await page.screenshot({ path: `${OUT}/40-zones.png` });
 
     await setLevel(page, 40);
     await page.evaluate(() => {
       const { player } = window.__game.scene.getScene('Game').world;
-      player.gold = 777; player.skills.learn('heavyShot'); player.skills.equip('heavyShot', 0); player.skills.states.heavyShot.mastery = 33;
+      player.gold = 77777; player.skills.learn('heavyShot'); player.skills.equip('heavyShot', 0); player.skills.states.heavyShot.mastery = 33;
       player.inventory.add('bow3', 1); player.inventory.equip(player.inventory.items.find((i) => i.itemId === 'bow3').uid); player.refreshStats();
     });
     const keep = async () => { const { level, exp, gold, items, equipped, slots, skills } = await progress(page); return JSON.stringify({ level, exp, gold, items, equipped, slots, skills }); };
@@ -916,7 +921,10 @@ try {
       if (!(await page.locator('#menu').isVisible())) await page.keyboard.press('m');
       await click(`zone-${zone}`);
       if (zone === 'valley') await page.evaluate(() => { const { world } = window.__game.scene.getScene('Game'); if (!world.autoHunt.enabled) world.toggleAutoHunt(); });
+      const purse = await page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold);
       await click('travel');
+      check(`${zone}: 메뉴에서 떠날 때도 삯을 묻는다`, /냥 내고 이동/.test(await id('ok').innerText()) && (await page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) >= purse);
+      await click('ok');
       const ok = await arrived(page, zone);
       await page.waitForTimeout(500);
       const at = await page.evaluate(() => {
@@ -949,6 +957,7 @@ try {
 
     await page.keyboard.press('m');
     await click('travel-back');
+    await click('ok');
     check('이전 사냥터로 돌아간다', await arrived(page, 'blackwood'));
     // 이정표까지 실제로 걸어간다
     await calm(page);
@@ -1114,8 +1123,10 @@ try {
     const seen = [];
     for (const zone of ['coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate']) {
       await page.keyboard.press('m');
+      await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 1e6; });
       await page.locator(`#menu [data-id="zone-${zone}"]`).click();
       await page.locator('#menu [data-id="travel"]').click();
+      await page.locator('#menu [data-id="ok"]').click();
       const ok = await arrived(page, zone);
       await page.waitForTimeout(700);
       // 걸어서 움직일 수 있고, 몬스터에게 다가가면 그 사냥터의 그림으로 그려진다

@@ -1,10 +1,12 @@
 import type { ZoneId } from './zones';
 
 /**
- * 팔도 지도에서 사냥터로 바로 떠날 때 내는 삯. **제안값이며 아직 확정하지 않았다.** 정한 까닭은 docs/v0.17.0-guide-travel.md에 있다.
- * 서버 함수와 화면이 함께 쓴다. 바꿀 때는 이 파일의 TOLL만 고치고 서버 함수를 다시 올린다.
- * 걸어서 사냥터의 끝을 넘거나, 마을로 돌아가거나, 역참에서 말을 타는 것은 전과 같이 삯이 없다.
+ * 사냥터로 바로 떠날 때 내는 삯. 팔도 지도, 사냥터 메뉴, 역참과 나루가 모두 같은 값을 받는다. 정한 까닭은 docs/v0.17.0-guide-travel.md에 있다.
+ * 서버 함수와 화면이 함께 쓴다. 바꿀 때는 이 파일의 TOLL과 REACHES만 고치고 FARE_REV를 1 올린 뒤 웹과 서버 함수를 함께 올린다.
+ * 걸어서 사냥터의 끝을 넘거나, 마을로 가거나, 마을에서 떠나온 사냥터로 돌아가는 것은 삯이 없다.
  */
+/** 삯을 고칠 때마다 1 올린다. 이동 기록에 함께 남아, 어느 값일 때의 이용인지 나누어 볼 수 있다 */
+export const FARE_REV = 1;
 /** 가까운 곳에서 갈 때의 삯(냥). 그 사냥터에서 8~12초쯤 사냥해 줍는 골드다 */
 export const TOLL: Readonly<Record<ZoneId, number>> = {
   forest: 30, field: 150, valley: 200, blackwood: 350, stronghold: 450, coast: 500, graves: 550, wraithvale: 600, ghostwood: 750, hellgate: 800,

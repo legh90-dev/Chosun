@@ -162,7 +162,7 @@ try {
   await gear(7);
   await enter(alice, bow);
   at = await row(bow);
-  const say = async (events, more = {}) => { await rested(); await enter(alice, bow); return playWith(db, lucky)(alice, { op: 'report', v: 15, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events }], ...more }); };
+  const say = async (events, more = {}) => { await rested(); await enter(alice, bow); return playWith(db, lucky)(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events }], ...more }); };
   const sneaks = [[['forge', 3, 7]], [['enhance', 3, 8]], [['use', 3, 8]], [['buy', 'bow3', 1, 8]], [['set', { enhancementLevel: 8 }]]];
   const heard = [];
   for (const e of sneaks) { const x = await say(e, { state: { inventory: [{ uid: 3, itemId: 'bow3', count: 1, enhancementLevel: 8 }] } }); heard.push(x.error ?? (x.refused ? 'refused' : 'ok')); }

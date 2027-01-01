@@ -248,7 +248,10 @@ export class GameScene extends Phaser.Scene {
 
   /** 마을의 대장간, 보따리상, 게시판. 온라인이면 서버가, 아니면 이 기기가 맡는다 */
   get town(): TownServices | null {
-    if (!TOWN_OPEN) return null;
+    return TOWN_OPEN ? this.services : null;
+  }
+
+  private get services(): TownServices {
     return this.online?.town ?? new LocalTown(this.world, browserStorage(), () => void this.persist());
   }
 
@@ -283,7 +286,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 사냥터나 마을로 옮긴다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
+  /** 삯 없이 옮긴다. 마을로 가거나, 떠나온 사냥터로 돌아가거나, 걸어서 이웃 사냥터로 넘을 때다. 그림을 모두 불러온 뒤에 옮기므로 빈 화면이 보이지 않는다. */
   async travel(to: PlaceId): Promise<TravelResult> {
     const { world, ui } = this;
     const result = world.canTravel(to);
@@ -302,23 +305,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 팔도 지도에서 삯을 내고 사냥터로 바로 떠난다. 그림을 먼저 받아 두고, 서버가 보냈다고 답한 뒤에만 옮긴다.
+   * 삯을 내고 사냥터로 바로 떠난다. 팔도 지도, 사냥터 메뉴, 역참과 나루가 모두 이 길로 온다. 그림을 먼저 받아 두고, 서버가 보냈다고 답한 뒤에만 옮긴다.
    * 떠나지 못하면 있던 자리에서 그대로 이어 가고 까닭을 알린다.
    */
   async ride(to: ZoneId, price: number): Promise<RideResult | 'dead' | 'offline' | 'busy'> {
-    const { world, ui, town } = this;
+    const { world, ui } = this;
     const can = world.canTravel(to);
-    if (this.traveling || this.leaving || this.closing || world.inTown || !town) return 'busy';
+    if (this.traveling || this.leaving || this.closing) return 'busy';
     if (can !== 'ok') return can;
-    const from = this.place as ZoneId;
+    const from = this.place;
     this.traveling = true;
     ui.beginTravel(zoneDef(to));
     const start = performance.now();
     let result: RideResult | 'offline' = 'offline';
     try {
-      await Promise.all([loadZone(this, to, createPlaceMap(to, from).playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
+      await Promise.all([loadZone(this, to, createPlaceMap(to, world.zone!.id).playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
       world.packUp();
-      ({ result } = await town.ride(to, price));
+      ({ result } = await this.services.ride(to, price));
     } catch (e) {
       console.warn('떠나지 못했습니다', e);
     }

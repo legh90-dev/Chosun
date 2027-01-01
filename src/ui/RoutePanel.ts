@@ -2,13 +2,14 @@ import { play } from '../systems/AudioManager';
 import { ROUTES, ROUTE_NAME, routesBy, type RouteKind } from '../data/routes';
 import { isTown, placeDef, type PlaceId } from '../data/town';
 import { AREAS, areaLevel } from '../data/worldMap';
-import { zoneDef } from '../data/zones';
+import { zoneDef, type ZoneId } from '../data/zones';
 import type { World } from '../systems/World';
 import { h } from './menu/dom';
+import { fareText, rideAsk, rideFare, rideShort } from './rideAsk';
 import './routePanel.css';
 
 /**
- * 역참과 나루에서 떠날 고장을 고르는 화면. 갈 곳이 있는 고장은 바로 떠날 수 있고, 없는 고장은 잠겨 있다.
+ * 역참과 나루에서 떠날 고장을 고르는 화면. 갈 곳이 있는 고장은 삯을 내고 떠날 수 있고, 없는 고장은 잠겨 있다.
  * 목록은 data/routes.ts와 팔도 지도의 자료에서 나오므로 고장을 더해도 이 파일은 고치지 않는다.
  */
 export class RoutePanel {
@@ -16,7 +17,9 @@ export class RoutePanel {
   private readonly sheet = h('div', { class: 'sheet' });
   private by: RouteKind | null = null;
 
-  constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void) {
+  constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void,
+    /** 삯을 내고 바로 떠난다 */
+    private readonly ride: (to: ZoneId, price: number) => void) {
     this.root.id = 'route-panel';
     this.root.append(this.sheet);
     // 바깥을 누르면 닫는다. 손을 뗀 뒤에 닫아야 같은 손짓이 게임까지 이어지지 않는다.
@@ -44,6 +47,17 @@ export class RoutePanel {
     this.by = null;
     this.root.classList.remove('open');
     this.onToggle(false);
+  }
+
+  /** 묻는 창이 있으면 그것만 닫는다 */
+  back(): void {
+    if (!this.dismiss()) this.close();
+  }
+
+  private dismiss(): boolean {
+    const ask = this.sheet.querySelector('.ride-ask');
+    ask?.remove();
+    return ask !== null;
   }
 
   layout(): void {
@@ -84,8 +98,11 @@ export class RoutePanel {
       h('div', { class: 'picture' }, img, h('b', {}, area.name), h('em', {}, locked ? '준비 중' : level ? `레벨 ${level[0]}~${level[1]}` : '')),
       h('p', {}, locked ? `${way} 떠납니다. 아직 길이 열리지 않았습니다.` : way),
       ...places.map((to) => {
-        const here = this.world.canTravel(to);
-        return h('button', { id: `route-go-${to}`, disabled: here !== 'ok', onClick: () => { this.close(); this.go(to); } }, placeDef(to).name, h('small', {}, here !== 'ok' ? '지금은 못 갑니다' : isTown(to) ? `${go} · 마을` : `${go} · 레벨 ${zoneDef(to).level[0]}~${zoneDef(to).level[1]}`));
+        const { world } = this;
+        const off = world.canTravel(to) !== 'ok';
+        if (isTown(to) || rideFare(world, to) === 0) return h('button', { id: `route-go-${to}`, disabled: off, onClick: () => { this.close(); this.go(to); } }, placeDef(to).name, h('small', {}, off ? '지금은 못 갑니다' : isTown(to) ? `${go} · 마을` : '돌아가기 · 비용 없음'));
+        return h('button', { id: `route-go-${to}`, disabled: off || rideShort(world, to) > 0, onClick: () => this.sheet.append(rideAsk(world, to, () => this.dismiss(), (price) => { this.close(); this.ride(to, price); })) }, placeDef(to).name,
+          h('small', {}, off ? '지금은 못 갑니다' : `${go} · 레벨 ${zoneDef(to).level[0]}~${zoneDef(to).level[1]}`), h('small', { class: 'fare' }, fareText(world, to)));
       }),
       locked && h('button', { id: `route-lock-${id}`, class: 'lock', disabled: true }, '준비 중'));
   }

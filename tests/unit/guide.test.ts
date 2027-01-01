@@ -79,7 +79,7 @@ describe('구현된 것만 적는다', () => {
   it('마을이 없는 판에는 대장간과 팔도 지도를, 온라인이 아닌 판에는 가입을 적지 않는다', () => {
     const solo = buildGuide({ classId: 'archer', town: false, online: false });
     expect(solo.some((c) => c.id === 'forge')).toBe(false);
-    expect(article('ride', solo)).toBeUndefined();
+    expect(articleText(article('ride', solo))).not.toMatch(/팔도 지도|역참|미니맵/);
     expect(articleText(article('account', solo))).not.toContain('비밀번호');
     expect(articleText(article('account', buildGuide({ ...who, online: false })))).toContain('이 기기에만');
   });

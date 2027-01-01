@@ -148,7 +148,7 @@ try {
   await pool.query(readFileSync('supabase/rollback/admin_arts.sql', 'utf8'));
   const back = (await row(bow)).state;
   check('되돌리면 시험 중이던 캐릭터의 무공은 시험 전으로, 나머지는 그대로다', flat(back.skills) === flat(kept.skills) && flat(back.slots) === flat(kept.slots) && !('arts' in back) === !('arts' in kept) && back.gold === mine.gold && (await others()) === quiet && (await pool.query(`select to_regclass('private.art_log') as t`)).rows[0].t === null);
-  check('표가 없는 앞의 DB에서도 들어가고 놀 수 있다', !!(await enter(boss, bow)) && !!(await play(user, { op: 'enter', v: 15, character: other })).session);
+  check('표가 없는 앞의 DB에서도 들어가고 놀 수 있다', !!(await enter(boss, bow)) && !!(await play(user, { op: 'enter', v: 16, character: other })).session);
   await db.migrate('20261231000014', '20261231000015');
   check('다시 적용하면 이어서 쓸 수 있다', (await ask(boss, bow, 'begin')).result === 'ok');
 } catch (e) {

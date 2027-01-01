@@ -520,7 +520,7 @@ describe('플레이와 서버의 기록', () => {
       await a.run(100);
       await crash(a);
       const before = killed(t.db);
-      await t.db.handle({ op: 'enter', v: 15, character: ID });
+      await t.db.handle({ op: 'enter', v: 16, character: ID });
       const b = await t.device();
       expect(killed(t.db)).toBe(before);
       expect(b.game.rescued).toMatchObject({ kills: 0, why: 'taken_over' });
@@ -544,7 +544,7 @@ describe('플레이와 서버의 기록', () => {
       const a = await t.device();
       a.world.toggleAutoHunt();
       await a.run(20);
-      await t.db.handle({ op: 'enter', v: 15, character: ID });
+      await t.db.handle({ op: 'enter', v: 16, character: ID });
       await a.run(70);
       expect(a.seen.lost).toBe('taken_over');
       expect([...t.reports.rows.values()].map((r) => [r.status, r.why])).toContainEqual(['refused', 'taken_over']);
@@ -727,7 +727,7 @@ describe('플레이와 서버의 기록', () => {
     let bosses = 0;
     await run(150, () => { bosses = world.progress.forest.bossKills; });
     expect(bosses).toBeGreaterThan(0);
-    for (const to of ['field', 'forest', 'valley'] as const) {
+    for (const to of ['field', 'forest', 'field', 'valley'] as const) {
       world.travel(to);
       if (!world.autoHunt.enabled) world.toggleAutoHunt();
       await run(25);
@@ -769,7 +769,8 @@ describe('플레이와 서버의 기록', () => {
     for (let i = 0; i < 14; i++) {
       const dice = rand();
       set(dice < 0.2 ? 'down' : dice < 0.45 ? 'lost_answer' : 'ok');
-      if (rand() < 0.4) world.travel((['forest', 'field', 'valley'] as const)[Math.floor(rand() * 3)]);
+      // 걸어서는 이웃한 사냥터로만 넘어간다.
+      if (rand() < 0.4) world.travel(world.zone!.id === 'field' ? (rand() < 0.5 ? 'forest' : 'valley') : 'field');
       if (rand() < 0.3) world.shop.buy(potion, 1 + Math.floor(rand() * 5));
       if (rand() < 0.2) game.roster.hurry();
       if (!world.autoHunt.enabled) world.toggleAutoHunt();

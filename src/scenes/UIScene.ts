@@ -12,7 +12,7 @@ import { SKILLS, SKILL_SLOTS, type SkillId } from '../data/skills';
 import { TOWN_OPEN } from '../data/features';
 import { placeOf } from '../data/gameMap';
 import { townDef, type NpcDef, type Place, type PlaceId } from '../data/town';
-import { levelGap, zoneDef, type ZoneDef } from '../data/zones';
+import { levelGap, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import type { Account } from '../systems/authority';
 import { onKey, type Controls } from '../systems/Controls';
 import { actionSpots, hudConfig, hudScale, type HudItem, type Spot } from '../systems/hud';
@@ -55,9 +55,9 @@ export interface UISceneData {
   controls: Controls;
 }
 
-/** 지도에서 떠나지 못한 까닭. 어느 것이든 골드는 나가지 않았다 */
+/** 사냥터로 바로 떠나지 못한 까닭. 어느 것이든 골드는 나가지 않았다 */
 const RIDE_FAIL: Partial<Record<Awaited<ReturnType<GameScene['ride']>>, string>> = {
-  gold: '골드가 모자라 떠나지 못했습니다', changed: '삯이 달라졌습니다. 지도를 다시 열어 확인해 주세요', closed: '아직 길이 열리지 않은 곳입니다',
+  gold: '골드가 모자라 떠나지 못했습니다', changed: '삯이 달라졌습니다. 창을 다시 열어 확인해 주세요', closed: '아직 길이 열리지 않은 곳입니다',
   offline: '서버에 닿지 않아 떠나지 않았습니다. 골드는 그대로입니다', dead: '쓰러져 있을 때는 떠날 수 없습니다',
 };
 
@@ -215,6 +215,14 @@ export class UIScene extends Phaser.Scene {
       this.menu.close();
       void (this.scene.get('Game') as GameScene).travel(to);
     };
+    /** 삯을 내고 떠난다. 떠나지 못하면 까닭을 알린다 */
+    const ride = (to: ZoneId, price: number) => {
+      this.menu.close();
+      void (this.scene.get('Game') as GameScene).ride(to, price).then((result) => {
+        const why = RIDE_FAIL[result];
+        if (why) this.toast(why, '#ffb4a0');
+      });
+    };
     this.menu = new GameMenu(this, this.world, () => (this.scene.get('Game') as GameScene).persist(), go, (force) => (this.scene.get('Game') as GameScene).leave(force), (this.scene.get('Game') as GameScene).remote, (this.scene.get('Game') as GameScene).ranking, (this.scene.get('Game') as GameScene).storage, (this.scene.get('Game') as GameScene).town, () => this.worldMap.open(), (skill, stage) => {
       this.releaseAll();
       this.menu.close();
@@ -225,6 +233,7 @@ export class UIScene extends Phaser.Scene {
       const npc = this.world.map.town?.npcs.find((n) => n.id === id);
       if (npc) this.goTo(npc);
     }, (by) => this.routes.open(by));
+    this.menu.onRide = ride;
     const onMap = (open: boolean) => {
       this.releaseAll();
       if (open) {
@@ -238,13 +247,8 @@ export class UIScene extends Phaser.Scene {
       this.townMap.close();
       this.worldMap.open();
     });
-    this.worldMap = new WorldMap(this.world, onMap, go, (to, price) => {
-      void (this.scene.get('Game') as GameScene).ride(to, price).then((result) => {
-        const why = RIDE_FAIL[result];
-        if (why) this.toast(why, '#ffb4a0');
-      });
-    });
-    this.routes = new RoutePanel(this.world, onMap, go);
+    this.worldMap = new WorldMap(this.world, onMap, go, ride);
+    this.routes = new RoutePanel(this.world, onMap, go, ride);
     let held = false;
     this.guide = new GuidePanel(this, () => ({ classId: player.classId, town: TOWN_OPEN, online: (this.scene.get('Game') as GameScene).remote }), (open) => {
       this.releaseAll();
@@ -384,7 +388,8 @@ export class UIScene extends Phaser.Scene {
     if (code) return code.remove();
     if (this.guide.isOpen) return this.guide.back();
     if (this.worldMap.isOpen) return this.worldMap.back();
-    for (const panel of [this.townMap, this.routes, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();
+    if (this.routes.isOpen) return this.routes.back();
+    for (const panel of [this.townMap, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();
     if (this.menu.back()) return;
     if (this.talk.isOpen) return this.talk.close();
     if (this.menuOpen) {

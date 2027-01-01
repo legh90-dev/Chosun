@@ -337,6 +337,7 @@ async function pc() {
   check('닫은 뒤에는 단축키가 다시 듣는다', await t.ui('(ui) => ui.menu.isOpen'));
   await t.page.keyboard.press('i');
   await t.back();
+  check('종료를 묻는 창이 글자판의 초점을 받는다', await until(() => t.page.evaluate(() => document.activeElement?.dataset.id === 'exit-stay')));
   await t.page.keyboard.press('Tab');
   await t.page.keyboard.press('Enter');
   check('글자판만으로 저장하고 종료할 수 있다', await until(async () => (await t.at('farewell').count()) === 1));

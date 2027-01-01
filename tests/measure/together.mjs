@@ -90,11 +90,11 @@ check('게임이 끊겨 끝난 사람이 없다', games.every((g) => !g.tally.lo
 const { playWith } = await import('../server/playkit.mjs');
 const call = playWith(db);
 const smith = players[0];
-const { session } = await call(smith.who, { op: 'enter', v: 15, character: smith.id });
+const { session } = await call(smith.who, { op: 'enter', v: 16, character: smith.id });
 await pool.query(`update public.characters set gold = 1000000, state = state || '{"gold":1000000,"nextUid":900,"inventory":[{"uid":800,"itemId":"bow3","count":1,"enhancementLevel":0},{"uid":801,"itemId":"starIron","count":200,"enhancementLevel":0}]}', rev = rev + 1 where id = $1`, [smith.id]);
 await pool.query('delete from private.throttle');
 const pick = await one('select state from public.characters where id = $1', [smith.id]);
-const want = { op: 'forge', v: 15, character: smith.id, session, request: randomUUID(), uid: 800, level: pick.state.inventory[0].enhancementLevel };
+const want = { op: 'forge', v: 16, character: smith.id, session, request: randomUUID(), uid: 800, level: pick.state.inventory[0].enhancementLevel };
 const burst = await Promise.all(Array.from({ length: 10 }, () => call(smith.who, want)));
 const later = await call(smith.who, want);
 const log = await one('select count(*)::int as n, coalesce(sum(gold), 0)::int as gold, coalesce(sum(iron), 0)::int as iron from private.forge_log where character_id = $1', [smith.id]);

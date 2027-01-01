@@ -1,5 +1,6 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
+import { FARE_REV } from '../../../src/data/fares';
 import { zoneDef, type ZoneId } from '../../../src/data/zones';
 import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState, type RideLog } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
@@ -245,11 +246,11 @@ async function travel(who: string, character: string, body: Record<string, unkno
     const { ledger } = opened;
     const answer = (result: RideResult, state: Raw) => ({ ...settled(got, opened, state), result });
     if (done) return answer('ok', got.state);
-    const from = ledger.zone;
+    const { zone: from, player: { level, gold } } = ledger;
     const result = ledger.ride(to, price);
     if (result !== 'ok') return answer(result, got.state);
     ledger.play.ride = { request: ids.request, to: to as ZoneId };
-    ledger.play.rides = [...(ledger.play.rides ?? []), { at: got.now, from, to: to as ZoneId, fare: price as number }].slice(-MOST_RIDES);
+    ledger.play.rides = [...(ledger.play.rides ?? []), { at: got.now, from, to: to as ZoneId, fare: price as number, rev: FARE_REV, level, gold }].slice(-MOST_RIDES);
     const state = ledger.result();
     const saved = await rpc<string>('play_commit', { ...key, base_rev: got.rev, base_seq: got.seq, new_seq: got.seq, at_ms: got.now, new_state: state, new_play: ledger.play, log: null, rejects: null });
     if (saved === 'conflict') continue;

@@ -237,7 +237,7 @@ describe('저장과 서버의 확인', () => {
     s.play = again;
     s.now += 1000;
     expect(s.report([['art', 'flash', 3]]).rejects.map(([w]) => w)).toEqual(['fast']);
-    expect([outdated('archer', 14), outdated('swordsman', 14), outdated('archer', 15)]).toEqual([true, true, false]);
+    expect([outdated('archer', 14), outdated('swordsman', 15), outdated('archer', 16)]).toEqual([true, true, false]);
   });
 });
 

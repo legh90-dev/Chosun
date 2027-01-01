@@ -29,6 +29,7 @@ import { snapshot } from '../../systems/save';
 import { SellSelection } from '../../systems/SellSelection';
 import type { BuyResult, Offer } from '../../systems/Shop';
 import { withDirection, withObject } from '../../systems/text';
+import { fareText, rideFare, rideQuestion, rideShort } from '../rideAsk';
 import { MAX_GRANT, type DevFilter, type GrantResult } from '../../systems/DevShop';
 import type { ScrollResult, World } from '../../systems/World';
 import { SKILL_ICON, SLOT_ICON, iconUrl, itemIcon } from '../icons';
@@ -139,6 +140,8 @@ export class GameMenu {
 
   /** 게임 가이드의 한 항목을 연다. 열린 창은 그대로 두어 가이드를 닫으면 돌아온다 */
   onGuide: ((article: string) => void) | null = null;
+  /** 삯을 내고 사냥터로 바로 떠난다 */
+  onRide: ((to: ZoneId, price: number) => void) | null = null;
   /** 이번에 처음 연 창. 한 줄 안내를 보인다 */
   private firstOpen: FirstTip | null = null;
 
@@ -975,6 +978,13 @@ export class GameMenu {
     return [h('div', { class: 'body' }, h('div', { class: 'list' }, ...entries), this.zoneInfo(picked))];
   }
 
+  /** 삯이 드는 곳이면 묻고, 마을에서 떠나온 사냥터로 돌아가는 것이면 바로 간다 */
+  private leave(to: ZoneId): void {
+    if (rideFare(this.world, to) === 0) return this.onTravel(to);
+    const { title, body, verb, price } = rideQuestion(this.world, to);
+    this.confirm(title, body.map((e) => e ?? null), verb, () => this.onRide?.(to, price));
+  }
+
   private zoneInfo(z: ZoneDef): HTMLElement {
     const { world } = this;
     const { level } = world.player;
@@ -1007,9 +1017,10 @@ export class GameMenu {
       h('p', { class: 'dim' }, `사냥하다 보면 준보스가 나타납니다. 준보스를 ${z.lord.midBossKills}번 물리치면 주인이 나타납니다 (${Math.min(progress.towardLord, z.lord.midBossKills)}/${z.lord.midBossKills}).`),
       row('보스소환주문서', `준보스가 ${formatRate(scrollChance(z))} 확률로 떨어뜨림`),
       row('지금까지 처치', `${progress.kills.toLocaleString()}마리, 준보스 ${progress.bossKills}번`),
+      status === 'ok' && h('p', { id: 'travel-fare', class: rideShort(world, z.id) > 0 ? 'advice danger' : 'advice' }, `${fareText(world, z.id)}${rideFare(world, z.id) > 0 ? ' · 걸어서 가면 비용이 없습니다' : ''}`),
       h('div', { class: 'actions' },
-        h('button', { id: 'travel', class: 'main', disabled: status !== 'ok', onClick: () => this.onTravel(z.id) }, { ok: `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
-        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', onClick: () => this.onTravel(back.id) }, `이전: ${back.name}`),
+        h('button', { id: 'travel', class: 'main', disabled: status !== 'ok' || rideShort(world, z.id) > 0, onClick: () => this.leave(z.id) }, status === 'ok' && rideShort(world, z.id) > 0 ? '골드 부족' : { ok: rideFare(world, z.id) === 0 ? `${withDirection(z.name)} 돌아가기` : `${withDirection(z.name)} 이동`, same: '지금 있는 곳', dead: '쓰러져 있습니다' }[status]),
+        back && back !== z && world.canTravel(back.id) === 'ok' && h('button', { id: 'travel-back', disabled: rideShort(world, back.id) > 0, onClick: () => this.leave(back.id) }, `이전: ${back.name} (${rideFare(world, back.id).toLocaleString()}냥)`),
         ...(TOWN_OPEN ? TOWNS.filter((t) => t.id === TOWN_ID || t.id === 'jongno') : []).map((t) => world.canTravel(t.id) === 'ok' && h('button', { id: t.id === TOWN_ID ? 'travel-town' : `travel-${t.id}`, onClick: () => this.onTravel(t.id) }, `${withDirection(t.name)} ${t.id === TOWN_ID ? '돌아가기' : '가기'}`)),
         TOWN_OPEN && h('button', { id: 'open-world', onClick: this.onWorld }, '팔도 지도 보기')));
   }

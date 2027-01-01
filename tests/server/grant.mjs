@@ -75,7 +75,7 @@ try {
   // --- 팔기, 창고, 장터 ---
   await rested();
   let n = 0;
-  const report = async (events) => play(boss, { op: 'report', v: 15, character: mine, session: session[mine], known: n, batches: [{ n: ++n, events }], mark: 0, settings: null });
+  const report = async (events) => play(boss, { op: 'report', v: 16, character: mine, session: session[mine], known: n, batches: [{ n: ++n, events }], mark: 0, settings: null });
   s = (await row(mine)).state;
   const uid = (id, granted = true) => s.inventory.find((i) => i.itemId === id && !!i.granted === granted).uid;
   await report([['sell', uid('bow6'), 1]]);
@@ -142,7 +142,7 @@ try {
     // 보통 물건은 팔리는 것으로 요청이 처리되었는지 함께 본다
     const plain = (await row(mine)).state;
     const hide = plain.inventory.find((i) => i.itemId === 'hide').uid;
-    const told = await play(boss, { op: 'report', v: 15, character: mine, session: session[mine], known: sent, batches: [{ n: ++sent, events: [['sell', gift.uid, 1], ['sell', hide, 1]] }], mark: 0, settings: null });
+    const told = await play(boss, { op: 'report', v: 16, character: mine, session: session[mine], known: sent, batches: [{ n: ++sent, events: [['sell', gift.uid, 1], ['sell', hide, 1]] }], mark: 0, settings: null });
     const kept = (await row(mine)).state;
     check(`${id}: 보통 물건은 팔려도 이것은 팔리지 않는다`, kept.gold > plain.gold && have(kept, 'hide') === have(plain, 'hide') - 1 && have(kept, id) === 1, `${plain.gold} → ${kept.gold} ${told.error ?? ''}`);
     check(`${id}: 창고에 들어가지 않는다`, (await send(boss, mine, 'storage', { moves: [['in', gift.uid, 1]] })).result === 'granted' && have((await row(mine)).state, id) === 1);
@@ -158,7 +158,7 @@ try {
     await fill(me, [], 0);
     const level = (await row(me)).state.level;
     let seq = 0;
-    const tell = async (events) => play(boss, { op: 'report', v: 15, character: me, session: session[me], known: seq, batches: [{ n: ++seq, events }], mark: 0, settings: null });
+    const tell = async (events) => play(boss, { op: 'report', v: 16, character: me, session: session[me], known: seq, batches: [{ n: ++seq, events }], mark: 0, settings: null });
     const bag = async (item) => (await row(me)).state.inventory.find((i) => i.itemId === item)?.uid;
     const worn = async () => (await row(me)).state.equipped.weapon?.itemId ?? null;
     const bare = await worn();
@@ -190,7 +190,7 @@ try {
   await enter(user, other);
   await rested();
   const theirs = (await row(other)).state;
-  await play(user, { op: 'report', v: 15, character: other, session: session[other], known: 0, batches: [{ n: 1, events: theirs.inventory.map((i) => ['use', i.uid, { granted: true }]) }], mark: 0, settings: null });
+  await play(user, { op: 'report', v: 16, character: other, session: session[other], known: 0, batches: [{ n: 1, events: theirs.inventory.map((i) => ['use', i.uid, { granted: true }]) }], mark: 0, settings: null });
   check('일반 이용자는 어떻게 보내도 레벨 제한을 넘지 못한다', JSON.stringify((await row(other)).state.equipped) === JSON.stringify(theirs.equipped));
 } catch (e) {
   check('끝까지 실행한다', false, String(e.stack ?? e).slice(0, 600));

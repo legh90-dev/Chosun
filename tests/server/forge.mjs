@@ -67,9 +67,9 @@ try {
     // 입고, 벗고, 창고에 넣었다 꺼내고, 다시 들어온다
     await pool.query(`update public.characters set level = 300, state = state || '{"level": 300}', rev = rev + 1 where id = $1`, [bow]);
     await enter(alice, bow);
-    const wear = await playWith(db)(alice, { op: 'report', v: 15, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events: [['use', 1]] }] });
+    const wear = await playWith(db)(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events: [['use', 1]] }] });
     const worn = (await row(bow)).state.equipped.weapon;
-    await playWith(db)(alice, { op: 'report', v: 15, character: bow, session: session[bow], known: 1, batches: [{ n: 2, events: [['off', 'weapon']] }] });
+    await playWith(db)(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 1, batches: [{ n: 2, events: [['off', 'weapon']] }] });
     const uid = (await row(bow)).state.inventory.find((i) => i.itemId === 'bow3')?.uid;
     const inn = await send(alice, bow, 'storage', { moves: [['in', uid, 1]] });
     const out = await send(alice, bow, 'storage', { moves: [['out', inn.storage?.[0]?.id, 1]] });
@@ -109,7 +109,7 @@ try {
   const cheat = await send(alice, bow, 'forge', { uid: 1, level: 1, success: true, chance: 1, gold: 0, to: 10 });
   check('성공했다거나 값이 없다고 보내도 읽지 않는다', cheat.result === 'iron');
   check('모양이 틀린 요청은 거절하고 적어 둔다', (await send(alice, bow, 'forge', { uid: '1', level: 1 })).error === 'form' && (await send(alice, bow, 'forge', { uid: 1, level: 1 }, { request: 'x' })).error === 'form' && (await pool.query(`select count(*)::int as n from private.play_rejects where why = 'form'`)).rows[0].n === 2);
-  check('남의 캐릭터와 지난 접속으로는 할 수 없다', (await send(bob, bow, 'forge', { uid: 1, level: 1 })).error === 'missing' && (await playWith(db)(alice, { op: 'forge', v: 15, character: bow, session: randomUUID(), request: randomUUID(), uid: 1, level: 1 })).error === 'taken_over');
+  check('남의 캐릭터와 지난 접속으로는 할 수 없다', (await send(bob, bow, 'forge', { uid: 1, level: 1 })).error === 'missing' && (await playWith(db)(alice, { op: 'forge', v: 16, character: bow, session: randomUUID(), request: randomUUID(), uid: 1, level: 1 })).error === 'taken_over');
 
   // --- 장착한 장비 ---
   await rested();

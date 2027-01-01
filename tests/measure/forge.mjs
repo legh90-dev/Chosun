@@ -14,7 +14,7 @@ const person = async (login) => {
   const { rows: [{ id: who }] } = await pool.query('insert into auth.users (email) values ($1) returning id', [login]);
   await pool.query('insert into public.profiles (id, login_id) values ($1, $2)', [who, login]);
   const character = await rpc('authenticated', who, 'create_character', { new_name: login.replace('_', '').slice(0, 8), new_class: 'archer' });
-  const play = (body) => call(who, { v: 15, character, ...body });
+  const play = (body) => call(who, { v: 16, character, ...body });
   const row = async () => (await pool.query('select level, gold::int, state from public.characters where id = $1', [character])).rows[0];
   return { who, character, play, row };
 };
@@ -59,7 +59,11 @@ console.log(JSON.stringify({ sec: SEC, steady: await xp(a), reenter: { ...(await
 const c = await person('jump_bot');
 const C = bot(c);
 await C.enter();
-await C.travel('hellgate');
+// 걸어서는 이웃한 사냥터로만, 걷는 시간만큼만 갈 수 있다.
+for (const to of ['field', 'valley', 'blackwood', 'stronghold', 'coast', 'graves', 'wraithvale', 'ghostwood', 'hellgate']) {
+  await pool.query(`update private.play_sessions set last_at = last_at - interval '1 minute' where character_id = $1`, [c.character]);
+  await C.travel(to);
+}
 await pool.query(`update private.play_sessions set last_at = last_at - interval '10 minutes' where character_id = $1`, [c.character]);
 await C.hunt(40);
 const { rows: why } = await pool.query('select why, count(*)::int as n from private.play_rejects where character_id = $1 group by 1', [c.character]);
@@ -78,7 +82,7 @@ const after = await d.row();
 const { rows: lieWhy } = await pool.query('select why, detail from private.play_rejects where character_id = $1 order by id', [d.character]);
 console.log(JSON.stringify({ lies: lies.length, refused: lied.refused, rejects: lieWhy.length, passed: lies.filter((x) => !lieWhy.some((r) => r.detail === JSON.stringify(x))), before: [before.level, before.gold, before.state.inventory.length], after: [after.level, after.gold, after.state.inventory.length] }));
 // 5. 남의 캐릭터에 보내기, 직접 고치기
-const steal = await call(d.who, { v: 15, op: 'report', character: a.character, session: e.session, known: 0, mark: 0, settings: null, batches: [] });
+const steal = await call(d.who, { v: 16, op: 'report', character: a.character, session: e.session, known: 0, mark: 0, settings: null, batches: [] });
 const direct = [];
 for (const sql of [`update public.characters set gold = 1`, `insert into public.characters (owner, name, class_id, state) values ('${d.who}', 'x', 'archer', '{}')`, `delete from public.characters`, `select * from private.play_log`, `select * from public.character_backups`, `select public.play_commit('${d.who}', '${d.character}', null, 0, 0, 0, 0, '{}', '{}', null, null)`]) direct.push(await db.as('authenticated', d.who, sql).then(() => '됨', (x) => x.code));
 const seen = await db.as('authenticated', d.who, 'select id from public.characters');

@@ -132,7 +132,7 @@ try {
     await page.waitForFunction(() => { const s = window.__game.scene.getScene('Game'); return s.world.zone?.id === 'forest' && !s.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, null, { timeout: 30000 });
     await page.keyboard.press('b');
     await page.locator('#world-map [data-id="world-help"]').click();
-    check('지도의 물음표가 이동 글을 편다', (await id(page, 'guide-title').textContent()) === '팔도 지도에서 바로 이동');
+    check('지도의 물음표가 이동 글을 편다', (await id(page, 'guide-title').textContent()) === '사냥터로 바로 이동');
     await id(page, 'guide-close').click();
     check('닫으면 지도로 돌아오고 게임은 멈춘 그대로다', await state(page).then((s) => !s.guide && s.world && s.paused));
     await page.keyboard.press('Escape');

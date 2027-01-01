@@ -4,6 +4,10 @@ import { createZoneMap } from '../../src/data/gameMap';
 import { MONSTERS } from '../../src/data/monsters';
 import { areaOf } from '../../src/data/worldMap';
 import { ZONES, type ZoneId } from '../../src/data/zones';
+import { carryOver, crossSeconds, newPlay } from '../../src/online/growth';
+import { ITEMS } from '../../src/data/items';
+import { PLAYER } from '../../src/data/player';
+import { SKILLS } from '../../src/data/skills';
 import { LocalTown } from '../../src/systems/localTown';
 import { checkRide } from '../../src/systems/ride';
 import { starterState } from '../../src/systems/roster';
@@ -73,5 +77,59 @@ describe('지도에서 바로 떠나기', () => {
     expect(JSON.stringify(ledger.changes)).toContain(`${-fare}`);
     expect(ledger.ride('forest', fareOf('coast', 'forest'))).toBe('gold');
     expect([ledger.zone, ledger.player.gold]).toEqual(['coast', 7]);
+  });
+});
+
+describe('걸어서 넘었다는 보고', () => {
+  const at = (zone: ZoneId, wait = 0) => {
+    const server = new FakeServer({ ...starterState('홍길동', 'archer'), zone });
+    server.now += wait * 1000;
+    return { server, walk: (...to: ZoneId[]) => server.report(to.map((z) => ['zone', z])).rejects.map(([why]) => why) };
+  };
+  it('이웃한 사냥터로만 갈 수 있다. 오래 기다려도 먼 곳은 안 된다', () => {
+    for (const from of ZONES) for (const to of ZONES) if (from !== to) {
+      const near = Math.abs(ZONES.indexOf(from) - ZONES.indexOf(to)) === 1;
+      const { server, walk } = at(from.id, 170);
+      expect([from.id, to.id, walk(to.id)]).toEqual([from.id, to.id, near ? [] : ['zone']]);
+      expect(server.state.zone).toBe(near ? to.id : from.id);
+    }
+  });
+  it('한꺼번에 여러 사냥터를 지날 수 없고, 보고를 잘게 나누어도 걷는 시간만큼만 간다', () => {
+    const { server, walk } = at('forest');
+    expect(walk(...IDS.slice(1)).length).toBeGreaterThanOrEqual(7);
+    const s = at('forest').server;
+    let sec = 0;
+    while (s.state.zone !== 'hellgate' && sec < 600) { s.now += 500; sec += 0.5; s.report([['zone', IDS[IDS.indexOf(s.state.zone as ZoneId) + 1]]]); }
+    expect(sec).toBeGreaterThan(ZONES.slice(0, -1).reduce((a, z) => a + crossSeconds(z), 0) - 21);
+    expect(server.state.gold).toBe(at('forest').server.state.gold);
+  });
+  it('다시 들어와도 걷는 시간을 새로 받지 못한다', () => {
+    const { server, walk } = at('forest');
+    walk('field', 'valley');
+    const again = newPlay('b');
+    carryOver(server.play, again, server.now);
+    expect(again.walk!.left).toBeLessThanOrEqual(server.play.walk!.left);
+    server.play = again;
+    expect(walk('blackwood')).toEqual(['soon']);
+  });
+  it('끊긴 동안 밀린 이동을 나누어 보내도 걸은 만큼은 모두 인정한다', () => {
+    const { server, walk } = at('forest', 150);
+    expect(walk('field', 'valley', 'blackwood')).toEqual([]);
+    server.now += 200;
+    expect(walk('stronghold', 'coast', 'graves', 'wraithvale')).toEqual([]);
+  });
+  it('가장 빠른 신을 신고 돌진을 되풀이해도 서버가 셈하는 것보다 빨리 가로지를 수 없다', () => {
+    const shoes = Math.max(...[...ITEMS.values()].flatMap((i) => (i.type === 'equipment' ? [i.stats.moveSpeed ?? 0] : [])));
+    const dashes = Object.values(SKILLS).flatMap((s) => (s.effect?.kind === 'dash' ? [Math.max(...[s.effect.distance].flat()) / Math.min(...[s.cooldown].flat())] : []));
+    // 신 말고도 이동속도가 붙는 것이 생길 수 있어 두 배로 본다.
+    const top = PLAYER.speed * (1 + shoes * 2) + Math.max(0, ...dashes);
+    for (const z of ZONES) expect(Math.hypot(z.terrain.entrance.x - z.terrain.exit.x, z.terrain.entrance.y - z.terrain.exit.y) - 7).toBeGreaterThan(crossSeconds(z) * top);
+  });
+  it('마을에서 삯을 내고 다른 사냥터로 떠날 수 있다', async () => {
+    const world = new World(createZoneMap('forest'));
+    world.player.gold = 1000;
+    world.goTown();
+    expect(await new LocalTown(world, null, () => undefined).ride('field', fareOf('forest', 'field'))).toEqual({ result: 'ok' });
+    expect([world.inTown, world.zone!.id, world.previousZone, world.player.gold]).toEqual([false, 'field', 'forest', 700]);
   });
 });
