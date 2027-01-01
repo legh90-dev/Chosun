@@ -2,8 +2,12 @@ import { play } from '../systems/AudioManager';
 import { MONSTERS } from '../data/monsters';
 import { TOWN_ID, TOWNS, isTown, placeDef, type PlaceId } from '../data/town';
 import { areaLevel, areaOf, areasIn, onMap, STAGE_LABEL, viewDef, viewShape, VIEWS, type MapArea, type Point, type ViewId } from '../data/worldMap';
-import { recommendedZone, zoneDef } from '../data/zones';
+import { fareOf, reachOf } from '../data/fares';
+import { recommendedZone, zoneAdvice, zoneDef, type ZoneId } from '../data/zones';
+import { withDirection, withObject } from '../systems/text';
 import type { World } from '../systems/World';
+import { FIRST_TIPS } from '../data/guide';
+import { firstTime } from '../systems/tips';
 import { h } from './menu/dom';
 import './worldMap.css';
 
@@ -24,6 +28,11 @@ const svg = (tag: string, attrs: Record<string, string>): SVGElement => {
   return el;
 };
 
+const fareText = (from: ZoneId, to: ZoneId, gold: number): string => {
+  const price = fareOf(from, to);
+  return `이동 비용 ${price.toLocaleString()}냥 · ${reachOf(from, to).name}${gold < price ? ` · ${(price - gold).toLocaleString()}냥 모자람` : ''}`;
+};
+
 /** 고장을 고르는 팔도 지도. 마을 지도와 달리 사람이 아니라 땅을 고른다. 여는 동안 게임은 멈춰 있다. */
 export class WorldMap {
   private readonly root = h('div');
@@ -34,8 +43,10 @@ export class WorldMap {
   private readonly note = h('span', { class: 'note' });
   private readonly tabs = h('nav');
   private opened = false;
-  /** 역참에서 열었으면 떠날 수 있다 */
-  private canGo = false;
+  /** 역참에서 열었으면 삯 없이, 사냥터에서 열었으면 삯을 내고 떠난다. 마을 안에서 그냥 편 지도는 보기만 한다 */
+  private way: 'free' | 'fare' | null = null;
+  /** 떠날지 묻는 창 */
+  private ask: HTMLElement | null = null;
   private viewId: ViewId = 'peninsula';
   private picked = '';
   /** 지도의 너비(CSS px)와, 직접 키우거나 줄였는지 */
@@ -46,8 +57,14 @@ export class WorldMap {
   private fitted = '';
   /** 끌고 난 뒤의 클릭은 흘려보낸다 */
   private dragged = false;
+  /** 처음 연 때에만 보이는 한 줄 안내 */
+  private tip = false;
+  /** 게임 가이드의 한 항목을 연다 */
+  onGuide: ((article: string) => void) | null = null;
 
-  constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void) {
+  constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void,
+    /** 삯을 내고 바로 떠난다 */
+    private readonly ride: (to: ZoneId, price: number) => void) {
     this.root.id = 'world-map';
     const zoom = (id: string, sign: string, label: string, act: () => void) => {
       const b = h('button', { id, onClick: act }, sign);
@@ -55,7 +72,7 @@ export class WorldMap {
       return b;
     };
     this.sheet = h('div', { class: 'sheet' },
-      h('header', {}, this.tabs, this.note, zoom('world-close', '✕', '지도 닫기', () => this.close())),
+      h('header', {}, this.tabs, this.note, zoom('world-help', '?', '이동 도움말', () => this.onGuide?.('ride')), zoom('world-close', '✕', '지도 닫기', () => this.close())),
       h('div', { class: 'body' }, h('div', { class: 'frame' }, this.view, h('div', { class: 'zoom' }, zoom('world-in', '+', '크게', () => this.zoom(STEP)), zoom('world-out', '−', '작게', () => this.zoom(1 / STEP)))), this.info));
     this.root.append(this.sheet);
     this.root.addEventListener('click', (e) => e.target === this.root && this.close());
@@ -73,11 +90,12 @@ export class WorldMap {
     else this.open();
   }
 
-  /** canGo면 고른 고장으로 떠날 수 있다. 아니면 보기만 한다. */
+  /** canGo면 역참이다. */
   open(canGo = false): void {
     if (this.opened) return;
     this.opened = true;
-    this.canGo = canGo;
+    this.way = canGo ? 'free' : this.world.inTown ? null : 'fare';
+    this.tip = this.way === 'fare' && firstTime('world');
     this.root.classList.add('open');
     play('ui-open');
     this.show('peninsula', areaOf(this.place).id);
@@ -87,8 +105,20 @@ export class WorldMap {
   close(): void {
     if (!this.opened) return;
     this.opened = false;
+    this.dismiss();
     this.root.classList.remove('open');
     this.onToggle(false);
+  }
+
+  /** 뒤로가기. 묻는 창이 떠 있으면 그것만 닫는다. */
+  back(): void {
+    if (this.ask) this.dismiss();
+    else this.close();
+  }
+
+  private dismiss(): void {
+    this.ask?.remove();
+    this.ask = null;
   }
 
   destroy(): void {
@@ -143,7 +173,8 @@ export class WorldMap {
       b.setAttribute('aria-pressed', `${v.id === view}`);
       return b;
     }));
-    this.note.textContent = viewDef(view).note;
+    this.note.textContent = this.way === 'fare' ? `가진 골드 ${this.world.player.gold.toLocaleString()}냥` : viewDef(view).note;
+    this.note.classList.toggle('purse', this.way === 'fare');
     this.drawLand();
     this.drawInfo();
     this.layout(true);
@@ -195,6 +226,39 @@ export class WorldMap {
       }));
   }
 
+  /** 떠나는 단추 하나. 삯을 받는 때는 누르면 먼저 묻는다. */
+  private leaveButton(to: PlaceId): HTMLElement | false {
+    const { world, way } = this;
+    if (!way) return false;
+    const alive = world.canTravel(to) === 'ok';
+    if (way === 'free' || isTown(to)) {
+      return h('button', { id: `go-${to}`, class: 'main', disabled: !alive, onClick: () => { this.close(); this.go(to); } }, !alive ? '지금은 못 갑니다' : way === 'free' ? '말 타고 가기' : '돌아가기');
+    }
+    const short = fareOf(world.zone!.id, to) - world.player.gold;
+    return h('button', { id: `go-${to}`, class: 'main', disabled: !alive || short > 0, onClick: () => this.confirm(to) }, !alive ? '지금은 못 갑니다' : short > 0 ? '골드 부족' : '이동하기');
+  }
+
+  /** 삯과 남는 골드를 보여 주고 떠날지 묻는다. 누르면 창을 모두 닫으므로 두 번 떠날 수 없다. */
+  private confirm(to: ZoneId): void {
+    const { world } = this;
+    const zone = zoneDef(to);
+    const price = fareOf(world.zone!.id, to);
+    const advice = zoneAdvice(zone, world.player.level);
+    const line = (label: string, value: string) => h('div', { class: 'line' }, h('span', {}, label), h('b', {}, value));
+    const won = (n: number) => `${n.toLocaleString()}냥`;
+    this.dismiss();
+    this.ask = h('div', { class: 'ask', id: 'ride-ask' }, h('div', { class: 'box' },
+      h('h2', {}, `${withDirection(zone.name)} 떠날까요?`),
+      line('권장 레벨', `${zone.level[0]}~${zone.level[1]} (지금 ${world.player.level})`), line('이동 비용', won(price)), line('떠난 뒤 골드', won(world.player.gold - price)),
+      advice && h('p', { class: advice.danger ? 'warn' : '' }, advice.text),
+      world.bosses?.active && h('p', { class: 'warn' }, `지금 떠나면 ${withObject(MONSTERS[world.bosses.active.type].name)} 놓칩니다.`),
+      h('div', { class: 'buttons' }, h('button', { id: 'ride-no', class: 'wide', onClick: () => this.dismiss() }, '취소'),
+        h('button', { id: 'ride-yes', class: 'main', onClick: () => { this.close(); this.ride(to, price); } }, `${won(price)} 내고 이동`))));
+    this.ask.setAttribute('role', 'dialog');
+    this.ask.addEventListener('click', (e) => e.target === this.ask && this.dismiss());
+    this.sheet.append(this.ask);
+  }
+
   private drawInfo(): void {
     const a = this.area;
     const { world } = this;
@@ -208,25 +272,29 @@ export class WorldMap {
     const tell = (label: string, kind: string, list: readonly string[]) => list.length > 0 && h('ul', { class: kind }, ...list.map((t) => h('li', {}, h('i', {}, label), h('span', {}, t))));
     const places: PlaceId[] = [...(a.town ? [a.town] : []), ...a.zones];
     const other = a.opens ? viewDef(a.opens) : null;
+    const tip = FIRST_TIPS.world;
     this.info.replaceChildren(h('div', {},
+      this.tip && h('div', { class: 'first-tip' }, h('span', {}, tip.text), h('button', { id: 'tip-more', class: 'wide', style: 'width:auto;margin:0', onClick: () => this.onGuide?.(tip.article) }, '자세히')),
       h('div', { class: 'picture' }, img, h('div', { class: 'title' }, h('h2', { id: 'world-name' }, a.name), h('span', {}, a.motto)), h('em', { class: `stage ${a.stage}` }, STAGE_LABEL[a.stage])),
       h('p', {}, a.text),
       ...places.map((to) => {
         const zone = isTown(to) ? null : zoneDef(to);
         const here = to === this.place;
-        const ok = this.canGo && !here && world.canTravel(to) === 'ok';
         const { name } = placeDef(to);
-        return h('div', { class: 'place' }, h('span', {}, h('b', {}, name), h('small', {}, zone ? `권장 레벨 ${zone.level[0]}~${zone.level[1]}` : to === TOWN_ID ? '초보 무사의 마을' : '걸어 다니는 도성 구역')),
-          here ? h('em', {}, '지금 있는 곳') : this.canGo && h('button', { id: `go-${to}`, class: 'main', disabled: !ok, onClick: () => { this.close(); this.go(to); } }, ok ? '말 타고 가기' : '지금은 못 갑니다'));
+        return h('div', { class: 'place' }, h('span', {}, h('b', {}, name), h('small', {}, zone ? `권장 레벨 ${zone.level[0]}~${zone.level[1]}` : to === TOWN_ID ? '초보 무사의 마을' : '걸어 다니는 도성 구역'),
+            this.way === 'fare' && !here && h('small', { class: 'fare', id: `fare-${to}` }, isTown(to) ? '비용 없음' : fareText(world.zone!.id, to, world.player.gold)),
+            this.way === 'fare' && !here && zone && h('small', { class: 'mine' }, `가진 골드 ${world.player.gold.toLocaleString()}냥`)),
+          here ? h('em', {}, '지금 있는 곳') : this.leaveButton(to));
       }),
-      places.length > 0 && !this.canGo && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWNS.flatMap((t) => { const n = t.npcs.find((m) => m.actions.some((a) => a.do === 'world')); return n ? [`${t.name}의 ${n.role}`] : []; }).join(', ')}에게 가세요.`),
+      places.length > 0 && !this.way && h('p', { class: 'hint', id: 'world-hint' }, `떠나려면 ${TOWNS.flatMap((t) => { const n = t.npcs.find((m) => m.actions.some((a) => a.do === 'world')); return n ? [`${t.name}의 ${n.role}`] : []; }).join(', ')}에게 가세요.`),
       a.stage === 'locked' && h('p', { class: 'hint' }, a.route === 'boat' ? '아직 뱃길이 열리지 않았습니다.' : '아직 길이 열리지 않았습니다.'),
       other && h('button', { id: 'world-more', class: 'wide', onClick: () => this.show(other.id, other.id === 'peninsula' ? areaOf(this.place).id : areasIn(other.id)[0].id) }, `${other.name} 펼치기`),
       level && row('권장 레벨', `${level[0]}~${level[1]}`),
       a.seat && row(a.kind === 'special' ? '으뜸 고을' : '감영', a.seat.name),
       a.land.length > 0 && row(a.kind === 'district' ? '만날 사람' : '땅의 모습', a.land.join(', ')),
       a.zones.length > 0 && row('주요 몬스터', a.zones.flatMap((z) => zoneDef(z).monsters.slice(0, a.zones.length > 1 ? 2 : 4).map((m) => MONSTERS[m.type].name)).join(', ')),
-      a.zones.length > 0 && row('우두머리', a.zones.map((z) => MONSTERS[zoneDef(z).lord.type].name).join(', ')),
+      a.zones.length > 0 && row('준보스', a.zones.map((z) => MONSTERS[zoneDef(z).midBoss.type].name).join(', ')),
+      a.zones.length > 0 && row('보스', a.zones.map((z) => MONSTERS[zoneDef(z).lord.type].name).join(', ')),
       tell('사실', 'facts', a.facts), tell('창작', 'lore', a.lore), tell('예정', 'planned', a.planned),
     ));
     this.info.scrollTop = 0;

@@ -26,6 +26,8 @@
 #menu header.alone b { flex: 1; padding-left: 10px; font-size: 22px; color: #ffe9b8; }
 #menu .purse { display: flex; justify-content: space-between; align-items: center; padding: 7px 16px; color: #cdb991; background: #20140e; }
 #menu .purse b { color: #ffd97c; font-size: 19px; }
+#menu button.help { flex: none; width: 50px; min-height: 50px; padding: 0; border-radius: 50%; color: #ffe9b8; border-color: #8a6a3c; }
+#menu .purse .help { margin: -7px -6px -7px 0; }
 #menu .tabs { display: flex; gap: 6px; padding: 8px 12px 0; }
 #menu .tabs button { flex: 1; padding: 4px; color: #c2ae8d; }
 #menu .tabs button.on { background: #5d4024; color: #ffe9b8; border-color: #d9ad63; }

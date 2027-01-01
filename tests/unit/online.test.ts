@@ -14,6 +14,7 @@ import { withSettings } from '../../src/online/growth';
 import { World } from '../../src/systems/World';
 import { seeded } from '../helpers/archerTrace';
 import { strong } from '../helpers/ledger';
+import { fareOf } from '../../src/data/fares';
 import { MemoryDb } from '../helpers/playServer';
 import { type Report, type ReportStore } from '../../src/online/Outbox';
 import { EVERY, PAUSE_AFTER } from '../../src/online/PlayLink';
@@ -842,5 +843,97 @@ describe('플레이와 서버의 기록', () => {
     const state = starterState('홍길동', 'archer');
     expect(withSettings(state, { auto: { huntingRadius: 1e9, bossPriority: 'x', level: 5 }, potions: { hp: { on: true, item: 'gold' }, mp: 3 }, autoUse: { volley: 1 }, gold: 5 })).toEqual({ ...state, auto: {}, potions: {}, skills: {} });
     expect(withSettings(state, 'x')).toBe(state);
+  });
+
+  describe('지도에서 삯을 내고 바로 떠날 때', () => {
+    const fare = fareOf('forest', 'coast');
+    const rich = { ...starterState('홍길동', 'archer'), gold: 5000 };
+    /** 답이 올 때까지 기기의 시계를 돌린다 */
+    const ride = async (game: OnlineGame, to: 'coast' | 'field' = 'coast', price = fareOf('forest', to)) => {
+      const asked = game.town!.ride(to, price).then((a) => a.result, (e: { code: string }) => e.code);
+      await vi.advanceTimersByTimeAsync(90_000);
+      return asked;
+    };
+    /** 기록에 옮겨 적은 이동과 아직 접속 기억에 있는 이동 */
+    const spent = (db: MemoryDb) => [...db.log.flatMap((l) => (l.changes.rides as unknown[] | undefined) ?? []), ...(db.play?.rides ?? [])].length;
+
+    it('사냥하다 떠나도 서버와 기기의 곳과 골드가 같고, 바닥에 남은 것 말고는 잃지 않는다', async () => {
+      const { db, device } = await setup(rich);
+      const { game, world, run, same, seen } = await device();
+      world.toggleAutoHunt();
+      await run(40);
+      world.packUp();
+      const { gold } = world.player;
+      expect(await ride(game)).toBe('ok');
+      expect([world.zone!.id, db.state.zone, world.player.gold]).toEqual(['coast', 'coast', gold - fare]);
+      // 걸어서 넘어갈 때와 같이 자동사냥은 새 사냥터에서 이어지고, 기준점은 도착한 곳이다.
+      expect([world.autoHunt.enabled, world.autoHunt.anchor]).toEqual([true, world.player.pos]);
+      await run(30);
+      expect(await game.roster.flush()).toBe(true);
+      same();
+      expect([db.rejects, seen.refused, seen.lost, spent(db)]).toEqual([[], 0, '', 1]);
+    }, 30000);
+
+    it('끊겨 있으면 떠나지 않고 골드도 그대로이며, 이어지면 다시 떠날 수 있다', async () => {
+      const { db, device, set } = await setup(rich);
+      const { game, world, run, same, seen } = await device();
+      world.toggleAutoHunt();
+      await run(20);
+      set('down');
+      expect(await ride(game)).toBe('network');
+      expect([world.zone!.id, db.state.zone, spent(db), seen.lost]).toEqual(['forest', 'forest', 0, '']);
+      set('ok');
+      await run(90);
+      expect(await ride(game)).toBe('ok');
+      await run(5);
+      expect(await game.roster.flush()).toBe(true);
+      same();
+      expect([db.state.zone, spent(db), db.rejects]).toEqual(['coast', 1, []]);
+    }, 30000);
+
+    it('떠난 뒤 답을 잃어도 같은 번호로 다시 물어 삯을 한 번만 낸다', async () => {
+      const { db, device, set } = await setup(rich);
+      const { game, world, run, same } = await device();
+      await game.roster.flush();
+      set('lost_answer');
+      const asked = game.town!.ride('coast', fare);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(db.state.zone).toBe('coast');
+      expect(world.zone!.id).toBe('forest');
+      set('ok');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await asked).result).toBe('ok');
+      await run(5);
+      await game.roster.flush();
+      same();
+      expect([world.zone!.id, db.state.gold, spent(db)]).toEqual(['coast', 5000 - fare, 1]);
+    }, 30000);
+
+    it('끝내 답을 모르면 접속을 끝내고, 다시 들어오면 서버에 저장된 곳에서 이어 간다', async () => {
+      const { db, device, set } = await setup(rich);
+      const { game, seen } = await device();
+      await game.roster.flush();
+      set('lost_answer');
+      expect(await ride(game)).toBe('network');
+      expect(seen.lost).toBe('unsettled');
+      set('ok');
+      const again = await device();
+      expect([again.world.zone!.id, again.world.player.gold, spent(db)]).toEqual(['coast', 5000 - fare, 1]);
+      again.same();
+    }, 30000);
+
+    it('두 번 눌러도 한 번만 떠나고, 기기가 골드나 삯을 속여도 서버는 자기 기록으로 정한다', async () => {
+      const { db, device } = await setup({ ...rich, gold: fare * 2 });
+      const { game, world, seen } = await device();
+      const both = Promise.all([game.town!.ride('coast', fare), game.town!.ride('coast', fare)]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await both).map((a) => a.result)).toEqual(['ok', 'same']);
+      expect([db.state.gold, spent(db)]).toEqual([fare, 1]);
+      world.player.gold = 1e9;
+      expect(await ride(game, 'field', 0)).toBe('changed');
+      expect(await ride(game, 'field', fareOf('coast', 'field'))).toBe(fareOf('coast', 'field') > fare ? 'gold' : 'ok');
+      expect(seen.lost).toBe('');
+      expect(world.player.gold).toBe(db.state.gold);
+    }, 30000);
   });
 });

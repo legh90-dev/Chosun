@@ -3,6 +3,8 @@ import type { PedlarResult, PedlarView } from '../data/pedlar';
 import type { ArtAnswer, ArtAsk } from '../systems/artsAdmin';
 import type { GrantAnswer } from '../systems/adminShop';
 import type { ForgeResult } from '../systems/forge';
+import type { RideAnswer } from '../systems/ride';
+import type { ZoneId } from '../data/zones';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
 import { ApiError } from './api';
@@ -28,11 +30,11 @@ export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
-type Work = { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
+type Work = { op: 'travel'; to: ZoneId; price: number } | { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
 interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
-export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected' | 'update';
+export type LostReason = 'taken_over' | 'signed_out' | 'suspended' | 'missing' | 'rejected' | 'update' | 'unsettled';
 
 /** 사냥 보고를 모아 보내는 간격(ms) */
 export const EVERY = 60_000;
@@ -50,6 +52,9 @@ const LOW_TICKETS = 12;
 /** 창고나 강화, 구매의 답을 잃었을 때 같은 요청을 다시 묻는 횟수와 간격(ms) */
 const ASKS = 3;
 const ASK_AGAIN = 1500;
+/** 떠났는지 모르는 채로는 어느 사냥터에서도 이어 갈 수 없으므로 더 오래 묻는다. 모두 더해 40초쯤이고, 그래도 모르면 다시 들어오게 한다 */
+const RIDE_ASKS = 7;
+const ASK_MOST = 10_000;
 
 /** 플레이하는 캐릭터 하나와 서버를 잇는다. 한 일을 번호를 붙여 보내고, 다르면 서버의 기록으로 맞춘다. */
 export class PlayLink {
@@ -79,6 +84,8 @@ export class PlayLink {
   private stopped = false;
   /** 끝내 답을 받지 못해 처리됐는지 모르는 일. 다음 일에 앞서 같은 번호로 다시 묻는다 */
   private unsure: (Work & { request: string }) | null = null;
+  /** 떠나는 중인 사냥터 */
+  private riding: ZoneId | null = null;
   dead = false;
   /** 서버 시각 - 기기 시각 */
   offset: number;
@@ -296,6 +303,26 @@ export class PlayLink {
     return { result, pedlar };
   }
 
+  /**
+   * 삯을 내고 사냥터로 바로 떠난다. 삯을 받을지와 보낼지는 서버가 정하고, 보냈다는 답을 받아야 몸을 옮긴다.
+   * 보내기 전에 연결이 끊겼으면 삯도 나가지 않고 ApiError를 던진다. 보낸 뒤에 답을 잃으면 같은 번호로 거듭 묻고, 끝내 모르면 접속을 끝낸다.
+   */
+  async ride(to: ZoneId, price: number): Promise<RideAnswer> {
+    this.riding = to;
+    try {
+      const { result } = await this.trade<RideAnswer>({ op: 'travel', to, price }, true);
+      return { result };
+    } catch (e) {
+      if (this.unsure?.op === 'travel' && !this.dead && !this.stopped) {
+        this.dead = true;
+        this.onLost('unsettled');
+      }
+      throw e;
+    } finally {
+      this.riding = null;
+    }
+  }
+
   /** 관리자 상점에서 받는다. 관리자인지는 서버가 그때마다 다시 확인한다 */
   async grant(item: string, count: number): Promise<GrantAnswer> {
     const { result } = await this.trade<GrantAnswer>({ op: 'grant', item, count }, true);
@@ -343,8 +370,8 @@ export class PlayLink {
         }
         return answer;
       } catch (e) {
-        if (this.dead || this.stopped || this.fail(e) || i >= ASKS) throw e instanceof ApiError ? e : new ApiError('server');
-        await new Promise((done) => setTimeout(done, ASK_AGAIN * 2 ** (i - 1)));
+        if (this.dead || this.stopped || this.fail(e) || i >= (ask.op === 'travel' ? RIDE_ASKS : ASKS)) throw e instanceof ApiError ? e : new ApiError('server');
+        await new Promise((done) => setTimeout(done, Math.min(ASK_MOST, ASK_AGAIN * 2 ** (i - 1))));
       }
     }
   }
@@ -379,6 +406,7 @@ export class PlayLink {
     const ledger = new Ledger(full.state, play, { now, before: now, rate, tickets: journal, rand: Math.random, strict: false });
     let failed = refused === true;
     for (const e of [...this.queue.flatMap((b) => b.events), ...journal.peek()]) if (ledger.apply(e)) failed = true;
+    if (ledger.zone !== world.zone?.id && ledger.zone === this.riding) world.arrive(this.riding);
     if (ledger.zone !== world.zone?.id) throw new ApiError('rejected');
     loadGrowth(world, ledger.result());
     const ground = new Map(ledger.play.ground);

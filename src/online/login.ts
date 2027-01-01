@@ -20,6 +20,7 @@ const failText = (e: unknown): string => FAIL[e instanceof ApiError ? (e.limited
 const LOST: Record<LostReason, string> = {
   taken_over: '다른 기기나 창에서 이 캐릭터로 접속했습니다.', signed_out: '로그인이 끝났습니다. 다시 로그인해 주세요.', suspended: '이용이 정지된 계정입니다.',
   update: '게임이 새로워졌습니다. 진행은 저장했습니다. 다시 열면 새 버전으로 이어집니다.',
+  unsettled: '연결이 끊겨 이동이 끝났는지 확인하지 못했습니다. 다시 들어오면 서버에 저장된 곳과 골드로 이어집니다.',
   missing: '이 캐릭터를 찾을 수 없습니다.', rejected: '서버가 진행 기록을 받지 않았습니다. 마지막으로 저장된 곳에서 다시 시작합니다.',
 };
 /** 저장이 이만큼 밀리면 알린다(ms). 잠깐 끊긴 것은 알리지 않는다 */

@@ -384,10 +384,11 @@ try {
     const pins = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); const seen = miniMap.pins.map((p) => ({ x: p.icon.x, y: p.icon.y, w: p.icon.displayWidth })); let gap = 99; seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => (gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y) - a.w)))); return { n: seen.length, gap }; });
     check('미니맵의 여덟 표시가 서로 가리지 않는다', pins.n === 8 && pins.gap > -4, JSON.stringify(pins));
     await goField(page);
+    const plain = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); return !miniMap.arrow.visible && miniMap.zoom.visible && miniMap.pins.length === 0 && miniMap.scale === 1; });
+    check('사냥터의 미니맵에는 주민의 표시와 방향 화살표가 없다', plain);
     await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
-    await page.waitForTimeout(200);
-    const plain = await page.evaluate(() => { const { miniMap } = window.__game.scene.getScene('UI'); return !miniMap.arrow.visible && !miniMap.zoom.visible && miniMap.pins.length === 0 && miniMap.scale === 1; });
-    check('사냥터의 미니맵은 전과 같다', plain && !(await page.locator('#town-map.open').count()));
+    await page.waitForSelector('#world-map.open');
+    check('사냥터의 미니맵을 누르면 마을 지도가 아니라 팔도 지도가 열린다', !(await page.locator('#town-map.open').count()));
   }
 
   if (part === 'phone' || part === 'tall' || part === 'wide') {
@@ -797,11 +798,11 @@ try {
     check('떠나면 지도가 닫히고 그 사냥터에 닿는다', await page.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return !g.traveling && !g.world.inTown && g.world.zone.id === 'field'; }, null, { timeout: 15000 }).then(() => true, () => false) && !(await shown(page)).open && attack !== 'field');
     check('떠난 뒤에는 게임이 다시 움직인다', !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
     await page.waitForTimeout(500);
-    // 사냥터에서는 보기만 한다
+    // 사냥터에서 연 지도. 삯을 내고 떠나는 것은 travel.mjs가 확인한다
     await page.evaluate(() => window.__game.scene.getScene('UI').menu.open('zone'));
     await page.locator('#menu [data-id="open-world"], [data-id="open-world"]').first().tap();
     now = await shown(page);
-    check('사냥터에서는 지금 있는 고장이 보이고, 떠날 단추 대신 역참을 알려 준다', now.open && now.name === '전라도' && now.go.length === 0 && (await at(page, 'world-hint').innerText()).includes('역참'), JSON.stringify(now));
+    check('사냥터에서는 지금 있는 고장이 보이고, 지금 있는 사냥터에는 떠날 단추가 없다', now.open && now.name === '전라도' && now.go.length === 0 && (await page.locator('#world-map .info').innerText()).includes('지금 있는 곳'), JSON.stringify(now));
     await at(page, 'world-close').tap();
     check('닫으면 게임이 이어진다', !(await shown(page)).open && !(await page.evaluate(() => window.__game.scene.getScene('Game').paused)));
     await page.context().close();

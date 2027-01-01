@@ -8,6 +8,8 @@ import type { ForgeAnswer, PedlarAnswer, PedlarBuy } from '../online/PlayLink';
 import type { GrantAnswer } from './adminShop';
 import { changeArt, readArtAsk, type ArtAnswer, type ArtAsk, type ArtLog } from './artsAdmin';
 import { forge } from './forge';
+import { checkRide, type RideAnswer } from './ride';
+import type { ZoneId } from '../data/zones';
 import type { World } from './World';
 
 /** 마을에서 하는 일. 온라인에서는 서버가, 혼자 하는 게임에서는 이 기기가 맡는다 */
@@ -16,6 +18,8 @@ export interface TownServices {
   readonly local: boolean;
   forge(uid: number, level: number): Promise<ForgeAnswer>;
   pedlar(buy: PedlarBuy | null): Promise<PedlarAnswer>;
+  /** 삯을 내고 사냥터로 바로 떠난다. 결과가 ok면 world가 이미 그곳에 있다 */
+  ride(to: ZoneId, price: number): Promise<RideAnswer>;
   readonly board: BoardApi;
   /** 관리자 상점. 온라인의 관리자 계정에만 있다 */
   readonly grant?: (itemId: string, count: number) => Promise<GrantAnswer>;
@@ -56,6 +60,17 @@ export class LocalTown implements TownServices {
     const { result, done } = forge(this.world.player, uid, level, this.rand);
     if (done) this.keep();
     return { result, success: done?.success ?? false, broken: done?.broken ?? false, level: done?.to ?? level };
+  }
+
+  async ride(to: ZoneId, price: number): Promise<RideAnswer> {
+    const { player, zone } = this.world;
+    const result = checkRide(player, zone!.id, to, price);
+    if (result === 'ok') {
+      player.gold -= price;
+      this.world.arrive(to);
+      this.keep();
+    }
+    return { result };
   }
 
   /** 서버와 같은 규칙으로 이 기기의 캐릭터만 바꾼다. 개발자 상점을 쓸 수 있을 때만 된다 */

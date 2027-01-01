@@ -208,7 +208,7 @@ const auto = (id, ms) => page.evaluate(([id, ms]) => {
     await down(at);
     if ((await page.evaluate(() => window.hit)) !== k) wrong.push(`${change ? '' : '대조 '}${k}`);
     await up();
-    await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); window.step(2); for (const v of [ui.settings, ui.potionPanel, ui.hudPanel, ui.townMap, ui.worldMap, ui.menu]) if (v?.isOpen) v.close(); const s = window.__game.scene.getScene('Game'); if (s.world.autoHunt.enabled) s.world.toggleAutoHunt(); window.step(30); });
+    await page.evaluate(() => { const ui = window.__game.scene.getScene('UI'); window.step(2); for (const v of [ui.settings, ui.potionPanel, ui.hudPanel, ui.townMap, ui.worldMap, ui.guide, ui.menu]) if (v?.isOpen) v.close(); const s = window.__game.scene.getScene('Game'); if (s.world.autoHunt.enabled) s.world.toggleAutoHunt(); window.step(30); });
   }
   check('해상도가 바뀐 직후 HUD 단추를 누르면 그 단추가 눌린다', wrong.length === 0, `${r.n}개 중 ${wrong.length}개 빗나감${wrong.length ? `: ${wrong}` : ''}`);
 }

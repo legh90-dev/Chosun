@@ -191,16 +191,16 @@ try {
       ui.layout();
       const bounds = (o) => o.getBounds();
       const buttons = ui.topButtons.map((o) => o.image);
-      const others = ui.children.list.filter((o) => o.visible && o.alpha > 0 && o.displayWidth && o.displayWidth < v.width * 0.7 && o.text !== '' && !buttons.includes(o) && !/랭킹|사냥터|무공|인벤토리|상점/.test(o.text ?? ''));
+      const others = ui.children.list.filter((o) => o.visible && o.alpha > 0 && o.displayWidth && o.displayWidth < v.width * 0.7 && o.text !== '' && !buttons.includes(o) && !/랭킹|사냥터|무공|인벤토리|상점|가이드/.test(o.text ?? ''));
       const hit = (p, q) => p.x < q.right && q.x < p.right && p.y < q.bottom && q.y < p.bottom;
-      const bad = buttons.length === 5 && buttons.every((b) => b.visible) ? [] : [`${size} 단추 ${buttons.length}개`];
+      const bad = buttons.length === 6 && buttons.every((b) => b.visible) ? [] : [`${size} 단추 ${buttons.length}개`];
       for (const b of buttons) for (const o of [...others, ...buttons]) if (o !== b && hit(bounds(b), bounds(o))) bad.push(`${size} ${b.name}-${o.name || o.text || o.frame?.name || o.type}`);
       return bad;
     }, `${width}x${height}`));
     await phone.screenshot({ path: `${OUT}/online-top-${width}.png` });
     await phone.evaluate(() => { const ui = window.__game.scene.getScene('UI'); ui.menuOpen = false; ui.layout(); });
   }
-  check('작은 휴대폰부터 태블릿까지 위쪽 단추 다섯 개가 다른 표시와 겹치지 않는다', tight.length === 0, tight.join(' '));
+  check('작은 휴대폰부터 태블릿까지 위쪽 단추 여섯 개가 다른 표시와 겹치지 않는다', tight.length === 0, tight.join(' '));
   // 쓰러지면 메뉴가 닫힌다. 랭킹을 보는 동안 몬스터에게 맞지 않게 마을에서 본다.
   await phone.evaluate(() => void window.__game.scene.getScene('Game').travel('cheongun'));
   await phone.waitForFunction(() => { const g = window.__game.scene.getScene('Game'); return g.world.inTown && !g.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, null, { timeout: 30000 });
@@ -386,7 +386,7 @@ try {
   await at(small, 'store-many').click();
   for (const item of ['longsword1', 'book_muhyeong', 'hpPotion']) await at(small, `store-${item}`).click();
   await small.screenshot({ path: `${OUT}/online-store-many-phone.png` });
-  const inside = await small.evaluate(() => { const m = document.querySelector('#menu').getBoundingClientRect(); return [...document.querySelectorAll('#menu > :not(.body) button, #menu .filters > *, #menu .info button')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.bottom <= innerHeight + 1; }); });
+  const inside = await small.evaluate(() => { const m = document.querySelector('#menu').getBoundingClientRect(); return [...document.querySelectorAll('#menu > :not(.body) button, #menu .filters > *, #menu .info button')].filter((e) => e.offsetParent).every((e) => { const r = e.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.bottom <= innerHeight + 1; }); });
   check('작은 휴대폰 가로 화면에서 창고의 단추가 넘치지 않는다', inside);
   await at(small, 'store-go').click();
   check('여러 칸을 한 번에 넣는다. 다른 직업의 무기도 들어간다', await until(async () => (await stored('longsword1')) === 1 && (await stored('book_muhyeong')) === 1 && (await stored('hpPotion')) === 40));

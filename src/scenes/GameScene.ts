@@ -14,7 +14,7 @@ import { MASTERY_LEVELS, SKILLS, atMastery, type SkillId } from '../data/skills'
 import type { WeaponEffectId } from '../data/weaponEffects';
 import { TALK_RANGE, isTown, placeDef, townDef, type NpcDef, type PlaceId, type TownId } from '../data/town';
 import { bgmOf } from '../data/sounds';
-import { huntExp, zoneDef } from '../data/zones';
+import { huntExp, zoneDef, type ZoneId } from '../data/zones';
 import type { Monster } from '../monsters/Monster';
 import { backGuard } from '../systems/backGuard';
 import type { Account } from '../systems/authority';
@@ -28,6 +28,7 @@ import { toScreen } from '../systems/iso';
 import { dist, normalize, type Vec2 } from '../systems/math';
 import { LocalTown, type TownServices } from '../systems/localTown';
 import { loadTimes } from '../systems/perf';
+import type { RideResult } from '../systems/ride';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
 import type { StorageAnswer } from '../online/PlayLink';
 import type { StorageMove } from '../online/storage';
@@ -296,10 +297,49 @@ export class GameScene extends Phaser.Scene {
     await Promise.all([loadZone(this, to, playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
     if (isTown(to)) world.goTown(to);
     else world.travel(to);
+    this.settleIn(from, start);
+    return 'ok';
+  }
+
+  /**
+   * 팔도 지도에서 삯을 내고 사냥터로 바로 떠난다. 그림을 먼저 받아 두고, 서버가 보냈다고 답한 뒤에만 옮긴다.
+   * 떠나지 못하면 있던 자리에서 그대로 이어 가고 까닭을 알린다.
+   */
+  async ride(to: ZoneId, price: number): Promise<RideResult | 'dead' | 'offline' | 'busy'> {
+    const { world, ui, town } = this;
+    const can = world.canTravel(to);
+    if (this.traveling || this.leaving || this.closing || world.inTown || !town) return 'busy';
+    if (can !== 'ok') return can;
+    const from = this.place as ZoneId;
+    this.traveling = true;
+    ui.beginTravel(zoneDef(to));
+    const start = performance.now();
+    let result: RideResult | 'offline' = 'offline';
+    try {
+      await Promise.all([loadZone(this, to, createPlaceMap(to, from).playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
+      world.packUp();
+      ({ result } = await town.ride(to, price));
+    } catch (e) {
+      console.warn('떠나지 못했습니다', e);
+    }
+    if (result === 'ok') {
+      play('common-travel');
+      this.settleIn(from, start);
+      return 'ok';
+    }
+    unloadZone(this, to, from);
+    this.traveling = false;
+    ui.endTravel(false);
+    return result;
+  }
+
+  /** 옮겨 온 곳의 화면을 새로 만들고 막을 걷는다. */
+  private settleIn(from: PlaceId, start: number): void {
+    const { world, ui } = this;
     world.drainEvents();
     this.clearViews();
     this.zoneView.destroy();
-    unloadZone(this, from, to);
+    unloadZone(this, from, this.place);
     this.showZone();
     this.playerView.update(null);
     const { x, y } = this.playerView.sprite;
@@ -308,7 +348,6 @@ export class GameScene extends Phaser.Scene {
     this.traveling = false;
     ui.endTravel();
     this.persist();
-    return 'ok';
   }
 
   /**

@@ -16,7 +16,7 @@ export class MemoryDb {
   seq = 0;
   play: PlayState | null = null;
   last = 0;
-  readonly log: { seq: number; changes: Record<string, unknown> }[] = [];
+  readonly log: { session: string; seq: number; changes: Record<string, unknown> }[] = [];
   readonly rejects: [string, string][] = [];
   private sessions = 0;
   private readonly rand = seeded(5);
@@ -39,12 +39,14 @@ export class MemoryDb {
     if (args.play_session !== this.session) return name === 'play_load' ? { error: 'taken_over' } : 'taken_over';
     if (name === 'play_load') return { rev: this.rev, state: this.state, seq: this.seq, play: this.play, last: this.last, now: now() };
     if (args.base_rev !== this.rev) return 'conflict';
+    // 진짜 기록표는 (접속, 번호)마다 한 줄만 받고, 넘으면 저장을 통째로 되돌린다.
+    if (args.log && this.log.some((l) => l.session === this.session && l.seq === args.new_seq)) throw new Error('play_log_character_id_session_seq_key');
     this.rev++;
     this.state = copy(args.new_state as Raw);
     this.play = copy(args.new_play as PlayState);
     this.seq = args.new_seq as number;
     this.last = args.at_ms as number;
-    if (args.log) this.log.push({ seq: this.seq, changes: copy((args.log as { changes: Args }).changes) });
+    if (args.log) this.log.push({ session: this.session, seq: this.seq, changes: copy((args.log as { changes: Args }).changes) });
     this.rejects.push(...((args.rejects as [string, string][] | null) ?? []));
     return 'ok';
   }

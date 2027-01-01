@@ -373,8 +373,8 @@ def level_up_v1(v):
     return done(m, 340, 2.3, 60, .6, 1.7, .13, hits, [(at, .8, .08)])
 
 
-def level_up(v):
-    """레벨업: 발밑에서 기운이 모여 솟구치고(0.32초), 묵직한 저음과 맑은 고음이 한순간에 열린 뒤 넓게 울리며 가라앉는다"""
+def level_up_v2(v):
+    """전의 레벨업(dev.12): 발밑에서 기운이 모여 솟구치고(0.32초), 묵직한 저음과 맑은 고음이 한순간에 열린 뒤 넓게 울리며 가라앉는다"""
     rng, n, m = canvas(1.95, 1340)
     hits = np.zeros((2, n)); at = .32; t = np.arange(n) / SR; k = (t / at).clip(0, 1)
     on = np.clip((at + .004 - t) / .012, 0, 1)
@@ -396,6 +396,51 @@ def level_up(v):
     voices(m, rng, at, [68, 75, 80, 87], 1.6, .1, .32, .3, .2)
     glitter(m, rng, at + .08, 1.1, 42, [92, 94, 96, 99, 101, 104, 108], .12)
     return done(m, 1340, 2.3, 42, .55, 1.6, .15, hits, [(at, .75, .07)])
+
+
+def level_up(v, weight=1.0, shine=1.0, edge=1.0, length=1.95):
+    """
+    레벨업: 실제 관현악 녹음을 주재료로 한다. 땅 밑에서 기운이 모이고(첼로, 트롬본, 팀파니 연타, 뒤집은 심벌) 하프와 현이 치솟은 뒤
+    0.32초에 큰북과 팀파니, 금관이 한 번에 내려치고, 합창과 종이 울리며 가라앉는다.
+    weight는 저음과 타격, shine은 합창과 종, edge는 금관의 세기
+    """
+    from orchestra import hit, tone
+    rng, n, m = canvas(length, 2340)
+    hits = np.zeros((2, n)); at = .32; t = np.arange(n) / SR; k = (t / at).clip(0, 1)
+    swell = k ** 1.7 * np.clip((at + .006 - t) / .014, 0, 1)
+    # 모임: 낮은 현과 금관이 밀려 올라오고 땅이 떨린다
+    low = np.zeros((2, n))
+    for stem, note, g, p in (('Cello', 44, .5, -.2), ('Cello', 51, .34, .25), ('trombone', 44, .34, .1), ('French Horns', 51, .34, -.3)):
+        x = tone(stem, note, at + .02, .05, .02, start=.12); add(low, x * np.array([[1 - p], [1 + p]]), 0, g)
+    m += low * swell * 1.15
+    add(m, drive(np.sin(TAU * np.cumsum(38 + 30 * k ** 2) / SR) * swell, 2.4), 0, .34 * weight)
+    for i, (when, g) in enumerate(((0, .2), (.085, .24), (.16, .32), (.225, .4), (.278, .5))): add(m, hit('Timpani 2', .09, -6, None, 1500), when, g * .62 * weight)
+    back = hit('ReverseCymbal', length=2.06); back = back[:, int(np.abs(back).max(0).argmax()) - int(.31 * SR):][:, :int(.315 * SR)]
+    add(m, back * np.linspace(0, 1, back.shape[1]) ** .8, at - back.shape[1] / SR, .3)
+    whoosh(m, rng, at - .004, .24, .02, 220, 5200, .3, .3, .4)
+    # 치솟음: 하프의 미끄러짐과 현의 빠른 오름
+    for i, note in enumerate([56, 63, 68, 70, 72, 75, 80, 84]): add(m, tone('Harp', note, .5, .002, .2), .05 + .27 * (i / 8) ** .85, .2 + .025 * i)
+    for i, note in enumerate([68, 70, 72, 75, 77]): add(m, tone('Strings', note, .09, .012, .035, start=.1, hi=7500), .1 + i * .044, .1 + .035 * i)
+    m *= 10 ** (-4.5 / 20)  # 모임은 터짐보다 뚜렷이 작아야 내려치는 순간이 크게 느껴진다
+    # 터짐: 큰북, 팀파니, 낮은 금관이 한 덩어리로 내려치고 심벌이 열린다
+    add(hits, hit('Orch Bass Drum', .42, 2), at, .78 * weight)
+    add(hits, hit('Timpani 2', .55, -6), at, .66 * weight)
+    add(hits, hit('Taiko Drum', .2, 0, 60), at, .5 * weight)
+    add(hits, hit('Orchcrash', .62, 0, 500), at, .5)
+    s = np.arange(int(1.0 * SR)) / SR
+    add(hits, drive(np.sin(TAU * np.cumsum(51.9 + 62 * np.exp(-s / .028)) / SR) * np.exp(-s / .26), 2.4), at, .36 * weight)
+    for stem, note, g, p in (('trombone', 44, .3, .15), ('trombone', 51, .26, -.25), ('Brass Section', 56, .34, .1), ('Brass Section', 63, .32, -.15), ('Brass Section', 68, .34, .2), ('Brass Section', 72, .28, -.3), ('French Horns', 63, .26, .35), ('French Horns', 68, .24, -.4)):
+        x = tone(stem, note, .42 if stem == 'trombone' else .78, .006, .36 if stem == 'trombone' else .62, start=.05); add(hits, x * np.array([[1 - p], [1 + p]]), at, g * .92 * edge)
+    for note, g in ((75, .22), (80, .24)): add(hits, tone('Brass Section', note, .5, .008, .42, start=.05), at, g * .7 * edge)
+    # 울림: 합창이 펼쳐지고 종과 하프가 위에서 반짝인다
+    for note, g, p in ((56, .2, 0), (63, .24, -.4), (68, .3, .3), (72, .26, -.2), (75, .26, .45), (80, .24, -.1)):
+        x = tone('Ahh Choir', note, 1.5, .07, 1.05, start=.12, hi=9000); add(m, x * np.array([[1 - p], [1 + p]]), at + .005, g * shine)
+    for note, g in ((80, .15), (84, .1), (87, .1)): add(m, tone('Strings', note, 1.35, .05, 1.0, start=.2), at, g * shine)
+    for note, when, g in ((84, 0, .0), (80, .0, .3), (87, .07, .2)): add(m, tone('Tubular Bells', note, 1.5, .001, .9), at + when, g * shine)
+    for i, note in enumerate([80, 84, 87, 92, 96, 99, 104]): add(m, tone('Glocken', note, .7, .001, .4), at + .03 + i * .047, .17 * shine, (-1) ** i * .6)
+    add(m, hit('Bell Tree', .5, 0, 3000, length=1.6), at + .05, .1 * shine)
+    glitter(m, rng, at + .1, 1.0, 30, [92, 96, 99, 104, 108], .07 * shine)
+    return done(m, 2340, 2.1, 38, .6, 1.9, .2, hits, [(at, .72, .07)])
 
 
 def art_up(v):
@@ -767,7 +812,7 @@ def ui_buy(v):
 REST = {
     'swordsman/swing': (swing, 4, -18, .13, '휘두름과 검풍'), 'swordsman/slash': (cut, 4, -12.8, .004, '적중 충격과 검격음'),
     'swordsman/chilswing': (chil_swing, 3, -17, .13, '칠지도 휘두름'), 'swordsman/chilhit': (chil_hit, 4, -12.2, .004, '칠지도 적중'),
-    'v1/swing': (swing_v1, 2, -21, .085, '빗나간 휘두름(dev.11까지)'), 'v1/levelup': (level_up_v1, 1, -10.2, .36, '레벨업(dev.11까지)'),
+    'v1/swing': (swing_v1, 2, -21, .085, '빗나간 휘두름(dev.11까지)'), 'v1/levelup': (level_up_v1, 1, -10.2, .36, '레벨업(dev.11까지)'), 'v1/levelup2': (level_up_v2, 1, -10.2, .32, '레벨업(dev.12)'),
     'swordsman/heavy': (heavy, 3, -12.3, .1, '강한 베기'), 'swordsman/crescent': (crescent, 2, -11.6, .14, '반월참 검풍'),
     'swordsman/charge': (charge, 1, -15, .45, '무형검 응축'), 'swordsman/orbhit': (orb_hit, 2, -10.8, .012, '무형검 적중'),
     'archer/draw': (draw, 2, -20, .42, '활시위 당김'), 'archer/shoot': (shoot, 4, -16, .002, '발사'), 'archer/power': (power_shot, 2, -11.8, .07, '이격필살'), 'archer/fullmoon': (full_moon, 1, -11, .15, '만월경'),
@@ -805,12 +850,13 @@ def level(x, want):
 
 
 if __name__ == '__main__':
-    sfx.SRC = Path(sys.argv[1]); out = Path(sys.argv[2]); only = sys.argv[3:]
+    import orchestra
+    sfx.SRC = Path(sys.argv[1]); orchestra.FONT = sys.argv[2]; out = Path(sys.argv[3]); only = sys.argv[4:]
     jobs = [(k, i, KEPT[k][0][i], KEPT[k][1], None, KEPT[k][2], KEPT[k][3]) for k in KEPT for i in range(len(KEPT[k][0]))]
     jobs += [(k, i, lambda f=f, i=i: f(i), None, want, at, what) for k, (f, c, want, at, what) in REST.items() for i in range(c)]
     for name, i, make, peak, want, at, what in jobs:
         if only and not any(name.startswith(a) for a in only): continue
-        USED.clear()
+        USED.clear(); orchestra.PLAYED.clear()
         x = make()
         if want is not None: x = level(x, want); peak = 20 * np.log10(np.abs(x).max())
         elif i: # 변형의 크기를 승인본에 맞춘다
@@ -818,4 +864,4 @@ if __name__ == '__main__':
             x = level(x, loud(first)); peak = 20 * np.log10(np.abs(x).max())
         p = out / f'{name}_{i + 1}.wav'; p.parent.mkdir(parents=True, exist_ok=True)
         save(p, x, peak)
-        print(json.dumps({'file': f'{name}_{i + 1}', 'what': what, 'approved': want is None and i == 0, 'seconds': round(x.shape[1] / SR, 2), 'hit': at, 'used': sorted(USED)}, ensure_ascii=False), flush=True)
+        print(json.dumps({'file': f'{name}_{i + 1}', 'what': what, 'approved': want is None and i == 0, 'seconds': round(x.shape[1] / SR, 2), 'hit': at, 'used': sorted(USED), 'orchestra': sorted(orchestra.PLAYED)}, ensure_ascii=False), flush=True)

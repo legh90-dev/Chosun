@@ -253,6 +253,27 @@ export class World {
       this.startIn(to);
       return 'ok';
     }
+    this.cross(to);
+    this.ledger?.record(['zone', to]);
+    return 'ok';
+  }
+
+  /** 줍지 않은 것 가운데 가방에 들어가는 것을 챙긴다. 삯을 내고 떠나기 전에 부르며, 떠나지 못하면 나머지는 바닥에 그대로 있다. */
+  packUp(): void {
+    this.drops = this.drops.filter((drop) => {
+      if (drop.kind === 'item' && !this.player.inventory.canAdd(drop.itemId)) return true;
+      this.collect(drop);
+      return false;
+    });
+  }
+
+  /** 삯을 낸 사냥터에 닿는다. 삯과 떠난 사실은 서버(혼자 하는 게임에서는 LocalTown)가 이미 적었으므로 다시 알리지 않는다. */
+  arrive(to: ZoneId): void {
+    for (const drop of this.drops) this.lose(drop);
+    this.cross(to);
+  }
+
+  private cross(to: ZoneId): void {
     const from = this.zone?.id ?? null;
     const map = createZoneMap(to);
     // 걸어서 되돌아온 것처럼, 다음 사냥터에서 오면 출구 쪽에 선다.
@@ -261,9 +282,7 @@ export class World {
     this.previousZone = from;
     this.unlocked.add(to);
     this.enter(map, at, back ? { x: 0, y: 1 } : { x: 0, y: -1 });
-    this.ledger?.record(['zone', to]);
     this.events.push({ type: 'zoneChanged', from, to });
-    return 'ok';
   }
 
   /** 마을로 간다. 사냥터의 기록은 그대로 두므로 서버에 알릴 것이 없다. */

@@ -14,6 +14,8 @@ import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { levelFree } from '../systems/adminShop';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
+import { checkRide, type RideResult } from '../systems/ride';
+import { fareOf } from '../data/fares';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
 import { seededRandom } from '../systems/math';
 import { artsOf, drillOf, isObject, loadShop, restorePlayer, type Raw } from '../systems/save';
@@ -99,6 +101,10 @@ export interface PlayState {
   proof?: number;
   /** 위와 같되 열 단계 숙련의 것. 무공마다 따로 세어 함께 쓰는 무공끼리 나누어 갖지 않는다 */
   proofs?: Partial<Record<SkillId, number>>;
+  /** 마지막으로 삯을 받고 보내 준 요청. 답을 잃은 기기가 같은 번호로 다시 물으면 삯을 또 받지 않는다 */
+  ride?: { request: string; to: ZoneId };
+  /** 아직 접속 기록(play_log)에 옮겨 적지 않은 이동. 다음 보고를 저장할 때 함께 적고 비운다 */
+  rides?: RideLog[];
   /** 칸에서 뺀 무공과 그때의 서버 시각. 이미 쏜 화살이 뒤늦게 맞을 수 있다 */
   loose: Partial<Record<SkillId, number>>;
 }
@@ -125,6 +131,8 @@ const PROOF = { start: 60, normal: 6, boss: 60, max: 600 };
 /** 줍지 않은 것을 기억하는 처치의 수 */
 const MAX_GROUND = 200;
 
+/** 삯을 낸 이동 하나. at은 서버 시각(ms) */
+export interface RideLog { at: number; from: ZoneId; to: ZoneId; fare: number }
 export const newPlay = (seed: string): PlayState => ({ seed, no: 0, used: {}, ground: [], boss: noBoss(), credit: START_CREDIT, train: {}, loose: {} });
 /**
  * 다시 들어와도 이어지는 것. 드나들기를 되풀이해 사냥과 숙련의 한도를 새로 받지 못하게 한다.
@@ -489,6 +497,17 @@ export class Ledger implements Growing {
     this.unlocked.add(to);
     this.play.boss = noBoss();
     return null;
+  }
+
+  /** 삯을 내고 바로 떠난다. 사건이 아니라 서버가 그 자리에서 정하는 일이라 HANDLERS에 없다. 떠날 수 없으면 아무것도 바꾸지 않는다 */
+  ride(to: unknown, price: unknown): RideResult {
+    const result = checkRide(this.player, this.zone, to, price);
+    if (result !== 'ok') return result;
+    const fare = fareOf(this.zone, to as ZoneId);
+    this.player.gold -= fare;
+    this.earn('travel', -fare);
+    this.travel(to);
+    return 'ok';
   }
 
   pick(no: unknown, index: unknown, keep = true): string | null {

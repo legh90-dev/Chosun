@@ -9,6 +9,8 @@ import { firstEffects, loadSettings, setEffects, setSetting, setVolume, settings
 import { Voices } from '../../src/systems/voices';
 import type { World, WorldEvent } from '../../src/systems/World';
 import credits from '../../docs/AUDIO_CREDITS.md?raw';
+import orchestra from '../../tools/audio/ORCHESTRA_SOURCE.md?raw';
+import notice from '../../public/licenses.txt?raw';
 import cc0 from '../../tools/audio/CC0_SOURCES.md?raw';
 
 const names = (found: Record<string, unknown>, from: string) => Object.keys(found).map((p) => p.slice(p.indexOf(from) + from.length)).sort();
@@ -27,7 +29,7 @@ describe('효과음 파일', () => {
   });
 
   it('바꾸기 전의 검격, 휘두름, 레벨업의 원본이 남아 있다', () => {
-    expect(kept).toEqual(['levelup_1.flac', 'slash_1.wav', 'slash_2.flac', 'slash_3.flac', 'slash_4.flac', 'swing_1.flac', 'swing_2.flac']);
+    expect(kept).toEqual(['levelup2_1.flac', 'levelup_1.flac', 'slash_1.wav', 'slash_2.flac', 'slash_3.flac', 'slash_4.flac', 'swing_1.flac', 'swing_2.flac']);
   });
 
   it('게임에 든 소리는 모두 출처와 권리가 문서에 적혀 있다', () => {
@@ -37,6 +39,9 @@ describe('효과음 파일', () => {
       expect(credits).toContain(`\`bgm/${f}\``);
     }
     expect(cc0).toContain('CC0');
+    // 관현악 녹음은 저작권 표시를 게임과 함께 내보내야 쓸 수 있다.
+    expect(orchestra).toContain('Frank Wen');
+    for (const line of ['Copyright (c) 2000-2002, 2008 Frank Wen', 'Permission is hereby granted, free of charge']) expect(notice).toContain(line);
   });
 
   it('자주 나는 소리에는 변형이 둘에서 넷 있다', () => {

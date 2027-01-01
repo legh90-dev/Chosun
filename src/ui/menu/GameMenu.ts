@@ -45,11 +45,17 @@ import { StorageView } from './StorageView';
 import { plusMark, type TownHost } from './townHost';
 import { gearLines, skillLines } from './describe';
 import { previewNotice } from '../previewBadge';
+import { FIRST_TIPS, type FirstTip } from '../../data/guide';
+import { firstTime } from '../../systems/tips';
 import { h } from './dom';
 import './menu.css';
 
 export type MenuTab = 'character' | 'skill' | 'bag' | 'shop' | 'zone' | 'storage' | 'rank' | 'dev' | 'admin' | 'forge' | 'pedlar' | 'board';
 /** 다른 탭과 섞지 않고 따로 여는 창과 그 제목 */
+/** 탭마다 물음표를 누르면 펼칠 가이드의 항목 */
+const HELP: Partial<Record<MenuTab, string>> = {
+  character: 'attributes', skill: 'art-how', bag: 'keep-gear', shop: 'shop', zone: 'zones', storage: 'storage', forge: 'forge-rate', pedlar: 'shop',
+};
 const ALONE: Partial<Record<MenuTab, string>> = { rank: '캐릭터 랭킹', forge: '대장간 · 장비 강화', pedlar: '보따리상 · 공통 입고 상품', board: '청운마을 게시판' };
 const TABS: [MenuTab, string][] = [['character', '캐릭터'], ['skill', '무공'], ['bag', '인벤토리'], ['shop', '상점'], ['zone', '사냥터'], ['storage', '창고'], ['dev', '개발자 상점'], ['admin', '관리자 상점']];
 const SKILL_TABS = Object.entries(SKILL_MODE_LABEL) as [SkillMode, string][];
@@ -131,6 +137,11 @@ export class GameMenu {
   /** 메뉴를 연 화면 프레임. 여는 터치가 곧바로 닫기로 처리되지 않게 한다 */
   openedFrame = -1;
 
+  /** 게임 가이드의 한 항목을 연다. 열린 창은 그대로 두어 가이드를 닫으면 돌아온다 */
+  onGuide: ((article: string) => void) | null = null;
+  /** 이번에 처음 연 창. 한 줄 안내를 보인다 */
+  private firstOpen: FirstTip | null = null;
+
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly world: World,
@@ -180,6 +191,8 @@ export class GameMenu {
     // Phaser는 창 전체의 누름을 받으므로, 막지 않으면 메뉴에 가려진 공격과 무공 단추까지 눌린다.
     for (const type of ['mousedown', 'touchstart']) this.root.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
     for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { signal: this.listeners.signal });
+    // 첫 안내는 자리를 차지하므로 창을 쓰기 시작하면 거둔다. 좁은 화면에서 아래 단추가 밀려나지 않는다.
+    this.root.addEventListener('click', (e) => { if (!(e.target as Element).closest('.first-tip, header')) this.firstOpen = null; }, { capture: true });
     this.watchLongPress();
   }
 
@@ -265,7 +278,9 @@ export class GameMenu {
 
   /** 지금 탭을 그린다. 랭킹이면 받아 둔 것이 오래되었을 때만 서버에 묻는다. */
   private show(): void {
+    this.firstOpen = null;
     if (this.shut(this.tab)) return this.render();
+    if (this.tab in FIRST_TIPS && firstTime(this.tab as FirstTip)) this.firstOpen = this.tab as FirstTip;
     if (this.tab === 'storage') this.store!.open();
     if (this.tab === 'rank') return this.showRanking();
     if ((this.tab === 'dev' || this.tab === 'admin') && this.staffTab === 'arts') this.townViews?.arts?.open();
@@ -297,6 +312,7 @@ export class GameMenu {
 
   close(): void {
     this.plan = noAttributes();
+    this.firstOpen = null;
     this.root.classList.remove('open');
     this.dialog = null;
     this.picking.stop();
@@ -345,7 +361,22 @@ export class GameMenu {
 
   /** 다른 탭과 섞지 않고 따로 여는 창의 제목 */
   private aloneHead(title: string): HTMLElement[] {
-    return [h('header', { class: 'alone' }, h('b', {}, title), h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕'))];
+    return [h('header', { class: 'alone' }, h('b', {}, title), this.helpButton(), h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕'))];
+  }
+
+  private helpButton(): HTMLElement | false {
+    const article = HELP[this.tab];
+    if (!article || !this.onGuide) return false;
+    const b = h('button', { id: 'help', class: 'help', onClick: () => this.onGuide!(article) }, '?');
+    b.setAttribute('aria-label', '이 화면의 도움말');
+    return b;
+  }
+
+  private firstTip(): HTMLElement | null {
+    if (!this.firstOpen || this.firstOpen !== this.tab) return null;
+    const { text, article } = FIRST_TIPS[this.firstOpen];
+    return h('div', { class: 'first-tip' }, h('span', {}, text), h('button', { id: 'tip-more', onClick: () => this.onGuide?.(article) }, '자세히'),
+      h('button', { id: 'tip-ok', onClick: () => { this.firstOpen = null; this.render(); } }, '확인'));
   }
 
   private render(): void {
@@ -357,7 +388,7 @@ export class GameMenu {
     const key = this.root.dataset.view;
     this.root.dataset.view = [this.tab, this.bagTab, this.shopTab, this.skillTabId, this.page, this.rankKey].join();
     const body = this.shut(this.tab) ? [previewNotice()] : { character: () => this.characterTab(), skill: () => this.skillTab(), bag: () => this.bagTabView(), shop: () => this.shopTabView(), zone: () => this.zoneTab(), storage: () => this.store!.view(), rank: () => this.rankTab(), dev: () => this.staff(() => this.devTab()), forge: () => this.townViews!.forge.view(), pedlar: () => this.townViews!.pedlar.view(), board: () => this.townViews!.board.view(), admin: () => this.staff(() => this.townViews!.admin!.view()) }[this.tab]();
-    const purse = h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`));
+    const purse = h('div', { class: 'purse' }, h('span', {}, `Lv.${player.level}  전투력 ${combatPower(player.stats).toLocaleString()}`), h('span', { id: 'bag-count', class: free <= BAG_LOW ? 'warn' : '' }, `가방 ${player.inventory.items.length}/${BAG_SIZE}${free === 0 ? ' 가득 참' : free <= BAG_LOW ? ` (빈칸 ${free})` : ''}`), h('b', { id: 'gold' }, `${player.gold.toLocaleString()}냥`), !ALONE[this.tab] && this.helpButton());
     const alone = ALONE[this.tab];
     this.root.replaceChildren(
       ...(alone ? [...this.aloneHead(alone), ...(this.tab === 'forge' || this.tab === 'pedlar' ? [purse] : [])] : [
@@ -365,6 +396,7 @@ export class GameMenu {
           h('button', { id: 'close', class: 'close', onClick: () => this.close() }, '✕')),
         purse,
       ]),
+      ...[this.firstTip()].filter((e) => e !== null),
       ...body,
       this.note,
     );

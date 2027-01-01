@@ -14,6 +14,7 @@
 #world-map nav button { height: 44px; padding: 0 .8em; border-bottom: 3px solid transparent; color: #cdb992; white-space: nowrap; }
 #world-map nav .on { border-color: #e2ba6c; color: #ffe9b8; }
 #world-map .note { flex: 1; text-align: right; color: #bda988; font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#world-map [data-id="world-help"] { flex: none; width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 1px #8a6a3c; color: #ffe9b8; }
 #world-map [data-id="world-close"] { flex: none; width: 48px; height: 44px; font-size: 20px; color: #f3d9a0; }
 #world-map .body { flex: 1; min-height: 0; display: flex; gap: 8px; }
 #world-map .frame { position: relative; flex: 1; border-radius: 5px; overflow: hidden; background: #16303f; box-shadow: 0 0 0 1px rgba(226, 186, 108, .5); }
@@ -93,3 +94,23 @@
 #world-map.tall .note { display: none; }
 #world-map.tall nav { flex: 1; }
 @media (max-height: 420px) { #world-map .note { display: none; } #world-map nav { flex: 1; } #world-map .picture { aspect-ratio: 640 / 230; } }
+#world-map .note.purse { color: #ffe08a; }
+#world-map .place .fare { color: #ffcf6a; }
+/* 삯을 내고 떠날지 묻는 창 */
+#world-map .sheet { position: relative; }
+#world-map .ask { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 12px; background: rgba(6, 5, 8, .66); }
+#world-map .box { width: min(27em, 100%); max-height: 100%; overflow-y: auto; padding: 1em 1.1em; border-radius: 8px; background: #2b1d15; box-shadow: 0 0 0 1px #e2ba6c, 0 10px 34px #000a; }
+#world-map .box h2 { margin-bottom: .5em; font-size: 1.25em; }
+#world-map .box .line { display: flex; justify-content: space-between; gap: 1em; padding: .38em 2px; border-top: 1px solid rgba(226, 186, 108, .18); }
+#world-map .box .line span { color: #bda988; }
+#world-map .box .line b { color: #ffe9b8; }
+#world-map .box p { margin: .6em 2px 0; font-weight: 500; }
+#world-map .box .warn { color: #ffb08a; }
+#world-map .buttons { display: flex; gap: 8px; margin-top: 1em; }
+#world-map .buttons button { flex: 1; min-height: 48px; margin: 0; }
+/* 위쪽 줄에 가진 골드를 적을 자리가 없는 작은 화면에서는 삯 아래에 적는다 */
+#world-map .place .mine { display: none; }
+#world-map.tall .place .mine { display: block; }
+@media (max-height: 420px) { #world-map .place .mine { display: block; } }
+/* 320px 너비에서 탭 세 개와 도움말, 닫기 단추가 한 줄에 들어가게 한다 */
+@media (max-width: 360px) { #world-map header { gap: 0; } #world-map nav { gap: 0; } #world-map nav button { padding: 0 .35em; } #world-map [data-id="world-close"] { width: 44px; } }

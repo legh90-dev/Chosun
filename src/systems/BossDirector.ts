@@ -48,7 +48,7 @@ export function nextBoss({ midBoss, lord }: ZoneDef, progress: Readonly<ZoneProg
   return meets(type, level, stats) ? type : null;
 }
 /** 주인공을 이만큼 쓰러뜨리면 스스로 떠난다 */
-const WINS_TO_LEAVE = 2;
+export const WINS_TO_LEAVE = 2;
 
 /**
  * 준보스와 보스의 출현을 정한다. 시간이 아니라 사냥한 수로만 굴리므로 가만히 있으면 나타나지 않는다.

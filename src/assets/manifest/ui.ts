@@ -36,6 +36,8 @@ export const UI_IMAGES = {
   uiMenuZone: ui(68, 68, draw.disc(68, '#5a6a3a')),
   uiBossBar: ui(520, 60, draw.panel(520, 60)),
   uiMenuRank: ui(68, 68, draw.disc(68, '#a8843a')),
+  /** 펼친 책 */
+  uiMenuGuide: ui(68, 68, draw.disc(68, '#3a7690')),
   uiMenuShop: ui(68, 68, draw.disc(68, '#45705f')),
   // 무공
   skHeavyShot: skill('#b3482c'), skVolley: skill('#b3842f'), skInsight: skill('#6450a4'), skWaterGuard: skill('#3581a8'),

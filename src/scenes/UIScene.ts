@@ -36,6 +36,8 @@ import { SettingsPanel } from '../ui/SettingsPanel';
 import { TownDialog } from '../ui/TownDialog';
 import { TownMap } from '../ui/TownMap';
 import { RoutePanel } from '../ui/RoutePanel';
+import { GuidePanel } from '../ui/GuidePanel';
+import { firstTime } from '../systems/tips';
 import { WorldMap } from '../ui/WorldMap';
 import { StatBar } from '../ui/StatBar';
 import { BossBar } from '../ui/BossBar';
@@ -52,6 +54,12 @@ export interface UISceneData {
   account: Account;
   controls: Controls;
 }
+
+/** 지도에서 떠나지 못한 까닭. 어느 것이든 골드는 나가지 않았다 */
+const RIDE_FAIL: Partial<Record<Awaited<ReturnType<GameScene['ride']>>, string>> = {
+  gold: '골드가 모자라 떠나지 못했습니다', changed: '삯이 달라졌습니다. 지도를 다시 열어 확인해 주세요', closed: '아직 길이 열리지 않은 곳입니다',
+  offline: '서버에 닿지 않아 떠나지 않았습니다. 골드는 그대로입니다', dead: '쓰러져 있을 때는 떠날 수 없습니다',
+};
 
 const HUNT_LABEL: Record<AutoHuntState, string> = {
   off: '사냥 OFF', search: '탐색 중', chase: '추적 중', attack: '공격 중', patrol: '순찰 중', return: '복귀 중', retreat: '후퇴 중',
@@ -130,6 +138,7 @@ export class UIScene extends Phaser.Scene {
   private talk!: TownDialog;
   private townMap!: TownMap;
   private worldMap!: WorldMap;
+  private guide!: GuidePanel;
   private routes!: RoutePanel;
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
@@ -171,7 +180,7 @@ export class UIScene extends Phaser.Scene {
     this.exp = new StatBar(this, 130, 86, 268, 14, COLORS.exp, 'EXP');
     this.level = this.label(68, 114, 19, '#ffe6a6').setOrigin(0.5);
     this.expShare = this.label(0, 0, 16, '#cfe6a8').setOrigin(1, 0.5);
-    this.miniMap = new MiniMap(this, this.world, () => this.townMap.open());
+    this.miniMap = new MiniMap(this, this.world, TOWN_OPEN, () => (this.world.inTown ? this.townMap.open() : this.openWorld()));
     this.zoneName = this.label(0, 0, 15, '#e8dcc0').setOrigin(0.5);
     this.expRate = this.label(0, 0, 17, '#cfc4ae').setOrigin(0.5).setName('expRate');
     this.bossBar = new BossBar(this);
@@ -229,8 +238,22 @@ export class UIScene extends Phaser.Scene {
       this.townMap.close();
       this.worldMap.open();
     });
-    this.worldMap = new WorldMap(this.world, onMap, go);
+    this.worldMap = new WorldMap(this.world, onMap, go, (to, price) => {
+      void (this.scene.get('Game') as GameScene).ride(to, price).then((result) => {
+        const why = RIDE_FAIL[result];
+        if (why) this.toast(why, '#ffb4a0');
+      });
+    });
     this.routes = new RoutePanel(this.world, onMap, go);
+    let held = false;
+    this.guide = new GuidePanel(this, () => ({ classId: player.classId, town: TOWN_OPEN, online: (this.scene.get('Game') as GameScene).remote }), (open) => {
+      this.releaseAll();
+      const game = this.scene.get('Game') as GameScene;
+      // 지도처럼 게임을 멈추는 창 위에서 열었으면 닫은 뒤에도 그대로 둔다.
+      if (open) held = game.paused;
+      game.paused = open || held;
+    });
+    this.menu.onGuide = this.worldMap.onGuide = (article) => this.openGuide(article);
     const saveNow = () => (this.scene.get('Game') as GameScene).persist();
     this.potionButtons = VITALS.map((stat) => new PotionButton(this, this.world, stat, () => {
       this.world.potions.toggle(stat);
@@ -261,6 +284,7 @@ export class UIScene extends Phaser.Scene {
       new ActionButton(this, 'uiMenuSkill', '무공', () => this.menu.toggle('skill')),
       new ActionButton(this, 'uiMenuBag', '인벤토리', () => this.menu.toggle('bag')),
       new ActionButton(this, 'uiMenuShop', '상점', () => this.menu.toggle('shop')),
+      new ActionButton(this, 'uiMenuGuide', '가이드', () => this.openGuide()),
     ];
     this.more = new ActionButton(this, 'uiMenuMore', '메뉴', () => {
       this.menuOpen = !this.menuOpen;
@@ -282,14 +306,17 @@ export class UIScene extends Phaser.Scene {
       if (this.talk.isOpen && this.talk.openedFrame !== this.game.loop.frame) this.talk.close();
     });
     for (const [key, tab] of [['C', 'character'], ['T', 'skill'], ['I', 'bag'], ['P', 'shop'], ['M', 'zone'], ['L', 'rank']] as const) {
-      onKey(this, key, () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && !this.routes.isOpen && this.menu.toggle(tab));
+      onKey(this, key, () => player.alive && !this.guide.isOpen && !this.settings.isOpen && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && !this.routes.isOpen && this.menu.toggle(tab));
     }
-    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) onKey(this, key, () => player.alive && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && !this.routes.isOpen && this.world.potions.drink(stat));
+    for (const [key, stat] of [['F', 'hp'], ['G', 'mp']] as const) onKey(this, key, () => player.alive && !this.guide.isOpen && !this.hudPanel.isOpen && !this.townMap.isOpen && !this.worldMap.isOpen && !this.routes.isOpen && this.world.potions.drink(stat));
     // 마을 지도는 마을에서만 열린다.
-    onKey(this, 'N', () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.worldMap.isOpen && !this.routes.isOpen && this.townMap.toggle());
+    onKey(this, 'N', () => player.alive && !this.guide.isOpen && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.worldMap.isOpen && !this.routes.isOpen && this.townMap.toggle());
     // 팔도 지도는 어디에서나 볼 수 있다. 떠나는 것은 역참에서만 한다.
-    if (TOWN_OPEN) onKey(this, 'B', () => player.alive && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.townMap.isOpen && !this.routes.isOpen && this.worldMap.toggle());
+    if (TOWN_OPEN) onKey(this, 'B', () => player.alive && !this.guide.isOpen && !this.settings.isOpen && !this.hudPanel.isOpen && !(this.scene.get('Game') as GameScene).traveling && !this.townMap.isOpen && !this.routes.isOpen && this.worldMap.toggle());
+    onKey(this, 'H', () => (this.guide.isOpen ? this.guide.close() : this.openGuide()));
     onKey(this, 'ESC', () => {
+      // 가이드는 다른 창 위에 뜨므로 그것만 닫는다.
+      if (this.guide.isOpen) return this.guide.back();
       this.routes.close();
       this.townMap.close();
       this.worldMap.close();
@@ -340,6 +367,7 @@ export class UIScene extends Phaser.Scene {
       this.talk.destroy();
       this.townMap.destroy();
       this.worldMap.destroy();
+      this.guide.destroy();
       this.routes.destroy();
       this.hudPanel.destroy();
       if (this.monitor.shown) this.monitor.toggle();
@@ -354,7 +382,9 @@ export class UIScene extends Phaser.Scene {
     if (this.artPreview.isOpen) return this.artPreview.close();
     const code = document.getElementById('code-dialog');
     if (code) return code.remove();
-    for (const panel of [this.worldMap, this.townMap, this.routes, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();
+    if (this.guide.isOpen) return this.guide.back();
+    if (this.worldMap.isOpen) return this.worldMap.back();
+    for (const panel of [this.townMap, this.routes, this.hudPanel, this.settings, this.potionPanel]) if (panel.isOpen) return panel.close();
     if (this.menu.back()) return;
     if (this.talk.isOpen) return this.talk.close();
     if (this.menuOpen) {
@@ -362,6 +392,18 @@ export class UIScene extends Phaser.Scene {
       return this.layout();
     }
     this.exit.open();
+  }
+
+  /** 사냥터의 미니맵을 누르면 팔도 지도를 편다. 쓰러졌거나 옮기는 중이거나 다른 창이 떠 있으면 열지 않는다. */
+  private openWorld(): void {
+    if (!this.world.player.alive || (this.scene.get('Game') as GameScene).traveling || this.settings.isOpen || this.hudPanel.isOpen || this.exit.isOpen || this.artPreview.isOpen) return;
+    this.worldMap.open();
+  }
+
+  /** 가이드는 쓰러져 있을 때에도 볼 수 있다. 옮기는 중이거나 화면을 맞추는 중에는 열지 않는다. */
+  private openGuide(article?: string): void {
+    if ((this.scene.get('Game') as GameScene).traveling || this.settings.isOpen || this.hudPanel.isOpen || this.exit.isOpen || this.artPreview.isOpen) return;
+    this.guide.open(article);
   }
 
   private fullscreenFailed(): void {
@@ -518,7 +560,7 @@ export class UIScene extends Phaser.Scene {
 
   /** 도착해도 바로 이야기 창을 띄우면 안 되는 다른 창이 열려 있는지 */
   get busy(): boolean {
-    return this.menu.isOpen || this.potionPanel.isOpen || this.settings.isOpen || this.hudPanel.isOpen || this.townMap.isOpen || this.worldMap.isOpen || this.routes.isOpen;
+    return this.menu.isOpen || this.potionPanel.isOpen || this.settings.isOpen || this.hudPanel.isOpen || this.townMap.isOpen || this.worldMap.isOpen || this.routes.isOpen || this.guide.isOpen;
   }
 
   /** 주민에게 가기 시작할 때 보고 있던 창을 닫는다. 지도는 스스로 닫는다. */
@@ -544,6 +586,8 @@ export class UIScene extends Phaser.Scene {
     const { town, zone } = this.world.map;
     if (town) this.showBanner(town.name, town.description, '#ffe9b8', 2600);
     else this.showZoneName(zone!);
+    // 이 기기에서 처음 시작한 사람에게 가이드가 있는 곳을 한 번 알린다.
+    if (this.world.player.level === 1 && firstTime('welcome')) this.time.delayedCall(3200, () => this.toast(`처음이라면 ${this.compact ? '메뉴 안의 ' : ''}가이드에서 조작과 사냥을 볼 수 있습니다`, '#c9e8bd'));
   }
 
   private showZoneName(zone: ZoneDef): void {
@@ -587,6 +631,7 @@ export class UIScene extends Phaser.Scene {
 
   beginTravel(zone: Place): void {
     this.releaseAll();
+    this.guide.close();
     this.townMap.close();
     this.worldMap.close();
     this.routes.close();
@@ -602,6 +647,7 @@ export class UIScene extends Phaser.Scene {
   /** 캐릭터 선택 화면으로 나가는 동안 화면을 덮는다 */
   beginLeave(): void {
     this.releaseAll();
+    this.guide.close();
     this.townMap.close();
     this.worldMap.close();
     this.routes.close();
@@ -614,13 +660,18 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.curtain, alpha: 1, duration: 240 });
   }
 
-  endTravel(): void {
+  /** moved가 거짓이면 떠나지 못하고 있던 자리로 돌아온 것이다 */
+  endTravel(moved = true): void {
     this.miniMap.redraw();
     this.layout();
     this.showSky();
     this.tweens.killTweensOf(this.curtain);
     this.tweens.add({ targets: this.curtain, alpha: 0, duration: 380, onComplete: () => this.curtain.setVisible(false) });
-    this.showPlaceName();
+    if (moved) this.showPlaceName();
+    else for (const t of this.banner) {
+      this.tweens.killTweensOf(t);
+      t.setAlpha(0);
+    }
   }
 
   showDeath(): void {
@@ -659,6 +710,7 @@ export class UIScene extends Phaser.Scene {
     this.talk.layout();
     this.townMap.layout();
     this.worldMap.layout();
+    this.guide.layout();
     this.routes.layout();
     this.hudPanel.layout();
     for (const p of [this.settings, this.potionPanel]) p.layout(width, height, device === 'phone');
@@ -754,7 +806,9 @@ export class UIScene extends Phaser.Scene {
     this.joystick.layout(138, height - 148);
     this.placeActions(width, height, [[118, 128], [252, 98], [72, 262], [334, 160], [240, 204], [162, 252]]);
     const right = width - 264 - Math.max(0, info - 1) * 200;
-    this.topButtons.forEach((b, i) => b.setPosition(right - (this.topButtons.length - 1 - i) * 84 * Math.max(1, menu), 44));
+    // 가이드는 맨 왼쪽에 붙여 전부터 있던 단추들의 자리를 지킨다.
+    const row = [this.topButtons.at(-1)!, ...this.topButtons.slice(0, -1)];
+    row.forEach((b, i) => b.setPosition(right - (row.length - 1 - i) * 84 * Math.max(1, menu), 44));
   }
 
   /** 접었다 펴는 메뉴 단추들. 왼쪽 위부터 차례로 놓는다. */

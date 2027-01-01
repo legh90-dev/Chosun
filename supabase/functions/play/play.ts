@@ -1,13 +1,14 @@
 import type { ClassId } from '../../../src/data/classes';
 import { currentEvent } from '../../../src/data/events';
-import { zoneDef } from '../../../src/data/zones';
-import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState } from '../../../src/online/growth';
+import { zoneDef, type ZoneId } from '../../../src/data/zones';
+import { Ledger, MAX_BATCHES, MAX_EVENTS, SeededTickets, carryOver, cleanGrowth, newPlay, outdated, shopOf, withSettings, type PlayState, type RideLog } from '../../../src/online/growth';
 import { applyMoves, readMoves, storageChange, type StoredItem } from '../../../src/online/storage';
 import { checkPedlar, pedlarPeriod, rollRestock, type PedlarGood, type PedlarResult, type PedlarView } from '../../../src/data/pedlar';
 import { itemDef } from '../../../src/data/items';
 import { grantItem, levelFree, type AdminGrantResult } from '../../../src/systems/adminShop';
 import { changeArt, readArtAsk, withArts, type ArtAsk, type ArtLog, type ArtResult } from '../../../src/systems/artsAdmin';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
+import type { RideResult } from '../../../src/systems/ride';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -44,6 +45,7 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (body.op === 'storage') return storage(who, body.character, body, deps);
   if (body.op === 'forge') return smith(who, body.character, body, deps);
   if (body.op === 'pedlar') return pedlar(who, body.character, body, deps);
+  if (body.op === 'travel') return travel(who, body.character, body, deps);
   if (body.op === 'grant') return grant(who, body.character, body, deps);
   if (body.op === 'arts') return arts(who, body.character, body, deps);
   return { error: 'form' };
@@ -66,7 +68,7 @@ async function enter(who: string, character: string, version: unknown, { rpc, ra
   mem.ground = [];
   ledger.shop.refresh();
   const state = ledger.result();
-  const saved = await rpc<string>('play_commit', { who, character_id: character, play_session: got.session, base_rev: got.rev, base_seq: 0, new_seq: 0, at_ms: got.now, new_state: state, new_play: mem, log: { before, after: sums(state), changes: ledger.changes }, rejects: null });
+  const saved = await rpc<string>('play_commit', { who, character_id: character, play_session: got.session, base_rev: got.rev, base_seq: 0, new_seq: 0, at_ms: got.now, new_state: state, new_play: mem, log: { before, after: sums(state), changes: withRides(ledger.changes, old?.rides) }, rejects: null });
   if (saved !== 'ok') return { error: saved === 'conflict' ? 'busy' : saved };
   return { session: got.session, now: got.now, rate, state, tickets: tickets.open() };
 }
@@ -127,7 +129,9 @@ async function report(who: string, character: string, body: Record<string, unkno
     const state = ledger.result();
     const seq = got.seq + fresh.length;
     if (fresh.length > 0) {
-      const saved = await rpc<string>('play_commit', { who, character_id: character, play_session: body.session, base_rev: got.rev, base_seq: got.seq, new_seq: seq, at_ms: got.now, new_state: state, new_play: ledger.play, log: { before, after: sums(state), changes: ledger.changes }, rejects });
+      const { rides } = ledger.play;
+      delete ledger.play.rides;
+      const saved = await rpc<string>('play_commit', { who, character_id: character, play_session: body.session, base_rev: got.rev, base_seq: got.seq, new_seq: seq, at_ms: got.now, new_state: state, new_play: ledger.play, log: { before, after: sums(state), changes: withRides(ledger.changes, rides) }, rejects });
       if (saved === 'conflict') continue;
       if (saved !== 'ok') return { error: saved };
     }
@@ -213,6 +217,44 @@ async function smith(who: string, character: string, body: Record<string, unknow
     if (saved === 'conflict') continue;
     if (saved !== 'ok') return { error: saved };
     return answer('ok', state, done);
+  }
+  return { error: 'busy' };
+}
+
+/**
+ * 지도에서 고른 사냥터로 삯을 받고 바로 보낸다. 지금 있는 곳과 골드, 삯은 모두 저장된 기록과 규칙으로 셈하고 기기가 본 삯과 다르면 보내지 않는다.
+ * 골드와 있는 곳은 한 번에 저장되므로 삯만 나가거나 몸만 가는 일이 없다. 같은 요청 번호를 다시 보내면 처음의 결과만 알려 준다.
+ * 번호와 이동의 기록은 접속 기억(play)에 적어 두어 DB의 표와 함수를 바꾸지 않는다.
+ * 기록표(play_log)는 보고 번호마다 한 줄만 받으므로 이동은 다음 보고의 줄에 함께 적는다.
+ */
+const withRides = (changes: object, rides?: RideLog[]): object => (rides?.length ? { ...changes, rides } : changes);
+/** 보고 없이 이동만 되풀이해도 접속 기억이 끝없이 커지지 않게 한다 */
+const MOST_RIDES = 50;
+async function travel(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const { to, price } = body;
+  const ids = typeof to === 'string' ? await readTrade(who, character, body, [price], deps) : null;
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded>('play_load', key);
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const done = got.play.ride?.request === ids.request;
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    const { ledger } = opened;
+    const answer = (result: RideResult, state: Raw) => ({ ...settled(got, opened, state), result });
+    if (done) return answer('ok', got.state);
+    const from = ledger.zone;
+    const result = ledger.ride(to, price);
+    if (result !== 'ok') return answer(result, got.state);
+    ledger.play.ride = { request: ids.request, to: to as ZoneId };
+    ledger.play.rides = [...(ledger.play.rides ?? []), { at: got.now, from, to: to as ZoneId, fare: price as number }].slice(-MOST_RIDES);
+    const state = ledger.result();
+    const saved = await rpc<string>('play_commit', { ...key, base_rev: got.rev, base_seq: got.seq, new_seq: got.seq, at_ms: got.now, new_state: state, new_play: ledger.play, log: null, rejects: null });
+    if (saved === 'conflict') continue;
+    if (saved !== 'ok') return { error: saved };
+    return answer('ok', state);
   }
   return { error: 'busy' };
 }

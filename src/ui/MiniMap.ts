@@ -45,7 +45,9 @@ export class MiniMap {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly world: World,
-    /** 마을에서 미니맵을 눌렀을 때. 주민의 표시를 눌러도 바로 걷지 않는다. 주민은 넓은 지도에서 고른다 */
+    /** 사냥터에서도 누를 수 있는지. 팔도 지도가 없는 빌드에서는 마을이 없으므로 아예 누를 일이 없다 */
+    private readonly everywhere: boolean,
+    /** 미니맵을 눌렀을 때. 마을에서는 마을 지도가, 사냥터에서는 팔도 지도가 열린다. 주민의 표시를 눌러도 바로 걷지 않는다 */
     onTap: () => void,
   ) {
     const frame = addImage(scene, 'uiMapFrame');
@@ -103,12 +105,12 @@ export class MiniMap {
     this.showTown();
   }
 
-  /** 마을에서만 주민의 표시와 방향 화살표를 달고, 눌러서 넓게 볼 수 있게 한다. 사냥터의 미니맵은 전과 같다. */
+  /** 마을에서만 주민의 표시와 방향 화살표를 단다. */
   private showTown(): void {
     const { town } = this.world.map;
     this.scale = (town ? TOWN_SCALE : 1) * this.size;
     this.parts.forEach((p, i) => p.setScale(this.sizes[i] * this.scale));
-    if (this.parts[0].input) this.parts[0].input.enabled = town !== undefined;
+    if (this.parts[0].input) this.parts[0].input.enabled = town !== undefined || this.everywhere;
     for (const { icon } of this.pins.splice(0)) icon.destroy();
     for (const { id, pos } of town?.npcs ?? []) {
       const icon = this.scene.add.image(0, 0, this.pinTexture(id)).setDepth(0.3);
@@ -116,7 +118,7 @@ export class MiniMap {
     }
     this.setAlpha(this.alpha);
     this.arrow.setVisible(town !== undefined);
-    this.zoom.setVisible(town !== undefined).setDisplaySize(26 * this.size, 26 * this.size);
+    this.zoom.setVisible(town !== undefined || this.everywhere).setDisplaySize(26 * this.size, 26 * this.size);
     this.goal.setVisible(false);
     this.setPosition(this.x, this.y);
   }
