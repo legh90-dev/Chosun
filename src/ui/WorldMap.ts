@@ -58,7 +58,7 @@ export class WorldMap {
 
   constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void,
     /** 삯을 내고 바로 떠난다 */
-    private readonly ride: (to: ZoneId, price: number) => void) {
+    private readonly ride: (to: ZoneId, price: number, by: 'map' | 'station') => void) {
     this.root.id = 'world-map';
     const zoom = (id: string, sign: string, label: string, act: () => void) => {
       const b = h('button', { id, onClick: act }, sign);
@@ -235,7 +235,7 @@ export class WorldMap {
   /** 삯과 남는 골드를 보여 주고 떠날지 묻는다. 누르면 창을 모두 닫으므로 두 번 떠날 수 없다. */
   private confirm(to: ZoneId): void {
     this.dismiss();
-    this.ask = rideAsk(this.world, to, () => this.dismiss(), (price) => { this.close(); this.ride(to, price); });
+    this.ask = rideAsk(this.world, to, () => this.dismiss(), (price) => { const way = this.way === 'station' ? 'station' : 'map'; this.close(); this.ride(to, price, way); });
     this.sheet.append(this.ask);
   }
 

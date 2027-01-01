@@ -176,7 +176,7 @@ export class OnlineGame implements CharacterActions {
       remove: (id) => api.rpc('board_delete', { post_id: id }),
       finish: (id, result) => api.rpc('board_finish', { post_id: id, result }),
     };
-    return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), ride: (to, price) => linked((l) => l.ride(to, price)), board,
+    return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), ride: (to, price, by) => linked((l) => l.ride(to, price, by)), board,
       // 메뉴를 보일지만 정한다. 권한은 서버가 지급할 때마다 다시 본다.
       ...(this.profile.role === 'admin' ? { grant: (itemId: string, count: number) => linked((l) => l.grant(itemId, count)), arts: (ask: ArtAsk) => linked((l) => l.arts(ask)) } : {}) };
   }

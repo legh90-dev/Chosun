@@ -79,6 +79,11 @@ const onScreen = (page, x, y) => page.evaluate(([gx, gy]) => {
   return [box.left + (gx - cam.worldView.x) * cam.zoom * k, box.top + (gy - cam.worldView.y) * cam.zoom * k];
 }, [x, y]);
 const D = '#town-dialog';
+/**
+ * 누른 것이 화면에 뜨기를 기다리는 가장 긴 시간(ms). 무엇이 열리는지를 볼 뿐 빠르기를 재지 않으므로 넉넉히 둔다.
+ * 여러 시험을 겹쳐 돌리면 한 장면이 0.3초를 넘어, 누른 것은 모두 먹었는데도 창이 3.5초 뒤에 떴다(docs/v0.17.0-dev15-stability.md).
+ */
+const SHOWN = 20000;
 const travelled = (page, town) => page.waitForFunction((t) => { const s = window.__game.scene.getScene('Game'); return s.world.inTown === t && !s.traveling; }, town, { timeout: 30000 });
 const savedZone = (page) => page.evaluate(() => JSON.parse(localStorage.getItem(`chosun-rpg-char-${JSON.parse(localStorage.getItem('chosun-rpg-roster')).last}`)).zone);
 
@@ -117,7 +122,7 @@ try {
       await stand(page, id);
       await page.waitForTimeout(250);
       await page.keyboard.press('Space');
-      await page.waitForSelector(`${D}.open`, { timeout: 5000 });
+      await page.waitForSelector(`${D}.open`, { timeout: SHOWN });
       const text = await page.locator(D).innerText();
       const npc = await page.evaluate((n) => window.__game.scene.getScene('Game').world.map.town.npcs.find((v) => v.id === n), id);
       check(`${npc.role}: 말을 걸면 인사와 할 일이 나온다`, text.includes(npc.name) && text.includes(npc.greeting) && npc.planned.every((p) => text.includes(p)));
@@ -178,7 +183,7 @@ try {
     check('마을에서는 싸움 단추를 치우고 대화 단추만 남긴다', hidden);
     const spot = await page.evaluate(() => { const g = window.__game; const { image } = g.scene.getScene('UI').attackButton; const z = g.scene.getScene('UI').cameras.main.zoom * (g.canvas.clientWidth / g.canvas.width); return [image.x * z, image.y * z]; });
     await page.touchscreen.tap(...spot);
-    check('대화 단추로도 말을 건다', await page.waitForSelector(`${D}.open`, { timeout: 4000 }).then(() => true, () => false));
+    check('대화 단추로도 말을 건다', await page.waitForSelector(`${D}.open`, { timeout: SHOWN }).then(() => true, () => false));
     for (const [width, height] of [[667, 375], [915, 412], [1024, 768]]) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(400);
@@ -289,7 +294,7 @@ try {
   });
   const openMap = async (page) => {
     await page.touchscreen.tap(...(await uiSpot(page, 'miniMap.zoom')));
-    await page.waitForSelector('#town-map.open', { timeout: 3000 });
+    await page.waitForSelector('#town-map.open', { timeout: SHOWN });
     await page.waitForTimeout(250);
   };
   /** 넓은 지도가 화면에 들어오고, 여덟 주민이 게임에서와 같은 자리에 이름과 함께 있는지 */
@@ -365,7 +370,7 @@ try {
     check('지도를 보는 동안 다른 창이 열리지 않는다', !(await page.locator('#menu.open').count()));
     await page.locator('#town-map [data-id="map-close"]').tap();
     check('닫기 단추로 닫힌다', !(await page.locator('#town-map.open').count()));
-    await page.waitForSelector(`${D}.open`, { timeout: 6000 });
+    await page.waitForSelector(`${D}.open`, { timeout: SHOWN });
     check('닫으면 하던 일(주민에게 걸어가기)을 이어서 한다', true);
     await page.locator(`${D} [data-id="talk-close"]`).tap();
     await openMap(page);
@@ -436,7 +441,7 @@ try {
         const spot = await onScreen(page, ...p.at[i % 3]);
         if (pc) await page.mouse.click(...spot);
         else await page.touchscreen.tap(...spot);
-        const got = await page.waitForSelector(`${D}.open`, { timeout: 3500 }).then(() => page.evaluate(() => window.__game.scene.getScene('UI').talk.npc?.id), () => 'none');
+        const got = await page.waitForSelector(`${D}.open`, { timeout: SHOWN }).then(() => page.evaluate(() => window.__game.scene.getScene('UI').talk.npc?.id), () => 'none');
         if (got !== id) wrong.push(`${id}→${got}`);
         else await page.locator(`${D} [data-id="talk-close"]`).click();
         await page.waitForTimeout(60);
@@ -706,13 +711,13 @@ try {
         await page.waitForTimeout(150);
         const at = await page.evaluate((n) => window.__game.scene.getScene('Game').world.map.town.npcs.findIndex((v) => v.id === n), id);
         await press(...(await uiSpot(page, `miniMap.pins.${at}.icon`)));
-        if (!(await page.waitForSelector(TOWN_MAP, { timeout: 2000 }).then(() => true, () => false))) missed.push(`${id} 안 열림`);
+        if (!(await page.waitForSelector(TOWN_MAP, { timeout: SHOWN }).then(() => true, () => false))) missed.push(`${id} 안 열림`);
         await page.waitForTimeout(400);
         if ((await heading(page)) !== null || !(await page.locator(TOWN_MAP).count()) || (await page.locator('#town-map .pin.on').count())) missed.push(`${id} 바로 움직임`);
         // 아이콘과 이름을 번갈아 고른다
         const spot = page.locator(`#town-map [data-id="${i % 2 ? 'map' : 'pin'}-${id}"]`);
         await (pc ? spot.click() : spot.tap());
-        const shut = await page.waitForSelector(TOWN_MAP, { state: 'detached', timeout: 3000 }).then(() => true, () => false);
+        const shut = await page.waitForSelector(TOWN_MAP, { state: 'detached', timeout: SHOWN }).then(() => true, () => false);
         await page.waitForTimeout(100);
         const to = (await heading(page)) ?? (await talkingTo(page));
         const chip = await page.evaluate(() => { const { goal, miniMap } = window.__game.scene.getScene('UI'); return goal.text.visible && miniMap.goal.visible ? goal.text.text : ''; });
@@ -727,7 +732,7 @@ try {
       check(`${name}: 넓은 지도에서 고른 여덟 주민에게 걸어가 이야기 창이 열리고 선택이 풀린다`, wrong.length === 0, wrong.join());
       await page.evaluate(() => window.__game.scene.getScene('UI').talk.close());
       await press(...(await uiSpot(page, 'miniMap.zoom')));
-      check(`${name}: 돋보기를 눌러도 넓은 지도가 열린다`, await page.waitForSelector(TOWN_MAP, { timeout: 2000 }).then(() => true, () => false));
+      check(`${name}: 돋보기를 눌러도 넓은 지도가 열린다`, await page.waitForSelector(TOWN_MAP, { timeout: SHOWN }).then(() => true, () => false));
       // 주민이 없는 빈 땅과 자리 이름을 누른다
       const box = await page.locator('#map-view, [data-id="map-view"]').first().boundingBox();
       for (const [x, y] of [[0.03, 0.05], [0.5, 0.97], [0.97, 0.5]]) await press(box.x + box.width * x, box.y + box.height * y);
@@ -1122,7 +1127,7 @@ try {
         await stand(page, npc.id);
         await page.waitForTimeout(200);
         await page.keyboard.press('Space');
-        if (!(await page.waitForSelector(`${D}.open`, { timeout: 4000 }).then(() => true, () => false))) { wrong.push(`${npc.id} 말이 안 걸림`); continue; }
+        if (!(await page.waitForSelector(`${D}.open`, { timeout: SHOWN }).then(() => true, () => false))) { wrong.push(`${npc.id} 말이 안 걸림`); continue; }
         const text = await page.locator(D).innerText();
         if (!text.includes(npc.name) || !text.includes(npc.greeting) || !npc.planned.every((p) => text.includes(p))) wrong.push(`${npc.id} 내용`);
         for (const [i, a] of npc.actions.entries()) {
@@ -1391,7 +1396,7 @@ try {
     for (let i = 1; i <= 3; i++) {
       await at('forge-go').tap();
       if (i === 1) check('강화하는 동안 다시 누를 수 없다', await at('forge-go').isDisabled());
-      await page.waitForSelector('#menu .forged.won', { timeout: 5000 });
+      await page.waitForSelector('#menu .forged.won', { timeout: SHOWN });
       check(`+${i} 강화에 성공한다`, (await level()) === i && (await text('forge-name')).startsWith(`+${i} `));
       await page.waitForTimeout(500);
     }
@@ -1410,7 +1415,7 @@ try {
     await luck(0);
     for (let i = 4; i <= 7; i++) {
       await strike();
-      await page.waitForSelector(`#menu .forged.won.${i === 7 ? 'great' : 'high'}`, { timeout: 5000 });
+      await page.waitForSelector(`#menu .forged.won.${i === 7 ? 'great' : 'high'}`, { timeout: SHOWN });
       if (i === 5) await page.screenshot({ path: `${OUT}/forge-high.png` });
       check(`+${i} 강화에 성공하면 단계에 맞는 연출이 나온다`, (await level()) === i && (await text('forge-result')).includes(i === 7 ? '대성공' : '강화 성공'));
     }
@@ -1437,7 +1442,7 @@ try {
     await luck(0.99);
     await strike();
     check('두드리는 동안에는 결과가 새지 않는다', (await text('forge-name')).startsWith('+5 '));
-    await page.waitForSelector('#menu .forged.broken', { timeout: 5000 });
+    await page.waitForSelector('#menu .forged.broken', { timeout: SHOWN });
     await page.screenshot({ path: `${OUT}/forge-break-now.png` });
     await page.waitForTimeout(900);
     await page.screenshot({ path: `${OUT}/forge-break.png` });

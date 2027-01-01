@@ -12,6 +12,7 @@ import { SKILLS, SKILL_SLOTS, type SkillId } from '../data/skills';
 import { TOWN_OPEN } from '../data/features';
 import { placeOf } from '../data/gameMap';
 import { townDef, type NpcDef, type Place, type PlaceId } from '../data/town';
+import type { RideWay } from '../systems/ride';
 import { levelGap, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import type { Account } from '../systems/authority';
 import { onKey, type Controls } from '../systems/Controls';
@@ -216,9 +217,9 @@ export class UIScene extends Phaser.Scene {
       void (this.scene.get('Game') as GameScene).travel(to);
     };
     /** 삯을 내고 떠난다. 떠나지 못하면 까닭을 알린다 */
-    const ride = (to: ZoneId, price: number) => {
+    const ride = (to: ZoneId, price: number, by: RideWay) => {
       this.menu.close();
-      void (this.scene.get('Game') as GameScene).ride(to, price).then((result) => {
+      void (this.scene.get('Game') as GameScene).ride(to, price, by).then((result) => {
         const why = RIDE_FAIL[result];
         if (why) this.toast(why, '#ffb4a0');
       });

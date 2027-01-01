@@ -124,6 +124,8 @@ try {
     const menu = (id) => page.locator(`#menu [data-id="${id}"]`);
     const route = (id) => page.locator(`#route-panel [data-id="${id}"]`);
     const town = async (id) => { await page.evaluate((t) => void window.__game.scene.getScene('Game').travel(t), id); await page.waitForFunction((t) => { const g = window.__game.scene.getScene('Game'); return g.world.map.town?.id === t && !g.traveling && !window.__game.scene.getScene('UI').curtain.visible; }, id, { timeout: 30000 }); };
+    // 떠날 때마다 어느 화면에서 떠났다고 알리는지 적어 둔다
+    await page.evaluate(() => { const s = window.__game.scene.getScene('Game'), ride = s.ride.bind(s); window.ways = []; s.ride = (to, price, by) => { window.ways.push(`${by}:${to}`); return ride(to, price, by); }; });
     const zones = () => page.evaluate(() => window.__game.scene.getScene('UI').menu.open('zone'));
     await zones();
     await menu('zone-coast').tap();
@@ -169,6 +171,15 @@ try {
     }
     await page.evaluate(() => { window.__game.scene.getScene('Game').world.player.gold = 10; window.__game.scene.getScene('UI').routes.open('horse'); });
     check('모자라면 역참의 단추도 잠긴다', await route('route-go-wraithvale').isDisabled());
+    await page.evaluate(() => { const g = window.__game.scene.getScene('Game'); g.world.player.gold = 5000; window.__game.scene.getScene('UI').routes.close(); void g.travel('valley'); });
+    await landed(page, 'valley');
+    await openMap(page);
+    await at(page, 'area-gyeongsang').tap();
+    await at(page, 'go-coast').tap();
+    await at(page, 'ride-yes').tap();
+    await landed(page, 'coast');
+    const ways = (await page.evaluate(() => window.ways)).filter((w) => !w.startsWith('menu') || w === 'menu:coast');
+    check('사냥터 메뉴, 역참, 나루, 팔도 지도가 저마다의 수단을 알린다', [...new Set(ways)].join() === 'menu:coast,station:field,ferry:stronghold,station:valley,map:coast', ways.join());
   }
   if (part === 'auto') {
     const page = await open(1280, 800, true, 1e6);
@@ -210,6 +221,26 @@ try {
     await page.waitForTimeout(300);
     const dead = await page.evaluate(() => window.__game.scene.getScene('Game').ride('field', 300));
     check('쓰러져 있을 때는 지도가 열리지 않고 떠날 수도 없다', !(await page.locator(`${M}.open`).count()) && dead === 'dead' && (await now(page)).gold === 4000, dead);
+    // 삯을 물어보는 동안에는 게임이 멈춰 있어 그사이에 쓰러질 수 없다
+    const held = await page.evaluate(async () => {
+      const g = window.__game.scene.getScene('Game'), { player } = g.world, { services } = g;
+      player.hp = player.maxHp; player.gold = 4000;
+      let answer;
+      Object.defineProperty(g, 'services', { configurable: true, get: () => ({ ride: () => new Promise((r) => { answer = r; }) }) });
+      const asked = g.ride('field', 300);
+      await new Promise((r) => { const t = setInterval(() => { if (answer) { clearInterval(t); r(); } }, 20); });
+      const { update } = g.world;
+      let ticks = 0;
+      g.world.update = (...a) => { ticks++; return update.apply(g.world, a); };
+      await new Promise((r) => setTimeout(r, 1500));
+      const second = await g.ride('forest', 60);
+      answer({ result: 'offline' });
+      await asked;
+      g.world.update = update;
+      Object.defineProperty(g, 'services', { configurable: true, get: () => services });
+      return { ticks, second, alive: player.alive };
+    });
+    check('삯을 낼지 서버에 묻는 동안에는 게임이 멈춰 쓰러지지 않고, 또 떠날 수도 없다', held.ticks === 0 && held.second === 'busy' && held.alive, JSON.stringify(held));
   }
   if (/^\d/.test(part)) {
     const [w, hh] = part.split('x').map(Number);

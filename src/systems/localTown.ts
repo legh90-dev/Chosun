@@ -8,7 +8,7 @@ import type { ForgeAnswer, PedlarAnswer, PedlarBuy } from '../online/PlayLink';
 import type { GrantAnswer } from './adminShop';
 import { changeArt, readArtAsk, type ArtAnswer, type ArtAsk, type ArtLog } from './artsAdmin';
 import { forge } from './forge';
-import { checkRide, type RideAnswer } from './ride';
+import { checkRide, type RideAnswer, type RideWay } from './ride';
 import type { ZoneId } from '../data/zones';
 import type { World } from './World';
 
@@ -19,7 +19,7 @@ export interface TownServices {
   forge(uid: number, level: number): Promise<ForgeAnswer>;
   pedlar(buy: PedlarBuy | null): Promise<PedlarAnswer>;
   /** 삯을 내고 사냥터로 바로 떠난다. 결과가 ok면 world가 이미 그곳에 있다 */
-  ride(to: ZoneId, price: number): Promise<RideAnswer>;
+  ride(to: ZoneId, price: number, by?: RideWay): Promise<RideAnswer>;
   readonly board: BoardApi;
   /** 관리자 상점. 온라인의 관리자 계정에만 있다 */
   readonly grant?: (itemId: string, count: number) => Promise<GrantAnswer>;

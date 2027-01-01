@@ -13,7 +13,7 @@ import { WEAPON_EFFECTS } from '../data/weaponEffects';
 import { ZONES, huntExp, isZoneId, openZones, zoneDef, type ZoneDef, type ZoneId } from '../data/zones';
 import { levelFree } from '../systems/adminShop';
 import { newProgress, nextBoss, type ZoneProgress } from '../systems/BossDirector';
-import { checkRide, type RideResult } from '../systems/ride';
+import { checkRide, type RideResult, type RideWay } from '../systems/ride';
 import { fareOf } from '../data/fares';
 import { PLAYER } from '../data/player';
 import { discard, equipSkill, investAttributes, resetAttributes, sortBag, takeOff, unequipSkill, useItem } from '../systems/actions';
@@ -103,7 +103,7 @@ export interface PlayState {
   /** 위와 같되 열 단계 숙련의 것. 무공마다 따로 세어 함께 쓰는 무공끼리 나누어 갖지 않는다 */
   proofs?: Partial<Record<SkillId, number>>;
   /** 마지막으로 삯을 받고 보내 준 요청. 답을 잃은 기기가 같은 번호로 다시 물으면 삯을 또 받지 않는다 */
-  ride?: { request: string; to: ZoneId };
+  ride?: { request: string; to: ZoneId; /** 그보다 앞선 요청들. 길에서 늦어진 옛 요청이 뒤늦게 와도 삯을 또 받지 않는다 */ past?: string[] };
   /** 아직 접속 기록(play_log)에 옮겨 적지 않은 이동. 다음 보고를 저장할 때 함께 적고 비운다 */
   rides?: RideLog[];
   /** 걸어서 사냥터를 넘을 수 있는 남은 시간(초)과, 출구 쪽에 서 있는지. 이것이 없던 때의 기록에는 없다 */
@@ -134,8 +134,8 @@ const PROOF = { start: 60, normal: 6, boss: 60, max: 600 };
 /** 줍지 않은 것을 기억하는 처치의 수 */
 const MAX_GROUND = 200;
 
-/** 삯을 낸 이동 하나. at은 서버 시각(ms), rev는 그때의 삯표(FARE_REV), level과 gold는 떠나기 전의 것이다 */
-export interface RideLog { at: number; from: ZoneId; to: ZoneId; fare: number; rev: number; level: number; gold: number }
+/** 삯을 낸 이동 하나. at은 서버 시각(ms), rev는 그때의 삯표(FARE_REV), level과 gold는 떠나기 전의 것, by는 기기가 알려 준 화면이다(모르는 값이면 적지 않는다) */
+export interface RideLog { at: number; from: ZoneId; to: ZoneId; fare: number; rev: number; level: number; gold: number; by?: RideWay }
 
 /** 보고 사이에 쌓아 두는 걷는 시간(초). 가장 오래 걸리는 길보다 넉넉해야 늦게 온 보고를 막지 않는다 */
 const WALK_MOST = 20;
@@ -383,6 +383,8 @@ export interface Changes {
   gold: Record<string, number>;
   gained: Record<string, number>;
   spent: Record<string, number>;
+  /** 걸어서 넘은 횟수. 'forest>field'처럼 적는다. 삯을 낸 이동(rides)과 견주어 본다 */
+  walks?: Record<string, number>;
 }
 export interface LedgerOptions {
   /** 서버 시각(ms) */
@@ -524,7 +526,10 @@ export class Ledger implements Growing {
       if (walk.left < cost) return 'soon';
       walk.left -= cost;
     }
-    return this.travel(to);
+    const from = this.zone;
+    const failed = this.travel(to);
+    if (!failed) bump((this.changes.walks ??= {}), `${from}>${to}`, 1);
+    return failed;
   }
 
   private travel(to: ZoneId): string | null {

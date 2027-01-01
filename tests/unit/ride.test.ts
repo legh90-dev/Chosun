@@ -9,7 +9,7 @@ import { ITEMS } from '../../src/data/items';
 import { PLAYER } from '../../src/data/player';
 import { SKILLS } from '../../src/data/skills';
 import { LocalTown } from '../../src/systems/localTown';
-import { checkRide } from '../../src/systems/ride';
+import { RIDE_WAYS, checkRide, isRideWay } from '../../src/systems/ride';
 import { starterState } from '../../src/systems/roster';
 import { World } from '../../src/systems/World';
 import { FakeServer } from '../helpers/ledger';
@@ -124,6 +124,44 @@ describe('걸어서 넘었다는 보고', () => {
     // 신 말고도 이동속도가 붙는 것이 생길 수 있어 두 배로 본다.
     const top = PLAYER.speed * (1 + shoes * 2) + Math.max(0, ...dashes);
     for (const z of ZONES) expect(Math.hypot(z.terrain.entrance.x - z.terrain.exit.x, z.terrain.entrance.y - z.terrain.exit.y) - 7).toBeGreaterThan(crossSeconds(z) * top);
+  });
+  it('가장 빠른 신을 신고 두 사냥터의 문을 쉬지 않고 오가도 거절당하지 않는다', () => {
+    const shoes = Math.max(...[...ITEMS.values()].flatMap((i) => (i.type === 'equipment' ? [i.stats.moveSpeed ?? 0] : [])));
+    for (const low of [0, 8]) {
+      const world = new World(createZoneMap(IDS[low]));
+      const server = new FakeServer({ ...starterState('홍길동', 'archer'), zone: IDS[low] });
+      // 가장 좋은 신의 두 배로 빠르다. 그림을 불러오는 시간도 없는 것으로 친다.
+      Object.defineProperty(world.player, 'stats', { value: { ...world.player.stats, moveSpeed: shoes * 2 } });
+      let crossed = 0;
+      let sec = 0;
+      // 아래 사냥터의 출구와 위 사냥터의 입구 사이만 오간다. 처음 한 번은 출구 앞에서 시작한다.
+      world.player.pos = { ...world.map.exitStart! };
+      server.play.walk = { left: 20, top: true };
+      for (; crossed < 80 && sec < 400; sec += 1 / 30) {
+        const up = world.zone!.id === IDS[low];
+        const to = world.map.portals!.find((p) => p.to === IDS[up ? low + 1 : low])!;
+        const d = { x: to.pos.x - world.player.pos.x, y: to.pos.y - world.player.pos.y };
+        const n = Math.hypot(d.x, d.y) || 1;
+        for (const m of world.monsters) m.hp = 0;
+        world.player.hp = world.player.maxHp;
+        world.update(1 / 30, { move: n > 0.3 ? { x: d.x / n, y: d.y / n } : { x: 0, y: 0 }, attack: false, skill: false, slot: null });
+        server.now += 1000 / 30;
+        for (const e of world.drainEvents()) if (e.type === 'portal') {
+          expect(world.travel(e.to as ZoneId)).toBe('ok');
+          expect([crossed, server.report([['zone', e.to]]).rejects]).toEqual([crossed, []]);
+          crossed++;
+        }
+      }
+      expect([low, crossed]).toEqual([low, 80]);
+      expect(server.play.walk!.left, `${IDS[low]}: 한 번에 ${(sec / crossed).toFixed(2)}초`).toBeGreaterThan(15);
+    }
+  }, 30000);
+  it('서버가 적는 이동 기록에 수단과 걸은 횟수가 남고, 모르는 수단은 적지 않는다', () => {
+    const { server, walk } = at('forest', 60);
+    walk('field', 'forest', 'field', 'coast');
+    expect(server.last.changes.walks).toEqual({ 'forest>field': 2, 'field>forest': 1 });
+    expect(at('forest').server.report([]).rejects).toEqual([]);
+    expect(RIDE_WAYS.every(isRideWay) && [undefined, null, 3, {}, '', 'MAP', '__proto__'].every((v) => !isRideWay(v))).toBe(true);
   });
   it('마을에서 삯을 내고 다른 사냥터로 떠날 수 있다', async () => {
     const world = new World(createZoneMap('forest'));

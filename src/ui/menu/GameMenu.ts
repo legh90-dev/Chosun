@@ -141,7 +141,7 @@ export class GameMenu {
   /** 게임 가이드의 한 항목을 연다. 열린 창은 그대로 두어 가이드를 닫으면 돌아온다 */
   onGuide: ((article: string) => void) | null = null;
   /** 삯을 내고 사냥터로 바로 떠난다 */
-  onRide: ((to: ZoneId, price: number) => void) | null = null;
+  onRide: ((to: ZoneId, price: number, by: 'menu') => void) | null = null;
   /** 이번에 처음 연 창. 한 줄 안내를 보인다 */
   private firstOpen: FirstTip | null = null;
 
@@ -982,7 +982,7 @@ export class GameMenu {
   private leave(to: ZoneId): void {
     if (rideFare(this.world, to) === 0) return this.onTravel(to);
     const { title, body, verb, price } = rideQuestion(this.world, to);
-    this.confirm(title, body.map((e) => e ?? null), verb, () => this.onRide?.(to, price));
+    this.confirm(title, body.map((e) => e ?? null), verb, () => this.onRide?.(to, price, 'menu'));
   }
 
   private zoneInfo(z: ZoneDef): HTMLElement {

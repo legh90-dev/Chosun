@@ -19,7 +19,7 @@ export class RoutePanel {
 
   constructor(private readonly world: World, private readonly onToggle: (open: boolean) => void, private readonly go: (to: PlaceId) => void,
     /** 삯을 내고 바로 떠난다 */
-    private readonly ride: (to: ZoneId, price: number) => void) {
+    private readonly ride: (to: ZoneId, price: number, by: 'station' | 'ferry') => void) {
     this.root.id = 'route-panel';
     this.root.append(this.sheet);
     // 바깥을 누르면 닫는다. 손을 뗀 뒤에 닫아야 같은 손짓이 게임까지 이어지지 않는다.
@@ -101,7 +101,7 @@ export class RoutePanel {
         const { world } = this;
         const off = world.canTravel(to) !== 'ok';
         if (isTown(to) || rideFare(world, to) === 0) return h('button', { id: `route-go-${to}`, disabled: off, onClick: () => { this.close(); this.go(to); } }, placeDef(to).name, h('small', {}, off ? '지금은 못 갑니다' : isTown(to) ? `${go} · 마을` : '돌아가기 · 비용 없음'));
-        return h('button', { id: `route-go-${to}`, disabled: off || rideShort(world, to) > 0, onClick: () => this.sheet.append(rideAsk(world, to, () => this.dismiss(), (price) => { this.close(); this.ride(to, price); })) }, placeDef(to).name,
+        return h('button', { id: `route-go-${to}`, disabled: off || rideShort(world, to) > 0, onClick: () => this.sheet.append(rideAsk(world, to, () => this.dismiss(), (price) => { const way = this.by === 'boat' ? 'ferry' : 'station'; this.close(); this.ride(to, price, way); })) }, placeDef(to).name,
           h('small', {}, off ? '지금은 못 갑니다' : `${go} · 레벨 ${zoneDef(to).level[0]}~${zoneDef(to).level[1]}`), h('small', { class: 'fare' }, fareText(world, to)));
       }),
       locked && h('button', { id: `route-lock-${id}`, class: 'lock', disabled: true }, '준비 중'));

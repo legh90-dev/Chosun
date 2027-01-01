@@ -28,7 +28,7 @@ import { toScreen } from '../systems/iso';
 import { dist, normalize, type Vec2 } from '../systems/math';
 import { LocalTown, type TownServices } from '../systems/localTown';
 import { loadTimes } from '../systems/perf';
-import type { RideResult } from '../systems/ride';
+import type { RideResult, RideWay } from '../systems/ride';
 import type { OnlineGame, Ranking } from '../online/OnlineGame';
 import type { StorageAnswer } from '../online/PlayLink';
 import type { StorageMove } from '../online/storage';
@@ -308,7 +308,7 @@ export class GameScene extends Phaser.Scene {
    * 삯을 내고 사냥터로 바로 떠난다. 팔도 지도, 사냥터 메뉴, 역참과 나루가 모두 이 길로 온다. 그림을 먼저 받아 두고, 서버가 보냈다고 답한 뒤에만 옮긴다.
    * 떠나지 못하면 있던 자리에서 그대로 이어 가고 까닭을 알린다.
    */
-  async ride(to: ZoneId, price: number): Promise<RideResult | 'dead' | 'offline' | 'busy'> {
+  async ride(to: ZoneId, price: number, by?: RideWay): Promise<RideResult | 'dead' | 'offline' | 'busy'> {
     const { world, ui } = this;
     const can = world.canTravel(to);
     if (this.traveling || this.leaving || this.closing) return 'busy';
@@ -321,7 +321,7 @@ export class GameScene extends Phaser.Scene {
     try {
       await Promise.all([loadZone(this, to, createPlaceMap(to, world.zone!.id).playerStart), new Promise((done) => this.time.delayedCall(320, done))]);
       world.packUp();
-      ({ result } = await this.services.ride(to, price));
+      ({ result } = await this.services.ride(to, price, by));
     } catch (e) {
       console.warn('떠나지 못했습니다', e);
     }

@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.17.0-dev.14",
+  "version": "0.17.0-dev.15",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -33,6 +33,7 @@
     "test:grant": "node --no-warnings tests/server/grant.mjs",
     "test:pedlar": "node --no-warnings tests/server/pedlar.mjs",
     "test:travel": "node --no-warnings tests/server/travel.mjs",
+    "test:rollout": "node --no-warnings tests/release/travel-rollout.mjs",
     "test:arts": "node --no-warnings tests/server/arts.mjs",
     "test:arts-online": "node --experimental-strip-types --no-warnings tests/e2e/arts-online.mjs",
     "test:sword-arts": "npm run build:preview -- --logLevel error && node --no-warnings tests/e2e/sword-arts.mjs",

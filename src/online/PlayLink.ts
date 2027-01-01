@@ -3,7 +3,7 @@ import type { PedlarResult, PedlarView } from '../data/pedlar';
 import type { ArtAnswer, ArtAsk } from '../systems/artsAdmin';
 import type { GrantAnswer } from '../systems/adminShop';
 import type { ForgeResult } from '../systems/forge';
-import type { RideAnswer } from '../systems/ride';
+import type { RideAnswer, RideWay } from '../systems/ride';
 import type { ZoneId } from '../data/zones';
 import { isObject, type Raw } from '../systems/save';
 import type { World } from '../systems/World';
@@ -30,7 +30,7 @@ export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
-type Work = { op: 'travel'; to: ZoneId; price: number } | { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
+type Work = { op: 'travel'; to: ZoneId; price: number; by?: RideWay } | { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
 interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -307,10 +307,10 @@ export class PlayLink {
    * 삯을 내고 사냥터로 바로 떠난다. 삯을 받을지와 보낼지는 서버가 정하고, 보냈다는 답을 받아야 몸을 옮긴다.
    * 보내기 전에 연결이 끊겼으면 삯도 나가지 않고 ApiError를 던진다. 보낸 뒤에 답을 잃으면 같은 번호로 거듭 묻고, 끝내 모르면 접속을 끝낸다.
    */
-  async ride(to: ZoneId, price: number): Promise<RideAnswer> {
+  async ride(to: ZoneId, price: number, by?: RideWay): Promise<RideAnswer> {
     this.riding = to;
     try {
-      const { result } = await this.trade<RideAnswer>({ op: 'travel', to, price }, true);
+      const { result } = await this.trade<RideAnswer>({ op: 'travel', to, price, by }, true);
       return { result };
     } catch (e) {
       if (this.unsure?.op === 'travel' && !this.dead && !this.stopped) {

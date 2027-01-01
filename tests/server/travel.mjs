@@ -109,8 +109,105 @@ try {
   const oldPage = await play(alice, { op: 'travel', v: 15, character: bow, session: session[bow], request: randomUUID(), to: 'forest', price: 0 });
   check('무료 이동이 남아 있는 옛 화면은 새로 열게 한다', oldPage.error === 'update' && (await at()) === here, JSON.stringify(oldPage));
 
-  const sum = (await pool.query(readFileSync(new URL('../../tools/ops/rides.sql', import.meta.url), 'utf8'))).rows;
-  check('이용 집계가 삯표 번호, 길, 횟수, 쓴 골드를 내고 누구인지는 내지 않는다', sum.length > 0 && sum.every((l) => l.rev === 1 && Number(l.rides) > 0 && Number(l.gold_spent) > 0 && Number(l.level) >= 1 && !JSON.stringify(l).includes('활잡이')), JSON.stringify(sum[0]));
+  // 이미 처리한 옛 요청이 길에서 늦어져 뒤늦게 온다
+  await rested();
+  await fill(bow, KEEP, 5000, { zone: 'forest' });
+  await enter(alice, bow);
+  const lateOne = randomUUID();
+  const first = await go('coast', FARE, { request: lateOne });
+  const second = await go('forest', 60);
+  const replay = await go('coast', FARE, { request: lateOne });
+  check('다른 곳으로 떠난 뒤에 옛 요청이 다시 와도 삯을 또 받거나 되돌려 보내지 않는다', [first, second, replay].every((a) => a.result === 'ok') && replay.full.state.zone === 'forest' && (await at()) === 'forest 3940 3940', await at());
+
+  // 서로 다른 곳으로 한꺼번에 떠난다. 먼저 저장된 하나만 그 값에 가고, 나머지는 있는 곳이 바뀌어 다시 셈한다
+  await rested();
+  await fill(bow, KEEP, 5000, { zone: 'forest' });
+  await enter(alice, bow);
+  const { rows: [{ n: had }] } = await pool.query(`select count(*)::int as n from private.play_log l, jsonb_array_elements(l.changes -> 'rides') r where character_id = $1`, [bow]);
+  const many = await Promise.all([['coast', 1000], ['field', 300], ['valley', 200], ['graves', 1100], ['hellgate', 800]].map(([to, price]) => go(to, price)));
+  await enter(alice, bow);
+  const { rows: went } = await pool.query(`select r from private.play_log l, jsonb_array_elements(l.changes -> 'rides') r where character_id = $1 order by l.id, (r ->> 'at')::bigint offset $2`, [bow, had]);
+  const trail = went.map((l) => l.r);
+  const end = (await row(bow)).state;
+  check('다섯 곳으로 한꺼번에 떠나도 성공한 만큼만, 이어진 길로 한 번씩만 낸다', trail.length === many.filter((a) => a.result === 'ok').length && trail.length >= 1 && end.gold === 5000 - trail.reduce((n, l) => n + l.fare, 0) && end.zone === trail.at(-1).to && trail.every((l, i) => l.from === (i ? trail[i - 1].to : 'forest')), `${many.map((a) => a.result ?? a.error)} ${end.gold}`);
+
+  // 기기가 시간과 자리를 꾸민다. 서버는 자기 시계와 자기가 적어 둔 것만 본다
+  await rested();
+  const lie = async (events, more = {}) => {
+    await fill(bow, KEEP, 5000, { zone: 'forest' });
+    await enter(alice, bow);
+    // 걷는 시간을 다 쓴 것으로 한다.
+    await pool.query(`update private.play_sessions set play = jsonb_set(play, '{walk}', '{"left":0,"top":false}') where character_id = $1`, [bow]);
+    const a = await play(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events, ...(more.batch ?? {}) }], ...more });
+    return `${a.refused === true} ${(await at()).split(' ')[0]}`;
+  };
+  const far = Date.now() + 3600_000;
+  const lies = [
+    await lie([['zone', 'field', far]]), await lie([['zone', 'field', { at: far, sec: 999 }]]), await lie([['zone', 'field']], { now: far, at: far, sec: 999, elapsed: 999 }),
+    await lie([['zone', 'field']], { batch: { at: far, sec: 999 } }), await lie([['zone', 'field']], { settings: { walk: { left: 999 }, zone: 'valley' } }), await lie([['zone', 'field']], { play: { walk: { left: 999 } }, state: { zone: 'valley' } }),
+  ];
+  check('기기가 걸은 시간, 끝난 때, 자리를 무엇이라고 보내든 걷는 시간으로 치지 않는다', lies.every((l) => l === 'true forest'), lies.join(' / '));
+  await rested();
+  await fill(bow, KEEP, 5000, { zone: 'forest' });
+  for (let i = 0; i < 12; i++) { await enter(alice, bow); if (i === 0) await pool.query(`update private.play_sessions set play = jsonb_set(play, '{walk}', '{"left":0,"top":false}') where character_id = $1`, [bow]); await rested(); }
+  const { rows: [{ left }] } = await pool.query(`select (play -> 'walk' ->> 'left')::float as left from private.play_sessions where character_id = $1`, [bow]);
+  check('열두 번 드나들어도 걷는 시간은 실제로 흐른 만큼만 쌓인다', left < 7, `${left.toFixed(1)}초`);
+  const direct = [];
+  for (const role of ['anon', 'authenticated']) for (const q of [`update public.characters set state = jsonb_set(state, '{zone}', '"hellgate"')`, `update private.play_sessions set play = '{}'`, `select * from private.play_log`]) direct.push(await db.as(role, alice, q).then(() => '됨', (e) => e.message));
+  check('로그인한 기기가 있는 곳, 걷는 시간, 이동 기록에 바로 닿을 수 없다', direct.every((m) => /permission denied/.test(m)), direct.map((m) => m.slice(0, 24)).join('|'));
+
+  // 쓰러진 채로 떠나기. 지금 서버는 이것을 알 길이 없다(docs/v0.17.0-dev15-stability.md). 이 시험이 달라지면 문서도 고쳐야 한다
+  await rested();
+  await fill(bow, KEEP, 5000, { zone: 'forest' });
+  await enter(alice, bow);
+  const dying = await play(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 0, hp: 0, dead: true, batches: [{ n: 1, events: [['die'], ['dead', 1], ['revive']] }], settings: { hp: 0, dead: true } });
+  const down = (await row(bow)).state;
+  check('[한계] 서버는 쓰러졌다는 말을 모르는 일로 거절하고, 생명을 저장하지 않는다', dying.refused === true && !('hp' in down) && !('dead' in down));
+  const ghost = await go('coast', FARE);
+  check('[한계] 그래서 쓰러진 채 떠나는 것을 막지 못하지만, 삯은 그대로 내고 얻는 것이 없다', ghost.result === 'ok' && (await at()) === 'coast 4000 4000' && growth((await row(bow)).state) === growth(down), await at());
+
+  // 이동 기록과 집계를 따로 셈한 것과 견준다
+  await pool.query(`delete from private.play_log`);
+  await pool.query(`update private.play_sessions set play = play - 'rides'`);
+  const DAY = [ // [누구, 캐릭터, 떠난 곳, 갈 곳, 삯, 가진 골드, 레벨, 기기가 댄 화면, 적힐 화면]
+    [alice, bow, 'forest', 'coast', 1000, 1500, 40, 'map', 'map'], [alice, bow, 'forest', 'coast', 1000, 9000, 60, 'map', 'map'], [alice, blade, 'forest', 'coast', 1000, 4000, 50, 'map', 'map'],
+    [alice, blade, 'forest', 'field', 300, 1000, 50, 'menu', 'menu'], [bob, other, 'coast', 'forest', 60, 80, 3, 'station', 'station'], [bob, other, 'forest', 'valley', 200, 250, 3, 'ferry', 'ferry'],
+    [bob, other, 'forest', 'valley', 200, 250, 3, '훔친 값', 'unknown'], [bob, other, 'forest', 'valley', 200, 250, 3, undefined, 'unknown'], [bob, other, 'forest', 'valley', 200, 250, 3, { a: 1 }, 'unknown'],
+  ];
+  // 한 번도 접속하지 않은 캐릭터는 첫 접속에서 기록이 다듬어진다. 채우기 전에 들어간다.
+  await enter(alice, blade);
+  for (const [who, id, from, to, price, gold, level, by] of DAY) {
+    await rested();
+    await fill(id, KEEP, gold, { zone: from, level });
+    await pool.query('update public.characters set level = $2 where id = $1', [id, level]);
+    await enter(who, id);
+    const a = await send(who, id, 'travel', { to, price, by });
+    if (a.result !== 'ok') throw new Error(`집계 준비: ${from}>${to} ${JSON.stringify(a).slice(0, 120)}`);
+    // 적지 않은 이동은 다음에 들어올 때나 보고할 때 기록표로 간다.
+    await enter(who, id);
+  }
+  // 걸어서 두 번 넘는다.
+  await rested();
+  await fill(bow, KEEP, 100, { zone: 'field' });
+  await enter(alice, bow);
+  // 앞에서 걷는 시간을 다 쓴 것으로 해 두었으므로, 충분히 걸은 것으로 되돌린다.
+  await pool.query(`update private.play_sessions set play = jsonb_set(play, '{walk}', '{"left":20,"top":false}') where character_id = $1`, [bow]);
+  const walked = await play(alice, { op: 'report', v: 16, character: bow, session: session[bow], known: 0, batches: [{ n: 1, events: [['zone', 'forest'], ['zone', 'field']] }] });
+  const sql = async (name) => (await pool.query(readFileSync(new URL(`../../tools/ops/${name}.sql`, import.meta.url), 'utf8'))).rows;
+  const median = (l) => { const s = [...l].sort((a, b) => a - b); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; };
+  const group = (key) => Object.values(DAY.reduce((o, d) => { (o[key(d)] ??= []).push(d); return o; }, {}));
+  const want = group((d) => [d[2], d[3], d[8]].join()).map((l) => [1, l[0][2], l[0][3], l[0][8], l.length, new Set(l.map((d) => d[1])).size, l[0][4], l.reduce((n, d) => n + d[4], 0), median(l.map((d) => d[6])), median(l.map((d) => d[5])), median(l.map((d) => d[5] - d[4])), Number(median(l.map((d) => d[4] / d[5])).toFixed(4))].join()).sort();
+  const got = (await sql('rides')).map((l) => [l.rev, l.from_zone, l.to_zone, l.way, l.rides, l.characters, l.fare, l.gold_spent, l.level, l.gold_before, l.gold_after, l.gold_share].map((v, i) => (i < 1 || i > 3 ? Number(v) : v)).join()).sort();
+  check('집계(rides.sql)의 삯, 출발과 도착, 수단, 레벨, 앞뒤 골드, 횟수가 따로 셈한 것과 모두 같다', got.join('|') === want.join('|') && got.length === 5, got.join(' | '));
+  const zones = await sql('ride-zones');
+  const wantZones = group((d) => d[3]).map((l) => [l[0][3], l.length, Math.round(l.reduce((n, d) => n + d[4], 0) / l.length), ...['map', 'menu', 'station', 'ferry'].map((w) => l.filter((d) => d[8] === w).length), { field: 1, forest: 1 }[l[0][3]] ?? 0, Number((l.filter((d) => d[4] / d[5] > 0.5).length / l.length).toFixed(4))].join()).sort();
+  const gotZones = zones.map((z) => [z.zone, ...[z.rides, z.fare_avg, z.by_map, z.by_menu, z.by_station, z.by_ferry, z.walks, z.heavy].map(Number)].join()).sort();
+  check('사냥터별 집계(ride-zones.sql)도 같고, 걸어서 넘은 횟수가 함께 나온다', walked.refused === false && gotZones.join('|') === wantZones.join('|') && zones.every((z) => z.hint === '표본 부족'), gotZones.join(' | '));
+  check('집계는 누구인지를 내지 않는다', !/활잡이|칼잡이|남의것|[0-9a-f]{8}-/.test(JSON.stringify([await sql('rides'), zones])));
+  await pool.query(`insert into private.play_log (character_id, session, seq, before, after, changes) select character_id, gen_random_uuid(), 1, before, after, jsonb_build_object('rides', jsonb_build_array(jsonb_build_object('at', 1, 'from', 'forest', 'to', z.to, 'fare', z.fare, 'rev', 1, 'level', 50, 'gold', z.gold, 'by', 'map'))) from (select * from private.play_log limit 1) l, (values ('blackwood', 700, 1400), ('stronghold', 900, 500000), ('graves', 1100, 20000)) as z("to", fare, gold), generate_series(1, 30)`);
+  const hints = Object.fromEntries((await sql('ride-zones')).filter((z) => Number(z.rides) >= 30).map((z) => [z.zone, z.hint]));
+  check('가진 골드에 견주어 비싼 곳과 싼 곳을 가려 준다', hints.blackwood === '비싼지 볼 것' && hints.stronghold === '싼지 볼 것' && hints.graves === '보통', JSON.stringify(hints));
+  await pool.query(`update public.characters set state = state || '{"zone":"forest"}' where id = any($1)`, [[blade, other]]);
   await enter(alice, blade);
   check('다른 캐릭터의 골드와 있는 곳은 그대로다', (await at(blade)).startsWith('forest') && (await at(other)).startsWith('forest'));
 } catch (e) {

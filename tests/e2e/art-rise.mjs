@@ -95,7 +95,10 @@ if (!phone) {
         player.skills.states.flash.cooldownLeft = 0;
         player.castLock = 0; player.mp = player.stats.maxMp; player.hp = player.stats.maxHp;
         const m = s.world.monsters.find((x) => x.alive);
-        player.moveTo({ x: m.pos.x - 0.8, y: m.pos.y }, { x: 1, y: 0 });
+        // 몬스터 옆으로 옮겨 서면 나무나 바위에 막힌 자리일 수 있다. 트인 입구에 서서 몬스터를 앞에 데려오고, 빗나감도 없앤다
+        player.moveTo({ ...s.world.map.playerStart }, { x: 1, y: 0 });
+        m.pos = { x: player.pos.x + 0.8, y: player.pos.y };
+        player.stats.accuracy = 2;
         window.step(1);
         window.drawn.length = 0;
         const used = s.world.skills.useSlot(0);

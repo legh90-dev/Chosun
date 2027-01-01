@@ -1,5 +1,5 @@
 /**
- * 소리 후보를 게임에서 실제로 들리는 크기로 뽑는다: node tools/audio/compare.mjs 후보폴더 나갈폴더
+ * 소리 후보를 게임에서 실제로 들리는 크기로 뽑는다: node tools/audio/compare.mjs 후보폴더 나갈폴더 [이름에 든 글자] [효과음 음량]
  * 후보 WAV를 게임과 같은 MP3(96 kbps, 44.1 kHz, 모노)로 바꾸고, 게임의 음량 계산과 제한기(src/systems/AudioManager.ts)를 그대로 지나게 한다.
  * 음량은 설정을 건드리지 않았을 때의 효과음 80이다. 나온 파일의 크기를 따로 키우거나 줄이지 않는다. 게임에는 아무것도 넣지 않는다.
  */
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 
-const [from, out] = process.argv.slice(2);
+const [from, out, only = '', volume] = process.argv.slice(2);
 const tmp = mkdtempSync(join(tmpdir(), 'compare-'));
 mkdirSync(out, { recursive: true });
 const SFX = 'src/assets/audio/sfx';
@@ -39,6 +39,8 @@ const SCENES = {
   '레벨업_C_화려함': [3, [[0.3, LEVELS[2](), 'common-levelup', 1]]],
   '레벨업_A-B-C_이어듣기': [9, LEVELS.map((f, i) => [0.3 + i * 2.9, f(), 'common-levelup', 1])],
   '레벨업_A-B-C_사냥중': [20, LEVELS.flatMap((f, i) => hunt(0.3 + i * 6.6, f()))],
+  // 보스가 쓰러지는 순간 레벨이 오르고 0.35초 뒤에 전설 아이템을 얻는다. 큰 소리 셋이 가장 많이 겹치는 때다
+  '레벨업_A-B-C_보스처치와_전설획득에_겹침': [14, LEVELS.flatMap((f, i) => { const at = 0.3 + i * 4.5; return [[at, game('monster-bossdie', 1), 'monster-bossdie', 1], [at, f(), 'common-levelup', 1], [at + 0.35, game('item-legend', 1), 'item-legend', 1]]; })],
   '화살발사_1현재_2견본': [11.5, [...volley(0.3, shoot), ...volley(6.1, shootNew)]],
   '화살발사_1현재_2견본_명중까지': [11.5, [...volleyHit(0.3, shoot), ...volleyHit(6.1, shootNew)]],
   '몬스터피격_1현재_2견본': [9.6, [...blows(0.3, hit), ...blows(5.2, hitNew)]],
@@ -54,10 +56,12 @@ try {
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:4493/');
   for (const [name, [sec, events]] of Object.entries(SCENES)) {
-    const got = await page.evaluate(async ({ sec, events, files }) => {
+    if (!name.includes(only)) continue;
+    const got = await page.evaluate(async ({ sec, events, files, volume }) => {
       const { createLimiter, volumeOf } = await import('/src/systems/AudioManager.ts');
       const { SOUNDS, DUCK } = await import('/src/data/sounds.ts');
       const { settings } = await import('/src/systems/settings.ts');
+      if (volume) settings.sfx = Number(volume);
       const ctx = new OfflineAudioContext(1, Math.round(sec * 44100), 44100);
       const gains = {};
       for (const name of new Set(events.map((e) => e[1]))) gains[name] = await ctx.decodeAudioData(Uint8Array.from(atob(files[name]), (c) => c.charCodeAt(0)).buffer);
@@ -74,7 +78,7 @@ try {
       let bin = ''; const b = new Uint8Array(new Float32Array(d).buffer);
       for (let i = 0; i < b.length; i += 32768) bin += String.fromCharCode(...b.subarray(i, i + 32768));
       return { raw: btoa(bin), peak: d.reduce((m, v) => Math.max(m, Math.abs(v)), 0), volume: settings.sfx };
-    }, { sec, events, files: Object.fromEntries([...new Set(events.map((e) => e[1]))].map((n) => [n, files[n]])) });
+    }, { sec, events, volume, files: Object.fromEntries([...new Set(events.map((e) => e[1]))].map((n) => [n, files[n]])) });
     const to = join(out, `${name}.mp3`);
     const raw = join(tmp, 'x.f32'); writeFileSync(raw, Buffer.from(got.raw, 'base64'));
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', '44100', '-ac', '1', '-i', raw, '-b:a', '192k', to]);

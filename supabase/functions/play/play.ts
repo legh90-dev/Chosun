@@ -9,7 +9,7 @@ import { itemDef } from '../../../src/data/items';
 import { grantItem, levelFree, type AdminGrantResult } from '../../../src/systems/adminShop';
 import { changeArt, readArtAsk, withArts, type ArtAsk, type ArtLog, type ArtResult } from '../../../src/systems/artsAdmin';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
-import type { RideResult } from '../../../src/systems/ride';
+import { isRideWay, type RideResult } from '../../../src/systems/ride';
 import type { Raw } from '../../../src/systems/save';
 
 /**
@@ -231,9 +231,11 @@ async function smith(who: string, character: string, body: Record<string, unknow
 const withRides = (changes: object, rides?: RideLog[]): object => (rides?.length ? { ...changes, rides } : changes);
 /** 보고 없이 이동만 되풀이해도 접속 기억이 끝없이 커지지 않게 한다 */
 const MOST_RIDES = 50;
+/** 이미 처리한 것으로 기억하는 이동 요청의 수 */
+const PAST_RIDES = 10;
 async function travel(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
   const { rpc, rand } = deps;
-  const { to, price } = body;
+  const { to, price, by } = body;
   const ids = typeof to === 'string' ? await readTrade(who, character, body, [price], deps) : null;
   if (!ids) return { error: 'form' };
   const key = { who, character_id: character, play_session: ids.session };
@@ -241,7 +243,9 @@ async function travel(who: string, character: string, body: Record<string, unkno
     const got = await rpc<Loaded>('play_load', key);
     if (got.error) return { error: got.error };
     if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
-    const done = got.play.ride?.request === ids.request;
+    const last = got.play.ride;
+    const handled = last ? [last.request, ...(last.past ?? [])] : [];
+    const done = handled.includes(ids.request);
     const opened = open(got.state, got.play, got.now, got.last, rand);
     const { ledger } = opened;
     const answer = (result: RideResult, state: Raw) => ({ ...settled(got, opened, state), result });
@@ -249,8 +253,8 @@ async function travel(who: string, character: string, body: Record<string, unkno
     const { zone: from, player: { level, gold } } = ledger;
     const result = ledger.ride(to, price);
     if (result !== 'ok') return answer(result, got.state);
-    ledger.play.ride = { request: ids.request, to: to as ZoneId };
-    ledger.play.rides = [...(ledger.play.rides ?? []), { at: got.now, from, to: to as ZoneId, fare: price as number, rev: FARE_REV, level, gold }].slice(-MOST_RIDES);
+    ledger.play.ride = { request: ids.request, to: to as ZoneId, past: handled.slice(0, PAST_RIDES - 1) };
+    ledger.play.rides = [...(ledger.play.rides ?? []), { at: got.now, from, to: to as ZoneId, fare: price as number, rev: FARE_REV, level, gold, ...(isRideWay(by) ? { by } : {}) }].slice(-MOST_RIDES);
     const state = ledger.result();
     const saved = await rpc<string>('play_commit', { ...key, base_rev: got.rev, base_seq: got.seq, new_seq: got.seq, at_ms: got.now, new_state: state, new_play: ledger.play, log: null, rejects: null });
     if (saved === 'conflict') continue;

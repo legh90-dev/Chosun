@@ -209,6 +209,8 @@ try {
         // 세 번 휘두른다. foe를 주면 바로 앞에 세워 맞힌다. 소리마다 첫 소리에서 지난 시간을 함께 적는다.
         const round = async (target) => {
           await wait(600);
+          // 사냥하며 떠돌다 선 자리는 옆이 나무나 바위에 막혀 칼이 닿지 않을 수 있다. 트인 입구로 옮기고, 빗나감도 없앤다
+          p.pos = { ...w.map.playerStart }; p.stats.accuracy = 2; p.skills.slots.fill(null);
           w.monsters = []; log.length = 0;
           for (let i = 0; i < 3; i++) {
             if (target) { target.hp = target.maxHp = 1e12; target.pos = { x: p.pos.x + 1, y: p.pos.y }; w.monsters = [target]; }
@@ -271,6 +273,23 @@ try {
     n = await played(page);
     const rare = ['monster-roar', 'monster-slam', 'monster-blink', 'weapon-flame', 'weapon-spark', 'common-potion', 'item-common', 'item-rare', 'item-epic', 'item-legend', 'common-levelup'];
     check('포효, 내려치기, 순간이동, 무기의 효과, 물약, 등급마다의 획득, 레벨업의 소리가 난다', rare.every((id) => n[id] > 0), rare.filter((id) => !n[id]).join());
+    // 레벨이 잇따라 오르고 그사이에 보스와 전설 아이템이 겹친다. 레벨업은 한 번에 하나만, 1.9초에 한 번까지만 난다.
+    const burst = await page.evaluate(async () => {
+      const w = window.__game.scene.getScene('Game').world, count = () => window.__audio.played.get('common-levelup') ?? 0;
+      const up = () => w.events.push({ type: 'levelUp', level: w.player.level });
+      await new Promise((r) => setTimeout(r, 2500));
+      const from = count();
+      for (let i = 0; i < 5; i++) up();
+      await new Promise((r) => setTimeout(r, 300));
+      w.events.push({ type: 'pickup', kind: 'item', amount: 1, itemId: 't5_sword_legend', from: null });
+      for (let i = 0; i < 4; i++) { up(); await new Promise((r) => setTimeout(r, 300)); }
+      const once = count() - from;
+      await new Promise((r) => setTimeout(r, 1200));
+      up();
+      await new Promise((r) => setTimeout(r, 400));
+      return [once, count() - from];
+    });
+    check('레벨이 한꺼번에 아홉 번 올라도 레벨업 소리는 한 번만 나고, 끝난 뒤에는 다시 난다', burst.join() === '1,2', burst.join());
     top = Math.max(top, (await peak(page)).peak[1]);
     check('보스전에서도 나가는 소리가 한도 안이다', top > 0.05 && top <= 0.981, top.toFixed(3));
   }
