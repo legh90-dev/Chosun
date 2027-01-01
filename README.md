@@ -21,6 +21,10 @@ Phaser 3 · TypeScript · Vite
 끝난 것: 공개 회원가입([설명](docs/v0.10.0-open-signup.md)), 로그인, 캐릭터 서버 저장(Phase 1), 서버가 정하는 성장과 보상([Phase 2](docs/v0.10.0-phase2-result.md)). 캐릭터 랭킹과 무형검([설명](docs/v0.11.0-ranking-muhyeong.md)). 무형검 열 단계와 계정 공유 창고([설명](docs/v0.12.0-mastery-storage.md)). 시험 배포([주소와 시험표](docs/v0.10.0-device-test.md)). 아직 없는 것: 장터, 월드보스.
 전투 판정은 기기에 있으므로 서버는 잡을 수 있는 만큼인지만 확인한다.
 
+## 개발 중: 검객 그래픽 리뉴얼 (v0.17.0-dev.16)
+
+기존 검객의 그림만 Muse 디자인으로 바꾼다. 직업, 성장, 장비, 판정은 그대로다. 궁수는 에셋을 받은 뒤 같은 방법으로 한다([설명](docs/v0.17.0-muse-renewal.md)).
+
 ## 개발 중: 게임 가이드와 지도 이동 (v0.17.0-dev.15)
 
 언제든 여는 게임 가이드, 삯을 내고 사냥터로 바로 떠나기(팔도 지도, 사냥터 창, 역참·나루가 같은 값), 관현악으로 새로 만든 레벨업 소리(미확정)다. 삯과 서버의 확인, 소리의 조사는 `docs/v0.17.0-guide-travel.md`, 보안과 시험의 안정은 `docs/v0.17.0-dev15-stability.md`, 운영에 올릴 준비는 `docs/v0.17.0-release-readiness.md`에 있다. 소리 재료의 저작권 표시 `public/licenses.txt`는 지우면 안 된다.

@@ -1,6 +1,6 @@
 import { orbArms } from './effects.js';
 import { UI_IMAGES } from '/src/assets/manifest/ui.ts';
-import { heroDraw, hwando } from './heroIcons.js';
+import { heroDraw, longSword } from './heroIcons.js';
 import { grad, render } from './kit.js';
 import { capsule, ellipse, glow, poly, smooth, stroke, vol, sin, cos, PI, max } from './paint.js';
 
@@ -31,7 +31,7 @@ const flask = (g, c) => { vol(g, smooth([[-4, -12], [4, -12], [6, -4], [16, 6], 
 const curl = (g, r, c, w) => { for (let i = 0; i < 2; i++) { g.save(); g.rotate(i * PI); g.beginPath(); g.arc(0, 0, r, -0.35, 2.2); g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); const a = 2.2, x = cos(a) * r, y = sin(a) * r; g.fillStyle = c; g.fill(poly([[x - w * 2.6, y - w * 0.6], [x + w * 0.9, y + w * 1.8], [x + w * 0.7, y - w * 1.9]])); g.restore(); } };
 
 /** 무공 아이콘에 넣는 환도. 장비 아이콘과 같은 모양이다 */
-const swordIcon = (g, k, edge, side, brass, grip) => hwando(g, k * 0.87, JSON.parse(JSON.stringify({ edge, side, brass, grip })));
+const swordIcon = (g, k, edge, side, brass, grip) => longSword(g, k * 0.87, JSON.parse(JSON.stringify({ edge, side, brass, grip })));
 /** 칼이 지나간 자국. a0에서 a1까지 갈수록 굵어진다 */
 const arcCut = (g, x, y, r, a0, a1, w, c) => {
   const outer = [], inner = [];

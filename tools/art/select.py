@@ -241,7 +241,8 @@ def hwando(figure):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for name in ('swordsman', 'archer'):
+    # 검객은 새 원화로 바뀌어 puppet/select.py가 만든다
+    for name in ('archer',):
         im = cut(name)
         box = im.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox()
         if name == 'swordsman':

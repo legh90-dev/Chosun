@@ -3,27 +3,27 @@ import { disc } from './ui.js';
 import { PI, ellipse, glow, poly, sin, smooth, stroke } from './paint.js';
 
 /**
- * 두 직업의 초상과 정보 창 전신, 환도 아이콘. ui.js가 함께 그린다.
- * 초상과 전신은 선택 화면의 그림(art/characters/select)에서 자르고, 칼은 환도의 모양으로 그린다.
+ * 두 직업의 초상과 정보 창 전신, 장검 아이콘. ui.js가 함께 그린다.
+ * 초상과 전신은 선택 화면의 그림(art/characters/select)에서 자르고, 칼은 원화의 장검으로 그린다.
  */
 const load = async (name) => { const i = new Image(); i.src = `/art/characters/select/${name}.webp`; await i.decode(); return i; };
 
-/** 환도: 크게 휜 외날, 둥근 코등이, 칼머리의 술. 왼쪽 아래에서 오른쪽 위로 놓는다 */
-export function hwando(g, k, { side = '#98a4b4', edge = '#f6fafd', brass = '#c9a052', dark = '#6f5426', grip = '#6a2c25', cord = '#b23a30', inlay } = {}) {
-  g.save(); if (k < 1) g.translate(1.5, -3.5); g.scale(k, k); g.rotate(-0.12);
-  const spine = [[-6, 5.5], [4, -4.5], [13, -14], [20, -22.5], [25, -31]], back = [[25, -31], [22.5, -19], [16.5, -9.5], [7.5, 0.5], [-2.5, 10]];
-  const blade = smooth([...spine, ...back.slice(1)]);
+/** 장검: 곧고 긴 외날, 가로로 긴 금빛 코등이, 칼머리의 술. 왼쪽 아래에서 오른쪽 위로 놓는다 */
+export function longSword(g, k, { side = '#98a4b4', edge = '#f6fafd', brass = '#c9a052', dark = '#6f5426', grip = '#2b3a72', cord = '#3f5cc0', inlay } = {}) {
+  g.save(); if (k < 1) g.translate(1.5, -3.5); g.scale(k, k); g.rotate(PI / 4 - 0.12); g.translate(0, 2);
+  // 날은 위로 곧게 서 있다고 두고 그린다
+  const blade = poly([[-3.4, 9], [-3.1, -32], [1.4, -41], [3.4, -31], [3.4, 9]]);
   stroke(g, blade, '#10131c', 3); g.fillStyle = side; g.fill(blade);
-  g.save(); g.clip(blade); stroke(g, smooth(back, false), edge, 4.6); stroke(g, smooth(spine, false), 'rgba(20,26,44,.45)', 1.6); if (inlay) stroke(g, smooth([[0, 2.5], [9, -6], [17, -15.5]], false), inlay, 1.2); g.restore();
-  // 자루와 비스듬한 감개
-  const h = [[-6, 9], [-13, 15.4], [-21, 21]];
-  stroke(g, smooth(h, false), '#120a08', 9); stroke(g, smooth(h, false), grip, 6.4); stroke(g, smooth(h.map(([x, y]) => [x - 0.9, y - 1.3]), false), 'rgba(255,190,160,.3)', 1.2);
-  for (const t of [0.2, 0.42, 0.64]) { const x = -6 - 15 * t, y = 9 + 12.4 * t; stroke(g, poly([[x - 3, y - 2], [x + 1.6, y + 3.4]], false), 'rgba(18,8,6,.75)', 1.2); }
-  stroke(g, poly([[-20, 20.4], [-23, 22.4]], false), '#140d06', 9.6); stroke(g, poly([[-20, 20.4], [-23, 22.4]], false), brass, 7);
-  const guard = ellipse(-4.6, 7.6, 3, 7.4, -0.72 + PI / 2 - 0.02 - PI / 2); g.lineWidth = 2.4; g.strokeStyle = '#140d06'; g.stroke(guard); g.fillStyle = grad(g, [[0, '#f4dc9a'], [0.5, brass], [1, dark]], -9, 1, 0, 14); g.fill(guard);
-  // 붉은 술
-  stroke(g, smooth([[-19, 21], [-20, 26], [-17.4, 28.5]], false), '#120a08', 3); stroke(g, smooth([[-19, 21], [-20, 26], [-17.4, 28.5]], false), cord, 1.6);
-  const t = smooth([[-19, 28], [-15.6, 28], [-14, 37], [-20.6, 37]]); stroke(g, t, '#120a08', 2); g.fillStyle = cord; g.fill(t); for (const x of [-18.6, -17, -15.6]) stroke(g, poly([[x + 0.6, 29.5], [x, 36]], false), 'rgba(40,6,6,.45)', 0.7);
+  g.save(); g.clip(blade); stroke(g, poly([[3, 9], [3, -31], [1.4, -41]], false), edge, 4.4); stroke(g, poly([[-3.2, 9], [-3, -32]], false), 'rgba(20,26,44,.45)', 1.6); if (inlay) stroke(g, poly([[-0.8, 7], [-0.8, -26]], false), inlay, 1.3); g.restore();
+  const hilt = poly([[0, 12], [0, 28]], false);
+  stroke(g, hilt, '#120a08', 9); stroke(g, hilt, grip, 6.4);
+  for (const y of [16, 20, 24]) stroke(g, poly([[-3, y - 1.4], [3, y + 1.4]], false), 'rgba(8,10,24,.7)', 1.2);
+  const metal = grad(g, [[0, '#f4dc9a'], [0.5, brass], [1, dark]], -8, 0, 8, 6);
+  for (const shape of [ellipse(0, 10.5, 9.4, 2.9), ellipse(0, 30, 4.2, 2.8)]) { g.lineWidth = 2.4; g.strokeStyle = '#140d06'; g.stroke(shape); g.fillStyle = metal; g.fill(shape); }
+  // 술은 칼이 기울어도 아래로 늘어진다
+  g.translate(3, 30); g.rotate(0.12 - PI / 4);
+  const rope = smooth([[0, 0], [3.4, 0.6], [4.4, 4]], false); stroke(g, rope, '#120a08', 3); stroke(g, rope, cord, 1.6);
+  const t = smooth([[2.8, 3.6], [6, 3.6], [7.6, 12], [1.2, 12]]); stroke(g, t, '#120a08', 2); g.fillStyle = cord; g.fill(t); for (const x of [3, 4.5, 6]) stroke(g, poly([[x, 5], [x, 11]], false), 'rgba(6,8,30,.45)', 0.7);
   g.restore();
 }
 /** 원 안의 얼굴. at은 그림에서 가운데 둘 자리, w는 담을 폭 */
@@ -47,13 +47,13 @@ export async function heroDraw() {
   const seven = new Image(); seven.src = '/art/weapons/chiljido.png'; await seven.decode();
   const royal = new Image(); royal.src = '/art/weapons/taejoBow.png'; await royal.decode();
   return {
-    uiPortraitSword(g) { portrait(g, sword, [474, 208, 330], '#5f74ac', '#151b36'); },
-    uiFigureSword(g) { figure(g, sword, [520, 40, 800], 'rgba(96,124,214,.5)'); },
-    uiAttackSword(g) { disc(g, 76, '#5068ac', '#141a38'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(196,210,255,.35)', 1.4); g.strokeStyle = 'rgba(214,226,255,.32)'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(-4, 8, 46, -2.3, 0.35); g.stroke(); hwando(g, 1.36); },
-    itSword(g) { hwando(g, 0.68); },
-    itUniqueSword(g) { glow(g, 0, 0, 28, 'rgba(60,230,210,.8)'); hwando(g, 0.68, { side: '#7fdccf', edge: '#f2fffd', grip: '#1f4a48', cord: '#2fae9a', inlay: '#1c7a6c' }); },
-    itFlameSword(g) { glow(g, 0, 0, 27, 'rgba(255,120,30,.75)'); hwando(g, 0.68, { side: '#d8482a', edge: '#ffe6a0', brass: '#7a4030', dark: '#2a100a', grip: '#7a2114', cord: '#ff8a2a' }); flame(g); },
-    itTigerSword(g) { glow(g, 0, 0, 27, 'rgba(150,210,255,.65)'); hwando(g, 0.68, { side: '#dbe6f0', edge: '#ffffff', brass: '#5a5c6c', dark: '#1e2030', grip: '#e9e6da', cord: '#7fdcff' }); },
+    uiPortraitSword(g) { portrait(g, sword, [424, 200, 310], '#5f74ac', '#151b36'); },
+    uiFigureSword(g) { figure(g, sword, [480, 30, 820], 'rgba(96,124,214,.5)'); },
+    uiAttackSword(g) { disc(g, 76, '#5068ac', '#141a38'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(196,210,255,.35)', 1.4); g.strokeStyle = 'rgba(214,226,255,.32)'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(-4, 8, 46, -2.3, 0.35); g.stroke(); longSword(g, 1.36); },
+    itSword(g) { longSword(g, 0.68); },
+    itUniqueSword(g) { glow(g, 0, 0, 28, 'rgba(60,230,210,.8)'); longSword(g, 0.68, { side: '#7fdccf', edge: '#f2fffd', grip: '#1f4a48', cord: '#2fae9a', inlay: '#1c7a6c' }); },
+    itFlameSword(g) { glow(g, 0, 0, 27, 'rgba(255,120,30,.75)'); longSword(g, 0.68, { side: '#d8482a', edge: '#ffe6a0', brass: '#7a4030', dark: '#2a100a', grip: '#7a2114', cord: '#ff8a2a' }); flame(g); },
+    itTigerSword(g) { glow(g, 0, 0, 27, 'rgba(150,210,255,.65)'); longSword(g, 0.68, { side: '#dbe6f0', edge: '#ffffff', brass: '#5a5c6c', dark: '#1e2030', grip: '#e9e6da', cord: '#7fdcff' }); },
     // 칠지도는 원화에서 떼어 낸 그림을 그대로 눕힌다. 작은 칸에서도 가지가 보이게 옆으로만 넓힌다
     itChiljido(g) {
       glow(g, 0, 0, 28, 'rgba(40,190,220,.7)'); g.rotate(PI / 4); g.imageSmoothingQuality = 'high';

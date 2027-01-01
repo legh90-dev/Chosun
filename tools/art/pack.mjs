@@ -129,8 +129,19 @@ async function packPage({ images, sheets, FRAME, HERO, COLUMNS }) {
     const height = place(width, false);
     if (height <= 2048 && (!best || width * height < best.width * best.height)) best = { width, height };
   }
-  if (!best) throw new Error('2048x2048 안에 들어가지 않는다');
-  place(best.width, true);
+  if (best) place(best.width, true);
+  else {
+    // 줄 끝의 빈자리까지 채워야 들어가는 것만 이렇게 한다. 다른 장의 배치는 바뀌지 않는다
+    const rows = []; let bottom = 0;
+    for (const i of own) {
+      const w = i.w + 2 + i.extrude * 2, h = i.h + 2 + i.extrude * 2;
+      let row = rows.find((r) => r.x + w <= 2048);
+      if (!row) { row = { x: 0, y: bottom }; bottom += h; rows.push(row); }
+      i.x = row.x + 1 + i.extrude; i.y = row.y + 1 + i.extrude; row.x += w;
+    }
+    if (bottom > 2048) throw new Error(`2048x2048 안에 들어가지 않는다(${bottom})`);
+    best = { width: 2048, height: bottom };
+  }
   const out = canvas(best.width, best.height);
   const g = out.getContext('2d');
   for (const i of own) {
