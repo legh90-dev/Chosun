@@ -75,7 +75,9 @@ if (!phone) {
       // 나무에 막힌 자리나 나무 속에서는 화살이 나가자마자 사라지므로, 사람이 설 수 있고 길이 트인 곳을 고른다
       const beside = (x) => ({ x: x.pos.x - 1.5, y: x.pos.y });
       const open = (p) => { const q = { ...p }; s.world.map.collision.resolve(q, player.radius); return q.x === p.x && q.y === p.y; };
-      const m = s.world.monsters.find((x) => x.alive && open(beside(x)) && s.world.map.collision.lineClear(beside(x), x.pos, 'shot'));
+      // 곁에 다른 몬스터가 있으면 화살이 나가자마자 꿰뚫을 수를 채우고 사라져 이펙트가 펼쳐지지 않는다
+      const alone = (x) => s.world.monsters.every((o) => o === x || !o.alive || Math.hypot(o.pos.x - beside(x).x, o.pos.y - beside(x).y) > 3);
+      const m = s.world.monsters.find((x) => x.alive && alone(x) && open(beside(x)) && s.world.map.collision.lineClear(beside(x), x.pos, 'shot'));
       player.moveTo(beside(m), { x: 1, y: 0 });
       window.step(1);
       window.drawn.length = 0;

@@ -37,7 +37,7 @@ const PAGES = [
   { file: 'dosung', images: inDir('dosung'), sheets: [] },
   { file: 'gwana', images: inDir('gwana'), sheets: [] },
   // 주인공은 칸이 촘촘해(240px) 몸과 기본 무기를 한 장씩 나눈다. 검객은 옷자락이 넓어 꽉 차므로 보이지 않을 만큼 옅은 가장자리(faint)까지 잘라 낸다
-  ...[['archer', 'archer_body'], ['hornBow', 'archer_bow'], ['swordsman', 'swordsman_body'], ['ironSword', 'swordsman_sword']].map(([name, file]) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/characters/${file}.webp`) }], ...(name === 'swordsman' && { faint: 10 }) })),
+  ...[['archer', 'archer_body'], ['hornBow', 'archer_bow'], ['swordsman', 'swordsman_body'], ['ironSword', 'swordsman_sword']].map(([name, file]) => ({ file: name, images: [], sheets: [{ name, src: dataUrl(`art/characters/${file}.webp`) }], ...(name === 'swordsman' && { faint: 24 }) })),
   // 움직이며 공격할 때 겹치는 윗몸과 다리
   ...['archer', 'swordsman'].map((n) => ({ file: `${n}_parts`, images: [], sheets: ['Legs', 'Upper'].map((p) => ({ name: n + p, src: dataUrl(`art/characters/${n}_${p.toLowerCase()}.webp`) })) })),
   // 몬스터와 희귀 무기는 쓰일 때만 불러오도록 한 장씩 따로 둔다
@@ -132,14 +132,39 @@ async function packPage({ images, sheets, faint, FRAME, HERO, COLUMNS }) {
   if (best) place(best.width, true);
   else {
     // 줄 끝의 빈자리까지 채워야 들어가는 것만 이렇게 한다. 다른 장의 배치는 바뀌지 않는다
-    const rows = []; let bottom = 0;
-    for (const i of own) {
-      const w = i.w + 2 + i.extrude * 2, h = i.h + 2 + i.extrude * 2;
-      let row = rows.find((r) => r.x + w <= 2048);
-      if (!row) { row = { x: 0, y: bottom }; bottom += h; rows.push(row); }
-      i.x = row.x + 1 + i.extrude; i.y = row.y + 1 + i.extrude; row.x += w;
+    // 남은 빈 사각형을 모두 기억해 두고 가장 꼭 맞는 곳에 넣는다. 넣는 차례와 고르는 법을 바꿔 가며 들어가는 첫 배치를 쓴다
+    const H = 2048, size = (i) => [i.w + 2 + i.extrude * 2, i.h + 2 + i.extrude * 2];
+    const orders = [(a, b) => b.h - a.h || b.w - a.w, (a, b) => b.w * b.h - a.w * a.h, (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h, (a, b) => b.w + b.h - a.w - a.h];
+    const fits = [(f, w, h) => [Math.min(f[2] - w, f[3] - h), Math.max(f[2] - w, f[3] - h)], (f, w, h) => [f[1] + h, f[0]], (f, w, h) => [f[2] * f[3] - w * h, Math.min(f[2] - w, f[3] - h)]];
+    const tryPack = (order, fit) => {
+      let free = [[0, 0, 2048, H]]; const put = [];
+      for (const i of [...own].sort(order)) {
+        const [w, h] = size(i); let at, score = [Infinity, Infinity];
+        for (const f of free) if (f[2] >= w && f[3] >= h) { const s = fit(f, w, h); if (s[0] < score[0] || (s[0] === score[0] && s[1] < score[1])) [at, score] = [f, s]; }
+        if (!at) return null;
+        const [x, y] = at, next = []; put.push([i, x, y]);
+        for (const f of free) {
+          if (x >= f[0] + f[2] || x + w <= f[0] || y >= f[1] + f[3] || y + h <= f[1]) { next.push(f); continue; }
+          if (x > f[0]) next.push([f[0], f[1], x - f[0], f[3]]);
+          if (x + w < f[0] + f[2]) next.push([x + w, f[1], f[0] + f[2] - x - w, f[3]]);
+          if (y > f[1]) next.push([f[0], f[1], f[2], y - f[1]]);
+          if (y + h < f[1] + f[3]) next.push([f[0], y + h, f[2], f[1] + f[3] - y - h]);
+        }
+        free = next.filter((a, n) => !next.some((b, m) => m !== n && a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3] && (m < n || a.some((v, k) => v !== b[k]))));
+      }
+      return put;
+    };
+    let put = null;
+    for (const o of orders) for (const f of fits) put ??= tryPack(o, f);
+    // 꽉 차서 안 들어가면 넣는 차례를 조금씩 흔들어 본다. 늘 같은 결과가 나오도록 난수의 씨를 정해 둔다
+    let seed = 1, tries = 0; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (; !put && tries < 400; tries++) {
+      const k = 2 + (tries % 5) * 4, key = new Map(own.map((i) => [i, (tries % 2 ? i.h : Math.max(i.w, i.h)) + i.w * 0.01 + rnd() * k]));
+      put = tryPack((a, b) => key.get(b) - key.get(a), fits[tries % 3]);
     }
-    if (bottom > 2048) throw new Error(`2048x2048 안에 들어가지 않는다(${bottom})`);
+    const area = own.reduce((s, i) => s + size(i)[0] * size(i)[1], 0), bottom = put ? Math.max(...put.map(([i, , y]) => y + size(i)[1])) : Infinity;
+    for (const [i, x, y] of put ?? []) { i.x = x + 1 + i.extrude; i.y = y + 1 + i.extrude; }
+    if (bottom > 2048) throw new Error(`2048x2048 안에 들어가지 않는다(채움 ${Math.round(area / 2048 / 20.48)}%)`);
     best = { width: 2048, height: bottom };
   }
   const out = canvas(best.width, best.height);

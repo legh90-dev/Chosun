@@ -97,8 +97,11 @@ try {
     const toast = ui.toast.bind(ui);
     ui.toast = (t, ...rest) => { window.__said.push(t); return toast(t, ...rest); };
     if (!g.world.autoHunt.enabled) g.world.toggleAutoHunt();
+    // 내공이 바닥나면 30이 드는 무형검은 다시 나가지 않는다. 처음 몇 초의 운에 맡기지 않도록 채워 준다
+    window.__mp = setInterval(() => { g.world.player.mp = g.world.player.stats.maxMp; }, 500);
   });
   const grown = await until(async () => ((await row(p.name)).state.arts?.flash ?? 0) >= 101 && ((await row(p.name)).state.arts?.muhyeong ?? 0) >= 2, 90000);
+  await p.page.evaluate(() => clearInterval(window.__mp));
   const mine = () => p.page.evaluate(() => { const { states } = window.__game.scene.getScene('Game').world.player.skills; return Object.fromEntries(['flash', 'chainBlade', 'muhyeong'].map((i) => [i, [states[i].art, states[i].mastery, states[i].drill]])); });
   const s = (await row(p.name)).state;
   check('자동 사냥으로 쓴 횟수가 서버에 저장된다', grown, JSON.stringify(s.arts));

@@ -180,6 +180,8 @@ try {
     for (let i = 0; i < 28; i++) {
       await page.waitForTimeout(1000);
       if (i === 14) await game(page, `g.controls.pressSkill();`);
+      // 둘레를 치는 무공은 적이 모여야 자동으로 나가므로 운에 맡기지 않고 눌러서도 쓴다
+      if (i >= 16 && i < 22) await game(page, `g.controls.pressSlot(2);`);
       const [p, s, k] = [await peak(page), await state(page), await seen()];
       most.raw = Math.max(most.raw, p.peak[0]); most.out = Math.max(most.out, p.peak[1]); most.bad += p.bad; most.voices = Math.max(most.voices, s.voices); most.voiced += p.voiced;
       kills = k.t;

@@ -49,7 +49,7 @@ export async function heroDraw() {
   const seven = new Image(); seven.src = '/art/weapons/chiljido.png'; await seven.decode();
   const royal = new Image(); royal.src = '/art/weapons/taejoBow.png'; await royal.decode();
   return {
-    uiPortraitSword(g) { portrait(g, sword, [468, 172, 330], '#5f74ac', '#151b36'); },
+    uiPortraitSword(g) { portrait(g, sword, [500, 196, 350], '#5f74ac', '#151b36'); },
     uiFigureSword(g) { figure(g, sword, [500, 26, 800], 'rgba(96,124,214,.5)'); },
     uiAttackSword(g) { disc(g, 76, '#5068ac', '#141a38'); stroke(g, ellipse(0, 0, 58, 58), 'rgba(196,210,255,.35)', 1.4); g.strokeStyle = 'rgba(214,226,255,.32)'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(-4, 8, 46, -2.3, 0.35); g.stroke(); longSword(g, 1.36); },
     itSword(g) { longSword(g, 0.68); },

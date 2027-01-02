@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { joint } from '../../tools/art/paint.js';
 import { bodyPoint } from '../../tools/art/runUpper.js';
@@ -13,6 +12,8 @@ const all = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((dir) => Object.entries(COUNT).flat
   const arm = (side, hand, pole) => { const sh = bodyPoint(p, 0, side * 13, 35.5), [el, h] = joint(sh, hand, 20, 20, pole); return { sh, el, h, hand, upper: sub(el, sh), fore: sub(h, el), bent: 180 - between(sub(el, sh), sub(h, el)) }; };
   return { at: `${name} ${i}`, dir, name, p, R: arm(1, p.R, p.poleR), L: arm(-1, p.L, p.poleL) };
 })));
+/** 화면에서 칼날이 뻗은 길이. 1이면 온전한 길이다 */
+const seen = ({ dir, p }) => { const a = (dir * Math.PI) / 4, [f, r, u] = p.blade; return Math.hypot(Math.cos(a) * f - Math.sin(a) * r, 0.5 * (Math.sin(a) * f + Math.cos(a) * r) - 0.866 * u); };
 /** 방향과 상관없는 것은 동쪽의 서른두 칸으로 본다 */
 const frames = all.filter((f) => f.dir === 0);
 
@@ -52,10 +53,14 @@ it('대기에서는 한 손으로, 그 밖의 모든 칸에서는 두 손으로 
     }
   }
 });
-it('달릴 때 남서쪽과 서쪽에서 칼날이 몸 뒤로 숨지 않는다', () => {
-  // 화면의 가로로 뻗은 정도. 전에는 남서쪽에서 칼이 거의 점으로 보였다(0.2)
+it('달릴 때 앞모습과 서쪽에서 칼날이 짧아 보이거나 몸 뒤로 숨지 않는다', () => {
+  // 고치기 전 보이는 길이는 남쪽 0.47, 남서쪽 0.53이었다
   const across = ({ dir, p }) => Math.abs(Math.cos((dir * Math.PI) / 4) * p.blade[0] - Math.sin((dir * Math.PI) / 4) * p.blade[1]);
-  for (const f of all.filter((v) => v.name === 'walk' && (v.dir === 3 || v.dir === 4))) expect(across(f), `${f.dir} ${f.at}`).toBeGreaterThan(0.38);
+  for (const f of all.filter((v) => v.name === 'walk' && [2, 3, 4].includes(v.dir))) { expect(seen(f), `${f.dir} ${f.at}`).toBeGreaterThan(0.7); expect(across(f), `${f.dir} ${f.at}`).toBeGreaterThan(0.6); }
+});
+it('앞모습과 서쪽의 공격과 무공에서도 칼날이 짧아 보이지 않는다', () => {
+  // 고치기 전 남쪽의 내려치는 칸은 칼끝이 화면을 똑바로 향해 0.35였다
+  for (const f of all.filter((v) => ['attack', 'skill'].includes(v.name) && [2, 3, 4].includes(v.dir))) expect(seen(f), `${f.dir} ${f.at}`).toBeGreaterThan(0.6);
 });
 it('공격과 무공은 세 번째 칸에서 칼이 앞을 지난다', () => {
   for (const name of ['attack', 'skill']) { const { p } = frames.find((f) => f.at === `${name} 2`); expect(p.blade[0], name).toBeGreaterThan(0.9); expect(p.trail, name).toBeTruthy(); }
@@ -74,9 +79,4 @@ it('대기에서는 몸의 가운데가 두 발 사이에 있고 칼끝이 땅�
     for (const k of [0, 1]) { const feet = p.stance.map((v) => v[k]), c = bodyPoint(p, 0, 0, 20)[k]; expect(c, at).toBeGreaterThanOrEqual(Math.min(...feet)); expect(c, at).toBeLessThanOrEqual(Math.max(...feet)); }
     expect(p.R[2] + p.blade[2] * 50, at).toBeGreaterThan(4);
   }
-});
-it('장검은 휘지 않고, 칠지도는 길이와 그림이 그대로다', () => {
-  const code = readFileSync('tools/art/swordsman.js', 'utf8');
-  expect(code).not.toMatch(/curve/);
-  expect(code).toContain("withSword({ art: true, span: 49.5, length: 43, wide: 1.7, trail: '70,190,235', glow: '40,205,200', glowSize: 9 })");
 });

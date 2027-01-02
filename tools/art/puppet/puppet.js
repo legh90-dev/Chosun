@@ -7,9 +7,11 @@ import { GRIP } from '../swordsmanPose.js';
  * 방향별 원화에서 나눈 층(layers.py)을 관절에 맞춰 움직인다. 그림체는 원화 그대로이고, 자세와 칸은 코드로 그린 캐릭터와 같다.
  * 관절의 자리는 몸 좌표(f 앞, r 오른쪽, u 위)로 정해 화면에 옮기고, 층마다 잘게 나눈 그물을 그 자리로 당긴다.
  */
-const N = 512, S = FRAME * SS, PARTS = ['head', 'torso', 'skirt', 'armR', 'armL', 'bootR', 'bootL', 'sash'], DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
+const N = 512, S = FRAME * SS, PARTS = ['head', 'torso', 'skirt', 'armR', 'armL', 'bootR', 'bootL', 'sash', 'padR', 'padL', 'tassel'], DIRS = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 /** 원화 1px의 칸 안 크기, 몸 좌표 1의 원화 크기. 둘을 곱한 값이 발이 땅을 딛는 걸음의 길이(heroKit.js의 배율 0.95)와 맞아야 미끄러지지 않는다 */
 const PX = 0.262, UNIT = 0.95 / PX, HIGH = 0.866;
+/** 무사의 골격. 원화의 상체를 허리에서 어깨로 갈수록 넓히고(chest는 앞뒤, side는 옆모습), 팔과 어깨 갑옷을 굵게 한다 */
+const FRAME_UP = { chest: 1.44, side: 1.45, joint: 1.3, arm: 1.34, fore: 1.24, hand: 1.12, pad: 1.3, rise: 6, tuck: 7 };
 const ease = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k), sub = (a, b) => a.map((v, i) => v - b[i]), len = (v) => Math.hypot(...v);
 const mid = (x, y) => x.map((v, i) => (v + y[i]) / 2), wrap = (v) => Math.atan2(sin(v), cos(v)), angle = ([x, y]) => Math.atan2(y, x), spin = ([x, y], t) => [x * cos(t) - y * sin(t), x * sin(t) + y * cos(t)];
@@ -84,11 +86,14 @@ export function puppet(rig, poseFor, weapon) {
     const up = (q, f, r, u) => bodyPoint(q, f, r, u);
     // 골반과 몸통
     const hipMove = P(sub([0, 0, p.hip], [0, 0, still.hip])), waist = add(R.waist, hipMove), neck = add(R.neck, P(sub(up(p, 0, 0, 37), up(still, 0, 0, 37))));
-    const trunk = bone(R.waist, R.neck, waist, neck);
+    const axis = bone(R.waist, R.neck, waist, neck), wide = lerp(FRAME_UP.chest, FRAME_UP.side, abs(c) ** 3);
+    // 허리는 그대로 두고 가슴과 어깨만 넓힌다. 어깨 끝은 조금 올려 목에서 처지지 않게 한다
+    const broad = ([x, y], wide) => { const t = (R.waist[1] - y) / (R.waist[1] - R.neck[1]), m = lerp(R.waist[0], R.neck[0], t), z = ease(0.02, 0.62, t), far = min(1, abs(x - m) / 42); return [m + (x - m) * lerp(1.03, wide, z), y - FRAME_UP.rise * ease(0.3, 0.8, t) * far]; };
+    const trunk = (q) => axis(broad(q, wide)), socket = (q) => axis(broad(q, min(wide, FRAME_UP.joint)));
     const tw = p.twist ?? p.yaw, joints = {};
     for (const [n, side] of [[1, 'R'], [0, 'L']]) {
       const q = n ? 1 : -1, rest3 = (pose) => up(pose, 0, q * 13, 35.5);
-      const src = R.arm[side], sh0 = R[side].sh, sh = add(trunk(sh0), P([-sin(tw) * q * 13, (cos(tw) - 1) * q * 13, 0]), 0.6);
+      const src = R.arm[side], sh0 = R[side].sh, sh = add(socket(sh0), P([-sin(tw) * q * 13, (cos(tw) - 1) * q * 13, 0]), 0.6);
       // 팔: 어깨에서 잰 팔꿈치와 손
       // 몸 좌표의 어깨와 원화의 어깨는 자리가 조금 다르다. 두 손으로 쥘 때 왼손이 자루에 닿도록 그 차이(gap)만큼 손을 옮겨 팔꿈치부터 다시 구한다
       const reach = (pose, gap = [0, 0]) => { const o = rest3(pose), hand = (n ? pose.R : pose.L).map((v, i) => v + gap[0] * [c, -s, 0][i] + gap[1] * [0.5 * s, 0.5 * c, -HIGH][i]), [e, h] = joint(o, hand, 20, 20, n ? pose.poleR : pose.poleL); return { e: P(sub(e, o)), h: P(sub(h, o)), depth: s * (h[0] + e[0]) / 2 + c * (h[1] + e[1]) / 2, high: h[2] }; };
@@ -117,7 +122,7 @@ export function puppet(rig, poseFor, weapon) {
       const side = [0, 1].map((k) => {
         const q = k ? 1 : -1, far = k ? max : min, foot = far(J[0].an[0], J[1].an[0]), knee = J.reduce((a, b) => (q * b.kn[0] > q * a.kn[0] ? b : a)).kn;
         const hem = shift + q * min(34, 0.55 * max(0, q * (foot + q * 8 - ends(HEM, k) - shift))), gk = gOf(knee[1]);
-        const push = min(70, max(0, q * (knee[0] + q * 24 - ends(top + gk * (HEM - top), k) - hipMove[0] - hem * gk)));
+        const push = min(54, max(0, q * (knee[0] + q * 24 - ends(top + gk * (HEM - top), k) - hipMove[0] - hem * gk)));
         const near = J.reduce((a, b) => (q * b.an[0] > q * a.an[0] ? b : a)), lift = max(-20, min(4, (near.an[1] - near.L0.an[1]) * 0.3));
         return { lift, at: (g) => hem * g + q * push * (g < gk ? sin((PI / 2) * (g / gk)) : 1 - 0.35 * (g - gk) / (1 - gk)) };
       });
@@ -129,7 +134,7 @@ export function puppet(rig, poseFor, weapon) {
       };
     })();
     const skirtMove = ([x, y]) => {
-      const lo0 = ease(R.waist[1] - 24, R.waist[1] + 12, y), up0 = trunk([x, y]), base = up0.map((q, i) => q * (1 - lo0) + ([x, y][i] + hipMove[i]) * lo0);
+      const lo0 = ease(R.waist[1] - 24, R.waist[1] + 12, y), up0 = axis([x, y]), base = up0.map((q, i) => q * (1 - lo0) + ([x, y][i] + hipMove[i]) * lo0);
       return y <= R.waist[1] ? add(base, wind(x, y, 0.6)) : add(base, robe([x, y]));
     };
     /**
@@ -139,14 +144,16 @@ export function puppet(rig, poseFor, weapon) {
     const armMove = (A, hold) => {
       const { src, sh, el, ha } = A, u0 = sub(src.el, src.sh), f0 = sub(src.ha, src.el), [l1, l2] = [len(u0), len(f0)], [d1, d2] = [u0.map((v) => v / l1), f0.map((v) => v / l2)];
       const u1 = sub(el, sh), f1 = sub(ha, el), t1 = wrap(angle(u1) - angle(u0)), bend = wrap(angle(f1) - angle(f0) - t1), [k1, k2] = [u1, f1].map((v, i) => max(0.34, min(1.15, len(v) / [l1, l2][i])));
+      // 보는 쪽으로 뻗어 짧아 보이는 마디는 뭉치지 않도록 가늘게 한다
+      const slim = (k, fat) => lerp(0.82, fat, ease(0.36, 0.85, k)), fat1 = slim(k1, FRAME_UP.arm), fat2 = slim(k2, FRAME_UP.fore);
       // 손: 원화에서 쥔 칼과 지금 칼의 각도 차이. 앞뒤가 바뀐 것은 같은 주먹이므로 가까운 쪽으로 돌린다
       let wrist = 0; if (hold) { wrist = wrap(angle(hold) - angle(src.blade) - t1 - bend); if (wrist > PI / 2) wrist -= PI; if (wrist < -PI / 2) wrist += PI; wrist *= ease(0.15, 0.45, len(hold)); }
-      const pull = (v, d, k) => { const q = (v[0] * d[0] + v[1] * d[1]) * (k - 1); return [v[0] + d[0] * q, v[1] + d[1] * q]; }, both = (v, e, a, b) => { const x = pull(v, d1, a), y = pull(v, d2, b); return x.map((q, i) => q * (1 - e) + y[i] * e); };
+      const pull = (v, d, k, fat) => { const q = (v[0] * d[0] + v[1] * d[1]) * (k - 1), o = (v[1] * d[0] - v[0] * d[1]) * (fat - 1); return [v[0] + d[0] * q - d[1] * o, v[1] + d[1] * q + d[0] * o]; }, both = (v, e, a, b) => { const x = pull(v, d1, a, fat1), y = pull(v, d2, b, fat2); return x.map((q, i) => q * (1 - e) + y[i] * e); };
       return (q) => {
         const a = sub(q, src.sh), b = sub(q, src.el), t = (a[0] * d1[0] + a[1] * d1[1]) / l1, z = (b[0] * d2[0] + b[1] * d2[1]) / l2, e = ease(0.74, 1.26, t), w = ease(0.72, 0.9, z) * e;
-        if (w > 0) return add(ha, spin(pull(sub(q, src.ha), d2, lerp(k2, 1, w)), t1 + bend + wrist * w));
+        if (w > 0) return add(ha, spin(pull(sub(q, src.ha), d2, lerp(k2, FRAME_UP.hand, w), lerp(fat2, FRAME_UP.hand, w)), t1 + bend + wrist * w));
         if (t > 0.6) return add(el, spin(both(b, e, k1, k2), t1 + bend * e));
-        return add(sh, spin(pull(a, d1, k1), t1 * lerp(0.45, 1, ease(-0.15, 0.55, t))));
+        return add(sh, spin(pull(a, d1, k1, fat1), t1 * lerp(0.45, 1, ease(-0.15, 0.55, t))));
       };
     };
     // 쓰러질 때는 몸 전체가 등 쪽으로 눕고, 칸의 가운데로 옮겨진다
@@ -168,16 +175,21 @@ export function puppet(rig, poseFor, weapon) {
     };
     const list = [], J = joints, front = dir >= 1 && dir <= 3, behind = (A) => A.depth < -4;
     const bladeAt = flat(p.blade), hold = (side) => (side === 'R' || p.two ? bladeAt : undefined);
-    const arm = (side, part = J[side].src.part) => list.push({ id: `arm${side}`, in: 'upper', make: () => draw(part, armMove(J[side], hold(side))) });
+    /** 어깨 갑옷은 팔이 도는 만큼의 절반만 따라 돈다 */
+    const padMove = (side) => { const { src, sh, el } = J[side], z = clamp(wrap(angle(sub(el, sh)) - angle(sub(src.el, src.sh))) * 0.36, J[side].depth < -4 || s < -0.1 ? 0.4 : 0.8), inward = sub(neck, sh), at = add(sh, [Math.sign(inward[0]) * min(FRAME_UP.tuck, abs(inward[0]) * 0.3), 2]); return (q) => add(at, spin(sub(q, R.pad[side]), z), FRAME_UP.pad); };
+    const arm = (side, part = J[side].src.part, pad = true) => { list.push({ id: `arm${side}`, in: 'upper', make: () => draw(part, armMove(J[side], hold(side))) }); if (pad) list.push({ id: 'pad', in: 'upper', make: () => draw(R.parts[`pad${side}`], padMove(side)) }); };
     // 등을 보인 방향에서 윗팔은 몸 옆에, 손은 배 앞에 있으면 팔 하나가 몸통의 앞뒤에 걸친다. 아래팔은 몸통 뒤에, 윗팔만 몸통 위에 그린다
     const wraps = (side) => !behind(J[side]) && s < -0.1 && s * p[side][0] + c * p[side][1] < -4 && p[side][2] < 96;
     const sides = J.R.near < J.L.near ? ['R', 'L'] : ['L', 'R'], over = (side) => !behind(J[side]) && (front || (J[side].high > 84 && !wraps(side)));
-    for (const q of sides) if (behind(J[q]) || wraps(q)) arm(q);
+    for (const q of sides) if (behind(J[q]) || wraps(q)) arm(q, undefined, !wraps(q));
     for (const q of sides) list.push({ id: `leg${q}`, in: 'legs', make: () => limb(J[q], q) });
     // 허리에 찬 칼집. 먼 쪽 허리에 있으면 옷자락 뒤로 꽁무니만 보인다
-    const sheath = () => { const o = R.sash.at, m = skirtMove(o), z = Math.atan2(neck[0] - waist[0], waist[1] - neck[1]) * 0.5 + back[0] * fl * 0.02; list.push({ id: 'sash', in: 'legs', make: () => draw(R.parts.sash, (q) => add(m, spin(sub(q, o), z))) }); };
+    const sheath = () => { const o = R.sash.at, m = skirtMove(o), z = Math.atan2(neck[0] - waist[0], waist[1] - neck[1]) * 0.5 + back[0] * fl * 0.02 + (dir >= 1 && dir <= 5 ? 0.16 : 0); list.push({ id: 'sash', in: 'legs', make: () => draw(R.parts.sash, (q) => add(m, spin(sub(q, o), z))) }); };
     if (!R.sash.over) sheath();
-    list.push({ id: 'skirt', in: 'legs', make: () => draw(R.parts.skirt, skirtMove) }, { id: 'torso', in: 'upper', make: () => draw(R.parts.torso, trunk) });
+    list.push({ id: 'skirt', in: 'legs', make: () => draw(R.parts.skirt, skirtMove) });
+    // 허리띠에 늘어뜨린 붉은 술. 매인 자리는 치마를 따르고, 끝은 걸음과 바람에 흔들린다
+    const knot = skirtMove(R.tassel), swing = clamp(back[0] * fl * -0.11 + sin(ph * (info.name === 'walk' ? 2 : 1) - 0.8) * (0.05 + abs(fl) * 0.07), 0.7);
+    list.push({ id: 'tassel', in: 'legs', make: () => draw(R.parts.tassel, (q) => add(knot, spin(sub(q, R.tassel), swing))) }, { id: 'torso', in: 'upper', make: () => draw(R.parts.torso, trunk) });
     if (R.sash.over) sheath();
     for (const q of sides) if (!behind(J[q]) && !over(q)) arm(q, wraps(q) ? upperArm(J[q].src) : undefined);
     list.push({ id: 'head', in: 'upper', make: () => draw(R.parts.head, headMove) });
@@ -198,7 +210,7 @@ export function puppet(rig, poseFor, weapon) {
     // 손가락과, 칼보다 앞에 있는 몸이 칼을 가린다
     const away = s * p.blade[0] + c * p.blade[1] < -0.3, after = list.findLastIndex((l) => l.id === 'armR'), h = shot.canvas.getContext('2d'), hide = canvas(), cover = hide.getContext('2d');
     h.setTransform(1, 0, 0, 1, 0, 0); h.globalCompositeOperation = 'destination-out';
-    list.forEach((l, i) => { if ((away || i > after) && !(l.id === 'sash' && c > 0)) cover.drawImage(l.make(), 0, 0); });
+    list.forEach((l, i) => { if ((away || (i > after && l.id !== 'pad')) && !(l.id === 'sash' && c > 0)) cover.drawImage(l.make(), 0, 0); });
     // 등을 보인 방향에서 배 앞에 있는 자루 끝은 가까운 윗팔에 가린다
     if (s < -0.1) cover.drawImage(draw(upperArm(J.R.src), armMove(J.R, bladeAt)), 0, 0);
     for (const side of p.two ? ['R', 'L'] : ['R']) {
@@ -227,8 +239,8 @@ function upperArm({ part, el, ha }) {
 }
 /** 작은 화면에서도 옷의 결이 보이도록 어두운 쪽을 들어 올리고, 그만큼 옅어진 색을 되살린다 */
 function tone(c) {
-  const g = c.getContext('2d'), im = g.getImageData(0, 0, S, S), d = im.data, lut = Array.from({ length: 256 }, (_, v) => min(255, 262 * (v / 255) ** 0.58));
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const c = [0, 1, 2].map((n) => lut[d[i + n]]), y = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; for (let n = 0; n < 3; n++) d[i + n] = y + (c[n] - y) * 1.25; }
+  const g = c.getContext('2d'), im = g.getImageData(0, 0, S, S), d = im.data, lut = Array.from({ length: 256 }, (_, v) => min(255, 272 * (v / 255) ** 0.67));
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const c = [0, 1, 2].map((n) => lut[d[i + n]]), y = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; for (let n = 0; n < 3; n++) d[i + n] = y + (c[n] - y) * 1.3; }
   g.putImageData(im, 0, 0);
   return c;
 }

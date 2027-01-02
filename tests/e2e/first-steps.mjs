@@ -50,6 +50,12 @@ async function open(width, height, touch, classId = 'archer') {
   const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })).newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // 쪽지가 떴다 사라진 일을 처음부터 적는다
+  await page.addInitScript(() => {
+    window.opens = 0;
+    let was = false;
+    new MutationObserver(() => { const now = !!document.querySelector('#step-note.open'); if (now && !was) window.opens++; was = now; }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
   await page.goto(`http://127.0.0.1:${port}/?debug`);
   await page.waitForSelector('#select .stage', { timeout: 30000 });
   if (await page.locator('#rotate-stay').isVisible()) await page.locator('#rotate-stay').tap();
@@ -137,6 +143,7 @@ try {
     const page = await open(width, height, touch);
     await shows(page, '움직여');
     await page.waitForTimeout(400);
+    check('지역 이름이 사라진 뒤에 한 번만 뜨고 깜박이지 않는다', (await title(page)).includes('움직여') && (await page.evaluate(() => window.opens)) === 1, `${await page.evaluate(() => window.opens)}번`);
     // 글이 가장 길고 단추가 셋인 일에서도 본다.
     for (const step of ['움직여', '무공 배워', '대장간']) {
       while (!(await title(page)).includes(step)) { const was = await title(page); await note(page, 'skip').click(); await page.waitForFunction((t) => document.querySelector('#step-note.open b')?.textContent !== t, was); }

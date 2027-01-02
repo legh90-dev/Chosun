@@ -1,5 +1,6 @@
 /**
  * 검객의 여섯 동작을 실제 게임 화면에서 여덟 방향으로 되풀이해 본다. 몸과 칼이 늘 같은 칸인지, 칸이 빠짐없이 차례로 나오는지 확인한다.
+ * 무기마다 승인된 모양(기본 검은 휜 환도, 등급 검은 곧은 장검, 칠지도는 가지 달린 원화)으로 그려지는지, 달릴 때 칼이 가려지지 않는지도 게임이 읽은 그림에서 잰다.
  * 시험판(dist-preview)만 쓰며 서버에는 연결하지 않는다. 화면은 1/60초씩 직접 넘긴다.
  * 사용법: npm run test:swordsman-motion
  *         MOTION_DIST=<빌드 폴더> MOTION_FILM=<저장할 폴더> MOTION_PORT=<포트>  다른 빌드를 같은 조건으로 찍어 수정 전후를 견준다
@@ -82,5 +83,56 @@ for (const [kind, frames, slots] of MOTIONS) {
   check(`${kind}: 네 방향 모두 그 방향의 칸이 빠짐없이 나온다`, main.every((log, i) => log.every((v) => v.dir === PARTS[part][i]) && slots.every((n) => log.some((v) => v.slot === n))), JSON.stringify(main.map((log) => [log[0]?.dir, new Set(log.map((v) => v.slot)).size])));
   check(`${kind}: 칼이 내내 몸과 같은 칸이다`, logs.flat().every((v) => !v.legs && v.gear === v.index && v.body === v.index), JSON.stringify(logs.flat().find((v) => v.legs || v.gear !== v.index || v.body !== v.index) ?? ''));
   check(`${kind}: 칸이 건너뛰지 않고 차례로 넘어간다`, main.every((log) => log.every((v, i) => { const p = log[i - 1]; return !p || v.slot === p.slot || v.slot === p.slot + 1 || v.slot === slots[0]; })));
+}
+
+/** 게임이 읽은 무기 그림의 한 칸을 240px로 펴서 잰다. bow는 칼끝 쪽 48px이 곧은 줄에서 벗어난 정도, wide는 날의 너비, steel은 보이는 쇠빛의 점 */
+await page.evaluate(() => {
+  const s = window.__game.scene.getScene('Game'), { player } = s.world;
+  const c = Object.assign(document.createElement('canvas'), { width: 240, height: 240 }), g = c.getContext('2d', { willReadFrequently: true });
+  s.world.devShop.authority = { can: () => true };
+  window.hold = async (id, look) => {
+    const { inventory } = player;
+    player.level = 1000;
+    if (!id) { if (inventory.equipped.weapon) inventory.unequip('weapon'); } else {
+      if (!inventory.items.some((i) => i.itemId === id)) s.world.devShop.grant(id);
+      inventory.equip(inventory.items.find((i) => i.itemId === id).uid);
+    }
+    player.refreshStats();
+    for (let i = 0; i < 3000 && !(s.weapon === look && s.weaponWanted === look); i++) { window.step(1); await new Promise((r) => setTimeout(r, 4)); }
+    return s.weapon;
+  };
+  window.blade = (cell) => {
+    const now = s.playerView.gear[0].image.frame, f = now.texture.get(now.name.replace(/\d+$/, cell));
+    if (Number(f.name.match(/(\d+)$/)?.[1]) !== cell) throw new Error(`칸이 없다: ${cell}`);
+    g.clearRect(0, 0, 240, 240); g.drawImage(f.source.image, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+    const { data } = g.getImageData(0, 0, 240, 240), pts = []; let steel = 0;
+    for (let i = 0; i < 57600; i++) { if (data[i * 4 + 3] > 200) { pts.push([i % 240, Math.floor(i / 240)]); if (Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > 105) steel++; } }
+    const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length, mx = mean(pts.map((q) => q[0])), my = mean(pts.map((q) => q[1]));
+    let xx = 0, yy = 0, xy = 0; for (const [x, y] of pts) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
+    const a = Math.atan2(2 * xy, xx - yy) / 2, way = Math.cos(a) * (mx - 120) + Math.sin(a) * (my - 130) < 0 ? -1 : 1, [ux, uy] = [Math.cos(a) * way, Math.sin(a) * way];
+    const along = pts.map(([x, y]) => [(x - mx) * ux + (y - my) * uy, (y - my) * ux - (x - mx) * uy]), tip = Math.max(...along.map((q) => q[0]));
+    const bins = Array.from({ length: 8 }, (_, k) => along.filter(([q]) => q >= tip - 54 + k * 6 && q < tip - 48 + k * 6).map((q) => q[1]));
+    const line = bins.map((v) => (Math.min(...v) + Math.max(...v)) / 2), wide = mean(bins.map((v) => Math.max(...v) - Math.min(...v) + 1));
+    // 가운데 점들에 맞춘 이차식의 굽은 만큼
+    const basis = line.map((_, k) => (k - 3.5) ** 2 - 5.25), curve = line.reduce((sum, v, k) => sum + v * basis[k], 0) / basis.reduce((sum, v) => sum + v * v, 0);
+    return { bow: Math.abs(curve) * 12.25, wide, steel };
+  };
+});
+if (part === 'front') {
+  const LOOKS = [[null, 'ironSword', 'curved'], ['sword3', 'rareSword', 'straight'], ['sword4', 'heroSword', 'straight'], ['sword5', 'legendSword', 'straight'], ['flameSword', 'flameSword', 'straight'], ['whiteTigerSword', 'tigerSword', 'straight'], ['chiljido', 'chiljido', 'seven']];
+  for (const [id, look, shape] of LOOKS) {
+    const worn = await page.evaluate((a) => window.hold(...a), [id, look]);
+    // 남쪽 대기의 네 칸은 칼이 통째로 보인다
+    const all = await page.evaluate(() => [64, 65, 66, 67].map(window.blade)), at = (k) => all.reduce((a, v) => a + v[k], 0) / 4, [bow, wide] = [at('bow'), at('wide')];
+    const ok = { curved: bow > 0.6 && wide < 6.8, straight: bow < 0.35 && wide > 7 && wide < 10, seven: wide > 12 }[shape];
+    check(`${look}: ${{ curved: '가늘고 휜 환도다', straight: '곧은 장검이다', seven: '가지가 벌어진 칠지도다' }[shape]}`, worn === look && ok, `휨 ${bow.toFixed(2)}px, 너비 ${wide.toFixed(1)}px`);
+  }
+} else {
+  const names = { 2: '남쪽', 3: '남서쪽', 4: '서쪽' };
+  await page.evaluate((a) => window.hold(...a), [null, 'ironSword']);
+  for (const d of [2, 3, 4]) {
+    const steel = await page.evaluate((d) => [4, 5, 6, 7, 8, 9, 10, 11].map((i) => window.blade(d * 32 + i).steel), d);
+    check(`${names[d]}으로 달릴 때 칼날이 가려지지 않는다`, Math.min(...steel) > 140, `가장 적은 칸 ${Math.min(...steel)}점`);
+  }
 }
 await finish();

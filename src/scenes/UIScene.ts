@@ -671,7 +671,8 @@ export class UIScene extends Phaser.Scene {
   private bannerUntil = 0;
 
   private showBanner(title: string, note: string, color: string, hold: number): void {
-    this.bannerUntil = this.time.now + hold + 700;
+    // 화면을 막 만든 때에는 장면의 시계가 아직 0이라 게임의 시계로 잰다
+    this.bannerUntil = this.game.loop.time + hold + 700;
     this.tweens.killTweensOf(this.banner);
     this.banner[0].setText(title).setColor(color).setScale(0.62);
     // 휴대폰에서는 설명이 미니맵 아래의 지역 이름과 같은 높이에 온다. 긴 설명은 그 앞까지만 쓰도록 줄인다.

@@ -2,19 +2,18 @@ import { glow } from './paint.js';
 import { poseOf } from './swordsmanPose.js';
 import { LIGHT, abs, add, cross, ellipse, gain, hex, lerp, max, mid, min, mixc, poly, sin, smooth, ss, stroke, turn, unit } from './heroKit.js';
 import { load, puppet } from './puppet/puppet.js';
+import { SWORDS, bowOf, shapeOf } from './swords.js';
 
 /**
- * 검객. 몸은 Muse 원화(art/characters/references/muse/swordsman)를 부위로 나눈 층을 관절에 맞춰 움직인 것이다(puppet/puppet.js).
- * 칸의 수, 발의 걸음, 칼이 지나는 때는 리뉴얼 전과 같다. 무기는 몸과 따로 그려 장비에 따라 바뀐다.
+ * 검객. 몸은 Muse 원화(art/characters/references/muse/swordsman-armor)를 부위로 나눈 층을 관절에 맞춰 움직인 것이다(puppet/puppet.js).
+ * 칸의 수, 발의 걸음, 칼이 지나는 때는 리뉴얼 전과 같다. 무기는 몸과 따로 그려 장비에 따라 바뀐다. 무기마다의 생김새는 swords.js에 있다.
  */
-const C = { brass: hex('#c9a052'), cord: hex('#2f4a9c') };
 
 /**
  * 장검. 원화의 칼처럼 길고 곧은 양날검이다. 날개 모양의 금빛 코등이와 두 손으로 쥘 수 있는 긴 자루, 술을 단다.
  * 날은 휘지 않는다. 등급이 올라도 모양은 같고 쇠의 색, 장식, 기운만 달라진다.
- * 손은 코등이 바로 밑을 쥐고, 남는 자루는 왼손의 자리다. length는 손에서 칼끝까지, steel은 날의 [테두리, 그늘진 면, 밝은 면, 가운데 등마루]
+ * 손은 코등이 바로 밑을 쥐고, 남는 자루는 왼손의 자리다. 값의 뜻은 swords.js에 있다
  */
-const IRON = { steel: ['#39424f', '#7f8b9b', '#eef3f8', '#ffffff'], brass: C.brass, grip: hex('#2b3a72'), gripDark: hex('#121a38'), cord: C.cord, length: 50, width: 1.75, trail: '196,214,255' };
 const HILT = { guard: 4.4, end: -11.5 };
 function longSword(body, p, RH, K, n) {
   const L = K.length, d = unit(p.blade), at = (k) => add(RH, d.map((q) => q * k)), eye = VIEW(body);
@@ -59,6 +58,37 @@ function longSword(body, p, RH, K, n) {
   if (p.power) body.lights.push((g) => { for (const k of [10, 18, 26, 34, L]) { const q = V(k); glow(g, q[0], q[1], 8 * p.power, `rgba(${K.trail},.32)`); } });
   sweep(body, p, K, (v, k) => add(RH, v.map((q) => q * k)));
 }
+/**
+ * 환도. 원화의 칼처럼 가늘고 등 쪽으로 살짝 휜 외날 칼이다. 둥근 코등이와 짙은 남색 자루, 붉은 술을 단다.
+ * 휘는 쪽은 늘 칼등(위와 뒤)이고, 손에서 칼끝까지의 길이와 지나는 자리는 장검과 같다
+ */
+function hwando(body, p, RH, K, n) {
+  const L = K.length, d = unit(p.blade), eye = VIEW(body), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const back = (() => { const u = [-0.55, 0, 0.84], k = dot(u, d); return unit(u.map((v, i) => v - d[i] * k)); })();
+  // 칼이 보는 쪽으로 누워 짧게 보일수록 휨도 줄인다
+  const flat = Math.hypot(...cross(d, unit(eye))) ** 1.5;
+  const at = (k) => { const t = max(0, k - HILT.guard) / (L - HILT.guard); return add(RH, d.map((q, i) => q * k + back[i] * flat * bowOf(K, t))); };
+  const e = cross(d, eye), s0 = Math.hypot(...e) < 0.05 ? [0, 0, 1] : unit(e), side = dot(s0, back) < 0 ? s0.map((v) => -v) : s0;
+  body.tube(at(HILT.end), at(HILT.guard), 1.2, 1.3, (x) => mixc(K.grip, K.brass, 0.55 * ss(0.93, 0.99, abs(sin(x.u * 11)))), { group: 'grip', k: 0.6 });
+  body.tube(at(HILT.end - 1.6), at(HILT.end + 0.6), 1.5, 1.5, [...K.brass, 0.6], { group: 'pommel', k: 0.5 });
+  const t0 = at(HILT.end - 1), t1 = add(t0, [-1.2 - p.flutter * 2, 0, -4]), t2 = add(t0, [-2 - p.flutter * 5, p.flutter, -10 + abs(p.flutter) * 2]);
+  body.tube(t0, t1, 0.35, 0.35, K.cord, { group: 'cord', k: 0.8 }).tube(t1, t2, 0.5, 0.95, (x) => mixc(K.cord, gain(K.cord, 0.5), 0.5 + 0.5 * sin(x.ang * 5)), { group: 'cord', k: 0.8 });
+  const N = 14, from = HILT.guard + 0.6, wide = (t) => K.width * (t < 0.88 ? 1 - t * 0.12 : ((1 - t) / 0.12) * 0.894), [rim, shade, light, edge] = K.steel;
+  const pt = (o, w) => add(o, side.map((v) => v * w));
+  for (let i = 0; i < N; i++) {
+    const a = i / N, b = min(1, (i + 1.25) / N), A = at(from + a * (L - from)), B = at(from + b * (L - from));
+    // 칼등 쪽은 그늘지고 날 쪽은 밝다. 칼끝은 칼등으로 모인다
+    body.mark([mid(A, B, 0.5), pt(A, K.width), pt(B, K.width), pt(B, K.width - 2 * wide(b)), pt(A, K.width - 2 * wide(a)), pt(A, K.width - 0.9 * wide(a)), pt(B, K.width - 0.9 * wide(b))], (g, [, a1, b1, b2, a2, m1, m2]) => {
+      g.fillStyle = shade; g.fill(poly([a1, b1, m2, m1])); g.fillStyle = light; g.fill(poly([m1, m2, b2, a2]));
+      stroke(g, poly([a1, b1], false), rim, 0.5, 'butt'); stroke(g, poly([a2, b2], false), edge, 0.35, 'butt');
+    }, { slack: 1.6 });
+  }
+  // 둥근 코등이. 옆에서 보이는 얇은 판으로 그린다
+  body.mark([at(HILT.guard), pt(at(HILT.guard), 2.9), pt(at(HILT.guard), -2.9)], (g, [, a, b]) => { stroke(g, poly([a, b], false), '#2a1f12', 2.1); stroke(g, poly([a, b], false), '#b0925a', 1.1); }, { slack: 4 });
+  const V = (k) => body.V(at(k));
+  if (p.power) body.lights.push((g) => { for (const k of [10, 18, 26, 34, L]) { const q = V(k); glow(g, q[0], q[1], 8 * p.power, `rgba(${K.trail},.32)`); } });
+  sweep(body, p, K, (v, k) => add(RH, v.map((q) => q * k)));
+}
 /** 몸 좌표로 옮긴 보는 쪽. 날과 코등이의 넓은 면이 늘 보이게 한다 */
 const VIEW = (body) => [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => body.dirv(v)[2]);
 /** 벨 때 칼끝을 따라 남는 빛의 자취 */
@@ -93,7 +123,7 @@ function sevenBlades(body, p, RH, K, n, phase) {
   const at = (x, y) => add(RH, d.map((v, i) => v * (ART.grip - y) * per + e[i] * (x - ART.cx) * wide));
   const along = (v, k) => add(RH, v.map((q) => q * k));
   // 자루는 손가락에 가려져야 하므로 둥근 기둥으로 두고, 나머지는 원화를 조각조각 입힌다
-  body.tube(at(ART.cx, 1015), at(ART.cx, 880), 1.35, 1.35, (x) => mixc(hex('#242126'), C.brass, ss(0.9, 0.97, abs(sin(x.u * 13 + x.ang)))), { group: 'grip', k: 0.6 });
+  body.tube(at(ART.cx, 1015), at(ART.cx, 880), 1.35, 1.35, (x) => mixc(hex('#242126'), hex('#c9a052'), ss(0.9, 0.97, abs(sin(x.u * 13 + x.ang)))), { group: 'grip', k: 0.6 });
   const strip = (y0, y1, xs) => {
     for (const [x0, x1] of xs) body.mark([at((x0 + x1) / 2, (y0 + y1) / 2), at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], (g) => {
       const [o, px, py] = [at(0, 0), at(1, 0), at(0, 1)].map((q) => body.V(q));
@@ -122,17 +152,8 @@ function sevenBlades(body, p, RH, K, n, phase) {
   sweep(body, p, K, along);
 }
 
-const rig = await load('swordsman');
-const withSword = (look = {}) => { const own = { ...IRON, ...look }; return { ...LIGHT, rim: 'rgba(176,204,255,.55)', edge: 'rgba(236,232,255,.34)', ...puppet(rig, poseOf, (body, p, RH, n, phase) => (own.art ? sevenBlades : longSword)(body, p, RH, own, n, phase)) }; };
-export const swordsman = withSword();
-const metal = (h) => hex(h);
-/** 등급 무기. 기운의 색은 지금 게임의 다섯 등급과 같다 */
-export const rareSword = withSword({ steel: ['#1f4568', '#5d9ccc', '#e6f7ff', '#ffffff'], brass: metal('#c9d6e2'), grip: metal('#24446c'), gripDark: metal('#10203a'), cord: metal('#3f8fd8'), length: 50, width: 1.85, trail: '130,200,255', glow: '90,170,255', glowSize: 5 });
-export const heroSword = withSword({ steel: ['#3d2263', '#8f63c8', '#f4e6ff', '#ffffff'], brass: metal('#e0b250'), grip: metal('#40206a'), gripDark: metal('#1d0d36'), cord: metal('#a24ae0'), length: 50, width: 2, guard: 4.8, collar: 3, gem: '#e58aff', trail: '205,140,255', glow: '180,90,255', glowSize: 8 });
-export const legendSword = withSword({ steel: ['#8a5f1c', '#e2bc5c', '#fffbe4', '#ffffff'], brass: metal('#ffe08a'), grip: metal('#1f6a56'), gripDark: metal('#0d3128'), cord: metal('#2fae86'), length: 50, width: 2.1, guard: 5.2, collar: 4, inlay: '#1f7a60', gem: '#58f0b8', trail: '255,220,120', glow: '255,200,80', glowSize: 10 });
-export const flameSword = withSword({ steel: ['#5a120c', '#d8482a', '#ffe6a0', '#fff6d8'], brass: metal('#4a2420'), grip: metal('#7a2114'), gripDark: metal('#2c0a06'), cord: metal('#ff8a2a'), length: 50, width: 2.1, guard: 4.9, collar: 3, gem: '#ffd84a', trail: '255,150,60', glow: '255,110,30', glowSize: 9, flame: true });
-export const tigerSword = withSword({ steel: ['#5c6470', '#e6ebf0', '#ffffff', '#ffffff'], brass: metal('#3a3b48'), grip: metal('#e9e6da'), gripDark: metal('#6c6a66'), cord: metal('#7fdcff'), length: 50, width: 2.1, guard: 5, collar: 3, stripe: '#1c1d28', gem: '#6fe8ff', trail: '170,235,255', glow: '140,210,255', glowSize: 10 });
-/** 신화. length는 손에서 칼끝까지, span은 칼 전체의 길이(칸의 1px), wide는 작은 화면에서도 가지가 보이도록 옆으로만 넓힌 배율 */
-const mythic = withSword({ art: true, span: 49.5, length: 43, wide: 1.7, trail: '70,190,235', glow: '40,205,200', glowSize: 9 });
+const rig = await load('swordsman'), SHAPES = { longSword, hwando, sevenBlades };
+const withSword = (name) => { const own = SWORDS[name], draw = SHAPES[shapeOf(own)]; return { ...LIGHT, rim: 'rgba(176,204,255,.55)', edge: 'rgba(236,232,255,.34)', ...puppet(rig, poseOf, (body, p, RH, n, phase) => draw(body, p, RH, own, n, phase)) }; };
+export const swordsman = withSword('swordsman'), rareSword = withSword('rareSword'), heroSword = withSword('heroSword'), legendSword = withSword('legendSword'), flameSword = withSword('flameSword'), tigerSword = withSword('tigerSword');
 // 가지가 가늘어 몸과 같은 역광을 두르면 흑철색이 묻힌다
-export const chiljido = { ...mythic, rim: 'rgba(150,200,235,.22)', edge: 'rgba(255,236,190,.16)' };
+export const chiljido = { ...withSword('chiljido'), rim: 'rgba(150,200,235,.22)', edge: 'rgba(255,236,190,.16)' };
