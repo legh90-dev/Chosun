@@ -4,57 +4,77 @@
 사용법: python3 -I tools/art/muse/sheet.py <with_sword와 body가 든 폴더>
 """
 import numpy as np,json,sys
+from functools import lru_cache
 from pathlib import Path
-from PIL import Image
+from PIL import Image,ImageDraw
 from scipy import ndimage as nd
 from multiprocessing import Pool
 ROOT=Path(__file__).resolve().parents[3];SRC=Path(sys.argv[1]);OUT=ROOT/'art/characters/muse'
+Y,X=np.mgrid[0:640,0:640]
 D='e se s sw w nw n ne'.split()
 PICK=dict(idle=[1,2,3,2],walk=[1,2,3,4,5,6,7,8],attack=[2,4,5,7,9,12],skill=[2,4,5,7,9,12],hit=[1,2],death=[1,2,3,4,5,6])
 MARK=json.load(open(Path(__file__).with_name('marks.json')))
-def raw(k,a,d,i):return np.asarray(Image.open(SRC/k/f'{a}_{d}_{i:02d}.png').convert('RGBA')).astype(float)
+# 북쪽 달리기는 앞의 네 칸만 쓴다. 받은 5~8번은 등의 방향과 손, 칼집이 앞의 네 칸과 달라 반 바퀴마다 윗몸이 뒤집혀 보인다
+NORTH=[1,2,4,3]
+FROM={t:dict(v) for t,v in MARK.items()}
+for t in MARK:MARK[t].update({f'walk_n_{i+1:02d}':FROM[t][f'walk_n_{NORTH[i%4]:02d}'] for i in range(8)})
+def raw(k,a,d,i):
+    if (a,d)==('walk','n'):return north(k,i).copy()
+    return np.asarray(Image.open(SRC/k/f'{a}_{d}_{i:02d}.png').convert('RGBA')).astype(float)
+@lru_cache(None)
+def north(k,i):
+    """윗몸, 손, 칼, 칼집은 그대로 두고 다리와 옷자락만 떼어 발이 몸 아래로 오게 기울인다. 5~8번은 떼어 낸 다리를 좌우로 뒤집는다"""
+    n=NORTH[(i-1)%4];m=np.asarray(Image.open(SRC/k/f'walk_n_{n:02d}.png').convert('RGBA')).astype(float);ox,oy=(-4,-11) if n==3 else (0,0)
+    def area(*q):
+        v=Image.new('L',(640,640));ImageDraw.Draw(v).polygon([(x+ox,y+oy) for x,y in q],fill=255);return np.asarray(v)>0
+    R,G,B,A=[m[...,c] for c in range(4)]
+    top=area((0,0),(639,0),(639,300),(400,300),(372,338),(340,352),(332,350),(318,350),(262,347),(262,320),(0,320))
+    x0,y0,x1,y1=FROM['blade'][f'walk_n_{n:02d}'];L=np.hypot(x1-x0,y1-y0);e=((x1-x0)/L,(y1-y0)/L);al=(X-x0)*e[0]+(Y-y0)*e[1];of=np.abs((Y-y0)*e[0]-(X-x0)*e[1])
+    top|=(nd.binary_dilation(skin(m),iterations=2)&(Y<368))|(al>-24)&(al<10)&(of<9)
+    if k=='with_sword':top|=(al>0)&(al<L+14)&(of<np.where(al<20,11,5))
+    red=nd.binary_dilation((A>60)&(R>70)&(R>G*2)&(R>B*1.6),iterations=2)&area((205,316),(272,316),(272,360),(258,403),(205,403))
+    x0,y0,x1,y1={1:(255,360,202,449),2:(255,360,199,446),4:(251,363,186,449),3:(256,350,200,437)}[n];q=np.hypot(x1-x0,y1-y0);case=red|(np.abs((Y-y0)*(x1-x0)-(X-x0)*(y1-y0))/q<7.5)&(np.abs((X-x0)*(x1-x0)+(Y-y0)*(y1-y0)-q*q/2)/q<q/2+2)
+    leg=(Y>335+oy)&~nd.binary_dilation(case|top,iterations=2);l,c=nd.label(leg&(A>100));leg&=nd.binary_dilation(l==1+np.argmax(nd.sum(l>0,l,range(1,c+1))),iterations=2)
+    # 떼어 낸 자리에 가려져 있던 옷은 가까운 옷 색으로 잇는다
+    hole=~leg&area((266,330),(334,330),(343,350),(350,374),(346,388),(325,388),(325,352),(277,352),(275,404),(253,404),(258,368));good=leg&(nd.distance_transform_edt(leg&(A>200))>4)
+    ix=nd.distance_transform_edt(~good,return_distances=False,return_indices=True);low=np.where(leg[...,None],m,0.);fill=m[ix[0],ix[1]];fill=np.stack([nd.uniform_filter(fill[...,c],5) for c in range(4)],2);low[hole]=fill[hole];low[hole,3]=255
+    soft=nd.binary_dilation(hole,iterations=2);low[soft&~leg&~hole,:3]=fill[soft&~leg&~hole,:3];low[...,3]=np.where(soft,nd.gaussian_filter(low[...,3],1.),low[...,3])
+    pre=lambda v:np.dstack([v[...,:3]*v[...,3:]/255,v[...,3]]);low=pre(low);lean=0 if n==3 else .2
+    for y in range(345,640):low[y]=np.stack([np.interp(np.arange(640)-lean*(y-345),np.arange(640),low[y,:,c]) for c in range(4)],1)
+    if i>4:low=np.stack([nd.shift(low[:,::-1,c],(0,2*(300+ox)-639),order=1) for c in range(4)],2)
+    w=nd.gaussian_filter((top|case).astype(float),.6)[...,None];up=pre(m)*w;o=up+low*(1-up[...,3:]/255);o[...,:3]=np.clip(o[...,:3]*255/np.maximum(o[...,3:],1),0,255);return o
 def skin(m):
     r,g,b,a=[m[...,i] for i in range(4)];return (a>200)&(r>105)&(r-b>38)&(r-g>18)&(r-g<85)&(g>b)&(r<250)
 SLOT=dict(idle=0,walk=4,attack=12,skill=18,hit=24,death=26)
 BIG={'attack_ne_05':1.1,'attack_s_02':1.07,'attack_s_04':1.07}
-Y,X=np.mgrid[0:640,0:640]
 def sway(q):
     """칸마다 몸이 발 기준점에서 옆으로 벗어난 만큼과 발이 닿은 높이"""
     d,a,i=q;al=raw('body',a,d,i)[...,3]>100;rows=np.nonzero(al.sum(1)>3)[0];bot=rows.max();xs=np.nonzero(al[bot-26:bot+1].any(0))[0];return f'{a}_{d}_{i:02d}',(xs.min()+xs.max())/2*.5+X[al].mean()*.5-320,(bot-536)*.375+201
 def trunk(d):
-    """달리기 여덟 칸의 몸통(갓부터 가슴)이 첫 칸에서 얼마나 옮겨 갔는지 무늬로 잰다. 북쪽은 허리 아래가 칸마다 좌우로 틀어져 있어 기울일 만큼도 잰다"""
+    """달리기 여덟 칸의 몸통(갓부터 가슴)이 첫 칸에서 얼마나 옮겨 갔는지 무늬로 잰다"""
     F=[raw('body','walk',d,i) for i in range(1,9)];P=[(m[...,:3]*m[...,3:]/255)[::2,::2] for m in F];top=np.nonzero((F[0][...,3]>100).sum(1)>8)[0].min()//2;A=P[0][top:top+100,40:280];r=[]
     for c in P:
         err=lambda x,y:np.abs(A-c[top+y:top+y+100,40+x:280+x]).mean();at=min(((x,y) for x in range(-26,27,3) for y in range(-24,25,3)),key=lambda q:err(*q))
         r.append([2*v for v in min(((at[0]+x,at[1]+y) for x in range(-3,4) for y in range(-3,4)),key=lambda q:err(*q))])
-    y0=2*top+140;lean=[]
-    for m,(x,_) in zip(F,r):
-        a=m[...,3]>100;lean.append((X[a].mean()-x,np.maximum(0,Y[a]-y0).mean()))
-    mid=np.mean([v[0] for v in lean]);return d,r,[float(np.clip((mid-c)/h,-.2,.2)) if d=='n' else 0. for c,h in lean],int(y0)
+    return d,r
 def center():
-    with Pool(4) as p:R={k:(x,b) for k,x,b in p.map(sway,[(d,a,i) for d in D for a in PICK for i in sorted(set(PICK[a]))],8)};K={d:q for d,*q in p.map(trunk,D,1)}
+    with Pool(4) as p:R={k:(x,b) for k,x,b in p.map(sway,[(d,a,i) for d in D for a in PICK for i in sorted(set(PICK[a]))],8)};K=dict(p.map(trunk,D,1))
     O={}
     for d in D:
         run=np.mean([R[f'walk_{d}_{i:02d}'][0] for i in range(1,9)])
         for a in PICK:
             for i in set(PICK[a]):
                 k=f'{a}_{d}_{i:02d}';x,b=R[k];dx=-run if a=='walk' else -R[f'death_{d}_01'][0] if a=='death' else -x;O[k]=[round(float(dx)),round(max(0,(197-b)/.375)) if a=='walk' else 0]
-        r,lean,y0=K[d];mx=np.mean([v[0] for v in r]);my=np.mean([v[1] for v in r]);B=[MARK['belt'][f'walk_{d}_{i:02d}'] for i in range(1,9)];bx,by=(np.mean([b[n]-v[n] for b,v in zip(B,r)]) for n in(0,1))
+        r=K[d];mx=np.mean([v[0] for v in r]);my=np.mean([v[1] for v in r]);B=[MARK['belt'][f'walk_{d}_{i:02d}'] for i in range(1,9)];bx,by=(np.mean([b[n]-v[n] for b,v in zip(B,r)]) for n in(0,1))
         for i in range(8):
-            k=f'walk_{d}_{i+1:02d}';O[k]=[O[k][0]-round(float(r[i][0]-mx)),O[k][1],lean[i],y0];MARK['belt'][k]=[float(bx+r[i][0]),float(by+r[i][1])]
+            k=f'walk_{d}_{i+1:02d}';O[k]=[O[k][0]-round(float(r[i][0]-mx)),O[k][1]];MARK['belt'][k]=[float(bx+r[i][0]),float(by+r[i][1])]
     return O,MARK['belt']
-def bend(v,o):
-    return [v[0]+o[0]+(o[2]*max(0,v[1]-o[3]) if len(o)>2 else 0),v[1]+o[1]]
 def load(off,belt):
     """칸을 옮긴 만큼 손, 칼끝, 허리띠의 자리도 옮긴다"""
     global OFF,T,BELT
-    OFF=off;T={k:[*bend(v[:2],off[k]),*bend(v[2:],off[k])] for k,v in MARK['blade'].items()};BELT={k:bend(v,off[k]) for k,v in belt.items()}
+    OFF=off;T={k:[v[0]+off[k][0],v[1]+off[k][1],v[2]+off[k][0],v[3]+off[k][1]] for k,v in MARK['blade'].items()};BELT={k:[v[0]+off[k][0],v[1]+off[k][1]] for k,v in belt.items()}
 def ld(k,a,d,i):
-    x,y,*q=OFF[f'{a}_{d}_{i:02d}'];m=raw(k,a,d,i)
-    if q and q[0]:
-        m[...,:3]*=m[...,3:]/255
-        for n in range(q[1],640):m[n]=np.stack([np.interp(np.arange(640)-q[0]*(n-q[1]),np.arange(640),m[n,:,c]) for c in range(4)],1)
-        m[...,:3]=np.clip(m[...,:3]*255/np.maximum(m[...,3:],1),0,255)
+    x,y=OFF[f'{a}_{d}_{i:02d}'];m=raw(k,a,d,i)
     o=np.zeros_like(m);o[max(0,y):640+min(0,y),max(0,x):640+min(0,x)]=m[max(0,-y):640-max(0,y),max(0,-x):640-max(0,x)];return o
 def tone(m):
     o=m.copy();c=np.minimum(255,272*(m[...,:3]/255)**.67);y=(c*[.3,.59,.11]).sum(2,keepdims=True);o[...,:3]=np.clip(y+(c-y)*1.3,0,255);return o
