@@ -70,6 +70,14 @@ it('북서쪽 대기와 북쪽 무공에서 칼이 몸 뒤로 숨지 않는다',
   expect(least(5, 'idle', 0)).toBeGreaterThan(0.6);
   expect(least(6, 'skill', 3)).toBeGreaterThan(0.7);
 });
+it('북동쪽 공격과 북서쪽 무공에서 벤 뒤의 칼이 몸 뒤로 숨지 않는다', () => {
+  // 칼끝이 몸의 가운데에서 바깥으로 나간 거리. 고치기 전 가장 적은 칸은 북동쪽 41.7, 북서쪽 51.9였다
+  const reach = (dir, name, slots) => Math.min(...all.filter((f) => f.dir === dir && slots.includes(f.at)).map(({ p }) => { const a = (dir * Math.PI) / 4, x = ([f, r]) => Math.cos(a) * f - Math.sin(a) * r; return Math.abs(x(p.R) + x(p.blade) * 46); }));
+  expect(reach(7, 'attack', ['attack 3', 'attack 4'])).toBeGreaterThan(54);
+  expect(reach(5, 'skill', ['skill 3', 'skill 4', 'skill 5'])).toBeGreaterThan(54);
+  // 벤 칼은 칸마다 내려가기만 한다. 되튀면 동작이 끊겨 보인다
+  for (const [dir, name] of [[7, 'attack'], [5, 'skill']]) { const u = [2, 3, 4, 5].map((i) => all.find((f) => f.dir === dir && f.at === `${name} ${i}`).p.blade[2]); for (const i of [1, 2, 3]) expect(u[i], `${dir} ${name} ${i + 2}`).toBeLessThan(u[i - 1]); }
+});
 it('공격과 무공은 세 번째 칸에서 칼이 앞을 지난다', () => {
   for (const name of ['attack', 'skill']) { const { p } = frames.find((f) => f.at === `${name} 2`); expect(p.blade[0], name).toBeGreaterThan(0.9); expect(p.trail, name).toBeTruthy(); }
 });

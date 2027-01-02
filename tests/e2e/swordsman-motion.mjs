@@ -140,8 +140,10 @@ if (part === 'front') {
   // 칠지도는 날이 어두운 청록이라 쇠빛으로 잴 수 없어 그림 전체의 길이로 잰다. 고치기 전에는 41px, 39px이었다
   for (const [id, look] of [[null, 'ironSword'], ['sword3', 'rareSword'], ['sword4', 'heroSword'], ['sword5', 'legendSword'], ['flameSword', 'flameSword'], ['whiteTigerSword', 'tigerSword'], ['chiljido', 'chiljido']]) {
     const worn = await page.evaluate((a) => window.hold(...a), [id, look]);
-    const seven = look === 'chiljido', [idle, art] = await page.evaluate((k) => [[160, 161, 162, 163], [213, 214, 215]].map((l) => Math.min(...l.map((i) => window.blade(i)[k]))), seven ? 'whole' : 'long');
+    const seven = look === 'chiljido', [idle, art, cut, chop] = await page.evaluate((k) => [[160, 161, 162, 163], [213, 214, 215], [239, 240], [181, 182, 183]].map((l) => Math.min(...l.map((i) => window.blade(i)[k]))), seven ? 'whole' : 'long');
     check(`${look}: 북서쪽 대기와 북쪽 무공에서 칼날이 가려지지 않는다`, worn === look && idle > (seven ? 46 : 54) && art > (seven ? 48 : 52), `가장 짧은 칸 ${idle.toFixed(0)}px, ${art.toFixed(0)}px`);
+    // 고치기 전에는 27~37px, 36~37px이었다(화염검은 20px, 칠지도는 27px, 33px)
+    check(`${look}: 북동쪽 공격과 북서쪽 무공에서 벤 뒤의 칼날이 짧아 보이지 않는다`, cut > (seven ? 42 : 46) && chop > (seven ? 42 : 46), `가장 짧은 칸 ${cut.toFixed(0)}px, ${chop.toFixed(0)}px`);
   }
 }
 await finish();

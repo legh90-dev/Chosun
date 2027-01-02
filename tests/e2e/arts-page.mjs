@@ -10,14 +10,16 @@ import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const STAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-/** 부분을 고르지 않았으면 셋씩 나누어 모두 돌리고 끝낸다. 시간을 재는 phone은 다른 부분과 겹치지 않게 따로 돌린다 */
+/** 부분을 고르지 않았으면 셋씩 나누어 모두 돌리고 끝낸다. 시간을 재는 tablet과 phone은 다른 부분과 겹치지 않게 하나씩 따로 돌린다 */
+const TIMED = ['tablet', 'phone'];
 export async function runParts(parts) {
   if (parts.includes(process.argv[2])) return process.argv[2];
   const run = (name) => new Promise((done) => spawn(process.execPath, [...process.execArgv, process.argv[1], name], { stdio: 'inherit' }).on('exit', done));
   const codes = [];
-  const rest = parts.filter((p) => p !== 'phone');
+  const rest = parts.filter((p) => !TIMED.includes(p));
   while (rest.length) codes.push(...(await Promise.all(rest.splice(0, 3).map(run))));
-  process.exit([...codes, await run('phone')].some(Boolean) ? 1 : 0);
+  for (const name of TIMED.filter((p) => parts.includes(p))) codes.push(await run(name));
+  process.exit(codes.some(Boolean) ? 1 : 0);
 }
 
 /** box는 두 화면을 견줄 자리(왼쪽, 위, 너비, 높이) */
