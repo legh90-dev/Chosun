@@ -1,3 +1,4 @@
+-- market.sql을 먼저 되돌린 뒤에 실행한다.
 -- 20261226000008_recovery.sql을 되돌린다. storage.sql보다 먼저 실행한다.
 -- 주의: 처음의 복원 함수는 창고를 모른다. 창고에 물건이 오간 뒤에 이것으로 되살리면 아이템이 늘거나 사라질 수 있다.
 drop function public.admin_restore_account(bigint);

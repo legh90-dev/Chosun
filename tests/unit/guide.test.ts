@@ -56,6 +56,11 @@ describe('가이드의 뼈대', () => {
 });
 
 describe('구현된 것만 적는다', () => {
+  it('이용자끼리 사고파는 법은 게시판이 열리는 온라인에서만 보인다', () => {
+    const has = (town: boolean, online: boolean) => buildGuide({ classId: 'archer', town, online }).some((c) => c.articles.some((a) => a.id === 'market'));
+    expect([has(true, true), has(true, false), has(false, true)]).toEqual([true, false, false]);
+    expect(body('market')).toContain('10편');
+  });
   it('얻을 수 없는 신화 무기, 준비 중인 직업, 없는 기능은 적지 않는다', () => {
     const closed = [...ITEMS.values()].filter((i) => ['chiljido', 'taejoBow'].includes(i.id)).map((i) => i.name);
     expect(closed).toHaveLength(2);

@@ -148,7 +148,7 @@ export class LocalTown implements TownServices {
     read: async (id) => ({ ...this.post(id) }),
     write: async ({ board, title, body, offer }) => {
       const id = this.saved.nextId++;
-      this.saved.posts.push({ id, board: board as BoardId, title: title.trim(), body: body.trim(), author: this.world.player.name, staff: false, pinned: false, at: this.now(), editedAt: null, canEdit: true, canDelete: true, ...(offer ? { item: { ...offer, status: 'open' } } : {}) });
+      this.saved.posts.push({ id, board: board as BoardId, title: title.trim(), body: body.trim(), author: this.world.player.name, staff: false, pinned: false, at: this.now(), editedAt: null, canEdit: true, canDelete: true, ...(offer ? { item: { itemId: offer.itemId, enhancementLevel: offer.enhancementLevel, count: offer.count, price: offer.price, status: 'open', own: true } } : {}) });
       this.keep();
       return id;
     },
@@ -168,5 +168,9 @@ export class LocalTown implements TownServices {
       post.canEdit = false;
       this.keep();
     },
+    // 혼자 하는 시험판에는 사고팔 상대가 없다.
+    buy: () => Promise.reject(Object.assign(new Error('old'), { code: 'old' })),
+    box: async () => [],
+    collect: () => Promise.reject(Object.assign(new Error('missing'), { code: 'missing' })),
   };
 }

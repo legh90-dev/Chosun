@@ -2,13 +2,23 @@
 import { randomUUID } from 'node:crypto';
 import { kit } from './town-kit.mjs';
 
-const { check, db, pool, rpc, person, make, fill, rested, reason, end } = await kit('board', 25453);
+const { check, db, pool, rpc, person, make, fill, rested, reason, enter, send, end } = await kit('board', 25453);
 try {
   const [alice, bob, chief] = [await person('alice_login'), await person('bobby_login'), await person('chief_login', 'admin')];
   const [bow, sword, king] = [await make(alice, '활잡이'), await make(bob, '칼잡이', 'swordsman'), await make(chief, '관리캐릭')];
   const mine = { [alice]: bow, [bob]: sword, [chief]: king };
   const call = async (who, name, args) => { await rested(); return rpc('authenticated', who, name, args); };
-  const write = (who, board, title, body = '내용입니다', more = {}) => call(who, 'board_write', { board_name: board, character_id: mine[who], title, body, request: randomUUID(), ...more });
+  // 매매 글은 아이템을 맡기며 올리므로 서버 함수 play를 거친다.
+  const sell = async (who, title, body, { offer }) => {
+    await rested();
+    const { rows: [{ state }] } = await pool.query('select state from public.characters where id = $1', [mine[who]]);
+    const o = offer ?? {};
+    const uid = state.inventory.find((i) => i.itemId === o.itemId)?.uid ?? 0;
+    const got = await send(who, mine[who], 'market', { action: 'sell', uid, item: o.itemId, level: o.enhancementLevel, count: o.count, price: o.price, title, text: body });
+    if (got.error || got.result !== 'ok') throw new Error(got.error ?? got.result);
+    return got.post;
+  };
+  const write = (who, board, title, body = '내용입니다', more = {}) => board === 'trade' ? sell(who, title, body, more) : call(who, 'board_write', { board_name: board, character_id: mine[who], title, body, request: randomUUID(), ...more });
   const list = (who, board, more = {}) => call(who, 'board_list', { board_name: board, ...more });
   const read = (who, id) => call(who, 'board_read', { post_id: id });
   const edit = (who, id, title, body = '고친 내용', more = {}) => call(who, 'board_edit', { post_id: id, title, body, ...more });
@@ -67,15 +77,17 @@ try {
   await call(chief, 'board_delete', { post_id: n2 });
 
   // --- 매매 ---
+  await enter(alice, bow);
   await fill(bow, [{ itemId: 'bow3', enhancementLevel: 5 }, { itemId: 'hide', count: 30 }, { itemId: 'armor3', bound: true }], 0);
   const offer = (o) => ({ offer: { itemId: 'bow3', enhancementLevel: 5, count: 1, price: 50_000, ...o } });
   const t1 = await write(alice, 'trade', '각궁 팝니다', '', offer());
   const sale = await read(bob, t1);
-  check('가방의 아이템을 희망 가격과 함께 올린다', JSON.stringify(sale.item) === JSON.stringify({ count: 1, price: 50_000, itemId: 'bow3', status: 'open', enhancementLevel: 5 }) || (sale.item.price === 50_000 && sale.item.itemId === 'bow3' && sale.item.enhancementLevel === 5 && sale.item.count === 1 && sale.item.status === 'open'));
+  check('가방의 아이템을 희망 가격과 함께 올린다', (sale.item.held && !sale.item.own && sale.item.price === 50_000 && sale.item.itemId === 'bow3' && sale.item.enhancementLevel === 5 && sale.item.count === 1 && sale.item.status === 'open'));
   const lies = [offer({ itemId: 'bow6' }), offer({ enhancementLevel: 9 }), offer({ count: 2 }), offer({ itemId: 'armor3', enhancementLevel: 0 })];
   const told = [];
   for (const l of lies) told.push(await reason(write(alice, 'trade', '거짓', '', l)));
-  check('가지지 않은 것, 단계나 수량이 다른 것, 귀속된 것은 올릴 수 없다', told.every((t) => t === 'item'), told.join());
+  check('가지지 않은 것, 단계나 수량이 다른 것, 귀속된 것은 올릴 수 없다', told.join() === 'item,item,item,bound', told.join());
+  check('아이템을 맡기지 않는 옛 방법으로는 매매 글을 올릴 수 없다', (await reason(call(alice, 'board_write', { board_name: 'trade', character_id: bow, title: '옛 글', body: '', request: randomUUID(), offer: { itemId: 'hide', enhancementLevel: 0, count: 1, price: 10 } }))) === 'update');
   const odd = [];
   for (const l of [offer({ price: 0 }), offer({ price: -1 }), offer({ price: 2e12 }), { offer: null }, {}]) odd.push(await reason(write(alice, 'trade', '이상함', '', l)));
   check('값이 없거나 이상하면 받지 않는다', odd.every((o) => o === 'form'), odd.join());
@@ -84,13 +96,18 @@ try {
   await edit(alice, t1, '각궁 값 내림', '', { price: 40_000 });
   check('값을 고칠 수 있고 아이템은 그대로다', (await read(bob, t1)).item.price === 40_000 && (await read(bob, t1)).item.itemId === 'bow3' && (await reason(edit(alice, t1, '값 없음', ''))) === 'form');
   check('남의 판매를 끝낼 수 없다', (await reason(call(bob, 'board_finish', { post_id: t1, result: 'sold' }))) === 'denied' && (await reason(call(alice, 'board_finish', { post_id: t1, result: 'open' }))) === 'form');
+  check('맡긴 것은 판 사람이 판매 완료로 바꿀 수 없다', (await reason(call(alice, 'board_finish', { post_id: t1, result: 'sold' }))) === 'form');
+  // 구매 기능이 생기기 전의 글처럼 맡긴 것이 없게 한다.
+  await pool.query('delete from private.listings where post_id = $1', [t1]);
+  check('전에 올린 글은 살 수 없는 글로 보인다', (await read(bob, t1)).item.held === false);
   await call(alice, 'board_finish', { post_id: t1, result: 'sold' });
   await call(alice, 'board_finish', { post_id: t2, result: 'closed' });
   const ended = await read(alice, t1);
   check('판매 완료와 종료로 끝내면 더 고치거나 되돌릴 수 없다', ended.item.status === 'sold' && !ended.canEdit && ended.canDelete && (await read(alice, t2)).item.status === 'closed' && (await reason(edit(alice, t1, '다시', '', { price: 1 }))) === 'closed' && (await reason(call(alice, 'board_finish', { post_id: t1, result: 'closed' }))) === 'closed');
   check('판매 중인 글만 볼 수 있다', (await list(bob, 'trade', { only_open: true })).total === 0 && (await list(bob, 'trade')).total === 2);
   const { rows: [{ state }] } = await pool.query('select state from public.characters where id = $1', [bow]);
-  check('글을 올리고 끝내도 아이템과 골드는 움직이지 않는다', state.inventory.length === 3 && state.gold === 0);
+  check('맡긴 아이템은 가방에서 빠지고 골드는 그대로다', state.inventory.map((i) => i.itemId).join() === 'armor3' && state.gold === 0);
+  await fill(bow, [{ itemId: 'hide', count: 30 }], 0);
   for (let i = 0; i < 10; i++) await write(alice, 'trade', `가죽 ${i}`, '', { offer: { itemId: 'hide', enhancementLevel: 0, count: 1, price: 10 } });
   check('판매 중인 글은 계정마다 열 편까지다', (await reason(write(alice, 'trade', '열한 번째', '', { offer: { itemId: 'hide', enhancementLevel: 0, count: 1, price: 10 } }))) === 'many');
 

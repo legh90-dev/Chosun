@@ -198,6 +198,7 @@ try {
   const last = await everything();
   await pool.query(readFileSync('supabase/rollback/forge_break.sql', 'utf8'));
   check('이번 변경만 되돌려도 캐릭터는 그대로다', (await everything()) === last);
+  await pool.query(readFileSync('supabase/rollback/market.sql', 'utf8'));
   await pool.query(readFileSync('supabase/rollback/board.sql', 'utf8'));
   await pool.query(readFileSync('supabase/rollback/forge_pedlar.sql', 'utf8'));
   const { rows: left } = await pool.query(`select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and proname ~ '^(forge|pedlar|board|post|holdings|shift|same_but|clean_text|ranking_by)' union all select tablename from pg_tables where tablename ~ '^(forge|pedlar|posts)'`);

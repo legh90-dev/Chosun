@@ -9,6 +9,7 @@ import { itemDef } from '../../../src/data/items';
 import { grantItem, levelFree, type AdminGrantResult } from '../../../src/systems/adminShop';
 import { changeArt, readArtAsk, withArts, type ArtAsk, type ArtLog, type ArtResult } from '../../../src/systems/artsAdmin';
 import { forge, type ForgeResult, type ForgeTry } from '../../../src/systems/forge';
+import { buySale, collectSale, consign, type MarketResult, type Sale } from '../../../src/systems/market';
 import { isRideWay, type RideResult } from '../../../src/systems/ride';
 import type { Raw } from '../../../src/systems/save';
 
@@ -46,6 +47,7 @@ export async function play(who: string, input: unknown, deps: PlayDeps): Promise
   if (body.op === 'storage') return storage(who, body.character, body, deps);
   if (body.op === 'forge') return smith(who, body.character, body, deps);
   if (body.op === 'pedlar') return pedlar(who, body.character, body, deps);
+  if (body.op === 'market') return market(who, body.character, body, deps);
   if (body.op === 'travel') return travel(who, body.character, body, deps);
   if (body.op === 'grant') return grant(who, body.character, body, deps);
   if (body.op === 'arts') return arts(who, body.character, body, deps);
@@ -305,6 +307,44 @@ async function pedlar(who: string, character: string, body: Record<string, unkno
     if (saved === 'closed' || saved === 'sold_out' || saved === 'limit') return answer(saved, got.state, view);
     if (saved !== 'ok') return { error: saved };
     return answer('ok', state, view);
+  }
+  return { error: 'busy' };
+}
+
+/**
+ * 거래 게시판. 아이템을 맡기며 글을 올리거나(sell), 맡아 둔 것을 사거나(buy), 판 대금과 팔지 못한 아이템을 찾는다(collect).
+ * 아이템과 값은 언제나 저장된 글의 것을 쓴다. 여럿이 함께 사도 DB가 글을 잠그므로 한 사람만 산다.
+ * 같은 요청 번호를 다시 보내면 다시 처리하지 않고 그 글의 번호만 알려 준다.
+ */
+async function market(who: string, character: string, body: Record<string, unknown>, deps: PlayDeps): Promise<object> {
+  const { rpc, rand } = deps;
+  const { action, post, uid, item, level, count, price, title, text } = body;
+  const sell = action === 'sell' && typeof item === 'string' && typeof title === 'string' && typeof text === 'string';
+  const numbers = sell ? [uid, level, count, price] : action === 'buy' ? [post, price] : action === 'collect' ? [post] : [null];
+  const ids = await readTrade(who, character, body, numbers, deps);
+  if (!ids) return { error: 'form' };
+  const key = { who, character_id: character, play_session: ids.session };
+  for (let i = 0; i < RETRIES; i++) {
+    const got = await rpc<Loaded & { done: number | null; sale: Sale | null }>('market_load', { ...key, request: ids.request, post: sell ? null : post });
+    if (got.error) return { error: got.error };
+    if (outdated(got.state.classId as ClassId, body.v)) return { error: 'update' };
+    const opened = open(got.state, got.play, got.now, got.last, rand);
+    const answer = (result: MarketResult, state: Raw, at: number | null) => ({ ...settled(got, opened, state), result, post: at });
+    if (got.done) return answer('ok', got.state, got.done);
+    const { player } = opened.ledger;
+    const offer = { itemId: item as string, enhancementLevel: level as number, count: count as number, price: price as number };
+    const put = sell ? consign(player, uid as number, offer) : null;
+    const result = put?.result ?? (action === 'buy' ? buySale(player, got.sale, price as number) : collectSale(player, got.sale));
+    if (result !== 'ok') return answer(result, got.state, null);
+    const state = opened.ledger.result();
+    const args = { ...key, base_rev: got.rev, base_seq: got.seq, at_ms: got.now, new_state: state, new_play: opened.ledger.play, request: ids.request };
+    const saved = put ? await rpc<{ result: string; post?: number }>('market_list', { ...args, title, body: text, offer: { ...offer, id: put.id } })
+      : { result: await rpc<string>(action === 'buy' ? 'market_buy' : 'market_collect', { ...args, post, ...(action === 'buy' ? { paid: price } : {}) }), post: post as number };
+    if (saved.result === 'conflict') continue;
+    if (saved.result === 'ok') return answer('ok', state, saved.post ?? null);
+    // 읽은 뒤에 팔렸거나 값이 바뀌었거나, 글의 한도에 걸렸다.
+    if (['text', 'many', 'slow', 'missing', 'old', 'own', 'closed', 'price'].includes(saved.result)) return answer(saved.result as MarketResult, got.state, null);
+    return { error: saved.result };
   }
   return { error: 'busy' };
 }

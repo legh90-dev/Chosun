@@ -3,6 +3,7 @@ import type { PedlarResult, PedlarView } from '../data/pedlar';
 import type { ArtAnswer, ArtAsk } from '../systems/artsAdmin';
 import type { GrantAnswer } from '../systems/adminShop';
 import type { ForgeResult } from '../systems/forge';
+import type { MarketAnswer } from '../systems/market';
 import type { RideAnswer, RideWay } from '../systems/ride';
 import type { ZoneId } from '../data/zones';
 import { isObject, type Raw } from '../systems/save';
@@ -30,7 +31,9 @@ export interface StorageAnswer { result: MoveResult; storage: StoredItem[] }
 export interface ForgeAnswer { result: ForgeResult; success: boolean; broken: boolean; level: number }
 export interface PedlarBuy { period: number; slot: number; count: number; price: number }
 export interface PedlarAnswer { result: PedlarResult; pedlar: PedlarView }
-type Work = { op: 'travel'; to: ZoneId; price: number; by?: RideWay } | { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
+/** 거래 게시판에 맡기는 일. sell의 request는 같은 글을 다시 보내도 한 편만 올리게 한다 */
+export type MarketAsk = { action: 'sell'; request: string; uid: number; item: string; level: number; count: number; price: number; title: string; text: string } | { action: 'buy'; post: number; price: number } | { action: 'collect'; post: number };
+type Work = ({ op: 'market' } & MarketAsk) | { op: 'travel'; to: ZoneId; price: number; by?: RideWay } | { op: 'storage'; moves: readonly StorageMove[] } | { op: 'forge'; uid: number; level: number } | ({ op: 'pedlar' } & Partial<PedlarBuy>) | { op: 'grant'; item: string; count: number } | ({ op: 'arts' } & ArtAsk);
 interface Batch { n: number; events: LedgerEvent[]; at: number; tries: number }
 export type Connection = 'ok' | 'waiting' | 'paused';
 /** lost는 더 할 수 없게 된 까닭 */
@@ -303,6 +306,12 @@ export class PlayLink {
     return { result, pedlar };
   }
 
+  /** 거래 게시판에 아이템을 맡기며 올리거나, 사거나, 수령함에서 찾는다 */
+  async market(ask: MarketAsk): Promise<MarketAnswer> {
+    const { result, post } = await this.trade<MarketAnswer>({ op: 'market', ...ask }, true);
+    return { result, post };
+  }
+
   /**
    * 삯을 내고 사냥터로 바로 떠난다. 삯을 받을지와 보낼지는 서버가 정하고, 보냈다는 답을 받아야 몸을 옮긴다.
    * 보내기 전에 연결이 끊겼으면 삯도 나가지 않고 ApiError를 던진다. 보낸 뒤에 답을 잃으면 같은 번호로 거듭 묻고, 끝내 모르면 접속을 끝낸다.
@@ -348,7 +357,7 @@ export class PlayLink {
     if (this.sending) return this.trade(work, changes);
     const done = (async () => {
       if (this.unsure) await this.askTrade(this.unsure, true);
-      return this.askTrade<T>({ ...work, request: crypto.randomUUID() }, changes);
+      return this.askTrade<T>({ request: crypto.randomUUID(), ...work }, changes);
     })();
     const held = done.then(() => undefined, () => undefined).finally(() => {
       if (this.sending === held) this.sending = null;

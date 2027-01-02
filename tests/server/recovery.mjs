@@ -209,6 +209,8 @@ try {
   for (const [role, who] of [['authenticated', alice], ['anon', null]]) for (const name of ['admin_restore_character', 'admin_restore_account']) denied.push(await reason(rpc(role, who, name, { backup_id: 1 })));
   denied.push(await reason(db.as('authenticated', alice, 'select * from private.account_backups')), await reason(db.as('service_role', null, 'select * from private.account_backups')));
   check('관리자가 아니면 복원할 수 없고 계정 백업도 볼 수 없다', denied.every((m) => /denied/.test(m ?? '')), denied.join(', '));
+  // 되돌리는 차례는 나중에 더한 것부터다.
+  await pool.query(readFileSync('supabase/rollback/market.sql', 'utf8'));
   await pool.query(readFileSync('supabase/rollback/recovery.sql', 'utf8'));
   const first1 = readFileSync('supabase/migrations/20261226000001_accounts.sql', 'utf8');
   const body = (await pool.query(`select prosrc from pg_proc where proname = 'admin_restore_character'`)).rows[0].prosrc;

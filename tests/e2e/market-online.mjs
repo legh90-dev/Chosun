@@ -190,9 +190,86 @@ try {
   const named = await a.page.evaluate(() => window.__game.scene.getScene('UI').menu.townViews.board.post.title);
   check('판매 글이 다른 사람에게 단계, 값과 함께 보인다', await until(async () => (await b.at('post-item').count()) > 0 && (await b.text('post-item')).includes('77,000냥')) && (await b.text('post-item')).includes('+7 ') && !(await b.at('post-sold').count()), named);
   await a.page.screenshot({ path: 'test-output/town-22-trade.png' });
+  const bag = async (name, item) => (await row(name)).state.inventory.filter((i) => i.itemId === item).reduce((n, i) => n + i.count, 0);
+  const shown = (p, item) => p.page.evaluate((id) => window.__game.scene.getScene('Game').world.player.inventory.countOf(id), item);
+  const gold = async (name) => Number((await row(name)).gold);
+  check('올린 아이템은 서버와 화면의 가방에서 빠지고, 올린 사람에게는 판매 취소만 보인다', (await bag('강화손님', 'bow3')) === 0 && (await shown(a, 'bow3')) === 0 && (await a.at('post-close').innerText()) === '판매 취소' && !(await a.at('post-buy').count()) && !(await a.at('post-sold').count()));
+  // 산 사람의 답이 사라져도 다시 물어 한 번만 산다
+  const purse = await gold('글손님');
+  cut = 0;
+  await b.page.route(/functions\/v1\/play/, async (route) => {
+    const body = route.request().postDataJSON();
+    if (!cut && body?.op === 'market' && body.action === 'buy') {
+      cut++;
+      await route.fetch();
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await b.page.screenshot({ path: 'test-output/town-24-buy.png' });
+  await b.at('post-buy').tap();
+  await b.page.screenshot({ path: 'test-output/town-25-buy-ask.png' });
+  await b.at('ok').tap();
+  check('구매하면 답을 잃어도 한 번만 사고, 골드와 아이템이 화면과 서버에서 같다', await until(async () => (await b.at('post-item').count()) > 0 && (await b.text('post-item')).includes('판매 완료')) && cut === 1 && (await bag('글손님', 'bow3')) === 1 && (await shown(b, 'bow3')) === 1 && (await gold('글손님')) === purse - 77_000 && (await b.page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) === purse - 77_000 && !(await b.at('post-buy').count()));
+  await b.page.unroute(/functions\/v1\/play/);
+  // 판 사람은 접속해 있지 않아도 팔리고, 다시 들어와 대금을 찾는다
+  const earned = await gold('강화손님');
+  await a.reload();
+  await a.talk('board');
+  await a.at('board-trade').tap();
+  check('판 사람이 다시 들어오면 수령함에 표시된다', await until(async () => (await a.text('board-box')) === '수령함 1') && (await gold('강화손님')) === earned);
+  await a.at('board-box').tap();
+  await a.page.screenshot({ path: 'test-output/town-26-box.png' });
+  await a.page.locator('#menu [data-id="trade-box"] .offer button').first().tap();
+  check('대금을 수수료 없이 받는다', await until(async () => (await gold('강화손님')) === earned + 77_000) && await until(async () => (await a.text('trade-box')).includes('받을 것이 없습니다')) && (await a.page.evaluate(() => window.__game.scene.getScene('Game').world.player.gold)) === earned + 77_000);
+  await a.at('box-back').tap();
+  // 팔지 않고 취소하면 바로 가방으로 돌아온다
+  const list = async (price) => {
+    await a.at('board-write').tap();
+    await a.at('sell-hide').first().tap();
+    await a.at('post-price').fill(price);
+    await a.page.screenshot({ path: 'test-output/town-27-sell.png' });
+    await a.at('post-send').tap();
+    await a.at('post-close').waitFor({ timeout: 15000 });
+  };
+  const hides = await bag('강화손님', 'hide');
+  await list('500');
+  const away = await bag('강화손님', 'hide');
+  await a.at('post-close').tap();
+  await a.at('ok').tap();
+  check('판매를 취소하면 아이템이 바로 가방으로 돌아온다', away === 0 && hides > 0 && await until(async () => (await shown(a, 'hide')) === hides && (await bag('강화손님', 'hide')) === hides) && await until(async () => (await a.text('post-item')).includes('판매 종료')));
+  // 보고 있는 사이에 값이 바뀌면 사지 않고 새 값을 보여 준다
+  await list('500');
+  await b.at('board-search').fill('');
+  await b.at('board-trade').tap();
+  check('골드가 넉넉하면 구매 단추가 열린다', await until(async () => (await b.at('post-buy').count()) > 0 && (await b.text('post-buy')).includes('500냥')));
+  await a.at('post-edit').tap();
+  await a.at('post-price').fill('900');
+  await a.at('post-send').tap();
+  await until(async () => (await a.at('post-item').count()) > 0 && (await a.text('post-item')).includes('900냥'));
+  const kept = await gold('글손님');
+  await b.at('post-buy').tap();
+  await b.at('ok').tap();
+  check('그사이 값이 바뀌었으면 사지 않고 새 값을 보여 준다', await until(async () => (await b.at('post-buy').count()) > 0 && (await b.text('post-buy')).includes('900냥')) && (await gold('글손님')) === kept);
   await b.at('post-delete').tap();
   await b.at('ok').tap();
-  check('관리자가 남의 글을 지울 수 있다', await until(async () => (await pool.query(`select count(*)::int as n from private.posts where board = 'trade' and deleted_at is null`)).rows[0].n === 0));
+  check('관리자가 남의 글을 지울 수 있다', await until(async () => (await pool.query(`select count(*)::int as n from private.posts where board = 'trade' and status = 'open' and deleted_at is null`)).rows[0].n === 0));
+  await a.at('board-trade').tap();
+  check('관리자가 지운 글의 아이템은 수령함에서 찾는다', await until(async () => (await a.text('board-box')) === '수령함 1'));
+  for (const [w, h] of [[667, 375], [915, 412], [568, 320], [1024, 768]]) {
+    await a.page.setViewportSize({ width: w, height: h });
+    await a.page.waitForTimeout(350);
+    await a.page.screenshot({ path: `test-output/town-28-list-${w}.png` });
+    const out = await a.page.evaluate(() => [...document.querySelectorAll('#menu .filters > *, #menu .post .actions button')].map((e) => [e.dataset.id, e.getBoundingClientRect()]).filter(([, r]) => r.width < 40 || r.height < 30 || r.left < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => id).join());
+    check(`${w}x${h}: 거래 게시판의 단추가 화면 안에 있다`, out === '', out);
+    await a.at('board-box').tap();
+    await a.page.waitForTimeout(250);
+    await a.page.screenshot({ path: `test-output/town-28-box-${w}.png` });
+    const one = await a.page.locator('#menu [data-id="trade-box"] .offer button').boundingBox();
+    check(`${w}x${h}: 받기 단추를 누를 수 있다`, !!one && one.height >= 36 && one.x >= 0 && one.x + one.width <= w && one.y + one.height <= h, JSON.stringify(one));
+    await a.at('box-back').tap();
+  }
+  await a.page.setViewportSize({ width: 1152, height: 720 });
   await a.at('board-rank').tap();
   await a.at('rank-class-archer').waitFor({ timeout: 15000 });
   check('게시판에서 랭킹을 보고, 관리자는 빠져 있다', await until(async () => (await a.page.locator('[data-id="rank-list"] .rank').count()) === 1) && (await a.text('rank-list')).includes('강화손님'));

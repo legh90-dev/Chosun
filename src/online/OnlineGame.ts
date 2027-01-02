@@ -5,10 +5,10 @@ import { ApiError, type Api } from './api';
 import { MAX_BATCHES, MAX_EVENTS, RULES } from './growth';
 import type { ArtAsk } from '../systems/artsAdmin';
 import { Outbox, type Report, type ReportStore } from './Outbox';
-import type { BoardApi, Post, PostList } from '../data/board';
+import type { BoardApi, BoxItem, Post, PostList } from '../data/board';
 import { ITEMS } from '../data/items';
 import type { TownServices } from '../systems/localTown';
-import { PlayLink, type Connection, type Entered, type LostReason, type StorageAnswer } from './PlayLink';
+import { PlayLink, type Connection, type Entered, type LostReason, type MarketAsk, type StorageAnswer } from './PlayLink';
 import type { StorageMove } from './storage';
 
 interface Row { id: string; state: object; rev: number; saved_at: string }
@@ -159,6 +159,11 @@ export class OnlineGame implements CharacterActions {
   get town(): TownServices {
     const { api } = this;
     const linked = <T>(act: (link: PlayLink) => Promise<T>): Promise<T> => (this.link ? act(this.link) : Promise.reject(new ApiError('signed_out')));
+    const market = async (ask: MarketAsk): Promise<number> => {
+      const { result, post } = await linked((l) => l.market(ask));
+      if (result !== 'ok') throw Object.assign(new Error(result), { code: result });
+      return post!;
+    };
     const board: BoardApi = {
       list: ({ board, page, search, onlyOpen }) => {
         const word = search.trim();
@@ -168,13 +173,15 @@ export class OnlineGame implements CharacterActions {
       },
       read: (id) => api.rpc<Post>('board_read', { post_id: id }),
       write: async ({ board, title, body, pinned, offer }, request) => {
-        // 방금 주운 것도 올릴 수 있게 한 일을 먼저 저장한다.
-        if (offer) await this.link?.flush();
-        return api.rpc<number>('board_write', { board_name: board, character_id: this.playing?.id, title, body, request, pinned, offer });
+        if (offer) return market({ action: 'sell', request, uid: offer.uid, item: offer.itemId, level: offer.enhancementLevel, count: offer.count, price: offer.price, title, text: body });
+        return api.rpc<number>('board_write', { board_name: board, character_id: this.playing?.id, title, body, request, pinned });
       },
       edit: (id, { title, body, pinned, offer }) => api.rpc('board_edit', { post_id: id, title, body, pinned, price: offer?.price ?? null }),
       remove: (id) => api.rpc('board_delete', { post_id: id }),
       finish: (id, result) => api.rpc('board_finish', { post_id: id, result }),
+      buy: async (id, price) => void (await market({ action: 'buy', post: id, price })),
+      box: () => api.rpc<BoxItem[]>('market_box', {}),
+      collect: async (id) => void (await market({ action: 'collect', post: id })),
     };
     return { local: false, forge: (uid, level) => linked((l) => l.forge(uid, level)), pedlar: (buy) => linked((l) => l.pedlar(buy)), ride: (to, price, by) => linked((l) => l.ride(to, price, by)), board,
       // 메뉴를 보일지만 정한다. 권한은 서버가 지급할 때마다 다시 본다.
