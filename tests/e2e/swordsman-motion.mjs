@@ -105,8 +105,8 @@ await page.evaluate(() => {
     const now = s.playerView.gear[0].image.frame, f = now.texture.get(now.name.replace(/\d+$/, cell));
     if (Number(f.name.match(/(\d+)$/)?.[1]) !== cell) throw new Error(`칸이 없다: ${cell}`);
     g.clearRect(0, 0, 240, 240); g.drawImage(f.source.image, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
-    const { data } = g.getImageData(0, 0, 240, 240), pts = []; let steel = 0;
-    for (let i = 0; i < 57600; i++) { if (data[i * 4 + 3] > 200) { pts.push([i % 240, Math.floor(i / 240)]); if (Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > 105) steel++; } }
+    const { data } = g.getImageData(0, 0, 240, 240), pts = [], iron = []; let steel = 0;
+    for (let i = 0; i < 57600; i++) { if (data[i * 4 + 3] > 200) { pts.push([i % 240, Math.floor(i / 240)]); if (Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > 105) { steel++; iron.push([i % 240, Math.floor(i / 240)]); } } }
     const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length, mx = mean(pts.map((q) => q[0])), my = mean(pts.map((q) => q[1]));
     let xx = 0, yy = 0, xy = 0; for (const [x, y] of pts) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
     const a = Math.atan2(2 * xy, xx - yy) / 2, way = Math.cos(a) * (mx - 120) + Math.sin(a) * (my - 130) < 0 ? -1 : 1, [ux, uy] = [Math.cos(a) * way, Math.sin(a) * way];
@@ -115,7 +115,9 @@ await page.evaluate(() => {
     const line = bins.map((v) => (Math.min(...v) + Math.max(...v)) / 2), wide = mean(bins.map((v) => Math.max(...v) - Math.min(...v) + 1));
     // 가운데 점들에 맞춘 이차식의 굽은 만큼
     const basis = line.map((_, k) => (k - 3.5) ** 2 - 5.25), curve = line.reduce((sum, v, k) => sum + v * basis[k], 0) / basis.reduce((sum, v) => sum + v * v, 0);
-    return { bow: Math.abs(curve) * 12.25, wide, steel };
+    // 쇠빛이 칼의 방향으로 뻗은 길이. 떨어진 점 몇 개에 흔들리지 않게 양 끝 1%는 뺀다
+    const spread = (list) => { const q = list.map(([x, y]) => x * ux + y * uy).sort((a, b) => a - b); return q[Math.floor(q.length * 0.99)] - q[Math.floor(q.length * 0.01)]; };
+    return { long: spread(iron), whole: spread(pts), bow: Math.abs(curve) * 12.25, wide, steel };
   };
 });
 if (part === 'front') {
@@ -133,6 +135,13 @@ if (part === 'front') {
   for (const d of [2, 3, 4]) {
     const steel = await page.evaluate((d) => [4, 5, 6, 7, 8, 9, 10, 11].map((i) => window.blade(d * 32 + i).steel), d);
     check(`${names[d]}으로 달릴 때 칼날이 가려지지 않는다`, Math.min(...steel) > 140, `가장 적은 칸 ${Math.min(...steel)}점`);
+  }
+  // 등을 보인 방향에서 칼이 몸에 가리던 두 동작. 일곱 무기를 모두 들려 본다. 고치기 전에는 48~50px, 44~47px이었다.
+  // 칠지도는 날이 어두운 청록이라 쇠빛으로 잴 수 없어 그림 전체의 길이로 잰다. 고치기 전에는 41px, 39px이었다
+  for (const [id, look] of [[null, 'ironSword'], ['sword3', 'rareSword'], ['sword4', 'heroSword'], ['sword5', 'legendSword'], ['flameSword', 'flameSword'], ['whiteTigerSword', 'tigerSword'], ['chiljido', 'chiljido']]) {
+    const worn = await page.evaluate((a) => window.hold(...a), [id, look]);
+    const seven = look === 'chiljido', [idle, art] = await page.evaluate((k) => [[160, 161, 162, 163], [213, 214, 215]].map((l) => Math.min(...l.map((i) => window.blade(i)[k]))), seven ? 'whole' : 'long');
+    check(`${look}: 북서쪽 대기와 북쪽 무공에서 칼날이 가려지지 않는다`, worn === look && idle > (seven ? 46 : 54) && art > (seven ? 48 : 52), `가장 짧은 칸 ${idle.toFixed(0)}px, ${art.toFixed(0)}px`);
   }
 }
 await finish();

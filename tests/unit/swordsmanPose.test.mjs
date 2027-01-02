@@ -62,6 +62,14 @@ it('앞모습과 서쪽의 공격과 무공에서도 칼날이 짧아 보이지 
   // 고치기 전 남쪽의 내려치는 칸은 칼끝이 화면을 똑바로 향해 0.35였다
   for (const f of all.filter((v) => ['attack', 'skill'].includes(v.name) && [2, 3, 4].includes(v.dir))) expect(seen(f), `${f.dir} ${f.at}`).toBeGreaterThan(0.6);
 });
+it('북서쪽 대기와 북쪽 무공에서 칼이 몸 뒤로 숨지 않는다', () => {
+  // 몸통 뒤에서 나온 칼날이 화면에서 가로로 뻗은 몫. 몸통의 반 너비는 17이고 칼의 길이는 46이다
+  const out = ({ dir, p }) => { const a = (dir * Math.PI) / 4, x = ([f, r]) => Math.cos(a) * f - Math.sin(a) * r; return (x(p.R) + x(p.blade) * 46 - 17) / 46; };
+  // 고치기 전 가장 적은 칸은 대기 0.52, 내려친 뒤의 무공 0.40이었다
+  const least = (dir, name, from) => Math.min(...all.filter((f) => f.dir === dir && f.name === name && Number(f.at.split(' ')[1]) >= from).map(out));
+  expect(least(5, 'idle', 0)).toBeGreaterThan(0.6);
+  expect(least(6, 'skill', 3)).toBeGreaterThan(0.7);
+});
 it('공격과 무공은 세 번째 칸에서 칼이 앞을 지난다', () => {
   for (const name of ['attack', 'skill']) { const { p } = frames.find((f) => f.at === `${name} 2`); expect(p.blade[0], name).toBeGreaterThan(0.9); expect(p.trail, name).toBeTruthy(); }
 });
