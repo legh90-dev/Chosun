@@ -1,7 +1,7 @@
 {
   "name": "project-chosun-rpg",
   "private": true,
-  "version": "0.17.0-dev.23",
+  "version": "0.17.0-dev.24",
   "type": "module",
   "scripts": {
     "dev": "vite",

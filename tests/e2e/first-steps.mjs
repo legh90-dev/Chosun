@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
 
-const PARTS = ['play', 'stop', '568x320', '640x360', '844x390', '390x844', '800x1280', '1280x800', '1366x768', '915x412', '1440x900'];
+const PARTS = ['play', 'stop', '568x320', '640x360', '844x390', '390x844', '800x1280', '1280x800', '1366x768', '915x412', '1440x900', '1280x720', '1920x1080'];
 const part = process.argv[2];
 if (!part) {
   const queue = [...PARTS];
@@ -72,12 +72,18 @@ async function open(width, height, touch, classId = 'archer') {
       for (const [name, o] of [['지역 이름', ui.zoneName], ['경험치 배율', ui.expRate], ...extra.map((n) => [n, ui.loot.rows[n].title])]) if (over(seen(o))) hits.push(String(name));
       for (const b of [ui.attackButton, ui.skillButton, ui.autoButton, ...ui.slotButtons, ...ui.potionButtons.map((p) => p.button), ui.more, ...ui.menuButtons, ...ui.topButtons]) if (b.image.visible && over({ l: canvas.left + (b.image.x - b.radius) * z, r: canvas.left + (b.image.x + b.radius) * z, t: canvas.top + (b.image.y - b.radius) * z, b: canvas.top + (b.image.y + b.radius) * z })) hits.push(b.image.name || '단추');
       if (box.l < 0 || box.t < 0 || box.r > innerWidth || box.b > innerHeight) hits.push('화면 밖');
-      return { hits, at: [box.l, box.t, box.r, box.b].map(Math.round), note: !!el, size: m.scaleY * 64 * z, home: Math.round(m.x) === Math.round(ui.messageAt.x) && Math.round(m.y) === Math.round(ui.messageAt.y) };
+      // 글자가 실제로 그려진 곳과 쪽지의 사이. 위아래와 옆 가운데 먼 쪽이다
+      const d = m.canvas.getContext('2d').getImageData(0, 0, m.canvas.width, m.canvas.height).data, k = m.scaleY * z;
+      let [left, first] = [Infinity, -1];
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { const px = (i - 3) / 4, x = px % m.canvas.width; if (first < 0) first = Math.floor(px / m.canvas.width); if (x < left) left = x; }
+      const q = el?.getBoundingClientRect();
+      const gap = q ? Math.round(Math.max(box.t + first * k - q.bottom, box.l + left * k - q.right)) : Infinity;
+      return { hits, gap, at: [box.l, box.t, box.r, box.b].map(Math.round), note: !!el, size: m.scaleY * 64 * z, home: Math.round(m.x) === Math.round(ui.messageAt.x) && Math.round(m.y) === Math.round(ui.messageAt.y) };
     };
     window.welcome = { frames: 0, hits: [], places: [], together: 0 };
     const look = () => {
       const now = window.__game?.scene.getScene('UI')?.message?.text?.startsWith('처음이라면') && window.toastHits();
-      if (now) { const w = window.welcome; w.frames++; w.together += now.note; w.hits = [...new Set([...w.hits, ...now.hits])]; if (!w.places.includes(now.at.join())) w.places.push(now.at.join()); }
+      if (now) { const w = window.welcome; w.frames++; w.together += now.note; if (now.note) w.gap = Math.min(w.gap ?? Infinity, now.gap); w.home = now.home; w.hits = [...new Set([...w.hits, ...now.hits])]; if (!w.places.includes(now.at.join())) w.places.push(now.at.join()); }
       requestAnimationFrame(look);
     };
     look();
@@ -165,7 +171,7 @@ try {
     }
   } else {
     const [width, height] = part.split('x').map(Number);
-    const touch = !['1366x768', '1440x900'].includes(part);
+    const touch = !['1366x768', '1440x900', '1280x720', '1920x1080'].includes(part);
     const page = await open(width, height, touch);
     await shows(page, '움직여');
     await page.waitForTimeout(400);
@@ -173,10 +179,11 @@ try {
     // 처음 들어간 사람에게 저절로 뜨는 안내 문구. 쪽지와 함께 보이되 겹치지 않아야 한다.
     await page.waitForFunction(() => window.welcome.frames > 3 && !window.toastHits(), null, { timeout: 15000 }).catch(() => {});
     const met = await page.evaluate(() => window.welcome);
-    const pc = !touch;
+    const pc = !touch, roomy = ['1440x900', '1920x1080'].includes(part);
+    if (pc) check('가이드 안내 문구의 글자가 쪽지와 15화소 넘게 떨어진다', met.gap > 15, `${met.gap}px`);
+    if (roomy) check('넓은 PC에서는 가이드 안내 문구가 제자리에 있다', met.home);
     check('가이드 안내 문구가 쪽지와 함께 보인다', met.together > 3, `${met.together}장면`);
-    // 1366×768의 PC에서는 두 글의 가장자리가 조금 닿는다. PC의 배치는 그대로 두기로 하여 여기서는 재지 않는다(docs/v0.17.0-first-steps.md).
-    if (part !== '1366x768') check('가이드 안내 문구가 쪽지나 다른 것과 겹치지 않는다', met.hits.length === 0, met.hits.join(',') || met.places.join(' / '));
+    check('가이드 안내 문구가 쪽지나 다른 것과 겹치지 않는다', met.hits.length === 0, met.hits.join(',') || met.places.join(' / '));
     check('가이드 안내 문구가 떠 있는 동안 옮겨 다니지 않는다', met.places.length === 1, met.places.join(' / '));
     // 글이 가장 길고 단추가 셋인 일에서도 본다.
     for (const step of ['움직여', '무공 배워', '대장간']) {
@@ -211,7 +218,8 @@ try {
       const say = (text) => page.evaluate((m) => { const ui = window.__game.scene.getScene('UI'); for (let i = 0; i < 3; i++) ui.loot.add('[일반] 낡은 환도', '들개', '#ffffff'); ui.toast(m, '#c9e8bd'); return window.toastHits([0, 1, 2]); }, text);
       for (const text of ['처음이라면 메뉴 안의 가이드에서 조작과 사냥을 볼 수 있습니다', '첫걸음은 가이드의 게임 시작에서 다시 켤 수 있습니다', '골드가 모자랍니다']) {
         const now = await say(text);
-        if (pc) check(`${step}: '${text.slice(0, 8)}' 알림의 자리가 그대로다`, now.home);
+        if (roomy) check(`${step}: '${text.slice(0, 8)}' 알림의 자리가 그대로이고 겹치지 않는다`, now.home && now.hits.length === 0, `${now.hits.join(',')} ${now.gap}px`);
+        else if (pc) check(`${step}: '${text.slice(0, 8)}' 알림의 글자가 쪽지와 15화소 넘게 떨어지고 아무것과도 겹치지 않는다`, now.gap > 15 && now.hits.length === 0 && now.size >= 24, `${now.hits.join(',')} ${now.gap}px ${now.size.toFixed(1)}px`);
         else check(`${step}: '${text.slice(0, 8)}' 알림이 아무것과도 겹치지 않고 읽을 만하다`, now.note && now.hits.length === 0 && now.size >= 12, `${now.hits.join(',')} ${now.at.join()} ${now.size.toFixed(1)}px`);
       }
       if (step === '무공 배워') await page.screenshot({ path: `test-output/first-steps-${part}.png` });

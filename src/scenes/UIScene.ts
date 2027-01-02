@@ -484,14 +484,15 @@ export class UIScene extends Phaser.Scene {
   }
 
   /**
-   * 한 줄 알림을 제자리에 놓는다. 첫걸음 쪽지와 겹칠 때만 비킨다(PC는 늘 제자리). 조금만 내려 피할 수 있으면 쪽지 아래로, 아니면 쪽지의 오른쪽으로 옮긴다.
+   * 한 줄 알림을 제자리에 놓는다. 첫걸음 쪽지와 겹칠 때만 비킨다. 조금만 내려 피할 수 있으면 쪽지 아래로, 아니면 쪽지의 오른쪽으로 옮긴다.
    * k는 기준 단위 하나의 화면 점. 글이 작아지면 줄이는 대신 두 줄로 나눈다
    */
   private placeMessage(k: number): void {
     const t = this.message, { x, y } = this.messageAt;
     t.setWordWrapWidth(null).setScale(this.fitText(t)).setPosition(x, y);
-    if (!this.stepNote.isOpen || screenPlan(this).device === 'pc') return;
-    const gap = 10, top = this.lootAt.note, bottom = top + this.stepNote.height / k, right = this.stepNote.right / k;
+    if (!this.stepNote.isOpen) return;
+    const pc = screenPlan(this).device === 'pc';
+    const gap = pc ? 20 : 10, top = this.lootAt.note, bottom = top + this.stepNote.height / k, right = this.stepNote.right / k;
     const tall = t.displayHeight / 2;
     if (x - t.displayWidth / 2 > right || y + tall < top || y - tall > bottom) return;
     const under = bottom + gap + tall;
@@ -499,6 +500,8 @@ export class UIScene extends Phaser.Scene {
     const { miniMap: map } = this;
     const edges = [...[this.zoneName, this.expRate].map((v) => v.getBounds()), { top: map.y - map.halfHeight, bottom: map.y + map.halfHeight, left: map.x - map.halfWidth }].filter((b) => b.top < y + tall * 2 && b.bottom > y - tall * 2).map((b) => b.left);
     const from = right + gap, room = Math.min(viewSize(this).width - 4, ...edges) - gap - from;
+    // PC는 옆이 넓다. 높이를 지키고 쪽지에 닿지 않을 만큼만 오른쪽으로 민다. 내리면 바닥의 지명과 캐릭터를 덮는다.
+    if (pc && t.displayWidth <= room) return void t.setX(from + t.displayWidth / 2);
     if (under - y <= 48 || room < 200) return void t.setY(under);
     const least = Math.min(0.5, MIN_MESSAGE / (MESSAGE_SIZE * 2 * k)), scale = Math.max(least, Math.min(0.5, room / t.width));
     if (t.width * scale > room) t.setWordWrapWidth(room / scale);
