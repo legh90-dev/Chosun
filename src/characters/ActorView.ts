@@ -119,6 +119,7 @@ export class ActorView {
     this.lastFrame = sprite.frame;
     this.gear.forEach(({ key, image }, i) => {
       image.setPosition(x, y);
+      if (this.gearShift) image.setOrigin(this.gearShift.x, this.gearShift.y);
       if (moved) image.setDepth(y + 0.1 * (i + 1));
       if (index !== null) image.setFrame(frameName(key, index));
     });
@@ -146,6 +147,9 @@ export class ActorView {
   protected get gearIndex(): number | null {
     return null;
   }
+
+  /** 장비 그림의 기준점. 칸 안에서 옮겨 담긴 그림에서만 쓴다 */
+  protected gearShift: { x: number; y: number } | null = null;
 
   protected addPart(image: Phaser.GameObjects.Image): void {
     this.extra.push(image);

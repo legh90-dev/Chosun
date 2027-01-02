@@ -21,7 +21,7 @@ export async function runParts(parts) {
 }
 
 /** box는 두 화면을 견줄 자리(왼쪽, 위, 너비, 높이) */
-export async function openArts({ label, part, port, classId, name, box = [366, 200, 420, 320] }) {
+export async function openArts({ label, part, port, classId, name, box = [366, 200, 420, 320], dist = 'dist-preview' }) {
   const phone = part === 'phone';
   let failed = 0;
   const check = (name, ok, detail = '') => {
@@ -29,7 +29,7 @@ export async function openArts({ label, part, port, classId, name, box = [366, 2
     console.log(`${ok ? 'PASS' : 'FAIL'}  [${label} ${part}] ${name}${detail ? `  (${detail})` : ''}`);
   };
   mkdirSync('test-output', { recursive: true });
-  const web = await preview({ build: { outDir: 'dist-preview' }, preview: { port, host: '127.0.0.1', strictPort: true } });
+  const web = await preview({ build: { outDir: dist }, preview: { port, host: '127.0.0.1', strictPort: true } });
   const browser = await chromium.launch();
   const context = await browser.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1152, height: 720 } });
   const page = await context.newPage();
