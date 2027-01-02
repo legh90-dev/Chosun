@@ -25,7 +25,7 @@ Phaser 3 · TypeScript · Vite
 
 새로 만든 캐릭터에게 처음 해 볼 일 여섯 가지를 쪽지로 하나씩 알린다. 게임 규칙과 저장 자료는 바꾸지 않는다([설명](docs/v0.17.0-first-steps.md)). `npm run test:first-steps`로 본다.
 
-## 개발 중: 검객 그래픽 리뉴얼 (v0.17.0-dev.26)
+## 개발 중: 검객 그래픽 리뉴얼 (v0.17.0-dev.27)
 
 기존 검객의 겉모습을 갓과 갑옷, 넓은 상체로 바꿨다. 직업, 성장, 장비, 판정은 그대로다([설명](docs/v0.17.0-swordsman-armor.md)). 움직임은 dev.26부터 한 칸씩 그린 그림이다([설명](docs/v0.17.0-swordsman-frames.md)). 기본 검은 휜 환도, 등급 검은 곧은 장검이고, 대기에서는 한 손, 나머지 동작에서는 두 손으로 쥔다([동작](docs/v0.17.0-swordsman-motion.md)). 궁수는 에셋을 받은 뒤 같은 방법으로 한다([첫 리뉴얼 기록](docs/v0.17.0-muse-renewal.md)). `npm run test:swordsman-motion`이 여섯 동작을 여덟 방향으로 확인한다.
 

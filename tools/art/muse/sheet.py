@@ -11,6 +11,7 @@ from multiprocessing import Pool
 ROOT=Path(__file__).resolve().parents[3];SRC=Path(sys.argv[1]);OUT=ROOT/'art/characters/muse'
 D='e se s sw w nw n ne'.split()
 PICK=dict(idle=[1,2,3,2],walk=[1,2,3,4,5,6,7,8],attack=[2,4,5,7,9,12],skill=[2,4,5,7,9,12],hit=[1,2],death=[1,2,3,4,5,6])
+MARK=json.load(open(Path(__file__).with_name('marks.json')))
 def raw(k,a,d,i):return np.asarray(Image.open(SRC/k/f'{a}_{d}_{i:02d}.png').convert('RGBA')).astype(float)
 def skin(m):
     r,g,b,a=[m[...,i] for i in range(4)];return (a>200)&(r>105)&(r-b>38)&(r-g>18)&(r-g<85)&(g>b)&(r<250)
@@ -20,22 +21,41 @@ Y,X=np.mgrid[0:640,0:640]
 def sway(q):
     """칸마다 몸이 발 기준점에서 옆으로 벗어난 만큼과 발이 닿은 높이"""
     d,a,i=q;al=raw('body',a,d,i)[...,3]>100;rows=np.nonzero(al.sum(1)>3)[0];bot=rows.max();xs=np.nonzero(al[bot-26:bot+1].any(0))[0];return f'{a}_{d}_{i:02d}',(xs.min()+xs.max())/2*.5+X[al].mean()*.5-320,(bot-536)*.375+201
+def trunk(d):
+    """달리기 여덟 칸의 몸통(갓부터 가슴)이 첫 칸에서 얼마나 옮겨 갔는지 무늬로 잰다. 북쪽은 허리 아래가 칸마다 좌우로 틀어져 있어 기울일 만큼도 잰다"""
+    F=[raw('body','walk',d,i) for i in range(1,9)];P=[(m[...,:3]*m[...,3:]/255)[::2,::2] for m in F];top=np.nonzero((F[0][...,3]>100).sum(1)>8)[0].min()//2;A=P[0][top:top+100,40:280];r=[]
+    for c in P:
+        err=lambda x,y:np.abs(A-c[top+y:top+y+100,40+x:280+x]).mean();at=min(((x,y) for x in range(-26,27,3) for y in range(-24,25,3)),key=lambda q:err(*q))
+        r.append([2*v for v in min(((at[0]+x,at[1]+y) for x in range(-3,4) for y in range(-3,4)),key=lambda q:err(*q))])
+    y0=2*top+140;lean=[]
+    for m,(x,_) in zip(F,r):
+        a=m[...,3]>100;lean.append((X[a].mean()-x,np.maximum(0,Y[a]-y0).mean()))
+    mid=np.mean([v[0] for v in lean]);return d,r,[float(np.clip((mid-c)/h,-.2,.2)) if d=='n' else 0. for c,h in lean],int(y0)
 def center():
-    with Pool(4) as p:R={k:(x,b) for k,x,b in p.map(sway,[(d,a,i) for d in D for a in PICK for i in sorted(set(PICK[a]))],8)}
+    with Pool(4) as p:R={k:(x,b) for k,x,b in p.map(sway,[(d,a,i) for d in D for a in PICK for i in sorted(set(PICK[a]))],8)};K={d:q for d,*q in p.map(trunk,D,1)}
     O={}
     for d in D:
         run=np.mean([R[f'walk_{d}_{i:02d}'][0] for i in range(1,9)])
         for a in PICK:
             for i in set(PICK[a]):
                 k=f'{a}_{d}_{i:02d}';x,b=R[k];dx=-run if a=='walk' else -R[f'death_{d}_01'][0] if a=='death' else -x;O[k]=[round(float(dx)),round(max(0,(197-b)/.375)) if a=='walk' else 0]
-    return O
-MARK=json.load(open(Path(__file__).with_name('marks.json')))
-def load(off):
+        r,lean,y0=K[d];mx=np.mean([v[0] for v in r]);my=np.mean([v[1] for v in r]);B=[MARK['belt'][f'walk_{d}_{i:02d}'] for i in range(1,9)];bx,by=(np.mean([b[n]-v[n] for b,v in zip(B,r)]) for n in(0,1))
+        for i in range(8):
+            k=f'walk_{d}_{i+1:02d}';O[k]=[O[k][0]-round(float(r[i][0]-mx)),O[k][1],lean[i],y0];MARK['belt'][k]=[float(bx+r[i][0]),float(by+r[i][1])]
+    return O,MARK['belt']
+def bend(v,o):
+    return [v[0]+o[0]+(o[2]*max(0,v[1]-o[3]) if len(o)>2 else 0),v[1]+o[1]]
+def load(off,belt):
     """칸을 옮긴 만큼 손, 칼끝, 허리띠의 자리도 옮긴다"""
     global OFF,T,BELT
-    OFF=off;T={k:[v[0]+off[k][0],v[1]+off[k][1],v[2]+off[k][0],v[3]+off[k][1]] for k,v in MARK['blade'].items()};BELT={k:[v[0]+off[k][0],v[1]+off[k][1]] for k,v in MARK['belt'].items()}
+    OFF=off;T={k:[*bend(v[:2],off[k]),*bend(v[2:],off[k])] for k,v in MARK['blade'].items()};BELT={k:bend(v,off[k]) for k,v in belt.items()}
 def ld(k,a,d,i):
-    x,y=OFF[f'{a}_{d}_{i:02d}'];m=raw(k,a,d,i);o=np.zeros_like(m);o[max(0,y):640+min(0,y),max(0,x):640+min(0,x)]=m[max(0,-y):640-max(0,y),max(0,-x):640-max(0,x)];return o
+    x,y,*q=OFF[f'{a}_{d}_{i:02d}'];m=raw(k,a,d,i)
+    if q and q[0]:
+        m[...,:3]*=m[...,3:]/255
+        for n in range(q[1],640):m[n]=np.stack([np.interp(np.arange(640)-q[0]*(n-q[1]),np.arange(640),m[n,:,c]) for c in range(4)],1)
+        m[...,:3]=np.clip(m[...,:3]*255/np.maximum(m[...,3:],1),0,255)
+    o=np.zeros_like(m);o[max(0,y):640+min(0,y),max(0,x):640+min(0,x)]=m[max(0,-y):640-max(0,y),max(0,-x):640-max(0,x)];return o
 def tone(m):
     o=m.copy();c=np.minimum(255,272*(m[...,:3]/255)**.67);y=(c*[.3,.59,.11]).sum(2,keepdims=True);o[...,:3]=np.clip(y+(c-y)*1.3,0,255);return o
 def white(m):
@@ -120,8 +140,8 @@ def one(d):
                 dx,dy=(320-x)*sc,by-536-(y-536)*sc;sh.paste(img(tone(place(q,sc,dx,dy))),((s-12)*480,960));J[s]['shift']=[round(dx),round(dy)]
     sh.save(OUT/f'{d}.webp',quality=96,method=5);cv.save(OUT/f'{d}_cover.webp',lossless=True,quality=30);return d,J,B
 if __name__=='__main__':
-    off=center()
-    with Pool(4,load,(off,)) as p:r=p.map(one,D,1)
+    off,belt=center()
+    with Pool(4,load,(off,belt)) as p:r=p.map(one,D,1)
     json.dump({d:j for d,j,_ in r},open(OUT/'blade.json','w'))
     # 게임이 쓰는 표: 온몸 256칸의 되돌릴 자리와, 윗몸만 그릴 때 무기를 옮길 자리(240칸의 1px)
     full=[[0,0] for _ in range(256)];up=[[0,0] for _ in range(96)]
