@@ -1,3 +1,5 @@
 /* Vercel 프리뷰의 시험판에서만 보이는 것. 표시는 메뉴 창의 단추를 가리지 않게 창보다 뒤에 둔다 */
 #preview-badge { position: absolute; left: 50%; top: 0; z-index: 1; transform: translateX(-50%); padding: 0 8px; pointer-events: none; white-space: nowrap; background: rgba(24, 45, 66, .82); border: 1px solid #6fa3cf; border-top: 0; border-radius: 0 0 4px 4px; color: #d8ecff; font: 600 11px/1.4 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+/* 세로 화면에서는 위쪽 가운데까지 상태 표시가 오므로 조이스틱 아래의 빈 구석에 둔다 */
+@media (orientation: portrait) { #preview-badge { left: 0; top: auto; bottom: 0; transform: none; border-top: 1px solid #6fa3cf; border-bottom: 0; border-left: 0; border-radius: 0 4px 0 0; } }
 #menu .preview-note { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 19px; line-height: 1.6; color: #d8ecff; }

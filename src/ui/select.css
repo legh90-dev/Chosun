@@ -50,6 +50,8 @@
 #select .short .detail .dim { font-size: 13.5px; line-height: 1.35; }
 #select .short .gc-bars { gap: 4px 10px; font-size: 14px; }
 #select .short .gc-facts { font-size: 14px; }
+/* 새 캐릭터에서는 치명타 확률과 회피율을 한 줄에 놓아 이름 칸에 가리지 않게 한다 */
+#select .short .detail:has(.naming) .gc-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 #select .short .actions .main { min-height: 52px; font-size: 23px; }
 #select .short .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 
