@@ -1,12 +1,12 @@
 import { glow } from './paint.js';
 import { poseOf } from './swordsmanPose.js';
 import { LIGHT, abs, add, cross, ellipse, gain, hex, lerp, max, mid, min, mixc, poly, sin, smooth, ss, stroke, turn, unit } from './heroKit.js';
-import { load, puppet } from './puppet/puppet.js';
+import { drawn } from './muse.js';
 import { SWORDS, bowOf, shapeOf } from './swords.js';
 
 /**
- * 검객. 몸은 Muse 원화(art/characters/references/muse/swordsman-armor)를 부위로 나눈 층을 관절에 맞춰 움직인 것이다(puppet/puppet.js).
- * 칸의 수, 발의 걸음, 칼이 지나는 때는 리뉴얼 전과 같다. 무기는 몸과 따로 그려 장비에 따라 바뀐다. 무기마다의 생김새는 swords.js에 있다.
+ * 검객. 몸은 한 칸씩 그린 Muse 그림(art/characters/muse)이고, 무기는 칸마다 잰 손의 자리에 얹는다(muse.js).
+ * 칸의 수와 동작의 시간은 전과 같다. 무기는 몸과 따로 그려 장비에 따라 바뀐다. 무기마다의 생김새는 swords.js에 있다.
  */
 
 /**
@@ -152,8 +152,11 @@ function sevenBlades(body, p, RH, K, n, phase) {
   sweep(body, p, K, along);
 }
 
-const rig = await load('swordsman'), SHAPES = { longSword, hwando, sevenBlades };
-const withSword = (name) => { const own = SWORDS[name], draw = SHAPES[shapeOf(own)]; return { ...LIGHT, rim: 'rgba(176,204,255,.55)', edge: 'rgba(236,232,255,.34)', ...puppet(rig, poseOf, (body, p, RH, n, phase) => draw(body, p, RH, own, n, phase)) }; };
+const SHAPES = { longSword, hwando, sevenBlades };
+const withSword = (name) => {
+  const own = SWORDS[name], draw = SHAPES[shapeOf(own)], weapon = (body, p, RH, n, phase) => draw(body, p, RH, own, n, phase);
+  return { ...LIGHT, rim: 'rgba(176,204,255,.55)', edge: 'rgba(236,232,255,.34)', render: drawn(poseOf, weapon) };
+};
 export const swordsman = withSword('swordsman'), rareSword = withSword('rareSword'), heroSword = withSword('heroSword'), legendSword = withSword('legendSword'), flameSword = withSword('flameSword'), tigerSword = withSword('tigerSword');
 // 가지가 가늘어 몸과 같은 역광을 두르면 흑철색이 묻힌다
 export const chiljido = { ...withSword('chiljido'), rim: 'rgba(150,200,235,.22)', edge: 'rgba(255,236,190,.16)' };

@@ -1,3 +1,4 @@
+import shifts from '../../src/assets/swordsmanShift.json';
 import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
@@ -26,8 +27,10 @@ it('서고, 달리고, 싸우는 동안 발이 땅에 붙어 있다', () => {
   for (const job of JOBS) for (const [i, [, , , h, , y]] of cells(job).entries()) {
     const slot = i % 32;
     if (slot >= 26) continue;
-    expect(y + h, `${job} ${i}`).toBeGreaterThan(188);
-    expect(y + h, `${job} ${i}`).toBeLessThan(226);
+    // 게임이 되돌려 그리는 만큼을 더해 화면에 놓이는 자리로 잰다
+    const drop = job === 'swordsman' ? shifts.full[i][1] : 0;
+    expect(y + h + drop, `${job} ${i}`).toBeGreaterThan(188);
+    expect(y + h + drop, `${job} ${i}`).toBeLessThan(226);
   }
 });
 

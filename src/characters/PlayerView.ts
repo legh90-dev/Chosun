@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
+import shifts from '../assets/swordsmanShift.json';
 import type { ActorSheetKey, GearKey, PartKey } from '../assets/manifest';
-import { SLOTS, SLOTS_PER_DIR } from '../assets/sheetLayout';
+import { FOOT_X, FOOT_Y, FRAME, SLOTS, SLOTS_PER_DIR } from '../assets/sheetLayout';
 import { isPlaceholder, sheetReady, sheetRef } from '../assets/textures';
 import { classDef } from '../data/classes';
 import { groundToDir8, type Dir8 } from '../systems/iso';
@@ -89,6 +90,14 @@ export class PlayerView extends ActorView {
       legs.setVisible(split);
     }
     if (split) legs.setPosition(sprite.x, sprite.y);
+    if (this.bodySheet === 'swordsman' && !isPlaceholder('swordsman')) {
+      // 칼끝까지 담으려고 칸 안에서 옮겨 그린 만큼 되돌린다. 윗몸만 그릴 때는 허리를 달리는 다리의 허리에 맞춘다
+      // 자리가 아니라 기준점을 옮겨, 그림을 따라가는 카메라와 발밑 원은 그대로 둔다
+      const [x, y] = shifts.full[this.index], [ux, uy] = split ? shifts.upper[this.dir * 12 + slot - SLOTS.attack.from] : [0, 0], at = (sx: number, sy: number) => ({ x: FOOT_X / FRAME - sx / 240, y: FOOT_Y / FRAME - sy / 240 });
+      this.gearShift = at(x + ux, y + uy);
+      const own = split ? at(0, 0) : at(x, y);
+      if (sprite.originX !== own.x || sprite.originY !== own.y) sprite.setOrigin(own.x, own.y);
+    }
     if (split && legs.depth !== sprite.depth - 0.05) legs.setDepth(sprite.depth - 0.05);
     const started = anim !== this.shown ? anim : null;
     this.shown = anim;
