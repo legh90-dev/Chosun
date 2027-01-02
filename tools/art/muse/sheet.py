@@ -18,9 +18,22 @@ MARK=json.load(open(Path(__file__).with_name('marks.json')))
 NORTH=[1,2,4,3]
 FROM={t:dict(v) for t,v in MARK.items()}
 for t in MARK:MARK[t].update({f'walk_n_{i+1:02d}':FROM[t][f'walk_n_{NORTH[i%4]:02d}'] for i in range(8)})
+# 남동 달리기의 6번은 먼 쪽 다리로 버티고 가까운 무릎이 지나가는 그림이라 2번 자리에 맞는다
+SWAP={2:6,6:2}
+for t in MARK:MARK[t].update({f'walk_se_{i:02d}':FROM[t][f'walk_se_{j:02d}'] for i,j in SWAP.items()})
+def stain(m,k,d,i):
+    """3차 수정본의 남동과 남서 달리기에 남은 얼룩. 옷자락 위의 뿌연 자국은 지우고, 청록으로 물든 옷은 남색으로 돌린다. 가늘어진 칼집은 윗몸이 같은 1, 2번의 것을 씌운다"""
+    if d=='se' and i in(4,5):
+        x0,y0,x1,y1=(185,394,292,376) if i==4 else (225,393,300,366);hi=Y<y0+(y1-y0)*(X-x0)/(x1-x0);m[(X<x1)&(Y>340)&hi,3]=0
+    if d=='se' and i in(3,4,5,6):
+        o=np.asarray(Image.open(SRC/k/f'walk_se_{1 if i in(4,5) else 2:02d}.png').convert('RGBA'));x0,y0,x1,y1=330,368,428,430;L=np.hypot(x1-x0,y1-y0);c=(np.abs((Y-y0)*(x1-x0)-(X-x0)*(y1-y0))<9*L)&((X-x0)*(x1-x0)+(Y-y0)*(y1-y0)>0)&(X<434);m=np.where((c&(o[...,3]>60))[...,None],o,m)
+    if d=='sw':
+        R,G,B=[m[...,c] for c in range(3)];v=m[...,:3].mean(2);q=nd.gaussian_filter(((G>R*1.06)&(G>B*.68)&(Y>375)&(m[...,3]>100)).astype(float),1.5)[...,None]*1.6;m[...,:3]+=(np.dstack([v*.86,v*.92,v*1.22])-m[...,:3])*q.clip(0,1)
+    return m
 def raw(k,a,d,i):
     if (a,d)==('walk','n'):return north(k,i).copy()
-    return np.asarray(Image.open(SRC/k/f'{a}_{d}_{i:02d}.png').convert('RGBA')).astype(float)
+    if (a,d)==('walk','se'):i=SWAP.get(i,i)
+    m=np.asarray(Image.open(SRC/k/f'{a}_{d}_{i:02d}.png').convert('RGBA')).astype(float);return stain(m,k,d,i) if a=='walk' else m
 @lru_cache(None)
 def north(k,i):
     """윗몸, 손, 칼, 칼집은 그대로 두고 다리와 옷자락만 떼어 발이 몸 아래로 오게 기울인다. 5~8번은 떼어 낸 다리를 좌우로 뒤집는다"""
