@@ -51,6 +51,11 @@ import type { GameScene } from './GameScene';
 
 /** 무공이 크게 오른 알림의 차례. 전설 아이템보다 앞, 유니크 아이템보다 뒤다 */
 const ART_RANK = 4.5;
+/** 한 줄 알림의 글자 크기(기준 단위)와, 쪽지를 비킬 때 더 줄이지 않는 크기(화면 점) */
+const MESSAGE_SIZE = 32;
+const MIN_MESSAGE = 15;
+/** 한 줄 알림이 차지하는 높이(기준 단위) */
+const LINE = 46;
 
 export interface UISceneData {
   world: World;
@@ -148,6 +153,8 @@ export class UIScene extends Phaser.Scene {
   private stepNote!: StepNote;
   /** 전리품 알림의 자리. 쪽지가 떠 있으면 그 아래로 내린다 */
   private lootAt: { y: number; rows?: number; note: number } = { y: 0, note: 0 };
+  /** 한 줄 알림의 제자리 */
+  private messageAt = { x: 0, y: 0 };
   private shownInTown: boolean | null = null;
   private settings!: SettingsPanel;
   private monitor!: PerfMonitor;
@@ -200,7 +207,7 @@ export class UIScene extends Phaser.Scene {
     this.coinScale = this.coin.scale;
     this.gold = this.label(0, 0, 22, '#ffe08a').setOrigin(0, 0.5);
     this.status = this.label(0, 0, 16, '#dfe5ee').setOrigin(1, 0.5);
-    this.message = this.label(0, 0, 32, '#ffffff').setOrigin(0.5).setAlpha(0);
+    this.message = this.label(0, 0, MESSAGE_SIZE, '#ffffff').setOrigin(0.5).setAlign('center').setAlpha(0);
 
     this.banner = [this.label(0, 0, 40, '#ffb35c'), this.label(0, 0, 21, '#f0e4ca')].map((t) => t.setOrigin(0.5).setAlpha(0).setDepth(60));
 
@@ -464,7 +471,38 @@ export class UIScene extends Phaser.Scene {
     const box = this.game.canvas.getBoundingClientRect();
     const k = (uiZoom(this) * box.width) / this.scale.width;
     this.stepNote.place(Math.max(8, 14 * k), note * k);
-    this.loot.setPosition(26, this.stepNote.isOpen ? Math.max(y, note + this.stepNote.height / k + 10) : y, rows);
+    let top = y;
+    if (this.stepNote.isOpen) {
+      const bottom = note + this.stepNote.height / k;
+      const { mode, device } = screenPlan(this);
+      top = Math.max(y, bottom + 10);
+      // 휴대폰을 세우면 한 줄 알림도 쪽지의 바로 아래에 온다. 전리품은 그 줄까지 비킨다.
+      if (mode === 'tall' && device === 'phone') top = Math.max(top, Math.max(this.messageAt.y, bottom + 10 + LINE / 2) + LINE / 2 + 6);
+    }
+    this.loot.setPosition(26, top, rows);
+    this.placeMessage(k);
+  }
+
+  /**
+   * 한 줄 알림을 제자리에 놓는다. 첫걸음 쪽지와 겹칠 때만 비킨다(PC는 늘 제자리). 조금만 내려 피할 수 있으면 쪽지 아래로, 아니면 쪽지의 오른쪽으로 옮긴다.
+   * k는 기준 단위 하나의 화면 점. 글이 작아지면 줄이는 대신 두 줄로 나눈다
+   */
+  private placeMessage(k: number): void {
+    const t = this.message, { x, y } = this.messageAt;
+    t.setWordWrapWidth(null).setScale(this.fitText(t)).setPosition(x, y);
+    if (!this.stepNote.isOpen || screenPlan(this).device === 'pc') return;
+    const gap = 10, top = this.lootAt.note, bottom = top + this.stepNote.height / k, right = this.stepNote.right / k;
+    const tall = t.displayHeight / 2;
+    if (x - t.displayWidth / 2 > right || y + tall < top || y - tall > bottom) return;
+    const under = bottom + gap + tall;
+    // 오른쪽 끝은 화면의 가장자리이거나, 두 줄이 되어도 닿지 않을 미니맵과 그 아래의 글이다
+    const { miniMap: map } = this;
+    const edges = [...[this.zoneName, this.expRate].map((v) => v.getBounds()), { top: map.y - map.halfHeight, bottom: map.y + map.halfHeight, left: map.x - map.halfWidth }].filter((b) => b.top < y + tall * 2 && b.bottom > y - tall * 2).map((b) => b.left);
+    const from = right + gap, room = Math.min(viewSize(this).width - 4, ...edges) - gap - from;
+    if (under - y <= 48 || room < 200) return void t.setY(under);
+    const least = Math.min(0.5, MIN_MESSAGE / (MESSAGE_SIZE * 2 * k)), scale = Math.max(least, Math.min(0.5, room / t.width));
+    if (t.width * scale > room) t.setWordWrapWidth(room / scale);
+    t.setScale(scale).setPosition(from + room / 2, y);
   }
 
   private fullscreenFailed(): void {
@@ -555,7 +593,8 @@ export class UIScene extends Phaser.Scene {
 
   toast(message: string, color: string): void {
     this.tweens.killTweensOf(this.message);
-    this.message.setText(message).setColor(color).setAlpha(1).setScale(this.fitText(this.message));
+    this.message.setText(message).setColor(color).setAlpha(1);
+    this.placeSteps();
     this.tweens.add({ targets: this.message, alpha: 0, delay: 1100, duration: 400 });
   }
 
@@ -648,8 +687,8 @@ export class UIScene extends Phaser.Scene {
     const { town, zone } = this.world.map;
     if (town) this.showBanner(town.name, town.description, '#ffe9b8', 2600);
     else this.showZoneName(zone!);
-    // 이 기기에서 처음 시작한 사람에게 가이드가 있는 곳을 한 번 알린다.
-    if (this.world.player.level === 1 && firstTime('welcome')) this.time.delayedCall(3200, () => this.toast(`처음이라면 ${this.compact ? '메뉴 안의 ' : ''}가이드에서 조작과 사냥을 볼 수 있습니다`, '#c9e8bd'));
+    // 이 기기에서 처음 시작한 사람에게 가이드가 있는 곳을 한 번 알린다. 지역 이름이 사라지고 첫걸음 쪽지가 자리를 잡은 뒤에 띄워, 떠 있는 글이 옮겨 다니지 않게 한다.
+    if (this.world.player.level === 1 && firstTime('welcome')) this.time.delayedCall(3600, () => this.toast(`처음이라면 ${this.compact ? '메뉴 안의 ' : ''}가이드에서 조작과 사냥을 볼 수 있습니다`, '#c9e8bd'));
   }
 
   private showZoneName(zone: ZoneDef): void {
@@ -1035,7 +1074,7 @@ export class UIScene extends Phaser.Scene {
     Object.assign(this.goal, { x: cx, y: bossY }); // 준보스가 없는 마을에서만 쓴다
     this.banner[0].setPosition(cx, bannerY);
     this.banner[1].setPosition(cx, bannerY + 38);
-    this.message.setPosition(cx, bannerY + 76); // 사냥터 이름과 추천 레벨의 바로 아래
+    this.messageAt = { x: cx, y: bannerY + 76 }; // 사냥터 이름과 추천 레벨의 바로 아래
     this.lootAt = { y: lootY, rows: lootRows, note: noteY };
     this.placeSteps();
   }

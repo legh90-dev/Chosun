@@ -26,6 +26,11 @@ export class StepNote {
     return this.root.offsetHeight;
   }
 
+  /** 화면 점으로 나타낸 오른쪽 끝 */
+  get right(): number {
+    return this.root.offsetLeft + this.root.offsetWidth;
+  }
+
   /** 보이는 일이 바뀌었으면 true */
   update(visible: boolean): boolean {
     const step = visible ? this.steps.current : null;
